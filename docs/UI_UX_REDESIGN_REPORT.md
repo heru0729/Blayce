@@ -45,7 +45,7 @@ visibility, colors set by code, and interaction tests.
 - Full component library (cards, toasts, badges, dialogs, tables, tooltips).
 - Markdown rendering, code blocks/copy, message copy/regenerate/edit.
 - Streaming token coalescing/backpressure (still one Win32 message per token).
-- Collapsible sidebar and persisted theme/nav state.
+- Persisted theme/nav state (sidebar collapse itself is implemented; state is not saved).
 - High-contrast fallback (system high-contrast mode is not specially handled).
 - DPI awareness rework; layout remains raw-pixel with DPI-scaled font only.
 - Dark native push buttons, combo drop-downs, scrollbars, message boxes, and
@@ -60,7 +60,7 @@ visibility, colors set by code, and interaction tests.
   minimum window size reduces but does not eliminate this.
 - The transcript is an unbounded read-only EDIT and the per-token message queue
   can accumulate if the UI thread is blocked.
-- Sidebar is not collapsible yet.
+- Sidebar collapse state is not persisted across restart.
 - No accessibility audit (screen reader, tab order beyond standard controls,
   color contrast measurement).
 
@@ -68,6 +68,6 @@ visibility, colors set by code, and interaction tests.
 
 1. Extract theme constants into `hub_theme.h` and add a high-contrast fallback.
 2. Replace the transcript with a virtualized/RichEdit view and coalesce tokens.
-3. Implement Markdown/code blocks/copy/regenerate and a collapsible sidebar.
+3. Implement Markdown/code blocks/copy/regenerate and persist sidebar state.
 4. Add a deterministic UI smoke harness for model import/delete and long chats.
 5. Fix DPI scaling and test 125/150/200% scaling.

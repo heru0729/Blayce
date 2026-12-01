@@ -76,3 +76,33 @@ jobs:
         with:
           name: gtest-linux
           path: gtest-linux.txt
+
+  linux-asan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Clang and build tools
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build
+      - name: Configure ASAN/UBSAN
+        run: >
+          cmake -S . -B build-ci-asan -G Ninja
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DNEXUS_ENABLE_VULKAN=OFF
+          -DNEXUS_BUILD_HUB=OFF
+          -DNEXUS_BUILD_SERVER=OFF
+          -DCMAKE_C_COMPILER=clang
+          -DCMAKE_CXX_COMPILER=clang++
+          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+      - name: Build
+        run: cmake --build build-ci-asan
+      - name: Test with sanitizers
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: ./build-ci-asan/tests/nexus_runtime_tests --gtest_brief=1 | tee gtest-asan.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gtest-asan
+          path: gtest-asan.txt

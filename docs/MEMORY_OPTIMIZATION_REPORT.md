@@ -73,13 +73,13 @@ No growth after generation was observed in this short run; peak stayed within
 |---|---|---:|---:|---:|---:|---:|
 | TinyLlama Q4_K_M | loaded | 767.8 MiB | 803.6 MiB | 767.8 MiB | 650.0 MiB | 55.0 MiB |
 | TinyLlama Q4_K_M | after 16 tok | 758.9 MiB | 794.3 MiB | 767.9 MiB | 650.0 MiB | 55.0 MiB |
-| Mistral 7B Q4_K_M | loaded | 1889.1 MiB | 2904.7 MiB | 1889.1 MiB | 4146.5 MiB | 108.7 MiB |
-| Mistral 7B Q4_K_M | after 16 tok | 4342.8 MiB | 5359.6 MiB | 4342.8 MiB | 5151.6 MiB | 108.7 MiB |
+| Mistral 7B Q4_K_M | loaded (paged KV) | 4355.0 MiB | 4486.4 MiB | 4355.0 MiB | 4254.0 MiB | 108.7 MiB |
+| Mistral 7B Q4_K_M | after 16 tok (paged KV) | 4355.3 MiB | 4486.6 MiB | 4355.3 MiB | 4253.5 MiB | 108.7 MiB |
 
-Mistral host working set rises after the first generation because the mmap-backed
-weights are touched; GPU dedicated rises to about 5.15 GiB (4.00 GiB weights +
-1.00 GiB flat KV + buffers/staging). This is not evidence of a leak; a long soak
-is still required.
+Mistral host working set rises during weight upload/touch because the
+mmap-backed weights are touched. With paged KV, GPU dedicated is about 4.25 GiB
+(4.00 GiB weights + 128 MiB initial KV + buffers/staging); the flat-KV reference
+was 5.15 GiB. This is not evidence of a leak; a long soak is still required.
 
 ### CLI benchmark peaks (RC.4 reference session)
 

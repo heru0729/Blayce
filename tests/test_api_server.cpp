@@ -7,6 +7,7 @@
 
 #include <cstdlib>
 #include <filesystem>
+#include <random>
 #include <string>
 
 #if defined(_WIN32)
@@ -114,6 +115,25 @@ TEST(ServerHttpTest, RejectsBadOrOversizedRequests)
     error.clear();
     EXPECT_FALSE(parse_http_request("NOPE / HTTP/1.1\r\n\r\n", 1024, parsed,
                                     error));
+}
+
+TEST(ServerHttpTest, RandomInputsDoNotCrash)
+{
+    std::mt19937 rng(0x4E455855U);
+    for (int iteration = 0; iteration < 1000; ++iteration) {
+        const std::size_t length = rng() % 256U;
+        std::string input;
+        input.resize(length);
+        for (char& c : input) {
+            c = static_cast<char>(rng() & 0xFFU);
+        }
+        HttpRequest request;
+        std::string error;
+        (void)parse_http_request(input, 1024, request, error);
+        error.clear();
+        (void)JsonValue::parse(input, error);
+    }
+    SUCCEED();
 }
 
 TEST(ServerHttpTest, SerializesResponse)

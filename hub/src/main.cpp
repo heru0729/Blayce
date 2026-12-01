@@ -133,6 +133,7 @@ enum ControlId : int {
     id_nav_hardware = 159,
     id_nav_benchmarks = 160,
     id_nav_settings = 161,
+    id_nav_toggle = 162,
 };
 
 std::wstring widen(const std::string& value)
@@ -536,10 +537,18 @@ private:
     void create_sidebar()
     {
         sidebar_brand_ = CreateWindowExW(
-            0, L"STATIC", L"NEXUS", WS_CHILD | WS_VISIBLE | SS_LEFT, 18, 18,
-            kSidebarWidth - 36, 30, hwnd_, nullptr, instance_, nullptr);
+            0, L"STATIC", L"NEXUS", WS_CHILD | WS_VISIBLE | SS_LEFT, 42, 18,
+            kSidebarWidth - 58, 30, hwnd_, nullptr, instance_, nullptr);
         SendMessageW(sidebar_brand_, WM_SETFONT,
                      reinterpret_cast<WPARAM>(heading_font_), TRUE);
+        sidebar_toggle_ = CreateWindowExW(
+            0, L"BUTTON", L"<<", WS_CHILD | WS_VISIBLE | WS_TABSTOP |
+                                     BS_PUSHBUTTON,
+            8, 18, 28, 24, hwnd_,
+            reinterpret_cast<HMENU>(static_cast<INT_PTR>(id_nav_toggle)),
+            instance_, nullptr);
+        SendMessageW(sidebar_toggle_, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(font_), TRUE);
 
         const wchar_t* labels[kTabCount] = {L"Chat", L"Models", L"Hardware",
                                             L"Benchmarks", L"Settings"};
@@ -864,15 +873,21 @@ private:
         }
         RECT client{};
         GetClientRect(hwnd_, &client);
-        MoveWindow(sidebar_brand_, 18, 18, kSidebarWidth - 36, 30, TRUE);
+        const int sidebar = sidebar_collapsed_ ? kSidebarCollapsedWidth
+                                               : kSidebarWidth;
+        ShowWindow(sidebar_brand_, sidebar_collapsed_ ? SW_HIDE : SW_SHOW);
+        MoveWindow(sidebar_brand_, 42, 18, sidebar - 58, 30, TRUE);
+        SetWindowTextW(sidebar_toggle_, sidebar_collapsed_ ? L">>" : L"<<");
         const wchar_t* labels[kTabCount] = {L"Chat", L"Models", L"Hardware",
                                             L"Benchmarks", L"Settings"};
+        const wchar_t* short_labels[kTabCount] = {L"C", L"M", L"H", L"B", L"S"};
         for (int i = 0; i < kTabCount; ++i) {
-            MoveWindow(nav_[i], 8, 72 + i * 46, kSidebarWidth - 16, 38, TRUE);
-            SetWindowTextW(nav_[i], labels[i]);
+            MoveWindow(nav_[i], 8, 72 + i * 46, sidebar - 16, 38, TRUE);
+            SetWindowTextW(nav_[i],
+                           sidebar_collapsed_ ? short_labels[i] : labels[i]);
         }
-        RECT page{kSidebarWidth + 16, 16,
-                  std::max<LONG>(kSidebarWidth + 220, client.right - 16),
+        RECT page{sidebar + 16, 16,
+                  std::max<LONG>(sidebar + 220, client.right - 16),
                   std::max<LONG>(240, client.bottom - 16)};
         const int width = page.right - page.left;
         const int height = page.bottom - page.top;
@@ -1867,9 +1882,12 @@ private:
             RECT client{};
             GetClientRect(hwnd_, &client);
             FillRect(dc, &client, background_brush_);
-            RECT sidebar{0, 0, kSidebarWidth, client.bottom};
+            const LONG sidebar_width = sidebar_collapsed_
+                                           ? kSidebarCollapsedWidth
+                                           : kSidebarWidth;
+            RECT sidebar{0, 0, sidebar_width, client.bottom};
             FillRect(dc, &sidebar, surface_brush_);
-            RECT divider{kSidebarWidth - 1, 0, kSidebarWidth, client.bottom};
+            RECT divider{sidebar_width - 1, 0, sidebar_width, client.bottom};
             HBRUSH border = CreateSolidBrush(kColorBorder);
             FillRect(dc, &divider, border);
             DeleteObject(border);
@@ -1961,6 +1979,13 @@ private:
             const int code = HIWORD(wparam);
             if (code == BN_CLICKED) {
                 switch (id) {
+                case id_nav_toggle:
+                    sidebar_collapsed_ = !sidebar_collapsed_;
+                    layout();
+                    RedrawWindow(hwnd_, nullptr, nullptr,
+                                 RDW_INVALIDATE | RDW_ALLCHILDREN |
+                                     RDW_UPDATENOW);
+                    return 0;
                 case id_nav_chat:
                     show_tab(tab_chat);
                     return 0;
@@ -2175,6 +2200,8 @@ private:
     HBRUSH background_brush_ = nullptr;
     HBRUSH surface_brush_ = nullptr;
     HWND sidebar_brand_ = nullptr;
+    HWND sidebar_toggle_ = nullptr;
+    bool sidebar_collapsed_ = false;
     std::array<HWND, kTabCount> nav_{};
     hub::Settings settings_;
     std::vector<hub::ModelEntry> models_;
