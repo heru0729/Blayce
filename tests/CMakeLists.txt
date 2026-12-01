@@ -24,6 +24,7 @@ add_executable(nexus_runtime_tests
     test_prefill.cpp
     test_multi_gpu.cpp
     test_memory_budget.cpp
+    test_path.cpp
     test_fuzz_smoke.cpp
 )
 

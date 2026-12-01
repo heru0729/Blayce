@@ -32,8 +32,8 @@ executed because this environment has no GitHub runner/remote configured.
 - Multi-GPU detection/planning exists; execution is not implemented.
 - Vulkan KV is paged (128-position default) with page reuse, post-generation
   trimming, and flat fallback.
-- API server supports SSE streaming; multi-client queues and TLS are not
-  implemented.
+- API server supports SSE streaming and a bounded client worker pool; no TLS
+  or parallel generations (Engine serializes).
 
 ## Models and tokenizers
 
@@ -59,7 +59,8 @@ New in this branch:
   `/v1/completions`, `/v1/chat/completions`.
 - SSE streaming is implemented for `stream=true` over the HTTP socket; direct
   `handle_request()` calls have no sink and still return 501.
-- Still single-connection/single-generation; no TLS or multi-client queue.
+- Bounded worker pool with HTTP 503 backpressure; still no TLS and generation
+  is serialized by the Engine.
 - The public Engine/SDK headers remain source-compatible; fields were added to
   `ProcessMemoryInfo` and `VulkanDeviceInfo` without removing existing fields.
 

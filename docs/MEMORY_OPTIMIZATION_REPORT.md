@@ -101,8 +101,8 @@ was 5.15 GiB. This is not evidence of a leak; a long soak is still required.
 - Full-GPU Mistral in flat KV mode keeps a 1.00 GiB KV cache even for short
   runs; paged KV is the default and reduces this to 128 MiB for short runs.
   This remains the largest avoidable VRAM allocation when paging is disabled.
-- The API server is single-threaded and holds one Engine; no per-request model
-  copies were observed.
+- The API server uses a bounded worker pool and holds one Engine; no per-request
+  model copies were observed. Generation is serialized by the Engine.
 - Native Hub transcript/history buffers are unbounded but were small in these
   tests; long-chat retention remains a risk.
 

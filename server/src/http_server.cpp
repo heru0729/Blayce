@@ -4,16 +4,20 @@
 
 #include "nexus/runtime/chat_template.h"
 #include "nexus/runtime/error.h"
+#include "nexus/runtime/path.h"
 #include "nexus/runtime/version.h"
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cctype>
+#include <condition_variable>
 #include <cstring>
 #include <ctime>
+#include <deque>
 #include <filesystem>
 #include <iomanip>
+#include <mutex>
 #include <sstream>
 #include <stdexcept>
 #include <thread>
@@ -250,6 +254,7 @@ std::string serialize_http_response(const HttpResponse& response)
     case 413: reason = "Payload Too Large"; break;
     case 500: reason = "Internal Server Error"; break;
     case 501: reason = "Not Implemented"; break;
+    case 503: reason = "Service Unavailable"; break;
     default: reason = "Error"; break;
     }
     std::ostringstream out;
@@ -292,6 +297,7 @@ struct ApiServer::Impl {
     bool start(std::string& error);
     void stop() noexcept;
     void accept_loop();
+    void worker_loop();
     void serve_client(SOCKET client);
     HttpResponse handle(const HttpRequest& request);
     bool parse_completion(const HttpRequest& request, bool chat, bool& stream,
@@ -308,6 +314,12 @@ struct ApiServer::Impl {
     Config settings;
     SOCKET listener = INVALID_SOCKET;
     std::thread accept_thread;
+    std::vector<std::thread> workers;
+    std::mutex queue_mutex;
+    std::condition_variable queue_cv;
+    std::deque<SOCKET> client_queue;
+    std::size_t active_workers = 0;
+    bool shutting_down = false;
     std::atomic<bool> running{false};
     std::uint16_t bound_port = 0;
     std::chrono::steady_clock::time_point started_at;
@@ -379,7 +391,20 @@ bool ApiServer::Impl::start(std::string& error)
         return false;
     }
     started_at = std::chrono::steady_clock::now();
+    {
+        std::lock_guard lock(queue_mutex);
+        shutting_down = false;
+        client_queue.clear();
+        active_workers = 0;
+    }
+    if (settings.worker_threads == 0) {
+        settings.worker_threads = 1;
+    }
     running.store(true);
+    workers.reserve(settings.worker_threads);
+    for (std::size_t i = 0; i < settings.worker_threads; ++i) {
+        workers.emplace_back([this]() { worker_loop(); });
+    }
     accept_thread = std::thread([this]() { accept_loop(); });
     return true;
 }
@@ -393,9 +418,25 @@ void ApiServer::Impl::stop() noexcept
         closesocket(listener);
         listener = INVALID_SOCKET;
     }
+    std::deque<SOCKET> pending;
+    {
+        std::lock_guard lock(queue_mutex);
+        shutting_down = true;
+        pending.swap(client_queue);
+    }
+    queue_cv.notify_all();
+    for (SOCKET client : pending) {
+        closesocket(client);
+    }
     if (accept_thread.joinable()) {
         accept_thread.join();
     }
+    for (auto& worker : workers) {
+        if (worker.joinable()) {
+            worker.join();
+        }
+    }
+    workers.clear();
     WSACleanup();
 }
 
@@ -413,8 +454,51 @@ void ApiServer::Impl::accept_loop()
             }
             continue;
         }
+        bool accepted = false;
+        {
+            std::lock_guard lock(queue_mutex);
+            const std::size_t capacity =
+                settings.worker_threads + settings.max_queue;
+            if (!shutting_down &&
+                active_workers + client_queue.size() < capacity) {
+                client_queue.push_back(client);
+                accepted = true;
+            }
+        }
+        if (!accepted) {
+            (void)send_all(
+                client,
+                serialize_http_response(
+                    json_error(503, "server is at its client limit")));
+            closesocket(client);
+            continue;
+        }
+        queue_cv.notify_one();
+    }
+}
+
+void ApiServer::Impl::worker_loop()
+{
+    for (;;) {
+        SOCKET client = INVALID_SOCKET;
+        {
+            std::unique_lock lock(queue_mutex);
+            queue_cv.wait(lock, [this]() {
+                return shutting_down || !client_queue.empty();
+            });
+            if (shutting_down && client_queue.empty()) {
+                return;
+            }
+            client = client_queue.front();
+            client_queue.pop_front();
+            ++active_workers;
+        }
         serve_client(client);
         closesocket(client);
+        {
+            std::lock_guard lock(queue_mutex);
+            --active_workers;
+        }
     }
 }
 
@@ -505,8 +589,9 @@ bool ApiServer::Impl::authorized(const HttpRequest& request) const
 
 std::string ApiServer::Impl::model_id() const
 {
-    std::filesystem::path path(model_path);
-    std::string id = path.filename().string();
+    const std::filesystem::path path =
+        nexus::runtime::path_from_utf8(model_path);
+    std::string id = nexus::runtime::path_to_utf8(path.filename());
     if (id.empty()) {
         id = "nexus-model";
     }
@@ -811,7 +896,7 @@ bool ApiServer::Impl::handle_streaming(const HttpRequest& request,
 
     const std::string headers =
         "HTTP/1.1 200 OK\r\n"
-        "Content-Type: text/event-stream\r\n"
+        "Content-Type: text/event-stream; charset=utf-8\r\n"
         "Cache-Control: no-store\r\n"
         "Connection: close\r\n"
         "\r\n";

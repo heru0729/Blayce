@@ -40,8 +40,8 @@ TinyLlama Q4_K_M (3 generated tokens, full Vulkan, context 512).
 ## API server overhead
 
 The API server runs the same Engine synchronously. It adds HTTP parsing and JSON
-serialization but no model copy. It is single-connection/single-generation; it
-is not a throughput server. No multi-client benchmark is claimed.
+serialization but no model copy. Generation is serialized; a bounded worker
+pool serves health/API clients and returns 503 under backpressure.
 
 TinyLlama Q4_K_M, full Vulkan, context 512, 16 generated tokens, one
 `/v1/completions` request:

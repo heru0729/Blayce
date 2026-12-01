@@ -32,6 +32,10 @@
 - SSE streaming for `/v1/completions` and `/v1/chat/completions`
   (`stream=true`), with final `[DONE]`, usage frame, and client-disconnect
   cancellation. Direct in-process `handle_request()` remains non-streaming.
+- Bounded API client pool (`--workers`, `--max-queue`) with HTTP 503
+  backpressure; generation remains serialized by the Engine.
+- UTF-8/wide-argv path handling for CLI and API Server, including Japanese and
+  space-containing model paths, plus a public `path_from_utf8` SDK helper.
 - VRAM budget cap (`MemoryBudgetOptions::vram_bytes`, `--vram-budget-mib`),
   process-wide GPU reservation ledger shared by all Engines, and automatic
   CPU fallback when a reservation or Vulkan allocation fails.

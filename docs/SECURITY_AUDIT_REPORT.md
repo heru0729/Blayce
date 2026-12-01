@@ -62,12 +62,12 @@ Tests:
 
 - API server has no TLS; LAN use should be limited to trusted networks.
 - API key is a pre-shared secret, not per-user authentication.
-- No rate limiting or concurrent-request limit; one slow generation blocks the
-  single connection loop.
+- No rate limiting; a bounded worker pool and client queue provide
+  concurrency/backpressure, and generation is serialized by the Engine.
 - No CORS policy (local desktop use only).
 - No external audit, code signing, or Windows Defender/AppLocker validation.
-- Unicode CLI model paths still fail on Windows (ANSI argv) — a usability and
-  potential path-handling defect.
+- Unicode CLI and server model paths are handled through wide argv/UTF-8 path
+  conversion; Japanese/space path smoke tests passed.
 - Hub UI file-dialog import/delete paths are not automated.
 
 ## Conclusion

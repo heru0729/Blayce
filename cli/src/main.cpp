@@ -6,6 +6,7 @@
 #include "nexus/runtime/gguf.h"
 #include "nexus/runtime/multi_gpu.h"
 #include "nexus/runtime/ops.h"
+#include "nexus/runtime/path.h"
 #include "nexus/runtime/registry.h"
 #include "nexus/runtime/system.h"
 #include "nexus/runtime/version.h"
@@ -31,6 +32,11 @@
 #include <thread>
 #include <vector>
 
+#if defined(_WIN32)
+#include <windows.h>
+#include <shellapi.h>
+#endif
+
 #ifndef NEXUS_VERSION_STRING
 #define NEXUS_VERSION_STRING "1.1.0-dev"
 #endif
@@ -39,6 +45,26 @@ namespace fs = std::filesystem;
 using namespace nexus::runtime;
 
 namespace {
+
+#if defined(_WIN32)
+std::string narrow_utf8(std::wstring_view text)
+{
+    if (text.empty()) {
+        return {};
+    }
+    const int length = WideCharToMultiByte(
+        CP_UTF8, WC_ERR_INVALID_CHARS, text.data(),
+        static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
+    if (length <= 0) {
+        return {};
+    }
+    std::string result(static_cast<std::size_t>(length), '\0');
+    WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.data(),
+                        static_cast<int>(text.size()), result.data(), length,
+                        nullptr, nullptr);
+    return result;
+}
+#endif
 
 constexpr std::string_view kCliVersion = NEXUS_VERSION_STRING;
 
@@ -567,7 +593,7 @@ int models_list(int argc, char** argv)
 {
     fs::path directory = default_models_directory();
     if (argc >= 1) {
-        directory = argv[0];
+        directory = path_from_utf8(argv[0]);
     }
     if (!fs::exists(directory)) {
         std::cerr << "Models directory does not exist: " << directory.string() << '\n'
@@ -615,10 +641,10 @@ int models_list(int argc, char** argv)
 
 int models_info(const std::string& file_argument, bool show_tensors)
 {
-    const fs::path path = file_argument;
+    const fs::path path = path_from_utf8(file_argument);
     const GgufFileInfo info = GgufParser::inspect(path);
 
-    std::cout << "File: " << path.string() << '\n'
+    std::cout << "File: " << path_to_utf8(path) << '\n'
               << "GGUF version: " << info.version << '\n'
               << "File size: " << human_bytes(info.file_size) << '\n'
               << "Alignment: " << info.alignment << '\n'
@@ -682,7 +708,7 @@ int models_info(const std::string& file_argument, bool show_tensors)
 
 int models_verify(const std::string& file_argument, bool checksum)
 {
-    const fs::path path = file_argument;
+    const fs::path path = path_from_utf8(file_argument);
     auto model = GgufModel::open(path);
 
     std::uint64_t storage_bytes = 0;
@@ -729,7 +755,7 @@ int generate_command(int argc, char** argv)
         std::cerr << "generate requires a model path\n";
         return 2;
     }
-    const fs::path model_path = argv[0];
+    const fs::path model_path = path_from_utf8(argv[0]);
     std::string prompt;
     bool prompt_set = false;
     bool stream_output = true;
@@ -920,7 +946,7 @@ int benchmark_command(int argc, char** argv)
         std::cerr << "benchmark requires a model path\n";
         return 2;
     }
-    const fs::path model_path = argv[0];
+    const fs::path model_path = path_from_utf8(argv[0]);
     std::string prompt = "Once upon a time";
     EngineOptions engine_options;
     std::uint32_t max_new_tokens = 64;
@@ -1284,9 +1310,9 @@ int run(int argc, char** argv)
                 std::cerr << "models import requires a source .gguf path\n";
                 return 2;
             }
-            const fs::path source = argv[3];
+            const fs::path source = path_from_utf8(argv[3]);
             const fs::path directory = argc >= 5
-                                           ? fs::path(argv[4])
+                                           ? path_from_utf8(argv[4])
                                            : default_models_directory();
             std::error_code ec;
             fs::create_directories(directory, ec);
@@ -1364,9 +1390,7 @@ int run(int argc, char** argv)
     return 2;
 }
 
-} // namespace
-
-int main(int argc, char** argv)
+int run_guarded(int argc, char** argv)
 {
     try {
         return run(argc, argv);
@@ -1377,4 +1401,32 @@ int main(int argc, char** argv)
         std::cerr << "unexpected error: " << error.what() << '\n';
         return 1;
     }
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+#if defined(_WIN32)
+    SetConsoleOutputCP(CP_UTF8);
+    SetConsoleCP(CP_UTF8);
+    int wide_argc = 0;
+    LPWSTR* wide_argv = CommandLineToArgvW(GetCommandLineW(), &wide_argc);
+    if (wide_argv != nullptr) {
+        std::vector<std::string> storage;
+        storage.reserve(static_cast<std::size_t>(wide_argc));
+        for (int i = 0; i < wide_argc; ++i) {
+            storage.push_back(narrow_utf8(wide_argv[i]));
+        }
+        LocalFree(wide_argv);
+        std::vector<char*> pointers;
+        pointers.reserve(storage.size());
+        for (auto& argument : storage) {
+            pointers.push_back(argument.data());
+        }
+        return run_guarded(static_cast<int>(pointers.size()),
+                           pointers.data());
+    }
+#endif
+    return run_guarded(argc, argv);
 }

@@ -22,7 +22,7 @@ struct HttpRequest {
 
 struct HttpResponse {
     int status = 200;
-    std::string content_type = "application/json";
+    std::string content_type = "application/json; charset=utf-8";
     std::string body;
 };
 
@@ -44,6 +44,10 @@ public:
         bool allow_insecure_lan = false;
         std::size_t max_body_bytes = 1024 * 1024;
         std::uint32_t request_timeout_ms = 120000;
+        // Bounded client pool. Requests waiting for a worker are rejected with
+        // HTTP 503 once max_queue is reached.
+        std::size_t worker_threads = 4;
+        std::size_t max_queue = 16;
     };
 
     // The Engine must outlive the server. Only one generation runs at a time;

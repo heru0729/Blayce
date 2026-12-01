@@ -13,8 +13,8 @@ Priority: P0 release-blocking, P1 important, P2 planned, P3 low.
 | TD-06 | P1 | Transcript unbounded EDIT + per-token messages | Long-chat memory/latency | Coalesce tokens, cap/rotate transcript, virtual view |
 | TD-07 | P1 | Three Vulkan device selectors | Budget/device mismatch | Shared device selection with UUID |
 | TD-08 | P3 | No cross-process GPU budget | In-process ledger covers Engines; other processes are invisible | Platform GPU telemetry / external scheduler |
-| TD-09 | P1 | API server single-threaded | One client blocks others | Bounded queue/worker pool after Engine concurrency work |
-| TD-10 | P2 | SSE streaming lacks multi-client backpressure | Single client blocks others; no bounded queue | Add worker pool/queue after Engine concurrency |
+| TD-09 | P1 | API Server is single-threaded | Concurrent health requests and bounded SSE/generation are supported, but Engine serializes generation |
+| TD-10 | P2 | No TLS | LAN API traffic is plaintext | Add TLS or a documented reverse proxy |
 | TD-11 | P1 | No GPT-2/Qwen/Gemma tokenizer/graph | Model compatibility limited | Tokenizer + architecture tests per model |
 | TD-12 | P1 | Unicode CLI paths fail | Non-ASCII paths unusable | wmain/wide path refactor |
 | TD-13 | P2 | Settings rename not fully atomic | Rare settings loss | temp + ReplaceFile/rename retry |

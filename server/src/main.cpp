@@ -2,22 +2,46 @@
 
 #include "nexus/runtime/engine.h"
 #include "nexus/runtime/error.h"
+#include "nexus/runtime/path.h"
 #include "nexus/runtime/version.h"
 
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <iostream>
 #include <string>
 #include <thread>
+#include <vector>
 
 #if defined(_WIN32)
 #include <windows.h>
+#include <shellapi.h>
 #endif
 
 namespace {
 
 std::atomic<bool> g_stop{false};
+
+#if defined(_WIN32)
+std::string narrow_utf8(std::wstring_view text)
+{
+    if (text.empty()) {
+        return {};
+    }
+    const int length = WideCharToMultiByte(
+        CP_UTF8, WC_ERR_INVALID_CHARS, text.data(),
+        static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
+    if (length <= 0) {
+        return {};
+    }
+    std::string result(static_cast<std::size_t>(length), '\0');
+    WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.data(),
+                        static_cast<int>(text.size()), result.data(), length,
+                        nullptr, nullptr);
+    return result;
+}
+#endif
 
 #if defined(_WIN32)
 BOOL WINAPI console_handler(DWORD type)
@@ -42,7 +66,7 @@ std::string require_value(int argc, char** argv, int& index,
 
 } // namespace
 
-int main(int argc, char** argv)
+int server_main(int argc, char** argv)
 {
     try {
         std::string model;
@@ -50,6 +74,8 @@ int main(int argc, char** argv)
         std::uint16_t port = 8080;
         std::string api_key;
         bool allow_insecure_lan = false;
+        std::size_t config_workers = 4;
+        std::size_t config_max_queue = 16;
         nexus::runtime::EngineOptions options;
         options.threads = 8;
         options.context_length = 0;
@@ -79,6 +105,12 @@ int main(int argc, char** argv)
                     std::stoul(require_value(argc, argv, i, option)));
             } else if (option == "--prefill-batch") {
                 options.prefill_batch_size = static_cast<std::uint32_t>(
+                    std::stoul(require_value(argc, argv, i, option)));
+            } else if (option == "--workers") {
+                config_workers = static_cast<std::size_t>(
+                    std::stoul(require_value(argc, argv, i, option)));
+            } else if (option == "--max-queue") {
+                config_max_queue = static_cast<std::size_t>(
                     std::stoul(require_value(argc, argv, i, option)));
             } else if (option == "--backend") {
                 const std::string backend =
@@ -110,10 +142,12 @@ int main(int argc, char** argv)
                     << "  --threads N              CPU threads\n"
                     << "  --gpu-layers N           0=auto\n"
                     << "  --prefill-batch N        default Runtime value\n"
+                    << "  --workers N              client worker threads (default 4)\n"
+                    << "  --max-queue N            queued clients per pool (default 16)\n"
                     << "  --backend cpu|vulkan|auto\n\n"
                     << "Endpoints: GET /health, GET /v1/models, GET /v1/node,\n"
                     << "POST /v1/completions, POST /v1/chat/completions.\n"
-                    << "Streaming responses are not implemented (stream=false).\n";
+                    << "Streaming: set stream=true for text/event-stream SSE.\n";
                 return 0;
             } else {
                 throw std::runtime_error("unknown option " + option);
@@ -125,7 +159,8 @@ int main(int argc, char** argv)
         }
 
         std::cout << "Loading model: " << model << '\n';
-        auto engine = nexus::runtime::Engine::load(model, options);
+        auto engine = nexus::runtime::Engine::load(
+            nexus::runtime::path_from_utf8(model), options);
         nexus::runtime::EngineInfo info = engine->info();
         std::cout << "Backend: " << info.backend_name << '\n';
         if (!info.gpu_name.empty()) {
@@ -138,6 +173,8 @@ int main(int argc, char** argv)
         config.port = port;
         config.api_key = api_key;
         config.allow_insecure_lan = allow_insecure_lan;
+        config.worker_threads = config_workers;
+        config.max_queue = config_max_queue;
         nexus::server::ApiServer server(*engine, model, config);
         std::string error;
         if (!server.start(error)) {
@@ -168,4 +205,30 @@ int main(int argc, char** argv)
         std::cerr << "error: " << error.what() << '\n';
         return 1;
     }
+}
+
+int main(int argc, char** argv)
+{
+#if defined(_WIN32)
+    SetConsoleOutputCP(CP_UTF8);
+    SetConsoleCP(CP_UTF8);
+    int wide_argc = 0;
+    LPWSTR* wide_argv = CommandLineToArgvW(GetCommandLineW(), &wide_argc);
+    if (wide_argv != nullptr) {
+        std::vector<std::string> storage;
+        storage.reserve(static_cast<std::size_t>(wide_argc));
+        for (int i = 0; i < wide_argc; ++i) {
+            storage.push_back(narrow_utf8(wide_argv[i]));
+        }
+        LocalFree(wide_argv);
+        std::vector<char*> pointers;
+        pointers.reserve(storage.size());
+        for (auto& argument : storage) {
+            pointers.push_back(argument.data());
+        }
+        return server_main(static_cast<int>(pointers.size()),
+                           pointers.data());
+    }
+#endif
+    return server_main(argc, argv);
 }

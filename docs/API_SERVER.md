@@ -69,7 +69,10 @@ curl.exe -N http://127.0.0.1:8080/v1/completions `
 - 1 MiB request body by default (configurable in `ApiServer::Config`).
 - 64 KiB headers, 8 KiB request line.
 - `Transfer-Encoding` is rejected.
-- Single connection/generation at a time; Engine serializes generation.
+- Bounded worker pool: 4 workers and 16 queued clients per worker by default
+  (`--workers`, `--max-queue`). Excess connections receive HTTP 503.
+- Generation is serialized by the Engine; health/models/node requests can be
+  served concurrently. No multi-generation parallelism or TLS.
 - No TLS, rate limiting, or per-user authentication.
 
 This is a local-first API foundation, not a production internet-facing service.

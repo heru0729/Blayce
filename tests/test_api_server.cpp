@@ -9,6 +9,8 @@
 #include <filesystem>
 #include <random>
 #include <string>
+#include <thread>
+#include <vector>
 
 #if defined(_WIN32)
 #include <winsock2.h>
@@ -336,6 +338,46 @@ TEST(ServerSocketTest, StreamsSseCompletionOverLoopback)
     EXPECT_NE(response.find("data: "), std::string::npos);
     EXPECT_NE(response.find("data: [DONE]"), std::string::npos);
     EXPECT_EQ(response.find("Content-Length:"), std::string::npos);
+}
+
+TEST(ServerSocketTest, ServesConcurrentHealthClients)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 32;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    ApiServer::Config config;
+    config.host = "127.0.0.1";
+    config.port = 0;
+    config.request_timeout_ms = 5000;
+    config.worker_threads = 4;
+    config.max_queue = 4;
+    ApiServer server(*engine, model.string(), config);
+    std::string error;
+    ASSERT_TRUE(server.start(error)) << error;
+    const std::uint16_t port = server.port();
+
+    std::vector<std::string> responses(8);
+    std::vector<std::thread> clients;
+    for (std::size_t i = 0; i < responses.size(); ++i) {
+        clients.emplace_back([port, &responses, i]() {
+            responses[i] = http_roundtrip(
+                port, "GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        });
+    }
+    for (auto& client : clients) {
+        client.join();
+    }
+    server.stop();
+    for (const auto& response : responses) {
+        EXPECT_NE(response.find("HTTP/1.1 200 OK"), std::string::npos)
+            << response;
+    }
 }
 
 TEST(ServerSocketTest, ServesHealthOverLoopback)
