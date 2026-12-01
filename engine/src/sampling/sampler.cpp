@@ -235,6 +235,12 @@ void Sampler::reseed(std::uint64_t seed)
     rng_.seed(seed);
 }
 
+double Sampler::next_uniform()
+{
+    std::uniform_real_distribution<double> distribution(0.0, 1.0);
+    return distribution(rng_);
+}
+
 std::int32_t Sampler::sample(std::span<const float> logits,
                              std::span<const std::int32_t> history)
 {
@@ -245,8 +251,7 @@ std::int32_t Sampler::sample(std::span<const float> logits,
             probabilities.begin());
     }
 
-    std::uniform_real_distribution<double> distribution(0.0, 1.0);
-    const double target = distribution(rng_);
+    const double target = next_uniform();
     double cumulative = 0.0;
     for (std::size_t i = 0; i < probabilities.size(); ++i) {
         if (probabilities[i] <= 0.0F) {

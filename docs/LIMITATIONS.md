@@ -1,4 +1,4 @@
-# Known Limitations (1.0.0-rc.2)
+# Known Limitations (1.0.0-rc.3)
 
 This list is intentionally blunt. A missing item must not be presented as
 working in UI, CLI output, documentation, or release notes.
@@ -10,8 +10,8 @@ working in UI, CLI output, documentation, or release notes.
   (SentencePiece BPE with scores/token_type) are accepted.
 - CPU inference supports F32 and directly-computed Q8_0, Q4_0, Q4_1, Q5_0,
   Q5_1, Q4_K, Q5_K, Q6_K matmul weights.
-- GPU inference accepts the same formats but expands quantized tensors to F32
-  during upload; GPU storage is not quantized.
+- GPU inference accepts the same formats and stores packed quantized weights;
+  F32 tensors use the F32 path.
 - Normalization tensors must be F32. F16/BF16/Q8_1 inference, Q2_K/Q3_K/Q8_K,
   IQ and TQ are not supported.
 - Bias tensors, unexpected extra tensors (for example `rope_freqs.weight`),
@@ -38,21 +38,24 @@ working in UI, CLI output, documentation, or release notes.
   AVX2 kernels on some formats (see the benchmark report).
 - Vulkan now decodes Q4_0/Q4_1/Q5_0/Q5_1/Q8_0/Q4_K/Q5_K/Q6_K directly from
   packed GGUF blocks. F32 tensors still use the F32/transposed path.
-- GPU attention is limited to context 4096 by shared-memory score storage.
-- GPU quantized GEMV is M=1; batched prefill/quantized GEMM, Flash Attention,
-  Paged KV and GPU sampling are not implemented.
+- Vulkan Flash Attention uses tiled online softmax; context 8192 was validated.
+  The legacy attention fallback is limited to context 4096 by shared memory.
+- Batched prefill is implemented for CPU and Vulkan. GPU KV remains flat and
+  preallocated; paged KV is CPU-only. GPU sampling supports vocab <= 32768 and
+  top-k 1-128, otherwise CPU sampling is used.
 - CUDA/HIP/Intel GPU kernels do not exist in this build.
 - GPU matmul/GEMV uses a bandwidth-oriented reference kernel, not a tiled
   high-throughput GEMM. The 512³ reference shader measured 313 GFLOP/s, far
   below the hardware peak.
-- No activation quantization, no Flash Attention, no fused attention/FFN beyond
-  the single SiLU-mul fusion.
+- No activation quantization and no fused attention/FFN beyond the single
+  SiLU-mul fusion. Vulkan attention is Flash-style tiled online softmax.
 
 ## Model loading / memory
 
 - GGUF weights are mmap-backed and read-only. CPU inference does not copy the
   whole model.
-- CPU KV cache is F32 and allocated for the full context/layer count.
+- CPU KV cache is F32 and paged; pages are allocated on demand and reused
+  across generations. GPU KV is F32 and fully preallocated for the context.
 - GPU weights and GPU KV cache are device-local F32. Full-GPU memory is roughly
   `4 * parameter_count` plus KV cache and staging.
 - Full GPU is practical only when the F32 model fits in the usable VRAM budget
@@ -67,12 +70,13 @@ working in UI, CLI output, documentation, or release notes.
 ## Vulkan / GPU
 
 - Vulkan is optional at build time and loaded dynamically at runtime.
-- GPU attention limits context to 4096 positions and `head_dim` to 128.
-- Prompt tokens are processed one at a time; there is no batched prefill.
-  Prompt throughput is faster than CPU but not representative of a batched
-  implementation.
-- Sampling, tokenization, and scheduling stay on the CPU. GPU logits are copied
-  back every token.
+- GPU attention supports `head_dim` up to 128; context 8192 was validated with
+  Flash Attention.
+- Prompt prefill is batched on CPU and Vulkan. The Vulkan prefill path supports
+  full-GPU execution; hybrid prefill remains token-by-token for CPU layers.
+- Tokenization and scheduling stay on the CPU. GPU sampling keeps logits on the
+  device and reads back an 8-byte result; CPU sampling fallback still copies
+  logits once per token.
 - Full GPU runs all layers on one device. Hybrid is a simple first-N-layer
   split, not a tuned per-node placement or automatic profiling.
 - No GPU timestamp per-op profiler; timings are whole-token wall-clock.
@@ -138,7 +142,8 @@ working in UI, CLI output, documentation, or release notes.
 - No ASAN/Valgrind run in this environment.
 - No long-duration thermal soak. Mistral 7B completed 256 tokens on GPU; CPU
   context 16384 was loaded/generated.
-- GPU context is limited to 4096; CPU long context works.
+- Vulkan KV is flat and fully preallocated; CPU KV is paged. GPU context 8192
+  was validated; CPU long context works.
 - CPU temperature is not reported; no supported sensor API is wired.
 - Windows 11 x64 is the primary target; Linux/macOS are untested.
 

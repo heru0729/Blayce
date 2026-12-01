@@ -1,4 +1,4 @@
-# NEXUS Support Matrix (1.0.0-rc.2)
+# NEXUS Support Matrix (1.0.0-rc.3)
 
 This matrix reflects code paths that exist and are tested. Anything not listed
 is unsupported, even if a future build might enable it.
@@ -165,7 +165,7 @@ Not implemented in the CLI:
 
 ## NEXUS Hub (separate GUI)
 
-Implemented in 1.0.0-rc.2:
+Implemented in 1.0.0-rc.3:
 
 - native Win32 app linking Runtime directly, no localhost server
 - Chat: model/backend/GPU-layer/thread/context/sampling controls, async
@@ -184,7 +184,8 @@ Hub limitations:
 - one active conversation; no conversation browser
 - direct-URL downloads only; no model catalog/search
 - no theme switcher, localization or auto-update
-- no GPU quantized weights/batched prefill (Runtime limitations)
+- Hub does not expose batched-prefill tuning or GPU sampler diagnostics
+- Hub exposes no KV-page or GPU-transfer statistics controls
 
 ## Tested models
 

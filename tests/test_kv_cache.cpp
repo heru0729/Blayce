@@ -210,3 +210,20 @@ TEST(KVCacheTest, RejectsInvalidPageConfiguration)
     EXPECT_THROW(clamped.write(0, 4, row, row), Error);
     EXPECT_THROW(clamped.key_page(0, 1), Error);
 }
+
+TEST(KVCacheTest, ExceptionsDoNotLeakPages)
+{
+    MemoryPool pool(64);
+    {
+        KVCache cache(1, 1, 2, 8, pool, 4);
+        const std::array<float, 2> row{1.0F, 2.0F};
+        cache.write(0, 0, row.data(), row.data());
+        EXPECT_GT(pool.stats().live_bytes, 0U);
+        EXPECT_THROW(cache.write(0, 8, row.data(), row.data()), Error);
+        EXPECT_THROW(cache.set_length(9), Error);
+        EXPECT_NO_THROW(cache.write(0, 5, row.data(), row.data()));
+        EXPECT_EQ(cache.page_stats().allocated_pages, 2U);
+    }
+    EXPECT_EQ(pool.stats().live_allocations, 0U);
+    EXPECT_EQ(pool.stats().live_bytes, 0U);
+}

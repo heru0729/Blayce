@@ -24,6 +24,10 @@ add_executable(nexus_runtime_tests
     test_prefill.cpp
 )
 
+if(TARGET nexus_volk)
+    target_sources(nexus_runtime_tests PRIVATE test_gpu_sampling.cpp)
+endif()
+
 target_link_libraries(nexus_runtime_tests
     PRIVATE
         NEXUS::Runtime

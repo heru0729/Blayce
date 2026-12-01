@@ -37,6 +37,11 @@ public:
     std::int32_t sample(std::span<const float> logits,
                         std::span<const std::int32_t> history);
 
+    // Draws one uniform in [0, 1) from the sampler RNG. GPU sampling uses this
+    // so that the random stream is identical to the CPU sampler's: sample()
+    // consumes exactly one uniform for non-greedy decoding.
+    double next_uniform();
+
 private:
     SamplingParams params_;
     std::mt19937_64 rng_;

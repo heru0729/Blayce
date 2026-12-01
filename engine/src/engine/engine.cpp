@@ -197,7 +197,6 @@ struct Engine::Impl {
     std::uint32_t gpu_layers = 0;
     bool gpu_has_head = false;
     std::vector<float> gpu_hidden;
-    std::vector<float> gpu_logits;
     std::vector<float> gpu_prefill_hidden;
 
     MemoryPool workspace_pool{64};
@@ -209,8 +208,10 @@ struct Engine::Impl {
     bool parse_special_tokens = true;
     std::mutex generation_mutex;
 
-    const Tensor& forward(std::int32_t token, std::uint32_t position)
+    const Tensor& forward(std::int32_t token, std::uint32_t position,
+                          bool read_gpu_logits = true)
     {
+        (void)read_gpu_logits;
 #if defined(NEXUS_HAS_VULKAN)
         if (gpu && gpu_layers != 0) {
             const auto& config = model->config();
@@ -218,21 +219,24 @@ struct Engine::Impl {
             std::memcpy(gpu_hidden.data(), workspace.x.f32_data(),
                         gpu_hidden.size() * sizeof(float));
             std::string gpu_error;
+            if (gpu_has_head) {
+                if (!gpu->forward_token_full(gpu_hidden.data(), position, true,
+                                             gpu_error)) {
+                    fail(ErrorCode::internal,
+                         "Vulkan forward failed: " + gpu_error);
+                }
+                if (read_gpu_logits &&
+                    !gpu->read_logits(workspace.logits.f32_data(), gpu_error)) {
+                    fail(ErrorCode::internal,
+                         "Vulkan logits readback failed: " + gpu_error);
+                }
+                cache->set_length(position + 1);
+                return workspace.logits;
+            }
             if (!gpu->forward_layers(gpu_hidden.data(), 0, gpu_layers,
                                      position, gpu_hidden.data(), gpu_error)) {
                 fail(ErrorCode::internal,
                      "Vulkan forward failed: " + gpu_error);
-            }
-            if (gpu_has_head) {
-                if (!gpu->forward_head(gpu_hidden.data(), gpu_logits.data(),
-                                       gpu_error)) {
-                    fail(ErrorCode::internal,
-                         "Vulkan output head failed: " + gpu_error);
-                }
-                std::memcpy(workspace.logits.f32_data(), gpu_logits.data(),
-                            gpu_logits.size() * sizeof(float));
-                cache->set_length(position + 1);
-                return workspace.logits;
             }
             std::memcpy(workspace.x.f32_data(), gpu_hidden.data(),
                         gpu_hidden.size() * sizeof(float));
@@ -404,9 +408,6 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
                     impl.gpu_layers = selected_layers;
                     impl.gpu_has_head = include_head;
                     impl.gpu_hidden.assign(config.embedding_length, 0.0F);
-                    if (include_head) {
-                        impl.gpu_logits.assign(config.vocabulary_size, 0.0F);
-                    }
                     impl.info.gpu_name = impl.gpu->info().device;
                     impl.info.gpu_layers = selected_layers;
                     impl.info.gpu_weight_bytes =
@@ -415,6 +416,10 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
                         impl.gpu->info().kv_cache_bytes;
                     impl.info.gpu_allocated_bytes =
                         impl.gpu->info().allocated_bytes;
+                    impl.info.gpu_uploaded_bytes =
+                        impl.gpu->info().uploaded_bytes;
+                    impl.info.gpu_downloaded_bytes =
+                        impl.gpu->info().downloaded_bytes;
                     if (include_head) {
                         impl.info.backend_name =
                             "NEXUS Vulkan Backend (full GPU)";
@@ -529,6 +534,44 @@ GenerationResult Engine::generate(std::string_view prompt,
     const auto start = Clock::now();
 
     Sampler sampler(config.sampling); // validates sampling settings
+    const auto gpu_sampling_supported = [&]() {
+#if defined(NEXUS_HAS_VULKAN)
+        const auto& sampling = config.sampling;
+        if (!impl_->gpu || !impl_->gpu_has_head ||
+            impl_->gpu_layers != impl_->model->config().layer_count ||
+            impl_->model->config().vocabulary_size > 32768U ||
+            !impl_->gpu->sampling_available()) {
+            return false;
+        }
+        if (sampling.repetition_penalty != 1.0F &&
+            sampling.repetition_last_n != 0) {
+            return false;
+        }
+        if (sampling.temperature <= 0.0F) {
+            return true;
+        }
+        return sampling.top_k > 0 && sampling.top_k <= 128;
+#else
+        (void)config;
+        return false;
+#endif
+    }();
+    const auto gpu_sample = [&](std::int32_t& token) {
+#if defined(NEXUS_HAS_VULKAN)
+        const bool greedy = config.sampling.temperature <= 0.0F;
+        const float target =
+            greedy ? 0.0F : static_cast<float>(sampler.next_uniform());
+        std::string gpu_error;
+        if (!impl_->gpu->sample_logits(
+                config.sampling.temperature, config.sampling.top_k,
+                config.sampling.top_p, target, greedy, token, gpu_error)) {
+            fail(ErrorCode::internal, "Vulkan sampling failed: " + gpu_error);
+        }
+#else
+        (void)token;
+        fail(ErrorCode::internal, "Vulkan sampling is unavailable");
+#endif
+    };
     std::vector<std::int32_t> prompt_tokens;
     const auto tokenize_start = Clock::now();
     prompt_tokens = impl_->tokenizer->encode(
@@ -574,26 +617,24 @@ GenerationResult Engine::generate(std::string_view prompt,
             if (!impl_->gpu->forward_prefill_layers(
                     impl_->gpu_prefill_hidden.data(),
                     static_cast<std::uint32_t>(count),
-                    static_cast<std::uint32_t>(offset),
-                    impl_->gpu_prefill_hidden.data(), gpu_error)) {
+                    static_cast<std::uint32_t>(offset), nullptr, false,
+                    gpu_error)) {
                 fail(ErrorCode::internal,
                      "Vulkan batched prefill failed: " + gpu_error);
             }
             offset += count;
             if (offset == prompt_tokens.size()) {
-                std::memcpy(impl_->gpu_hidden.data(),
-                            impl_->gpu_prefill_hidden.data() +
-                                (count - 1) * hidden,
-                            hidden * sizeof(float));
-                if (!impl_->gpu->forward_head(impl_->gpu_hidden.data(),
-                                              impl_->gpu_logits.data(),
-                                              gpu_error)) {
+                if (!impl_->gpu->forward_head_from_batch(
+                        static_cast<std::uint32_t>(count - 1), gpu_error)) {
                     fail(ErrorCode::internal,
                          "Vulkan output head failed: " + gpu_error);
                 }
-                std::memcpy(impl_->workspace.logits.f32_data(),
-                            impl_->gpu_logits.data(),
-                            impl_->gpu_logits.size() * sizeof(float));
+                if (!gpu_sampling_supported &&
+                    !impl_->gpu->read_logits(
+                        impl_->workspace.logits.f32_data(), gpu_error)) {
+                    fail(ErrorCode::internal,
+                         "Vulkan logits readback failed: " + gpu_error);
+                }
                 impl_->cache->set_length(
                     static_cast<std::uint32_t>(prompt_tokens.size()));
                 logits = &impl_->workspace.logits;
@@ -620,7 +661,8 @@ GenerationResult Engine::generate(std::string_view prompt,
     } else {
         for (std::size_t i = 0; i < prompt_tokens.size(); ++i) {
             logits = &impl_->forward(
-                prompt_tokens[i], static_cast<std::uint32_t>(i));
+                prompt_tokens[i], static_cast<std::uint32_t>(i),
+                !gpu_sampling_supported);
         }
     }
     const auto prefill_end = Clock::now();
@@ -629,8 +671,14 @@ GenerationResult Engine::generate(std::string_view prompt,
     const auto history_span = [&history]() {
         return std::span<const std::int32_t>(history.data(), history.size());
     };
-    std::int32_t next_token = sampler.sample(
-        std::span<const float>(logits->f32_data(), logits->numel()), history_span());
+    std::int32_t next_token = 0;
+    if (gpu_sampling_supported) {
+        gpu_sample(next_token);
+    } else {
+        next_token = sampler.sample(
+            std::span<const float>(logits->f32_data(), logits->numel()),
+            history_span());
+    }
     const auto first_sample_end = Clock::now();
 
     GenerationResult result;
@@ -729,11 +777,16 @@ GenerationResult Engine::generate(std::string_view prompt,
         if (position >= cache.capacity()) {
             fail(ErrorCode::internal, "generation exceeded context capacity");
         }
-        logits = &impl_->forward(next_token, position);
+        logits = &impl_->forward(next_token, position,
+                                 !gpu_sampling_supported);
         ++position;
-        next_token = sampler.sample(
-            std::span<const float>(logits->f32_data(), logits->numel()),
-            history_span());
+        if (gpu_sampling_supported) {
+            gpu_sample(next_token);
+        } else {
+            next_token = sampler.sample(
+                std::span<const float>(logits->f32_data(), logits->numel()),
+                history_span());
+        }
     }
 
     const auto end = Clock::now();
@@ -755,6 +808,12 @@ GenerationResult Engine::generate(std::string_view prompt,
     impl_->info.kv_page_reuses = kv_pages.reuse_count;
     impl_->info.kv_internal_fragmentation_slots =
         kv_pages.internal_fragmentation_slots;
+#if defined(NEXUS_HAS_VULKAN)
+    if (impl_->gpu) {
+        impl_->info.gpu_uploaded_bytes = impl_->gpu->info().uploaded_bytes;
+        impl_->info.gpu_downloaded_bytes = impl_->gpu->info().downloaded_bytes;
+    }
+#endif
     return result;
 }
 

@@ -102,11 +102,21 @@ struct PushCount {
     std::uint32_t n;
 };
 
+struct PushSample {
+    std::uint32_t vocab;
+    std::uint32_t top_k;
+    std::uint32_t greedy;
+    float temperature;
+    float top_p;
+    float target;
+};
+
 static_assert(sizeof(PushGemv) == 8);
 static_assert(sizeof(PushRmsNorm) == 8);
 static_assert(sizeof(PushRope) == 20);
 static_assert(sizeof(PushAttention) == 28);
 static_assert(sizeof(PushCount) == 4);
+static_assert(sizeof(PushSample) == 24);
 
 bool has_compute_queue(VkPhysicalDevice physical, std::uint32_t& family)
 {
@@ -172,6 +182,7 @@ struct GpuLlama::Impl {
     VkPipeline rope_batch_pipeline = VK_NULL_HANDLE;
     VkPipeline add_pipeline = VK_NULL_HANDLE;
     VkPipeline silu_mul_pipeline = VK_NULL_HANDLE;
+    VkPipeline sampling_pipeline = VK_NULL_HANDLE;
 
     GpuLlamaInfo info;
 
@@ -206,6 +217,7 @@ struct GpuLlama::Impl {
     GpuBuffer logits;
     GpuBuffer staging;
     GpuBuffer dummy;
+    GpuBuffer sampling_result;
     GpuBuffer batch_x;
     GpuBuffer batch_h;
     GpuBuffer batch_q;
@@ -321,11 +333,30 @@ struct GpuLlama::Impl {
     bool forward_layers(const float* input, std::uint32_t layer_begin,
                         std::uint32_t layer_end, std::uint32_t position,
                         float* output, std::string& error);
+    bool forward_token_full(const float* input, std::uint32_t position,
+                            bool produce_logits, std::string& error);
+    bool forward_head_from_batch(std::uint32_t row, std::string& error);
+    bool read_logits(float* output, std::string& error);
+    bool record_layers(std::uint32_t layer_begin, std::uint32_t layer_end,
+                       std::uint32_t position, std::string& error);
+    bool record_head(std::string& error);
     bool forward_head(const float* input, float* logits_output,
                       std::string& error);
+    bool sample_logits(float temperature, std::int32_t top_k, float top_p,
+                       float target, bool greedy, std::int32_t& token,
+                       std::string& error);
+    bool sampling_available() const
+    {
+        return sampling_pipeline != VK_NULL_HANDLE &&
+               sampling_result.buffer != VK_NULL_HANDLE;
+    }
+    bool sample_host_logits(const float* values, std::uint32_t count,
+                            float temperature, std::int32_t top_k,
+                            float top_p, float target, bool greedy,
+                            std::int32_t& token, std::string& error);
     bool forward_prefill_layers(const float* input, std::uint32_t token_count,
                                 std::uint32_t start_position, float* output,
-                                std::string& error);
+                                bool download_output, std::string& error);
 
     void destroy();
 };
@@ -684,6 +715,12 @@ bool GpuLlama::Impl::create_pipelines(std::string& error)
                          shaders::kAttentionFlashBatchSpvWordCount,
                          flash_attention_batch_pipeline, error)) {
         return false;
+    }
+    std::string sampling_error;
+    if (!create_pipeline(shaders::kSamplingSpv,
+                         shaders::kSamplingSpvWordCount, sampling_pipeline,
+                         sampling_error)) {
+        sampling_pipeline = VK_NULL_HANDLE;
     }
     return true;
 }
@@ -1140,6 +1177,11 @@ bool GpuLlama::Impl::initialize(const LlamaModel& model,
         !upload_weights(model, include_output_head, error)) {
         return false;
     }
+    if (sampling_pipeline != VK_NULL_HANDLE &&
+        !create_buffer(sampling_result, 2U * sizeof(std::uint32_t),
+                       VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true, error)) {
+        return false;
+    }
     if (!ensure_staging(VkDeviceSize(32) * 1024 * 1024, error)) {
         return false;
     }
@@ -1293,16 +1335,11 @@ bool GpuLlama::Impl::silu_mul_batch(const GpuBuffer& gate_buffer,
                            {gate_buffer.buffer, up_buffer.buffer, output.buffer},
                            &push, sizeof(push), (elements + 255) / 256, error);
 }
-bool GpuLlama::Impl::forward_layers(const float* input,
-                                    std::uint32_t layer_begin,
-                                    std::uint32_t layer_end,
-                                    std::uint32_t position, float* output,
-                                    std::string& error)
+bool GpuLlama::Impl::record_layers(std::uint32_t layer_begin,
+                                   std::uint32_t layer_end,
+                                   std::uint32_t position,
+                                   std::string& error)
 {
-    if (input == nullptr || output == nullptr) {
-        error = "GPU forward received a null host pointer";
-        return false;
-    }
     if (layer_begin >= layer_end || layer_end > layer_count) {
         error = "GPU layer range is invalid";
         return false;
@@ -1311,20 +1348,7 @@ bool GpuLlama::Impl::forward_layers(const float* input,
         error = "GPU forward position exceeds context";
         return false;
     }
-    const VkDeviceSize hidden_bytes = VkDeviceSize(hidden) * sizeof(float);
     const VkDeviceSize kv_bytes = VkDeviceSize(kv_dim) * sizeof(float);
-    if (!ensure_staging(std::max<VkDeviceSize>(hidden_bytes, kv_bytes), error)) {
-        return false;
-    }
-    std::memcpy(staging.mapped, input, static_cast<std::size_t>(hidden_bytes));
-    if (!begin_commands(error)) {
-        return false;
-    }
-    record_copy(staging.buffer, x.buffer, hidden_bytes, 0, 0);
-    record_barrier(VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
-                   VK_PIPELINE_STAGE_TRANSFER_BIT,
-                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
-
     for (std::uint32_t layer = layer_begin; layer < layer_end; ++layer) {
         const auto& weights = layers[layer];
         if (!rms_norm(x, weights.attn_norm, h, error) ||
@@ -1359,6 +1383,55 @@ bool GpuLlama::Impl::forward_layers(const float* input,
             return false;
         }
     }
+    return true;
+}
+
+bool GpuLlama::Impl::record_head(std::string& error)
+{
+    if (!has_output_head) {
+        error = "GPU output head was not initialized";
+        return false;
+    }
+    return rms_norm(x, output_norm, h, error) &&
+           gemv(h, output_weight, logits, vocabulary, hidden, error);
+}
+
+bool GpuLlama::Impl::forward_layers(const float* input,
+                                    std::uint32_t layer_begin,
+                                    std::uint32_t layer_end,
+                                    std::uint32_t position, float* output,
+                                    std::string& error)
+{
+    if (input == nullptr || output == nullptr) {
+        error = "GPU forward received a null host pointer";
+        return false;
+    }
+    if (layer_begin >= layer_end || layer_end > layer_count) {
+        error = "GPU layer range is invalid";
+        return false;
+    }
+    if (position >= context) {
+        error = "GPU forward position exceeds context";
+        return false;
+    }
+    const VkDeviceSize hidden_bytes = VkDeviceSize(hidden) * sizeof(float);
+    const VkDeviceSize kv_bytes = VkDeviceSize(kv_dim) * sizeof(float);
+    if (!ensure_staging(std::max<VkDeviceSize>(hidden_bytes, kv_bytes), error)) {
+        return false;
+    }
+    std::memcpy(staging.mapped, input, static_cast<std::size_t>(hidden_bytes));
+    info.uploaded_bytes += hidden_bytes;
+    if (!begin_commands(error)) {
+        return false;
+    }
+    record_copy(staging.buffer, x.buffer, hidden_bytes, 0, 0);
+    record_barrier(VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
+                   VK_PIPELINE_STAGE_TRANSFER_BIT,
+                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+
+    if (!record_layers(layer_begin, layer_end, position, error)) {
+        return false;
+    }
 
     record_barrier(VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
                    VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
@@ -1370,15 +1443,112 @@ bool GpuLlama::Impl::forward_layers(const float* input,
         return false;
     }
     std::memcpy(output, staging.mapped, static_cast<std::size_t>(hidden_bytes));
+    info.downloaded_bytes += hidden_bytes;
+    return true;
+}
+
+bool GpuLlama::Impl::forward_token_full(const float* input,
+                                        std::uint32_t position,
+                                        bool produce_logits,
+                                        std::string& error)
+{
+    if (input == nullptr) {
+        error = "GPU token forward received a null host pointer";
+        return false;
+    }
+    if (position >= context) {
+        error = "GPU forward position exceeds context";
+        return false;
+    }
+    if (produce_logits && !has_output_head) {
+        error = "GPU output head was not initialized";
+        return false;
+    }
+    const VkDeviceSize hidden_bytes = VkDeviceSize(hidden) * sizeof(float);
+    if (!ensure_staging(hidden_bytes, error)) {
+        return false;
+    }
+    std::memcpy(staging.mapped, input, static_cast<std::size_t>(hidden_bytes));
+    info.uploaded_bytes += hidden_bytes;
+    if (!begin_commands(error)) {
+        return false;
+    }
+    record_copy(staging.buffer, x.buffer, hidden_bytes, 0, 0);
+    record_barrier(VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
+                   VK_PIPELINE_STAGE_TRANSFER_BIT,
+                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+    if (!record_layers(0, layer_count, position, error)) {
+        return false;
+    }
+    if (produce_logits && !record_head(error)) {
+        return false;
+    }
+    record_barrier(VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_HOST_READ_BIT,
+                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                   VK_PIPELINE_STAGE_HOST_BIT);
+    return submit_commands(error);
+}
+
+bool GpuLlama::Impl::forward_head_from_batch(std::uint32_t row,
+                                             std::string& error)
+{
+    if (!has_output_head) {
+        error = "GPU output head was not initialized";
+        return false;
+    }
+    if (prefill_batch_capacity == 0 || row >= prefill_batch_capacity) {
+        error = "GPU batch head row is out of range";
+        return false;
+    }
+    const VkDeviceSize hidden_bytes = VkDeviceSize(hidden) * sizeof(float);
+    if (!begin_commands(error)) {
+        return false;
+    }
+    record_copy(batch_x.buffer, x.buffer, hidden_bytes,
+                VkDeviceSize(row) * hidden * sizeof(float), 0);
+    record_barrier(VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
+                   VK_PIPELINE_STAGE_TRANSFER_BIT,
+                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+    if (!record_head(error)) {
+        return false;
+    }
+    record_barrier(VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_HOST_READ_BIT,
+                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                   VK_PIPELINE_STAGE_HOST_BIT);
+    return submit_commands(error);
+}
+
+bool GpuLlama::Impl::read_logits(float* output, std::string& error)
+{
+    if (output == nullptr || logits.buffer == VK_NULL_HANDLE) {
+        error = "GPU logits readback requires a valid buffer";
+        return false;
+    }
+    const VkDeviceSize logits_bytes = VkDeviceSize(vocabulary) * sizeof(float);
+    if (!ensure_staging(logits_bytes, error)) {
+        return false;
+    }
+    if (!begin_commands(error)) {
+        return false;
+    }
+    record_copy(logits.buffer, staging.buffer, logits_bytes, 0, 0);
+    record_barrier(VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_HOST_READ_BIT,
+                   VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT);
+    if (!submit_commands(error)) {
+        return false;
+    }
+    std::memcpy(output, staging.mapped, static_cast<std::size_t>(logits_bytes));
+    info.downloaded_bytes += logits_bytes;
     return true;
 }
 
 bool GpuLlama::Impl::forward_prefill_layers(const float* input,
                                             std::uint32_t token_count,
                                             std::uint32_t start_position,
-                                            float* output, std::string& error)
+                                            float* output, bool download_output,
+                                            std::string& error)
 {
-    if (input == nullptr || output == nullptr) {
+    if (input == nullptr || (download_output && output == nullptr)) {
         error = "GPU prefill received a null host pointer";
         return false;
     }
@@ -1403,6 +1573,7 @@ bool GpuLlama::Impl::forward_prefill_layers(const float* input,
         return false;
     }
     std::memcpy(staging.mapped, input, static_cast<std::size_t>(hidden_bytes));
+    info.uploaded_bytes += hidden_bytes;
     if (!begin_commands(error)) {
         return false;
     }
@@ -1464,16 +1635,23 @@ bool GpuLlama::Impl::forward_prefill_layers(const float* input,
         }
     }
 
-    record_barrier(VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
-                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-                   VK_PIPELINE_STAGE_TRANSFER_BIT);
-    record_copy(batch_x.buffer, staging.buffer, hidden_bytes, 0, 0);
-    record_barrier(VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_HOST_READ_BIT,
-                   VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT);
+    if (download_output) {
+        record_barrier(VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
+                       VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                       VK_PIPELINE_STAGE_TRANSFER_BIT);
+        record_copy(batch_x.buffer, staging.buffer, hidden_bytes, 0, 0);
+        record_barrier(VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_HOST_READ_BIT,
+                       VK_PIPELINE_STAGE_TRANSFER_BIT,
+                       VK_PIPELINE_STAGE_HOST_BIT);
+    }
     if (!submit_commands(error)) {
         return false;
     }
-    std::memcpy(output, staging.mapped, static_cast<std::size_t>(hidden_bytes));
+    if (download_output) {
+        std::memcpy(output, staging.mapped,
+                    static_cast<std::size_t>(hidden_bytes));
+        info.downloaded_bytes += hidden_bytes;
+    }
     return true;
 }
 bool GpuLlama::Impl::forward_head(const float* input, float* logits_output,
@@ -1493,6 +1671,7 @@ bool GpuLlama::Impl::forward_head(const float* input, float* logits_output,
         return false;
     }
     std::memcpy(staging.mapped, input, static_cast<std::size_t>(hidden_bytes));
+    info.uploaded_bytes += hidden_bytes;
     if (!begin_commands(error)) {
         return false;
     }
@@ -1500,8 +1679,7 @@ bool GpuLlama::Impl::forward_head(const float* input, float* logits_output,
     record_barrier(VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
                    VK_PIPELINE_STAGE_TRANSFER_BIT,
                    VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
-    if (!rms_norm(x, output_norm, h, error) ||
-        !gemv(h, output_weight, logits, vocabulary, hidden, error)) {
+    if (!record_head(error)) {
         return false;
     }
     record_barrier(VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
@@ -1515,7 +1693,98 @@ bool GpuLlama::Impl::forward_head(const float* input, float* logits_output,
     }
     std::memcpy(logits_output, staging.mapped,
                 static_cast<std::size_t>(logits_bytes));
+    info.downloaded_bytes += logits_bytes;
     return true;
+}
+
+bool GpuLlama::Impl::sample_logits(float temperature, std::int32_t top_k,
+                                   float top_p, float target, bool greedy,
+                                   std::int32_t& token, std::string& error)
+{
+    if (sampling_pipeline == VK_NULL_HANDLE ||
+        sampling_result.buffer == VK_NULL_HANDLE) {
+        error = "GPU sampling is unavailable";
+        return false;
+    }
+    if (sampling_result.mapped == nullptr) {
+        error = "GPU sampling result buffer is not host-visible";
+        return false;
+    }
+    if (logits.buffer == VK_NULL_HANDLE || vocabulary == 0) {
+        error = "GPU sampling has no logits buffer";
+        return false;
+    }
+    if (vocabulary > 32768U ||
+        (!greedy && (top_k <= 0 || top_k > 128))) {
+        error = "GPU sampling supports top_k in [1, 128] and vocab <= 32768";
+        return false;
+    }
+    const PushSample push{vocabulary, static_cast<std::uint32_t>(top_k),
+                          greedy ? 1U : 0U, temperature, top_p, target};
+    if (!begin_commands(error)) {
+        return false;
+    }
+    if (!record_dispatch(sampling_pipeline,
+                         {logits.buffer, sampling_result.buffer, dummy.buffer},
+                         &push, sizeof(push), 1, error)) {
+        return false;
+    }
+    record_barrier(VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_HOST_READ_BIT,
+                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                   VK_PIPELINE_STAGE_HOST_BIT);
+    if (!submit_commands(error)) {
+        return false;
+    }
+    const auto* output =
+        static_cast<const std::uint32_t*>(sampling_result.mapped);
+    info.downloaded_bytes += 2U * sizeof(std::uint32_t);
+    const std::uint32_t status = output[1];
+    if (status != 0U) {
+        error = "GPU sampling rejected logits (status " +
+                std::to_string(status) + ")";
+        return false;
+    }
+    if (output[0] >= vocabulary) {
+        error = "GPU sampling produced an out-of-range token";
+        return false;
+    }
+    token = static_cast<std::int32_t>(output[0]);
+    return true;
+}
+
+bool GpuLlama::Impl::sample_host_logits(const float* values,
+                                        std::uint32_t count, float temperature,
+                                        std::int32_t top_k, float top_p,
+                                        float target, bool greedy,
+                                        std::int32_t& token,
+                                        std::string& error)
+{
+    if (values == nullptr || count != vocabulary) {
+        error = "GPU host sampling requires exactly vocabulary logits";
+        return false;
+    }
+    if (logits.buffer == VK_NULL_HANDLE) {
+        error = "GPU logits buffer is unavailable";
+        return false;
+    }
+    const VkDeviceSize logits_bytes = VkDeviceSize(vocabulary) * sizeof(float);
+    if (!ensure_staging(logits_bytes, error)) {
+        return false;
+    }
+    std::memcpy(staging.mapped, values, static_cast<std::size_t>(logits_bytes));
+    info.uploaded_bytes += logits_bytes;
+    if (!begin_commands(error)) {
+        return false;
+    }
+    record_copy(staging.buffer, logits.buffer, logits_bytes, 0, 0);
+    record_barrier(VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
+                   VK_PIPELINE_STAGE_TRANSFER_BIT,
+                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+    if (!submit_commands(error)) {
+        return false;
+    }
+    return sample_logits(temperature, top_k, top_p, target, greedy, token,
+                         error);
 }
 
 void GpuLlama::Impl::destroy()
@@ -1553,6 +1822,7 @@ void GpuLlama::Impl::destroy()
         destroy_buffer(logits);
         destroy_buffer(staging);
         destroy_buffer(dummy);
+        destroy_buffer(sampling_result);
         destroy_buffer(batch_x);
         destroy_buffer(batch_h);
         destroy_buffer(batch_q);
@@ -1595,6 +1865,9 @@ void GpuLlama::Impl::destroy()
         }
         if (silu_mul_pipeline != VK_NULL_HANDLE) {
             vkDestroyPipeline(device, silu_mul_pipeline, nullptr);
+        }
+        if (sampling_pipeline != VK_NULL_HANDLE) {
+            vkDestroyPipeline(device, sampling_pipeline, nullptr);
         }
         if (descriptor_pool != VK_NULL_HANDLE) {
             vkDestroyDescriptorPool(device, descriptor_pool, nullptr);
@@ -1664,13 +1937,52 @@ bool GpuLlama::forward_head(const float* input, float* logits,
     return impl_->forward_head(input, logits, error);
 }
 
+bool GpuLlama::forward_token_full(const float* input, std::uint32_t position,
+                                  bool produce_logits, std::string& error)
+{
+    return impl_->forward_token_full(input, position, produce_logits, error);
+}
+
+bool GpuLlama::forward_head_from_batch(std::uint32_t row, std::string& error)
+{
+    return impl_->forward_head_from_batch(row, error);
+}
+
+bool GpuLlama::read_logits(float* output, std::string& error)
+{
+    return impl_->read_logits(output, error);
+}
+
 bool GpuLlama::forward_prefill_layers(const float* input,
                                       std::uint32_t token_count,
                                       std::uint32_t start_position,
-                                      float* output, std::string& error)
+                                      float* output, bool download_output,
+                                      std::string& error)
 {
     return impl_->forward_prefill_layers(input, token_count, start_position,
-                                         output, error);
+                                         output, download_output, error);
+}
+
+bool GpuLlama::sample_logits(float temperature, std::int32_t top_k, float top_p,
+                             float target, bool greedy, std::int32_t& token,
+                             std::string& error)
+{
+    return impl_->sample_logits(temperature, top_k, top_p, target, greedy,
+                                token, error);
+}
+
+bool GpuLlama::sampling_available() const
+{
+    return impl_->sampling_available();
+}
+
+bool GpuLlama::sample_host_logits(const float* values, std::uint32_t count,
+                                  float temperature, std::int32_t top_k,
+                                  float top_p, float target, bool greedy,
+                                  std::int32_t& token, std::string& error)
+{
+    return impl_->sample_host_logits(values, count, temperature, top_k, top_p,
+                                     target, greedy, token, error);
 }
 
 std::uint64_t GpuLlama::estimate_layer_bytes(const LlamaModel& model,

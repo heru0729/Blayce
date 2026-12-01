@@ -93,6 +93,8 @@ struct EngineInfo {
     std::uint64_t gpu_weight_bytes = 0;
     std::uint64_t gpu_kv_cache_bytes = 0;
     std::uint64_t gpu_allocated_bytes = 0;
+    std::uint64_t gpu_uploaded_bytes = 0;
+    std::uint64_t gpu_downloaded_bytes = 0;
 };
 
 struct GenerationConfig {

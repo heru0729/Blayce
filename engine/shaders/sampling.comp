@@ -1,0 +1,262 @@
+#version 450
+
+// GPU sampling for one vocabulary slice. A single workgroup performs greedy
+// argmax or temperature + top-k + top-p sampling with a caller-provided
+// uniform. Logits are converted to probabilities in place (non-greedy); the
+// selected token id is written to the output buffer.
+layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0) buffer Logits { float logits[]; };
+layout(binding = 1) writeonly buffer Out {
+    uint token;
+    uint status;
+} result;
+
+layout(push_constant) uniform Push {
+    uint vocab;
+    uint top_k;
+    uint greedy;
+    float temperature;
+    float top_p;
+    float target;
+} pc;
+
+const uint kMaskWords = 1024u; // supports up to 32768 tokens
+const uint kMaxTopK = 128u;
+
+shared float s_prob[256];
+shared uint s_idx[256];
+shared uint s_mask[kMaskWords];
+shared float s_top_prob[kMaxTopK];
+shared uint s_top_idx[kMaxTopK];
+shared uint s_status;
+shared uint s_finite;
+
+void reduce_pair(inout float value, inout uint index)
+{
+    const uint tid = gl_LocalInvocationID.x;
+    s_prob[tid] = value;
+    s_idx[tid] = index;
+    barrier();
+    for (uint stride = 128u; stride > 0u; stride >>= 1u) {
+        if (tid < stride) {
+            const float other_prob = s_prob[tid + stride];
+            const uint other_idx = s_idx[tid + stride];
+            if (other_prob > s_prob[tid] ||
+                (other_prob == s_prob[tid] && other_idx < s_idx[tid])) {
+                s_prob[tid] = other_prob;
+                s_idx[tid] = other_idx;
+            }
+        }
+        barrier();
+    }
+    value = s_prob[0];
+    index = s_idx[0];
+}
+
+float reduce_sum(float value)
+{
+    const uint tid = gl_LocalInvocationID.x;
+    s_prob[tid] = value;
+    barrier();
+    for (uint stride = 128u; stride > 0u; stride >>= 1u) {
+        if (tid < stride) {
+            s_prob[tid] += s_prob[tid + stride];
+        }
+        barrier();
+    }
+    return s_prob[0];
+}
+
+bool mask_contains(uint index)
+{
+    return (s_mask[index >> 5u] & (1u << (index & 31u))) != 0u;
+}
+
+void mark_index(uint index)
+{
+    s_mask[index >> 5u] |= (1u << (index & 31u));
+}
+
+void main()
+{
+    const uint tid = gl_LocalInvocationID.x;
+    const uint vocab = pc.vocab;
+    if (tid == 0u) {
+        s_status = 0u;
+        s_finite = 0u;
+    }
+    for (uint i = tid; i < kMaskWords; i += 256u) {
+        s_mask[i] = 0u;
+    }
+    barrier();
+
+    if (vocab == 0u || vocab > kMaskWords * 32u) {
+        if (tid == 0u) {
+            result.token = 0u;
+            result.status = 3u; // unsupported vocabulary size
+        }
+        return;
+    }
+
+    // Validate logits and find the maximum. Lower token ids win ties, matching
+    // std::max_element on the CPU.
+    float best = -3.402823466e+38;
+    uint best_index = vocab;
+    for (uint i = tid; i < vocab; i += 256u) {
+        const float value = logits[i];
+        if (isnan(value) || (isinf(value) && value > 0.0f)) {
+            atomicOr(s_status, 1u);
+        }
+        if (!isnan(value) && !isinf(value)) {
+            atomicOr(s_finite, 1u);
+        }
+        if (!isnan(value) &&
+            (value > best || (value == best && i < best_index))) {
+            best = value;
+            best_index = i;
+        }
+    }
+    reduce_pair(best, best_index);
+    barrier();
+    if (s_status != 0u || s_finite == 0u || best_index >= vocab) {
+        if (tid == 0u) {
+            result.token = 0u;
+            result.status = 1u; // invalid logits
+        }
+        return;
+    }
+    const float max_value = s_prob[0];
+
+    if (pc.greedy != 0u) {
+        if (tid == 0u) {
+            result.token = s_idx[0];
+            result.status = 0u;
+        }
+        return;
+    }
+
+    if (!(pc.temperature > 0.0f)) {
+        if (tid == 0u) {
+            result.token = 0u;
+            result.status = 2u; // invalid distribution
+        }
+        return;
+    }
+
+    float local_sum = 0.0f;
+    for (uint i = tid; i < vocab; i += 256u) {
+        const float value = logits[i];
+        local_sum += exp((value - max_value) / pc.temperature);
+    }
+    const float total = reduce_sum(local_sum);
+    barrier();
+    if (!(total > 0.0f) || isinf(total)) {
+        if (tid == 0u) {
+            result.token = 0u;
+            result.status = 2u;
+        }
+        return;
+    }
+    for (uint i = tid; i < vocab; i += 256u) {
+        const float value = logits[i];
+        logits[i] = exp((value - max_value) / pc.temperature) / total;
+    }
+    barrier();
+
+    uint keep = min(pc.top_k, vocab);
+    if (keep == 0u || keep > kMaxTopK) {
+        if (tid == 0u) {
+            result.token = 0u;
+            result.status = 3u;
+        }
+        return;
+    }
+
+    // Extract the top-k entries in descending probability order. Equal
+    // probabilities resolve to the lower token id, matching the CPU sort.
+    for (uint rank = 0u; rank < keep; ++rank) {
+        float local_best = -1.0f;
+        uint local_index = vocab;
+        for (uint i = tid; i < vocab; i += 256u) {
+            if (mask_contains(i)) {
+                continue;
+            }
+            const float probability = logits[i];
+            if (probability > local_best ||
+                (probability == local_best && i < local_index)) {
+                local_best = probability;
+                local_index = i;
+            }
+        }
+        reduce_pair(local_best, local_index);
+        barrier();
+        if (tid == 0u) {
+            const uint winner = s_idx[0];
+            s_top_prob[rank] = s_prob[0];
+            s_top_idx[rank] = winner;
+            if (winner < vocab) {
+                mark_index(winner);
+            }
+        }
+        barrier();
+    }
+
+    if (tid != 0u) {
+        return;
+    }
+
+    // Apply top-p over the ranked entries, then renormalize the survivors.
+    if (pc.top_p < 1.0f) {
+        float cumulative = 0.0f;
+        uint survivors = 0u;
+        for (uint i = 0u; i < keep; ++i) {
+            cumulative += s_top_prob[i];
+            if (cumulative >= pc.top_p) {
+                survivors = i + 1u;
+                break;
+            }
+        }
+        if (survivors == 0u) {
+            survivors = 1u;
+        }
+        keep = survivors;
+    }
+
+    float kept_total = 0.0f;
+    for (uint i = 0u; i < keep; ++i) {
+        kept_total += s_top_prob[i];
+    }
+    if (!(kept_total > 0.0f) || isinf(kept_total)) {
+        result.token = 0u;
+        result.status = 2u;
+        return;
+    }
+
+    // The CPU scans probabilities in ascending token-id order, so sort the
+    // surviving entries by index before applying the uniform threshold.
+    for (uint i = 1u; i < keep; ++i) {
+        const float saved_prob = s_top_prob[i];
+        const uint saved_index = s_top_idx[i];
+        uint j = i;
+        while (j > 0u && s_top_idx[j - 1u] > saved_index) {
+            s_top_prob[j] = s_top_prob[j - 1u];
+            s_top_idx[j] = s_top_idx[j - 1u];
+            --j;
+        }
+        s_top_prob[j] = saved_prob;
+        s_top_idx[j] = saved_index;
+    }
+
+    uint chosen = s_top_idx[keep - 1u];
+    float cumulative = 0.0f;
+    for (uint i = 0u; i < keep; ++i) {
+        cumulative += s_top_prob[i] / kept_total;
+        if (pc.target < cumulative) {
+            chosen = s_top_idx[i];
+            break;
+        }
+    }
+    result.token = chosen;
+    result.status = 0u;
+}

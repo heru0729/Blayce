@@ -1,18 +1,18 @@
 # NEXUS Project Progress
 
 Last updated: 2026-12-01
-Version: 1.0.0-rc.2
+Version: 1.0.0-rc.3
 Release status: **Release Candidate** (not official 1.0.0; unvalidated vendors
 remain).
 
 ## Current phase
 
-**Phase 18 — NEXUS 1.0.0 Release Candidate: COMPLETE.**
+**Phase 14 — Inference acceleration: COMPLETE (AMD CPU/Vulkan scope).**
 
-Phases 11–13 and 17 have real validated results on AMD CPU/GPU. Phases 14–16
-are partial. Phase 15 (multi-GPU) is not implemented/validated because the
-machine has one GPU. NVIDIA/Intel GPU, CUDA, HIP/ROCm and ARM64 are not
-available, so no cross-vendor claim is made.
+Phases 11–14 and 17 have real validated results on AMD CPU/GPU. Phase 16 is
+partial and Phase 15 (multi-GPU) is not implemented because the machine has one
+GPU. NVIDIA/Intel GPU, CUDA, HIP/ROCm and ARM64 are not available, so no
+cross-vendor claim is made.
 
 ## RC.1 quality verification
 
@@ -36,11 +36,11 @@ fresh/upgrade/uninstall with model/user-data preservation. Full report:
 | 11 GPU quantized | COMPLETE (Vulkan) | direct Q4_0/Q4_1/Q5_0/Q5_1/Q8_0/Q4_K/Q5_K/Q6_K GEMV |
 | 12 large models / vendors | PARTIAL | Mistral 7B CPU/GPU, 16K CPU; no NVIDIA/Intel/ARM |
 | 13 tokenizer / chat templates | PARTIAL | Mistral/ChatML/Llama3/Gemma formatting; SentencePiece only |
-| 14 acceleration | PARTIAL | quantized GPU GEMV; no batched prefill/Flash/Paged KV |
+| 14 acceleration | COMPLETE (AMD) | batched prefill, Flash Attention, paged CPU KV, GPU sampling, transfer reduction |
 | 15 multi-GPU | NOT IMPLEMENTED | one GPU only; no fake claim |
 | 16 optimization/stability | PARTIAL | 7B 256-token, memory/VRAM measured; no ASAN/soak |
 | 17 security/license/QA | COMPLETE (scope) | URL validation, clamps, SHA-256, MIT license, tests |
-| 18 productization | RC COMPLETE | RC installer/SDK/docs/build validation |
+| 18 productization | RC.3 COMPLETE | RC installer/SDK/docs/build validation |
 
 ## Phase 11 evidence
 
@@ -63,7 +63,8 @@ Mistral-7B-Instruct-v0.3 Q4_K_M (Apache-2.0, 4.37 GB):
 - Raw 32-token completion matched llama.cpp exactly.
 - 256-token GPU generation completed.
 - CPU context 8192/16384 loaded and generated.
-- GPU context remains limited to 4096 by attention shared memory.
+- GPU context 8192 validated with Flash Attention; Vulkan KV remains a flat
+  preallocated buffer.
 - No NVIDIA/Intel/ARM/3B/8B/14B validation.
 
 ## Phase 13 evidence
@@ -76,20 +77,37 @@ Mistral-7B-Instruct-v0.3 Q4_K_M (Apache-2.0, 4.37 GB):
   20 tokens.
 - GPT-2 BPE / tiktoken-family tokenizers are not implemented.
 
+## Phase 14 evidence
+
+- CPU and Vulkan batched prefill; sequential-output parity on TinyLlama,
+  stories15M Q4_0, and F32 test models.
+- Vulkan Flash Attention online-softmax kernels; TinyLlama/Mistral greedy
+  outputs unchanged, Mistral context 8192 executed.
+- CPU paged KV: lazy pages, free-list reuse, fragmentation/exception tests;
+  112 positions used 4.81 MiB (TinyLlama/512) and 28.00 MiB (Mistral/4096) vs
+  22.00 MiB and 1.00 GiB capacity.
+- GPU sampling matches the CPU sampler on identical logits; greedy CPU/Vulkan
+  output is token-identical.
+- Full-GPU transfer path: GPU sampling readback 512 B vs 7.81 MiB for CPU
+  sampling on a 64-token TinyLlama run.
+- Measured: TinyLlama Vulkan 64 tok 115.17→128.49 tok/s; Mistral 19.95→20.52;
+  TinyLlama 338-token Vulkan prefill 118.33→201.53 tok/s; Mistral 20.14→25.69.
+- Vulkan KV remains flat and preallocated; GPU KV paging is not claimed.
+
 ## Tests and builds
 
-- Vulkan build: **159/159 tests passed**, ~35–44 s with real models.
-- CPU-only build: 159 tests, 0 failed, 8 Vulkan/GPU tests skipped
-  (151 passed / 8 skipped).
-- Added: GPU quantized formats, chat-template formatting/detection, backend
-  registry.
-- Existing 155 tests remain.
+- Vulkan build: **174/174 tests passed** (RC.3 clean build).
+- CPU-only build: **172/172 tests passed**; Vulkan-specific tests are not built.
+- Added: batched-prefill parity, Flash Attention, paged KV allocation/reuse/
+  exception tests, GPU sampler parity, RC.3 regression coverage.
 
 ## RC artifact
 
 ```text
-dist\NEXUS-1.0.0-rc.2-Setup.exe
+dist\NEXUS-1.0.0-rc.3-Setup.exe
+dist\NEXUS-1.0.0-rc.3-SDK.zip
 SHA-256: recorded in dist\SHA256SUMS.txt
+release\rc2\  (RC.2 Setup/SDK preserved unchanged)
 ```
 
 Installer silently installed/uninstalled; offline verification passed.
@@ -126,18 +144,22 @@ are implemented. Unavailable backends report reasons and are not selectable.
 - GPU context limit 4096; CPU long context works.
 - GPU F32 weights path still exists for F32 tensors; quantized weights use
   packed storage.
-- No batched prefill, Flash Attention, Paged KV, GPU sampling.
+- Vulkan KV cache is flat; paged KV is CPU-only.
+- GPU sampling falls back to CPU for vocab > 32768, top_k outside 1–128, or an
+  active repetition penalty.
+- Stochastic CPU/Vulkan token streams are not bit-identical because backend
+  logits differ; greedy is exact.
 - GPT-2 BPE/tiktoken tokenizers not implemented; Qwen2 graph not implemented.
 - 3B/8B/14B models not validated.
 - No 7B+ official cross-vendor performance claim.
 - Hub download is direct-URL only.
 - No ASAN/Valgrind/soak.
-- Project is not a git repository; no commit hash.
+- Git repository initialized; RC.2 baseline commit preserved.
 
 ## Immediately next (if continuing)
 
 1. Implement CUDA/HIP/Intel backends on real hardware with toolchains.
-2. Implement batched prefill/quantized GEMM + Flash Attention.
+2. Implement Vulkan paged KV if GPU memory pressure requires it.
 3. Implement multi-GPU layer/tensor parallelism and validate.
 4. Implement GPT-2 BPE/tiktoken tokenizers and Qwen2 graph/bias support.
 5. Validate 3B/8B/14B models.

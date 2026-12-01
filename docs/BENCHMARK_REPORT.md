@@ -86,7 +86,8 @@ Context 4096, prompt 38, 64 generated tokens, greedy, threads 8, one run:
 
 Raw 32-token greedy completion matched llama.cpp exactly. 256-token GPU
 generation completed at context 4096. CPU context 8192 and 16384 loaded and
-generated. GPU context remains limited to 4096 by shared-memory attention.
+generated. RC.3 Flash Attention validated GPU context 8192; see
+`docs/PHASE_14_REPORT.md` for the newer measurements.
 
 The full-GPU load time includes dequantizing and transposing all weights to F32
 and uploading them to device-local memory. It is not steady-state cost.

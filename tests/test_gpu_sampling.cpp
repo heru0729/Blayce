@@ -1,0 +1,140 @@
+#include "llama_test_model.hpp"
+
+#include "nexus/runtime/gguf.h"
+#include "nexus/runtime/sampling.h"
+#include "nexus/runtime/vulkan.h"
+#include "transformer/gpu_llama.hpp"
+#include "transformer/llama_model.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+using namespace nexus::runtime;
+using namespace nexus::runtime::detail;
+using namespace nexus_test;
+
+namespace {
+
+std::int32_t select_from_probabilities(const std::vector<float>& probabilities,
+                                       double target)
+{
+    double cumulative = 0.0;
+    for (std::size_t i = 0; i < probabilities.size(); ++i) {
+        if (probabilities[i] <= 0.0F) {
+            continue;
+        }
+        cumulative += probabilities[i];
+        if (target < cumulative) {
+            return static_cast<std::int32_t>(i);
+        }
+    }
+    for (std::size_t i = probabilities.size(); i-- > 0;) {
+        if (probabilities[i] > 0.0F) {
+            return static_cast<std::int32_t>(i);
+        }
+    }
+    return -1;
+}
+
+} // namespace
+
+TEST(GpuSamplingTest, MatchesCpuSamplerOnIdenticalLogits)
+{
+    if (!query_preferred_vulkan_device().available) {
+        GTEST_SKIP() << "Vulkan device unavailable";
+    }
+
+    TempModelFile file;
+    file.write(build_tiny_llama(6));
+    auto source = GgufModel::open(file.path());
+    auto model = LlamaModel::load(source);
+    ASSERT_NE(model, nullptr);
+
+    std::string error;
+    auto gpu = GpuLlama::create(*model, model->config().layer_count,
+                                model->config().context_length, true, 0, error);
+    ASSERT_NE(gpu, nullptr) << error;
+
+    const std::uint32_t vocabulary = model->config().vocabulary_size;
+    std::vector<float> logits(vocabulary);
+    for (std::uint32_t i = 0; i < vocabulary; ++i) {
+        logits[i] = std::sin(static_cast<float>(i) * 0.37F) * 2.0F +
+                    static_cast<float>(i % 7U) * 0.05F;
+    }
+
+    struct Case {
+        float temperature;
+        std::int32_t top_k;
+        float top_p;
+        std::uint64_t seed;
+    };
+    const Case cases[] = {
+        {0.0F, 40, 0.95F, 1},  {0.8F, 1, 1.0F, 2},
+        {1.0F, 10, 1.0F, 3},   {0.8F, 40, 0.95F, 4},
+        {0.5F, 5, 0.9F, 5},    {1.2F, 20, 0.99F, 6},
+        {0.7F, 64, 0.8F, 7},
+    };
+
+    for (const Case& test : cases) {
+        SamplingParams params;
+        params.temperature = test.temperature;
+        params.top_k = test.top_k;
+        params.top_p = test.top_p;
+        params.repetition_penalty = 1.0F;
+        params.repetition_last_n = 0;
+        params.seed = test.seed;
+
+        Sampler sampler(params);
+        const bool greedy = test.temperature <= 0.0F;
+        const double target = greedy ? 0.0 : sampler.next_uniform();
+        const std::vector<float> probabilities =
+            filter_logits(logits, {}, params);
+        const std::int32_t expected =
+            select_from_probabilities(probabilities, target);
+
+        std::int32_t actual = -1;
+        ASSERT_TRUE(gpu->sample_host_logits(
+            logits.data(), vocabulary, test.temperature, test.top_k, test.top_p,
+            static_cast<float>(target), greedy, actual, error))
+            << error;
+        EXPECT_EQ(actual, expected)
+            << "temperature=" << test.temperature << " top_k=" << test.top_k
+            << " top_p=" << test.top_p << " seed=" << test.seed;
+    }
+}
+
+TEST(GpuSamplingTest, RejectsUnsupportedVocabularyOrTopK)
+{
+    if (!query_preferred_vulkan_device().available) {
+        GTEST_SKIP() << "Vulkan device unavailable";
+    }
+
+    TempModelFile file;
+    file.write(build_tiny_llama(6));
+    auto source = GgufModel::open(file.path());
+    auto model = LlamaModel::load(source);
+    ASSERT_NE(model, nullptr);
+
+    std::string error;
+    auto gpu = GpuLlama::create(*model, model->config().layer_count,
+                                model->config().context_length, true, 0, error);
+    ASSERT_NE(gpu, nullptr) << error;
+
+    std::vector<float> logits(model->config().vocabulary_size, 0.0F);
+    std::int32_t token = -1;
+    EXPECT_FALSE(gpu->sample_host_logits(
+        logits.data(), model->config().vocabulary_size, 1.0F, 0, 1.0F, 0.5F,
+        false, token, error));
+    EXPECT_FALSE(gpu->sample_host_logits(
+        logits.data(), model->config().vocabulary_size, 1.0F, 129, 1.0F, 0.5F,
+        false, token, error));
+    EXPECT_FALSE(gpu->sample_host_logits(
+        logits.data(), model->config().vocabulary_size - 1U, 1.0F, 40, 1.0F,
+        0.5F, false, token, error));
+}
+

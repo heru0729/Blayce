@@ -181,8 +181,7 @@ TEST(TinyLlamaGpuTest, AutomaticBackendUsesVulkanWhenAvailable)
 }
 
 TEST(TinyLlamaGpuTest, BatchedPrefillMatchesSequentialOnVulkan)
-{
-    if (!vulkan_available()) {
+{    if (!vulkan_available()) {
         GTEST_SKIP() << "Vulkan device unavailable";
         return;
     }
@@ -217,6 +216,79 @@ TEST(TinyLlamaGpuTest, BatchedPrefillMatchesSequentialOnVulkan)
     GenerationConfig config = greedy_twelve();
     const auto expected = sequential->generate(prompt, config);
     const auto actual = batched->generate(prompt, config);
+    EXPECT_EQ(actual.token_ids, expected.token_ids);
+    EXPECT_EQ(actual.text, expected.text);
+}
+
+TEST(TinyLlamaGpuTest, GreedySamplingMatchesCpuTokenStream)
+{
+    if (!vulkan_available()) {
+        GTEST_SKIP() << "Vulkan device unavailable";
+        return;
+    }
+    const auto dir = tinyllama_dir();
+    if (dir.empty()) {
+        GTEST_SKIP() << "NEXUS_TEST_TINYLLAMA_DIR is not set";
+    }
+    const auto model = dir / "tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf";
+    if (!std::filesystem::exists(model)) {
+        GTEST_SKIP() << "Q4_K_M TinyLlama test model is unavailable";
+    }
+
+    EngineOptions cpu_options;
+    cpu_options.threads = 8;
+    cpu_options.context_length = 512;
+    cpu_options.backend = BackendPreference::cpu;
+    EngineOptions gpu_options = cpu_options;
+    gpu_options.backend = BackendPreference::vulkan;
+    gpu_options.prefill_batch_size = 0;
+
+    auto cpu = Engine::load(model, cpu_options);
+    auto gpu = Engine::load(model, gpu_options);
+
+    GenerationConfig config = greedy_twelve();
+    const auto expected = cpu->generate("Once upon a time", config);
+    const auto actual = gpu->generate("Once upon a time", config);
+    EXPECT_EQ(actual.token_ids, expected.token_ids);
+    EXPECT_EQ(actual.text, expected.text);
+}
+
+TEST(TinyLlamaGpuTest, GpuSamplingIsDeterministicForSeed)
+{
+    if (!vulkan_available()) {
+        GTEST_SKIP() << "Vulkan device unavailable";
+        return;
+    }
+    const auto dir = tinyllama_dir();
+    if (dir.empty()) {
+        GTEST_SKIP() << "NEXUS_TEST_TINYLLAMA_DIR is not set";
+    }
+    const auto model = dir / "tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf";
+    if (!std::filesystem::exists(model)) {
+        GTEST_SKIP() << "Q4_K_M TinyLlama test model is unavailable";
+    }
+
+    EngineOptions options;
+    options.threads = 8;
+    options.context_length = 512;
+    options.backend = BackendPreference::vulkan;
+    options.prefill_batch_size = 0;
+
+    GenerationConfig config;
+    config.max_new_tokens = 12;
+    config.sampling.temperature = 0.8F;
+    config.sampling.top_k = 40;
+    config.sampling.top_p = 0.95F;
+    config.sampling.repetition_penalty = 1.0F;
+    config.sampling.repetition_last_n = 0;
+    config.sampling.seed = 12345;
+
+    auto first = Engine::load(model, options);
+    auto second = Engine::load(model, options);
+    const auto expected = first->generate("Once upon a time", config);
+    const auto actual = second->generate("Once upon a time", config);
+    EXPECT_EQ(expected.finish_reason, FinishReason::max_tokens);
+    EXPECT_FALSE(expected.token_ids.empty());
     EXPECT_EQ(actual.token_ids, expected.token_ids);
     EXPECT_EQ(actual.text, expected.text);
 }

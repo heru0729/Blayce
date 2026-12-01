@@ -31,7 +31,7 @@
 #include <vector>
 
 #ifndef NEXUS_VERSION_STRING
-#define NEXUS_VERSION_STRING "1.0.0-rc.2"
+#define NEXUS_VERSION_STRING "1.0.0-rc.3"
 #endif
 
 namespace fs = std::filesystem;
@@ -777,6 +777,11 @@ int generate_command(int argc, char** argv)
               << " tok/s | generation speed: "
               << result.stats.generation_tokens_per_second << " tok/s\n"
               << "kv cache: " << human_bytes(result.stats.kv_cache_bytes) << '\n';
+    if (!info.gpu_name.empty()) {
+        std::cerr << "host->GPU / GPU->host token traffic: "
+                  << human_bytes(info.gpu_uploaded_bytes) << " / "
+                  << human_bytes(info.gpu_downloaded_bytes) << '\n';
+    }
     return 0;
 }
 
@@ -904,6 +909,9 @@ int benchmark_command(int argc, char** argv)
               << human_bytes(info.kv_cache_peak_bytes)
               << " | internal fragmentation slots: "
               << info.kv_internal_fragmentation_slots << '\n'
+              << "host->GPU / GPU->host token traffic: "
+              << human_bytes(info.gpu_uploaded_bytes) << " / "
+              << human_bytes(info.gpu_downloaded_bytes) << '\n'
               << "weight bytes: " << human_bytes(info.weight_bytes) << '\n'
               << "process working set before load: "
               << human_bytes(memory_before.working_set_bytes) << '\n'

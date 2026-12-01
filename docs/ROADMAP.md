@@ -153,7 +153,8 @@ Acceptance: benchmark results survive restart and match the Runtime API values.
 
 - Mistral-7B-Instruct-v0.3 Q4_K_M validated on AMD CPU and Vulkan GPU.
 - CPU 3.59 tok/s; GPU 24.37 tok/s at context 4096; 256 tokens stable.
-- CPU context 8192/16384 validated; GPU context limited to 4096.
+- CPU context 8192/16384 validated; GPU context 8192 validated with Flash
+  Attention. Vulkan KV remains flat.
 - NVIDIA, Intel, ARM, 3B/8B/14B not validated.
 
 ## Phase 13 — Tokenizer and chat templates: PARTIAL
@@ -163,11 +164,17 @@ Acceptance: benchmark results survive restart and match the Runtime API values.
 - Mistral chat formatting validated against llama.cpp.
 - GPT-2 BPE/tiktoken tokenizer and Qwen2 graph not implemented.
 
-## Phase 14 — Inference acceleration: PARTIAL
+## Phase 14 — Inference acceleration: COMPLETE (AMD CPU/Vulkan scope)
 
 - GPU quantized GEMV and packed weight storage are implemented and measured.
-- Batched prefill, quantized GEMM, Flash Attention, Paged KV, GPU sampling and
-  prefix cache are not implemented.
+- CPU and Vulkan batched prefill with sequential parity.
+- Vulkan Flash Attention with online-softmax tiling and legacy fallback.
+- Paged CPU KV cache with lazy allocation, free-list reuse, fragmentation and
+  exception-safety tests. Vulkan KV remains flat and is not claimed as paged.
+- GPU sampling for greedy/temperature/top-k/top-p with CPU fallback.
+- Full-GPU token path removes intermediate hidden-state round trips; GPU
+  sampling removes per-token logits readback.
+- NVIDIA/Intel/ARM and multi-GPU remain unverified.
 
 ## Phase 15 — Multi-GPU: NOT IMPLEMENTED / NOT VALIDATED
 
@@ -178,7 +185,7 @@ Acceptance: benchmark results survive restart and match the Runtime API values.
 
 - 7B 256-token GPU run, memory/VRAM measurements, Hub model unload before
   benchmark.
-- No ASAN/Valgrind, no long-duration thermal soak, no Paged KV tuning.
+- No ASAN/Valgrind, no long-duration thermal soak, no Vulkan KV paging.
 
 ## Phase 17 — Security/license/QA: COMPLETE for available scope
 
@@ -189,7 +196,7 @@ Acceptance: benchmark results survive restart and match the Runtime API values.
 
 ## Phase 18 — 1.0.0 productization: RELEASE CANDIDATE
 
-- 1.0.0-rc.2 Hub/Runtime/CLI/installer/docs.
+- 1.0.0-rc.3 Hub/Runtime/CLI/installer/docs.
 - Official 1.0.0 withheld until NVIDIA/Intel/ARM/Multi-GPU and remaining
   tokenizer/optimization gaps are validated.
 

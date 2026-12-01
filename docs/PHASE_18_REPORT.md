@@ -1,8 +1,11 @@
 # Phase 18 Report — NEXUS 1.0.0 Release Candidate
 
 Date: 2026-12-01
-Version: 1.0.0-rc.2
+Version: 1.0.0-rc.2 (historical)
 Status: RELEASE CANDIDATE.
+
+> Historical RC.2 report. Phase 14 acceleration was completed in RC.3; see
+> `docs/PHASE_14_REPORT.md` and `docs/RC3_TEST_RESULTS.md`.
 
 ## Product
 
