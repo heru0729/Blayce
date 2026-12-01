@@ -120,7 +120,7 @@ Mistral-7B-Instruct-v0.3 Q4_K_M (Apache-2.0, 4.37 GB):
 
 ## Tests and builds
 
-- Vulkan build: **193/193 gtest tests passed** (RC.4 clean build).
+- Vulkan build: **193/193 gtest tests passed** (1.1.0-dev clean build).
 - CPU-only build: **190 gtest tests run, 178 passed, 12 expected Vulkan skips**.
 - Added: batched-prefill parity, Flash Attention, paged KV allocation/reuse/
   exception tests, GPU sampler parity, RC.4 regression coverage.
