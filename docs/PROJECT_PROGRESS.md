@@ -124,10 +124,12 @@ Mistral-7B-Instruct-v0.3 Q4_K_M (Apache-2.0, 4.37 GB):
 
 ## Tests and builds
 
-- Vulkan build: **193/193 gtest tests passed** (1.1.0-dev clean build).
-- CPU-only build: **190 gtest tests run, 178 passed, 12 expected Vulkan skips**.
-- Added: batched-prefill parity, Flash Attention, paged KV allocation/reuse/
-  exception tests, GPU sampler parity, RC.4 regression coverage.
+- Vulkan build: **200 gtest tests, 188 passed, 12 skipped** (full run without
+  `NEXUS_TEST_MODEL`; API/server 5/5 and fuzz ran separately with TinyLlama).
+- CPU-only build: **197 tests, 172 passed, 25 skipped**.
+- Added: batched-prefill parity, Flash Attention, paged/trimmed KV,
+  exception tests, process-wide reservation, SSE streaming, GPU sampler parity,
+  RC.4 regression coverage.
 
 ## RC artifact
 

@@ -3,6 +3,9 @@
 Date: 2026-12-01
 Status: NOT IMPLEMENTED / NOT VALIDATED.
 
+> Post-RC.4 update: device enumeration, placement planning, `gpu plan`, and
+> unit tests were added. Multi-device execution remains unimplemented.
+
 > Post-RC.4 development adds multi-device enumeration and placement **planning**
 > under `docs/MULTI_GPU_REPORT.md`; actual multi-GPU execution remains not
 > implemented and not validated.

@@ -30,7 +30,10 @@ executed because this environment has no GitHub runner/remote configured.
 - NVIDIA/Intel Vulkan devices may enumerate but were not available for testing.
 - CUDA, HIP/ROCm, Level Zero, oneAPI: not built or tested.
 - Multi-GPU detection/planning exists; execution is not implemented.
-- GPU KV paging is not implemented (flat preallocated Vulkan KV).
+- Vulkan KV is paged (128-position default) with page reuse, post-generation
+  trimming, and flat fallback.
+- API server supports SSE streaming; multi-client queues and TLS are not
+  implemented.
 
 ## Models and tokenizers
 

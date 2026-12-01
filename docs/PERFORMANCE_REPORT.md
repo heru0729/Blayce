@@ -84,7 +84,7 @@ and within noise on Mistral; the memory saving is 896 MiB on short Mistral runs.
 ## Not measured
 
 - Multi-GPU execution (no hardware).
-- Vulkan KV paging (not implemented).
+- Multi-hour paged-KV/fragmentation soak (only 200/50-generation runs).
 - Distributed execution (not implemented).
 - ASAN/Valgrind timing effects.
 - Long-duration thermal/clock characterization.

@@ -58,6 +58,8 @@ first-run guidance; offline verification script; LICENSE and LICENSES.md.
 - Multi-GPU not implemented/validated.
 - GPT-2 BPE/tiktoken tokenizers and Qwen2 graph not implemented.
 - Batched prefill / Flash Attention / Paged KV not implemented.
+  Post-RC.4 update: all three are implemented and tested, including paged KV
+  trimming and VRAM/RAM budgets.
 - 3B/8B/14B models not validated.
 - No external security audit, ASAN/Valgrind, or long-duration soak.
 

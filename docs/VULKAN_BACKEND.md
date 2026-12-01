@@ -116,11 +116,12 @@ hybrid hidden state are copied through a host-visible staging buffer.
 ## Supported GPU graph
 
 - Llama architecture, bias-free graphs.
-- F32 or direct-compute quantized weights (expanded to F32 on upload).
-- Context length up to 4096 (attention shared-memory limit).
+- F32 or direct-compute quantized weights (quantized storage stays packed).
+- Context length up to 32768 (8192 validated; attention shared-memory dependent).
 - `head_dim <= 128`.
-- Single-token decoding. Prompt tokens are processed one at a time.
-- CPU tokenizer and sampling.
+- Batched prefill for full-GPU placement and single-token decoding.
+- CPU tokenizer; GPU sampling when the output head is on GPU, CPU fallback
+  otherwise.
 
 Unsupported models fall back to CPU under `automatic`; `vulkan` reports an
 explicit error.
@@ -129,10 +130,10 @@ explicit error.
 
 - `GPU: unavailable` means `vulkan-1.dll` or a compute-capable physical device
   was not found. Install a GPU driver; the CPU backend still works.
-- `Vulkan is available but VRAM cannot hold one F32 layer` means the model is
-  too large for even a one-layer hybrid split. Use a smaller/quantized model or
-  the CPU backend.
-- A model with `head_dim > 128` or context > 4096 is rejected by the GPU path.
+- `Vulkan is available but the VRAM budget cannot hold one layer` means the
+  model is too large even for a one-layer hybrid split. Use a smaller/quantized
+  model or raise `--vram-budget-mib`.
+- A model with `head_dim > 128` or context > 32768 is rejected by the GPU path.
 - `gpu selftest` fails if the reference shader cannot be created; check the
   driver and that the embedded SPIR-V matches the compiled shader sources.
 

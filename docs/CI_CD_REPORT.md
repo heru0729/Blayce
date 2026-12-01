@@ -18,10 +18,13 @@ Date: 2026-12-02
 
 | Build | gtest tests | Passed | Skipped |
 |---|---:|---:|---:|
-| Windows Vulkan + Hub + Server | 193 | 193 | 0 |
-| Windows CPU-only + Hub + Server | 190 | 178 | 12 |
-| Hub core tests (both builds) | 4 | 4 | 0 |
+| Windows Vulkan + Hub + Server | 200 | 188 | 12 |
+| Windows CPU-only + Hub + Server | 197 | 172 | 25 |
+| Hub core tests (TinyLlama env) | 4 | 4 | 0 |
 
+The full runs left `NEXUS_TEST_MODEL` unset because the reference fixtures are
+pinned to a Mistral v0.2 checkpoint only v0.3 is available. API/server tests
+(5/5) and the GGUF fuzz smoke ran separately with TinyLlama Q4_K_M and passed.
 CTest totals include hub tests and count skipped tests as passed; the table
 above is from direct gtest output and is the authoritative count.
 

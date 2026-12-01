@@ -18,6 +18,8 @@ toolkit are required.
   prefill/decode time, throughput and KV bytes.
 - `Save Chat` writes the transcript to
   `%LOCALAPPDATA%\NEXUS\conversations\<timestamp>.txt`.
+- `Copy Reply` copies the last generated reply; `Regenerate` re-runs the last
+  prompt (it appends a new turn to the transcript).
 - The latest conversation is also written atomically to `last-chat.txt`.
 
 ### Models
@@ -98,13 +100,13 @@ telemetry is sent anywhere.
 
 ## Known Hub limitations
 
-- No chat template selection or system-prompt editor yet. Chat sends the raw
-  prompt; use a model-specific format manually if needed.
+- No Markdown/code-block rendering or message edit yet.
 - One conversation at a time in the UI. Files from previous saves are kept.
 - No conversation browser/delete UI yet; use the conversations directory.
 - No theme switcher.
 - Download manager handles direct URLs only; no model search/catalog.
 - Pause/resume depends on server Range support; otherwise the download restarts.
 - No model checksum verification except optional download SHA-256.
-- GPU quantized weights are expanded to F32; see `docs/VULKAN_BACKEND.md`.
+- GPU quantized weights use direct packed storage; activations remain F32. See
+  `docs/VULKAN_BACKEND.md`.
 - No installer auto-update.

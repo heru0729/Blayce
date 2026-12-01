@@ -180,12 +180,16 @@ Acceptance: benchmark results survive restart and match the Runtime API values.
 
 - One AMD GPU available. No multi-GPU layer/tensor parallelism is claimed.
 - No dummy multi-GPU behavior.
+- Post-RC.4 update: detection, placement planning, CLI `gpu plan`, and unit
+  tests were added; execution is still not implemented.
 
 ## Phase 16 — Optimization/stability: PARTIAL
 
 - 7B 256-token GPU run, memory/VRAM measurements, Hub model unload before
   benchmark.
-- No ASAN/Valgrind, no long-duration thermal soak, no Vulkan KV paging.
+- No ASAN/Valgrind and no long-duration thermal soak.
+- Post-RC.4 update: paged/trimmed Vulkan KV, process-wide GPU reservation, and
+  VRAM/RAM budgets were added.
 
 ## Phase 17 — Security/license/QA: COMPLETE for available scope
 
@@ -208,9 +212,9 @@ Acceptance: benchmark results survive restart and match the Runtime API values.
 | 16 Performance/Memory | PARTIAL | paged/trimmed Vulkan KV, accounting, process-wide GPU reservation, VRAM/RAM budgets; no multi-hour soak |
 | 17 Cross-platform/Model | PARTIAL | Windows x64 only; no GPT-2/Qwen/Gemma/Linux/ARM validation |
 | 18 Security/QA | PARTIAL | API server hardening, fuzz smoke, CI workflow; no ASAN/Valgrind, CI not run |
-| 19 Hub UI/UX | PARTIAL | dark theme/sidebar; advanced chat and UI automation missing |
-| 20 Distributed | PARTIAL | local API server only; no P2P discovery/auth/scheduler |
-| 21 Integration | PARTIAL | server built/tested; no development release artifacts |
+| 19 Hub UI/UX | PARTIAL | dark theme/sidebar, copy/regenerate; Markdown and UI automation missing |
+| 20 Distributed | PARTIAL | local API server + SSE; no P2P discovery/auth/scheduler |
+| 21 Integration | PARTIAL | server built/tested; dev Setup/SDK built and smoke-tested |
 
 ## Cross-cutting constraints
 
