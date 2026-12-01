@@ -55,17 +55,13 @@ Actual gtest counts; CTest's "passed" summary counts skips as passed.
 
 ## Development artifacts
 
-```text
-dist\NEXUS-1.1.0-dev-Setup.exe
-SHA-256 43d007665747105715ade5079e8ad73ff1287638bbdec248e8be058db0de6ccb
+Development artifacts are stored under `release/dev/`; SHA-256 values are
+recorded in `release/dev/SHA256SUMS-dev.txt`. The installer contains
+`nexus-server.exe`.
 
-dist\NEXUS-1.1.0-dev-SDK.zip
-SHA-256 6f0a643c6d8efe2af1b0ba81268e5a37cd94f22cb2cdb3ecbb49059a418315fa
-```
-
-Also preserved under `release/dev/` with `SHA256SUMS-dev.txt`. The installer
-contains `nexus-server.exe`; silent install/uninstall was verified. These are
-development artifacts, not a release tag and not official 1.0.0.
+The installer contains `nexus-server.exe`; silent install/uninstall was
+verified. These are development artifacts, not a release tag and not official
+1.0.0.
 
 ## Supported declaration (current, conservative)
 

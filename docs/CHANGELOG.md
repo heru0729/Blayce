@@ -38,12 +38,17 @@
 - Hub version label derived from `runtime::kVersionString` (RC.4 fix retained).
 
 ### Not yet implemented
-- Vulkan KV paging, process-wide GPU budget reservation.
+- Process-wide GPU reservation, driver-level KV page release, long soak.
 - Multi-GPU execution.
 - P2P distributed inference.
 - GPT-2/Qwen/Gemma tokenizers/graphs.
 - Markdown/code-block chat UI, UI import/delete automation.
-- ASAN/UBSAN/Valgrind and CI execution evidence.
+- ASAN/UBSAN/Valgrind local execution and CI execution evidence.
+
+### Development artifacts
+- `NEXUS-1.1.0-dev-Setup.exe` (includes `nexus-server.exe`)
+- `NEXUS-1.1.0-dev-SDK.zip`
+- Hashes in `release/dev/SHA256SUMS-dev.txt`.
 
 ## 1.0.0-rc.4
 - Fixed GPU top-p sampling collapse for flat distributions.

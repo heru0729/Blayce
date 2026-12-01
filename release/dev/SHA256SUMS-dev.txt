@@ -1,2 +1,2 @@
-43d007665747105715ade5079e8ad73ff1287638bbdec248e8be058db0de6ccb  NEXUS-1.1.0-dev-Setup.exe
+fd0a9ca33a1658e749443f024bee5fbf56f3079e9f32320a54e5d08aad8c2db0  NEXUS-1.1.0-dev-Setup.exe
 6f0a643c6d8efe2af1b0ba81268e5a37cd94f22cb2cdb3ecbb49059a418315fa  NEXUS-1.1.0-dev-SDK.zip
