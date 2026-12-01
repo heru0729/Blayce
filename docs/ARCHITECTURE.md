@@ -1,6 +1,6 @@
 # NEXUS Architecture
 
-Version 1.0.0-rc.3 — Phases 1–4 complete: F32, direct-quantized CPU inference,
+Version 1.0.0-rc.4 — Phases 1–4 complete: F32, direct-quantized CPU inference,
 and Vulkan full-GPU/hybrid Llama inference.
 
 ## 1. Goals and boundaries
@@ -8,7 +8,7 @@ and Vulkan full-GPU/hybrid Llama inference.
 NEXUS is split into two products with a strict dependency direction:
 
 ```text
-NEXUS Hub (UI, storage, model management)          [1.0.0-rc.3]
+NEXUS Hub (UI, storage, model management)          [1.0.0-rc.4]
         |
         |  direct C++ calls (no local HTTP server)
         v

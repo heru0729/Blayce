@@ -196,7 +196,7 @@ Acceptance: benchmark results survive restart and match the Runtime API values.
 
 ## Phase 18 — 1.0.0 productization: RELEASE CANDIDATE
 
-- 1.0.0-rc.3 Hub/Runtime/CLI/installer/docs.
+- 1.0.0-rc.4 Hub/Runtime/CLI/installer/docs.
 - Official 1.0.0 withheld until NVIDIA/Intel/ARM/Multi-GPU and remaining
   tokenizer/optimization gaps are validated.
 

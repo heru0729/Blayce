@@ -1,7 +1,7 @@
 # Phase 14 Report — Inference Acceleration
 
 Date: 2026-12-01
-Version: 1.0.0-rc.3
+Version: 1.0.0-rc.4
 Status: **COMPLETE for the documented AMD CPU/Vulkan scope.**
 
 Hardware used for all measurements:
@@ -156,6 +156,8 @@ not implemented and is not claimed.
   greedy, temperature, top-k, and top-p cases; all tested cases matched.
 - Greedy CPU-vs-Vulkan generation matches token-for-token
   (`GreedySamplingMatchesCpuTokenStream`).
+- RC.3 had a top-p survivor bug for flat distributions; RC.4 fixes it and adds
+  a stratified regression test.
 - Stochastic CPU-vs-Vulkan token streams are not bit-identical because the CPU
   and Vulkan logits differ at the last bits (different quantized arithmetic).
   GPU sampling is deterministic for a fixed seed and engine configuration
@@ -191,10 +193,11 @@ queue would add synchronization without a measured benefit on this hardware.
 
 ## Tests
 
-- Vulkan build: **174/174 tests passed**.
-- CPU-only build: **172/172 tests passed**; Vulkan-specific tests are not
-  built.
-- Final RC.3 clean-build evidence is recorded in `docs/RC3_TEST_RESULTS.md`.
+- Vulkan build: **171/171 gtest tests passed**.
+- CPU-only build: **168 gtest tests run, 157 passed, 11 expected Vulkan
+  skips**.
+- Independent RC.3 evidence is in `docs/RC3_TEST_RESULTS.md`; RC.3 had a GPU
+  top-p bug that is fixed in RC.4.
 
 ## Remaining limitations
 

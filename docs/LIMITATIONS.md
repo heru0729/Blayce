@@ -1,4 +1,4 @@
-# Known Limitations (1.0.0-rc.3)
+# Known Limitations (1.0.0-rc.4)
 
 This list is intentionally blunt. A missing item must not be presented as
 working in UI, CLI output, documentation, or release notes.

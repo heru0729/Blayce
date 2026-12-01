@@ -1,4 +1,4 @@
-# NEXUS Support Matrix (1.0.0-rc.3)
+# NEXUS Support Matrix (1.0.0-rc.4)
 
 This matrix reflects code paths that exist and are tested. Anything not listed
 is unsupported, even if a future build might enable it.
@@ -165,7 +165,7 @@ Not implemented in the CLI:
 
 ## NEXUS Hub (separate GUI)
 
-Implemented in 1.0.0-rc.3:
+Implemented in 1.0.0-rc.4:
 
 - native Win32 app linking Runtime directly, no localhost server
 - Chat: model/backend/GPU-layer/thread/context/sampling controls, async

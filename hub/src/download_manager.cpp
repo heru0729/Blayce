@@ -215,7 +215,7 @@ struct DownloadManager::Impl {
         const bool secure = components.nScheme == INTERNET_SCHEME_HTTPS;
 
         HINTERNET session = WinHttpOpen(
-            L"NEXUS Hub/0.5", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+            L"NEXUS Hub/1.0.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
             WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
         if (session == nullptr) {
             post_done(notify, L"WinHTTP initialization failed");

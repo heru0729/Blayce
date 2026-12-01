@@ -53,7 +53,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "makensis failed with exit code $LASTEXITCODE"
 }
 
-$setup = Join-Path $root "dist\NEXUS-1.0.0-rc.3-Setup.exe"
+$setup = Join-Path $root "dist\NEXUS-1.0.0-rc.4-Setup.exe"
 if (-not (Test-Path $setup)) {
     throw "Installer output was not created: $setup"
 }

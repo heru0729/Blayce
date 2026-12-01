@@ -209,7 +209,7 @@ void main()
     // Apply top-p over the ranked entries, then renormalize the survivors.
     if (pc.top_p < 1.0f) {
         float cumulative = 0.0f;
-        uint survivors = 0u;
+        uint survivors = keep;
         for (uint i = 0u; i < keep; ++i) {
             cumulative += s_top_prob[i];
             if (cumulative >= pc.top_p) {
@@ -217,9 +217,9 @@ void main()
                 break;
             }
         }
-        if (survivors == 0u) {
-            survivors = 1u;
-        }
+        // If the top-k mass never reaches top_p, the CPU keeps every ranked
+        // entry. Defaulting to one entry here would silently turn top-p into
+        // greedy sampling for flat distributions.
         keep = survivors;
     }
 

@@ -3,12 +3,12 @@
 完全ローカルで動作する LLM プラットフォーム。**NEXUS Hub**（管理・操作
 アプリケーション）と **NEXUS Runtime**（独自推論エンジン）を分離して開発します。
 
-> **現在の状態: NEXUS 1.0.0-rc.3（AMD実機検証済み / NVIDIA・Intel・Multi-GPU未検証のためRC）**
+> **現在の状態: NEXUS 1.0.0-rc.4（AMD実機検証済み / NVIDIA・Intel・Multi-GPU未検証のためRC）**
 >
 > CPU では F32 と **Q8_0 / Q4_0 / Q4_1 / Q5_0 / Q5_1 / Q4_K / Q5_K / Q6_K**
 > を直接量子化推論できます。Vulkan では同じ量子化GGUFを**F32展開せず直接**読み、
 > フルGPU / Hybrid推論を行います。7B Mistral Q4_K_MもGPUで実機検証済みです。
-> RC.3ではCPU/VulkanのバッチPrefill、Vulkan Flash Attention、CPUページKV、
+> RC.4ではCPU/VulkanのバッチPrefill、Vulkan Flash Attention、CPUページKV、
 > GPU Sampling、GPU転送削減を追加しました。
 >
 > **NEXUS Hub**（Win32 GUI）は Runtime を直接リンクし、Chat、Model Manager、
@@ -111,7 +111,7 @@
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
-# dist\NEXUS-1.0.0-rc.3-Setup.exe
+# dist\NEXUS-1.0.0-rc.4-Setup.exe
 ```
 
 per-user インストール（管理者不要）、Start Menu/Desktop ショートカット、
@@ -234,9 +234,9 @@ ctest --test-dir build --output-on-failure
 - [`docs/RC1_QUALITY_REPORT.md`](docs/RC1_QUALITY_REPORT.md) — RC.1品質検証とRC.2判定
 - [`docs/RC1_TEST_RESULTS.md`](docs/RC1_TEST_RESULTS.md) — テスト結果一覧
 - [`docs/FINAL_QUALITY_REPORT.md`](docs/FINAL_QUALITY_REPORT.md) — 1.0.0最終品質/達成マトリクス
-- [`docs/RELEASE_NOTES_1.0.0.md`](docs/RELEASE_NOTES_1.0.0.md) — 1.0.0-rc.3 リリースノート
-- [`docs/PHASE_14_REPORT.md`](docs/PHASE_14_REPORT.md) — RC.3 推論高速化
-- [`docs/RC3_TEST_RESULTS.md`](docs/RC3_TEST_RESULTS.md) — RC.3 テスト・実測結果
+- [`docs/RELEASE_NOTES_1.0.0.md`](docs/RELEASE_NOTES_1.0.0.md) — 1.0.0-rc.4 リリースノート
+- [`docs/PHASE_14_REPORT.md`](docs/PHASE_14_REPORT.md) — RC.4 推論高速化
+- [`docs/RC3_TEST_RESULTS.md`](docs/RC3_TEST_RESULTS.md) — RC.4 テスト・実測結果
 - [`docs/PHASE_11_REPORT.md`](docs/PHASE_11_REPORT.md) — GPU量子化
 - [`docs/PHASE_12_REPORT.md`](docs/PHASE_12_REPORT.md) — 7B/クロスベンダー
 - [`docs/PHASE_13_REPORT.md`](docs/PHASE_13_REPORT.md) — Tokenizer/Chat Template

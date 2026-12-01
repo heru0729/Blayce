@@ -108,6 +108,50 @@ TEST(GpuSamplingTest, MatchesCpuSamplerOnIdenticalLogits)
     }
 }
 
+TEST(GpuSamplingTest, TopPKeepsAllWhenTopKMassIsBelowThreshold)
+{
+    if (!query_preferred_vulkan_device().available) {
+        GTEST_SKIP() << "Vulkan device unavailable";
+    }
+
+    TempModelFile file;
+    file.write(build_tiny_llama(6));
+    auto source = GgufModel::open(file.path());
+    auto model = LlamaModel::load(source);
+    ASSERT_NE(model, nullptr);
+
+    std::string error;
+    auto gpu = GpuLlama::create(*model, model->config().layer_count,
+                                model->config().context_length, true, 0, error);
+    ASSERT_NE(gpu, nullptr) << error;
+
+    const std::uint32_t vocabulary = model->config().vocabulary_size;
+    std::vector<float> logits(vocabulary, 0.0F);
+    std::vector<std::uint32_t> counts(vocabulary, 0);
+    constexpr std::uint32_t kSamples = 500;
+    for (std::uint32_t i = 0; i < kSamples; ++i) {
+        const float target =
+            (static_cast<float>(i) + 0.5F) / static_cast<float>(kSamples);
+        std::int32_t token = -1;
+        ASSERT_TRUE(gpu->sample_host_logits(
+            logits.data(), vocabulary, 1.0F, 10, 0.9F, target, false, token,
+            error)) << error;
+        ASSERT_GE(token, 0);
+        ASSERT_LT(static_cast<std::uint32_t>(token), vocabulary);
+        ++counts[static_cast<std::uint32_t>(token)];
+    }
+
+    // Equal logits with vocabulary 32 and top_k=10 keep a top-k mass of
+    // 10/32 = 0.3125, below top_p=0.9. The CPU then keeps all ten entries;
+    // the old GPU path collapsed to one entry and always returned the same
+    // token. Sampling 500 stratified targets must produce multiple tokens.
+    std::uint32_t distinct = 0;
+    for (const auto count : counts) {
+        distinct += count != 0 ? 1U : 0U;
+    }
+    EXPECT_GT(distinct, 1U);
+}
+
 TEST(GpuSamplingTest, RejectsUnsupportedVocabularyOrTopK)
 {
     if (!query_preferred_vulkan_device().available) {

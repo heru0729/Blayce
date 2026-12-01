@@ -1,7 +1,7 @@
 # NEXUS Project Progress
 
 Last updated: 2026-12-01
-Version: 1.0.0-rc.3
+Version: 1.0.0-rc.4
 Release status: **Release Candidate** (not official 1.0.0; unvalidated vendors
 remain).
 
@@ -40,7 +40,7 @@ fresh/upgrade/uninstall with model/user-data preservation. Full report:
 | 15 multi-GPU | NOT IMPLEMENTED | one GPU only; no fake claim |
 | 16 optimization/stability | PARTIAL | 7B 256-token, memory/VRAM measured; no ASAN/soak |
 | 17 security/license/QA | COMPLETE (scope) | URL validation, clamps, SHA-256, MIT license, tests |
-| 18 productization | RC.3 COMPLETE | RC installer/SDK/docs/build validation |
+| 18 productization | RC.4 COMPLETE | RC installer/SDK/docs/build validation |
 
 ## Phase 11 evidence
 
@@ -96,16 +96,16 @@ Mistral-7B-Instruct-v0.3 Q4_K_M (Apache-2.0, 4.37 GB):
 
 ## Tests and builds
 
-- Vulkan build: **174/174 tests passed** (RC.3 clean build).
-- CPU-only build: **172/172 tests passed**; Vulkan-specific tests are not built.
+- Vulkan build: **171/171 gtest tests passed** (RC.4 clean build).
+- CPU-only build: **168 gtest tests run, 157 passed, 11 expected Vulkan skips**.
 - Added: batched-prefill parity, Flash Attention, paged KV allocation/reuse/
-  exception tests, GPU sampler parity, RC.3 regression coverage.
+  exception tests, GPU sampler parity, RC.4 regression coverage.
 
 ## RC artifact
 
 ```text
-dist\NEXUS-1.0.0-rc.3-Setup.exe
-dist\NEXUS-1.0.0-rc.3-SDK.zip
+dist\NEXUS-1.0.0-rc.4-Setup.exe
+dist\NEXUS-1.0.0-rc.4-SDK.zip
 SHA-256: recorded in dist\SHA256SUMS.txt
 release\rc2\  (RC.2 Setup/SDK preserved unchanged)
 ```

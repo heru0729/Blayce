@@ -170,7 +170,7 @@ Self-contained installer packaging is implemented in Phase 9:
 powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 ```
 
-Output: `dist\NEXUS-1.0.0-rc.3-Setup.exe`. See `docs/INSTALL.md`.
+Output: `dist\NEXUS-1.0.0-rc.4-Setup.exe`. See `docs/INSTALL.md`.
 
 ## Hub
 

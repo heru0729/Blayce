@@ -368,8 +368,10 @@ public:
         startup_log(L"register: ok");
         startup_log(L"instance=" +
                     std::to_wstring(reinterpret_cast<ULONG_PTR>(instance_)));
+        const std::wstring window_title =
+            L"NEXUS Hub " + widen(std::string(runtime::kVersionString));
         hwnd_ = CreateWindowExW(
-            0, L"NEXUSHubWindow", L"NEXUS Hub 1.0.0 RC2", WS_OVERLAPPEDWINDOW,
+            0, L"NEXUSHubWindow", window_title.c_str(), WS_OVERLAPPEDWINDOW,
             CW_USEDEFAULT, CW_USEDEFAULT, 1180, 820, nullptr, nullptr,
             instance_, this);
         if (hwnd_ == nullptr) {
@@ -402,7 +404,8 @@ public:
                 L"Vulkan is used automatically when the GPU can hold the "
                 L"model; otherwise NEXUS uses CPU or a hybrid split.\n\n"
                 L"No model files are included with NEXUS.",
-                L"NEXUS Hub 1.0.0 RC2 first run", MB_OK | MB_ICONINFORMATION);
+                (window_title + L" first run").c_str(),
+                MB_OK | MB_ICONINFORMATION);
             show_tab(tab_settings);
         }
         return true;

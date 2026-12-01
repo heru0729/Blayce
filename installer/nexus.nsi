@@ -2,7 +2,7 @@
 !include "LogicLib.nsh"
 
 !define APPNAME "NEXUS"
-!define VERSION "1.0.0-rc.3"
+!define VERSION "1.0.0-rc.4"
 !define PUBLISHER "NEXUS Project"
 !define STAGE "..\dist\stage"
 
