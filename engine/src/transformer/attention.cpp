@@ -2,6 +2,7 @@
 
 #include "nexus/runtime/error.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -78,28 +79,41 @@ void attention_last_token(const float* query, std::uint32_t position,
 
     const std::uint32_t group = head_count / head_count_kv;
     const std::size_t row = head_dim;
+    const std::uint32_t page_size = cache.page_size();
+    const std::size_t kv_stride = cache.kv_dim();
     for (std::uint32_t head = 0; head < head_count; ++head) {
         const std::uint32_t kv_head = head / group;
         const float* query_head = query + static_cast<std::size_t>(head) * head_dim;
 
         float max_score = -std::numeric_limits<float>::infinity();
-        for (std::uint32_t pos = 0; pos <= position; ++pos) {
-            const float* key = cache.key(layer, pos) +
-                               static_cast<std::size_t>(kv_head) * head_dim;
-            float dot = 0.0F;
-            for (std::size_t i = 0; i < row; ++i) {
-                dot += query_head[i] * key[i];
+        std::uint32_t pos = 0;
+        for (std::uint32_t page = 0; pos <= position; ++page) {
+            const float* key_base = cache.key_page(layer, page);
+            const std::uint32_t count =
+                std::min(page_size, position - pos + 1U);
+            for (std::uint32_t offset = 0; offset < count; ++offset) {
+                const float* key =
+                    key_base + static_cast<std::size_t>(offset) * kv_stride +
+                    static_cast<std::size_t>(kv_head) * head_dim;
+                float dot = 0.0F;
+                for (std::size_t i = 0; i < row; ++i) {
+                    dot += query_head[i] * key[i];
+                }
+                const float score = dot * scale;
+                scores[pos + offset] = score;
+                if (score > max_score) {
+                    max_score = score;
+                }
             }
-            scores[pos] = dot * scale;
-            if (scores[pos] > max_score) {
-                max_score = scores[pos];
-            }
+            pos += count;
         }
 
         double denominator = 0.0;
-        for (std::uint32_t pos = 0; pos <= position; ++pos) {
-            const float exponential = std::exp(scores[pos] - max_score);
-            scores[pos] = exponential;
+        for (std::uint32_t softmax_pos = 0; softmax_pos <= position;
+             ++softmax_pos) {
+            const float exponential =
+                std::exp(scores[softmax_pos] - max_score);
+            scores[softmax_pos] = exponential;
             denominator += exponential;
         }
         if (!std::isfinite(denominator) || denominator <= 0.0) {
@@ -111,13 +125,21 @@ void attention_last_token(const float* query, std::uint32_t position,
         for (std::size_t i = 0; i < row; ++i) {
             out_head[i] = 0.0F;
         }
-        for (std::uint32_t pos = 0; pos <= position; ++pos) {
-            const float weight = scores[pos] * inverse;
-            const float* value = cache.value(layer, pos) +
-                                 static_cast<std::size_t>(kv_head) * head_dim;
-            for (std::size_t i = 0; i < row; ++i) {
-                out_head[i] += weight * value[i];
+        pos = 0;
+        for (std::uint32_t page = 0; pos <= position; ++page) {
+            const float* value_base = cache.value_page(layer, page);
+            const std::uint32_t count =
+                std::min(page_size, position - pos + 1U);
+            for (std::uint32_t offset = 0; offset < count; ++offset) {
+                const float weight = scores[pos + offset] * inverse;
+                const float* value =
+                    value_base + static_cast<std::size_t>(offset) * kv_stride +
+                    static_cast<std::size_t>(kv_head) * head_dim;
+                for (std::size_t i = 0; i < row; ++i) {
+                    out_head[i] += weight * value[i];
+                }
             }
+            pos += count;
         }
     }
 }

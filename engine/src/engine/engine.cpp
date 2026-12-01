@@ -301,7 +301,9 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
 
     impl.cache = std::make_unique<KVCache>(
         config.layer_count, config.head_count_kv, config.head_dim, context,
-        impl.workspace_pool);
+        impl.workspace_pool,
+        options.kv_page_size == 0 ? KVCache::default_page_size
+                                  : options.kv_page_size);
     impl.workspace =
         impl.model->allocate_workspace(impl.workspace_pool, context);
     if (options.prefill_batch_size != 0) {
@@ -473,8 +475,18 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
     impl.info.rope_dimension_count = config.rope_dimension_count;
     impl.info.model_file_bytes = impl.gguf->info().file_size;
     impl.info.weight_bytes = impl.model->weight_bytes();
+    const auto kv_pages = impl.cache->page_stats();
     impl.info.kv_cache_bytes =
+        impl.cache->capacity_bytes() + impl.info.gpu_kv_cache_bytes;
+    impl.info.kv_cache_allocated_bytes =
         impl.cache->memory_bytes() + impl.info.gpu_kv_cache_bytes;
+    impl.info.kv_cache_peak_bytes =
+        impl.cache->peak_memory_bytes() + impl.info.gpu_kv_cache_bytes;
+    impl.info.kv_page_size = kv_pages.page_size;
+    impl.info.kv_page_allocations = kv_pages.allocation_count;
+    impl.info.kv_page_reuses = kv_pages.reuse_count;
+    impl.info.kv_internal_fragmentation_slots =
+        kv_pages.internal_fragmentation_slots;
     impl.info.prefill_batch_size =
         (impl.gpu_layers == 0 || impl.gpu_has_head)
             ? impl.prefill_batch_size
@@ -734,6 +746,15 @@ GenerationResult Engine::generate(std::string_view prompt,
     }
     result.cancelled = result.cancelled ||
                        result.finish_reason == FinishReason::cancelled;
+    const auto kv_pages = impl_->cache->page_stats();
+    impl_->info.kv_cache_allocated_bytes =
+        impl_->cache->memory_bytes() + impl_->info.gpu_kv_cache_bytes;
+    impl_->info.kv_cache_peak_bytes =
+        impl_->cache->peak_memory_bytes() + impl_->info.gpu_kv_cache_bytes;
+    impl_->info.kv_page_allocations = kv_pages.allocation_count;
+    impl_->info.kv_page_reuses = kv_pages.reuse_count;
+    impl_->info.kv_internal_fragmentation_slots =
+        kv_pages.internal_fragmentation_slots;
     return result;
 }
 

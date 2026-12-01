@@ -111,6 +111,7 @@ int print_usage()
         << "  generate <file.gguf> --prompt TEXT [options]\n"
         << "                               Generate text (--chat/--system/--chat-template)\n"
         << "                               --prefill-batch N (0=sequential, default 32)\n"
+        << "                               --kv-page-size N (KV positions per page, default 16)\n"
         << "  benchmark <file.gguf> [options]\n"
         << "                               Measure load, TTFT, prompt/generation speed, RAM, CPU\n"
         << "  hardware                     Show real CPU and memory information\n"
@@ -664,6 +665,9 @@ int generate_command(int argc, char** argv)
         } else if (option == "--prefill-batch") {
             engine_options.prefill_batch_size =
                 static_cast<std::uint32_t>(std::stoul(require_value("--prefill-batch")));
+        } else if (option == "--kv-page-size") {
+            engine_options.kv_page_size =
+                static_cast<std::uint32_t>(std::stoul(require_value("--kv-page-size")));
         } else if (option == "--temperature") {
             config.sampling.temperature =
                 std::stof(require_value("--temperature"));
@@ -717,7 +721,9 @@ int generate_command(int argc, char** argv)
               << " | threads: " << engine_options.threads << '\n'
               << "load: " << std::fixed << std::setprecision(3)
               << info.load_time_ms << " ms | kv cache: "
-              << human_bytes(info.kv_cache_bytes) << '\n';
+              << human_bytes(info.kv_cache_bytes) << " capacity"
+              << " | paged " << info.kv_page_size << " pos/page, resident "
+              << human_bytes(info.kv_cache_allocated_bytes) << '\n';
     if (!info.gpu_name.empty()) {
         std::cerr << "GPU: " << info.gpu_name
                   << " | layers: " << info.gpu_layers << "/" << info.layer_count
@@ -813,6 +819,9 @@ int benchmark_command(int argc, char** argv)
         } else if (option == "--prefill-batch") {
             engine_options.prefill_batch_size =
                 static_cast<std::uint32_t>(std::stoul(require_value("--prefill-batch")));
+        } else if (option == "--kv-page-size") {
+            engine_options.kv_page_size =
+                static_cast<std::uint32_t>(std::stoul(require_value("--kv-page-size")));
         } else {
             std::cerr << "Unknown benchmark option: " << option << '\n';
             return 2;
@@ -886,7 +895,15 @@ int benchmark_command(int argc, char** argv)
               << " tokens/s\n"
               << "generated tokens: " << result.stats.generated_tokens
               << " (finish: " << to_string(result.finish_reason) << ")\n\n"
-              << "KV cache: " << human_bytes(result.stats.kv_cache_bytes) << '\n'
+              << "KV cache: " << human_bytes(result.stats.kv_cache_bytes) << " capacity\n"
+              << "KV cache pages: " << info.kv_page_size
+              << " positions/page, " << info.kv_page_allocations
+              << " allocations, " << info.kv_page_reuses << " reuses\n"
+              << "KV cache resident/peak: "
+              << human_bytes(info.kv_cache_allocated_bytes) << " / "
+              << human_bytes(info.kv_cache_peak_bytes)
+              << " | internal fragmentation slots: "
+              << info.kv_internal_fragmentation_slots << '\n'
               << "weight bytes: " << human_bytes(info.weight_bytes) << '\n'
               << "process working set before load: "
               << human_bytes(memory_before.working_set_bytes) << '\n'

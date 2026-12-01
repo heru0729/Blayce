@@ -47,6 +47,9 @@ struct EngineOptions {
     // Number of prompt tokens processed per CPU prefill chunk. 0 disables
     // batching and uses the original single-token loop.
     std::uint32_t prefill_batch_size = 32;
+    // Positions per physical KV-cache page. Pages are allocated on first write
+    // and reused after reset(). 0 selects KVCache::default_page_size.
+    std::uint32_t kv_page_size = 0;
 };
 
 struct EngineInfo {
@@ -69,7 +72,16 @@ struct EngineInfo {
 
     std::uint64_t model_file_bytes = 0;
     std::uint64_t weight_bytes = 0;
+    // Reserved CPU KV capacity plus fully allocated GPU KV. This is the
+    // capacity configured for the session, not the resident physical pages.
     std::uint64_t kv_cache_bytes = 0;
+    // Resident CPU KV pages plus GPU KV storage. Updated after each generation.
+    std::uint64_t kv_cache_allocated_bytes = 0;
+    std::uint64_t kv_cache_peak_bytes = 0;
+    std::uint32_t kv_page_size = 0;
+    std::uint64_t kv_page_allocations = 0;
+    std::uint64_t kv_page_reuses = 0;
+    std::uint64_t kv_internal_fragmentation_slots = 0;
     std::uint32_t prefill_batch_size = 0;
     double load_time_ms = 0.0;
     bool add_bos = true;

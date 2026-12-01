@@ -19,12 +19,15 @@ TEST(KVCacheTest, StoresAndReadsKeyValueRows)
     EXPECT_EQ(cache.kv_dim(), 6U);
     EXPECT_EQ(cache.capacity(), 4U);
     EXPECT_EQ(cache.length(), 0U);
-    EXPECT_EQ(cache.memory_bytes(), 2ULL * 2 * 4 * 6 * sizeof(float));
+    EXPECT_EQ(cache.page_size(), 4U);
+    EXPECT_EQ(cache.memory_bytes(), 0U);
+    EXPECT_EQ(cache.capacity_bytes(), 2ULL * 2 * 4 * 6 * sizeof(float));
 
     const std::array<float, 6> key{0, 1, 2, 3, 4, 5};
     const std::array<float, 6> value{10, 11, 12, 13, 14, 15};
     cache.write(0, 0, key.data(), value.data());
     cache.set_length(1);
+    EXPECT_EQ(cache.memory_bytes(), cache.capacity_bytes());
 
     const float* cached_key = cache.key(0, 0);
     const float* cached_value = cache.value(0, 0);
@@ -78,7 +81,14 @@ TEST(KVCacheTest, MemoryIsAccountedByPool)
     MemoryPool pool(64);
     {
         KVCache cache(1, 2, 4, 8, pool);
-        EXPECT_EQ(cache.memory_bytes(), 1ULL * 2 * 8 * 8 * sizeof(float));
+        const std::uint64_t full_bytes = 1ULL * 2 * 8 * 8 * sizeof(float);
+        EXPECT_EQ(cache.memory_bytes(), 0U);
+        EXPECT_EQ(cache.capacity_bytes(), full_bytes);
+        EXPECT_EQ(pool.stats().live_bytes, 0U);
+
+        const std::array<float, 8> row{};
+        cache.write(0, 0, row.data(), row.data());
+        EXPECT_EQ(cache.memory_bytes(), full_bytes);
         EXPECT_GE(pool.stats().live_bytes, cache.memory_bytes());
         EXPECT_EQ(cache.pool_live_bytes(), pool.stats().live_bytes);
     }
@@ -93,4 +103,110 @@ TEST(KVCacheTest, InitialStorageIsZero)
         EXPECT_FLOAT_EQ(cache.key(0, position)[0], 0.0F);
         EXPECT_FLOAT_EQ(cache.value(0, position)[1], 0.0F);
     }
+}
+
+TEST(KVCacheTest, AllocatesPagesOnDemandAcrossPageBoundaries)
+{
+    MemoryPool pool(64);
+    KVCache cache(2, 1, 2, 10, pool, 4);
+    EXPECT_EQ(cache.page_size(), 4U);
+    EXPECT_EQ(cache.page_capacity(), 3U);
+
+    auto stats = cache.page_stats();
+    EXPECT_EQ(stats.logical_pages, 3U);
+    EXPECT_EQ(stats.allocated_pages, 0U);
+    EXPECT_EQ(stats.mapped_pages, 0U);
+    EXPECT_EQ(stats.allocation_count, 0U);
+    EXPECT_EQ(cache.memory_bytes(), 0U);
+
+    const std::array<float, 2> row_a{1.0F, 2.0F};
+    const std::array<float, 2> row_b{3.0F, 4.0F};
+    cache.write(0, 0, row_a.data(), row_b.data());
+    cache.write(1, 3, row_b.data(), row_a.data());
+    stats = cache.page_stats();
+    EXPECT_EQ(stats.allocated_pages, 1U);
+    EXPECT_EQ(stats.mapped_pages, 1U);
+    EXPECT_EQ(stats.allocation_count, 1U);
+    EXPECT_EQ(cache.memory_bytes(), cache.capacity_bytes() / 3U);
+
+    // Position 4 starts a new page.
+    cache.write(0, 4, row_b.data(), row_a.data());
+    stats = cache.page_stats();
+    EXPECT_EQ(stats.allocated_pages, 2U);
+    EXPECT_EQ(stats.mapped_pages, 2U);
+    EXPECT_EQ(stats.allocation_count, 2U);
+    EXPECT_EQ(stats.internal_fragmentation_slots, 3U);
+
+    EXPECT_FLOAT_EQ(cache.key(0, 0)[0], 1.0F);
+    EXPECT_FLOAT_EQ(cache.value(0, 0)[1], 4.0F);
+    EXPECT_FLOAT_EQ(cache.key(1, 3)[0], 3.0F);
+    EXPECT_FLOAT_EQ(cache.value(1, 3)[1], 2.0F);
+    EXPECT_FLOAT_EQ(cache.key(0, 4)[0], 3.0F);
+    EXPECT_NE(cache.key_page(0, 0), cache.key_page(0, 1));
+    EXPECT_FLOAT_EQ(cache.key_page(0, 1)[0], 3.0F);
+}
+
+TEST(KVCacheTest, ResetReusesPagesWithoutNewAllocations)
+{
+    MemoryPool pool(64);
+    KVCache cache(1, 1, 2, 8, pool, 4);
+    std::array<float, 2> row{1.0F, 2.0F};
+    for (std::uint32_t position = 0; position < 8; ++position) {
+        row[0] = static_cast<float>(position);
+        cache.write(0, position, row.data(), row.data());
+    }
+    const auto allocated = cache.page_stats();
+    EXPECT_EQ(allocated.allocated_pages, 2U);
+    EXPECT_EQ(allocated.allocation_count, 2U);
+    const std::uint64_t bytes = cache.memory_bytes();
+
+    cache.reset();
+    auto stats = cache.page_stats();
+    EXPECT_EQ(stats.mapped_pages, 0U);
+    EXPECT_EQ(stats.free_pages, 2U);
+    EXPECT_EQ(stats.allocated_pages, 2U);
+    EXPECT_EQ(stats.release_count, 2U);
+    EXPECT_EQ(cache.memory_bytes(), bytes);
+    EXPECT_EQ(cache.internal_fragmentation_slots(), 0U);
+
+    row[0] = 42.0F;
+    cache.write(0, 0, row.data(), row.data());
+    stats = cache.page_stats();
+    EXPECT_EQ(stats.allocated_pages, 2U);
+    EXPECT_EQ(stats.allocation_count, 2U);
+    EXPECT_EQ(stats.reuse_count, 1U);
+    EXPECT_FLOAT_EQ(cache.key(0, 0)[0], 42.0F);
+    // The reused page was cleared; positions that were not rewritten read zero.
+    EXPECT_FLOAT_EQ(cache.key(0, 1)[0], 0.0F);
+}
+
+TEST(KVCacheTest, ReleaseReturnsPagesToPoolAndCacheRemainsUsable)
+{
+    MemoryPool pool(64);
+    KVCache cache(1, 1, 2, 8, pool, 4);
+    const std::array<float, 2> row{1.0F, 2.0F};
+    cache.write(0, 0, row.data(), row.data());
+    EXPECT_GT(cache.memory_bytes(), 0U);
+    EXPECT_GT(cache.pool_live_bytes(), 0U);
+
+    cache.release();
+    EXPECT_EQ(cache.memory_bytes(), 0U);
+    EXPECT_EQ(cache.page_stats().allocated_pages, 0U);
+    EXPECT_EQ(cache.pool_live_bytes(), 0U);
+
+    cache.write(0, 5, row.data(), row.data());
+    EXPECT_GT(cache.memory_bytes(), 0U);
+    EXPECT_EQ(cache.page_stats().allocation_count, 2U);
+    EXPECT_FLOAT_EQ(cache.key(0, 5)[0], 1.0F);
+}
+
+TEST(KVCacheTest, RejectsInvalidPageConfiguration)
+{
+    MemoryPool pool(64);
+    const float row[2]{0, 0};
+    EXPECT_THROW(KVCache(1, 1, 1, 4, pool, 0), Error);
+    KVCache clamped(1, 1, 1, 4, pool, 64);
+    EXPECT_EQ(clamped.page_size(), 4U);
+    EXPECT_THROW(clamped.write(0, 4, row, row), Error);
+    EXPECT_THROW(clamped.key_page(0, 1), Error);
 }

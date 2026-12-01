@@ -132,6 +132,48 @@ TEST(AttentionTest, GqaRepeatsKvHeads)
     EXPECT_NEAR(out[7], 4.0F, 1.0e-6);
 }
 
+TEST(AttentionTest, PagedCacheMatchesAcrossPageSizes)
+{
+    constexpr std::uint32_t kCapacity = 8;
+    std::array<float, 4> query{0.5F, -0.25F, 0.75F, 0.125F};
+    std::array<float, 2> key{};
+    std::array<float, 2> value{};
+    std::array<float, kCapacity> scores{};
+    std::array<float, 4> reference{};
+
+    const std::array<std::uint32_t, 5> page_sizes{1, 2, 3, 4, 8};
+    for (std::size_t page_index = 0; page_index < page_sizes.size();
+         ++page_index) {
+        KVCache cache(2, 1, 2, kCapacity, page_sizes[page_index]);
+        for (std::uint32_t position = 0; position < kCapacity; ++position) {
+            for (std::uint32_t layer = 0; layer < 2; ++layer) {
+                for (std::uint32_t i = 0; i < 2; ++i) {
+                    key[i] = static_cast<float>(position) +
+                             static_cast<float>(i) * 0.5F +
+                             static_cast<float>(layer) * 0.25F;
+                    value[i] = 1.0F + static_cast<float>(position) * 0.125F -
+                               static_cast<float>(i) * 0.5F +
+                               static_cast<float>(layer) * 0.75F;
+                }
+                cache.write(layer, position, key.data(), value.data());
+            }
+        }
+        cache.set_length(kCapacity);
+
+        std::array<float, 4> out{};
+        attention_last_token(query.data(), kCapacity - 1, 0, cache, 2, 1, 2, 0.5F,
+                             scores.data(), out.data());
+        if (page_index == 0) {
+            reference = out;
+        } else {
+            for (std::size_t i = 0; i < out.size(); ++i) {
+                EXPECT_NEAR(out[i], reference[i], 1.0e-6)
+                    << "page size " << page_sizes[page_index];
+            }
+        }
+    }
+}
+
 TEST(AttentionTest, RejectsInvalidArguments)
 {
     KVCache cache(1, 1, 2, 2);

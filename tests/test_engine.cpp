@@ -111,6 +111,40 @@ TEST(EngineTest, StreamsAndResetsCacheBetweenGenerations)
     EXPECT_EQ(second.token_ids, result.token_ids);
 }
 
+TEST(EngineTest, PagedKvCacheMatchesAndReusesPages)
+{
+    TempModelFile file;
+    file.write(build_tiny_llama(6));
+
+    EngineOptions paged_options = test_options();
+    paged_options.kv_page_size = 8;
+    EngineOptions per_position_options = test_options();
+    per_position_options.kv_page_size = 1;
+
+    auto paged = Engine::load(file.path(), paged_options);
+    auto per_position = Engine::load(file.path(), per_position_options);
+    const auto config = greedy_config(3);
+
+    const auto paged_result = paged->generate("a", config);
+    const auto reference = per_position->generate("a", config);
+    EXPECT_EQ(paged_result.token_ids, reference.token_ids);
+    EXPECT_EQ(paged_result.text, reference.text);
+    EXPECT_EQ(paged->info().kv_page_size, 8U);
+    EXPECT_EQ(per_position->info().kv_page_size, 1U);
+    EXPECT_GT(paged->info().kv_cache_allocated_bytes, 0U);
+    EXPECT_LE(paged->info().kv_cache_allocated_bytes,
+              paged->info().kv_cache_bytes);
+    EXPECT_GE(paged->info().kv_cache_peak_bytes,
+              paged->info().kv_cache_allocated_bytes);
+    const std::uint64_t allocations = paged->info().kv_page_allocations;
+    EXPECT_GT(allocations, 0U);
+
+    const auto second = paged->generate("a", config);
+    EXPECT_EQ(second.token_ids, paged_result.token_ids);
+    EXPECT_EQ(paged->info().kv_page_allocations, allocations);
+    EXPECT_GT(paged->info().kv_page_reuses, 0U);
+}
+
 TEST(EngineTest, StopsAtEosAndNotifiesCallback)
 {
     TinyEngine tiny(2); // </s>
