@@ -111,12 +111,8 @@ behavior.
 
 RC.4 branch `rc4-fixes` contains the GPU top-p fix, Hub title fix, corrected
 documentation, and a regression test. RC.4 passed 171/171 Vulkan gtest tests and
-157/168 CPU-only tests (11 expected Vulkan skips). RC.4 artifacts:
-
-```text
-d05025ddee63dba0af739d4fe4af928942675c88a1095e8dca984afcbc92cfa8  Setup
-92afeb281efab975870fd7dc72903af072cf137d0fb3dbb3728f30d670a36214  SDK
-```
+157/168 CPU-only tests (11 expected Vulkan skips). RC.4 artifacts are stored under `release/rc4/`; their SHA-256 values are
+recorded in `release/rc4/SHA256SUMS.txt`.
 
 Official 1.0.0 remains withheld: NVIDIA/Intel/ARM/Multi-GPU are unvalidated,
 ASAN/Valgrind are unavailable, Vulkan KV is not paged, Hub UI import/delete

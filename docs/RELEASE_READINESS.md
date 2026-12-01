@@ -51,17 +51,8 @@ Branch: `rc4-fixes` (branched from `5d1195b`; RC.3 tag and commit are untouched)
 | Installer/SDK | PASS (see RC.4 artifacts below) |
 | Hub title | PASS (`NEXUS Hub 1.0.0-rc.4`) |
 
-RC.4 artifacts (built from `rc4-fixes`):
-
-```text
-NEXUS-1.0.0-rc.4-Setup.exe
-SHA-256 d05025ddee63dba0af739d4fe4af928942675c88a1095e8dca984afcbc92cfa8
-
-NEXUS-1.0.0-rc.4-SDK.zip
-SHA-256 92afeb281efab975870fd7dc72903af072cf137d0fb3dbb3728f30d670a36214
-```
-
-They are stored under `release/rc4/` with `SHA256SUMS.txt`.
+RC.4 artifacts are stored under `release/rc4/`; SHA-256 values are recorded in
+`release/rc4/SHA256SUMS.txt`.
 
 ## Is official 1.0.0 ready?
 

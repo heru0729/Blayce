@@ -229,14 +229,6 @@ inaccurate test-count documentation. RC.3 is **not** fixed as the final
 candidate. RC.4 was built with the sampling fix, Hub title fix, corrected
 counts, and a regression test.
 
-RC.4 artifacts:
-
-```text
-NEXUS-1.0.0-rc.4-Setup.exe
-SHA-256 d05025ddee63dba0af739d4fe4af928942675c88a1095e8dca984afcbc92cfa8
-
-NEXUS-1.0.0-rc.4-SDK.zip
-SHA-256 92afeb281efab975870fd7dc72903af072cf137d0fb3dbb3728f30d670a36214
-```
-
-They are preserved under `release/rc4/` with `SHA256SUMS.txt`.
+RC.4 artifacts are preserved under `release/rc4/`; their SHA-256 values are
+recorded in `release/rc4/SHA256SUMS.txt` (and repeated in the final verification
+summary).
