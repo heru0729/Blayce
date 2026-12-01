@@ -30,8 +30,7 @@ Date: 2026-12-02
 | Hub `main.cpp` is still ~2,200 lines with all UI/layout/orchestration | High | Hard to review and test |
 | Hub transcript is an unbounded read-only EDIT with per-token messages | High | UI latency/memory on long chats |
 | Three independent Vulkan device selectors | High | Budget/device mismatch on multi-GPU hosts |
-| GPU KV flat preallocation | High | Excess VRAM for short contexts |
-| No process-wide GPU reservation | High | Multiple Engines can overcommit |
+| No cross-process GPU budget | Medium | Another process can still consume VRAM |
 | API server single-threaded | Medium | One generation blocks all clients |
 | No streaming API | Medium | Chat UI/API compatibility gap |
 | No tokenizer/model architecture expansion | Medium | GPT-2/Qwen/Gemma unsupported |

@@ -205,7 +205,7 @@ Acceptance: benchmark results survive restart and match the Runtime API values.
 | Phase | Status | Notes |
 |---|---|---|
 | 15 Multi-GPU | PARTIAL | detection + planning simulation; no multi-device execution/hardware |
-| 16 Performance/Memory | PARTIAL | paged Vulkan KV, accounting, VRAM budget cap; no process-wide reservation/long soak |
+| 16 Performance/Memory | PARTIAL | paged/trimmed Vulkan KV, accounting, process-wide GPU reservation, VRAM/RAM budgets; no multi-hour soak |
 | 17 Cross-platform/Model | PARTIAL | Windows x64 only; no GPT-2/Qwen/Gemma/Linux/ARM validation |
 | 18 Security/QA | PARTIAL | API server hardening, fuzz smoke, CI workflow; no ASAN/Valgrind, CI not run |
 | 19 Hub UI/UX | PARTIAL | dark theme/sidebar; advanced chat and UI automation missing |

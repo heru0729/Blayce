@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <string>
@@ -98,6 +99,46 @@ TEST(TinyLlamaGpuTest, HybridGpuMatchesReferenceCompletion)
     const auto result = engine->generate("Once upon a time", greedy_twelve());
     EXPECT_EQ(result.text,
               ", there was a young girl named Lily. Lily");
+}
+
+TEST(TinyLlamaGpuTest, ProcessWideReservationPreventsSecondEngineOvercommit)
+{
+    if (!vulkan_available()) {
+        GTEST_SKIP() << "Vulkan device unavailable";
+        return;
+    }
+    const VulkanDeviceInfo device = query_preferred_vulkan_device();
+    if (device.device_local_memory_bytes < 2ULL * 1024 * 1024 * 1024) {
+        GTEST_SKIP() << "device-local VRAM is too small for the reservation test";
+    }
+    const auto dir = tinyllama_dir();
+    if (dir.empty()) {
+        GTEST_SKIP() << "NEXUS_TEST_TINYLLAMA_DIR is not set";
+    }
+    const auto model = dir / "tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf";
+    if (!std::filesystem::exists(model)) {
+        GTEST_SKIP() << "Q4_K_M TinyLlama test model is unavailable";
+    }
+
+    EngineOptions options;
+    options.threads = 8;
+    options.context_length = 512;
+    options.backend = BackendPreference::automatic;
+    options.memory_budget.vram_bytes = 700ULL * 1024 * 1024;
+    auto first = Engine::load(model, options);
+    ASSERT_GT(first->info().gpu_layers, 0U);
+    ASSERT_GT(first->info().gpu_reserved_bytes, 0U);
+    const std::uint64_t first_reservation = first->info().gpu_reserved_bytes;
+
+    auto second = Engine::load(model, options);
+    EXPECT_EQ(second->info().gpu_layers, 0U);
+    EXPECT_EQ(second->info().gpu_reserved_bytes, 0U);
+    EXPECT_EQ(second->info().process_gpu_reserved_bytes, first_reservation);
+    EXPECT_NE(second->info().backend_name.find("CPU"), std::string::npos);
+
+    first.reset();
+    auto third = Engine::load(model, options);
+    EXPECT_GT(third->info().gpu_layers, 0U);
 }
 
 TEST(TinyLlamaGpuTest, QuantizedFormatsUseDirectGpuStorage)
@@ -263,6 +304,8 @@ TEST(TinyLlamaGpuTest, PagedKvGrowsAndMatchesFlatOnVulkan)
     EXPECT_EQ(paged->info().gpu_kv_page_size, 16U);
     EXPECT_GT(paged->info().gpu_kv_pages_allocated, 4U);
     EXPECT_GT(paged->info().gpu_kv_pages_used, 4U);
+    EXPECT_EQ(paged->info().gpu_kv_pages_allocated,
+              std::max<std::uint32_t>(4U, paged->info().gpu_kv_pages_used));
     EXPECT_LT(paged->info().gpu_kv_cache_bytes,
               flat->info().gpu_kv_cache_bytes);
     const std::uint32_t allocated =

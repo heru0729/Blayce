@@ -1,5 +1,6 @@
 #include "nexus/runtime/engine.h"
 
+#include "core/gpu_memory.hpp"
 #include "nexus/runtime/cpu_backend.h"
 #include "nexus/runtime/error.h"
 #include "nexus/runtime/kv_cache.h"
@@ -162,6 +163,42 @@ private:
     std::size_t max_stop_length_ = 0;
 };
 
+std::uint64_t tensor_storage_bytes(const Tensor& tensor)
+{
+    return tensor.storage_bytes();
+}
+
+std::uint64_t workspace_bytes(const detail::LlamaWorkspace& workspace)
+{
+    return tensor_storage_bytes(workspace.x) +
+           tensor_storage_bytes(workspace.h) +
+           tensor_storage_bytes(workspace.q) +
+           tensor_storage_bytes(workspace.k) +
+           tensor_storage_bytes(workspace.v) +
+           tensor_storage_bytes(workspace.attn) +
+           tensor_storage_bytes(workspace.gate) +
+           tensor_storage_bytes(workspace.up) +
+           tensor_storage_bytes(workspace.ffn) +
+           tensor_storage_bytes(workspace.logits) +
+           tensor_storage_bytes(workspace.scores);
+}
+
+std::uint64_t batch_workspace_bytes(const detail::LlamaBatchWorkspace& workspace)
+{
+    return tensor_storage_bytes(workspace.x) +
+           tensor_storage_bytes(workspace.h) +
+           tensor_storage_bytes(workspace.q) +
+           tensor_storage_bytes(workspace.k) +
+           tensor_storage_bytes(workspace.v) +
+           tensor_storage_bytes(workspace.attn) +
+           tensor_storage_bytes(workspace.gate) +
+           tensor_storage_bytes(workspace.up) +
+           tensor_storage_bytes(workspace.ffn) +
+           tensor_storage_bytes(workspace.last_h) +
+           tensor_storage_bytes(workspace.logits) +
+           tensor_storage_bytes(workspace.scores);
+}
+
 } // namespace
 
 std::string_view to_string(FinishReason reason) noexcept
@@ -194,6 +231,7 @@ struct Engine::Impl {
 #if defined(NEXUS_HAS_VULKAN)
     std::unique_ptr<detail::GpuLlama> gpu;
 #endif
+    detail::GpuMemoryReservation gpu_reservation;
     std::uint32_t gpu_layers = 0;
     bool gpu_has_head = false;
     std::vector<float> gpu_hidden;
@@ -203,6 +241,7 @@ struct Engine::Impl {
     detail::LlamaWorkspace workspace;
     detail::LlamaBatchWorkspace batch_workspace;
     std::uint32_t prefill_batch_size = 0;
+    bool gpu_kv_trim_after_generation = true;
     EngineInfo info;
     bool add_bos = true;
     bool parse_special_tokens = true;
@@ -279,6 +318,16 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
     impl.tokenizer = create_tokenizer(*impl.gguf);
     impl.model = detail::LlamaModel::load(impl.gguf);
 
+    if (options.memory_budget.ram_bytes != 0 &&
+        impl.model->weight_bytes() > options.memory_budget.ram_bytes) {
+        fail(ErrorCode::out_of_range,
+             "RAM budget exceeded by model weights: " +
+                 std::to_string(impl.model->weight_bytes()) +
+                 " bytes required, " +
+                 std::to_string(options.memory_budget.ram_bytes) +
+                 " bytes budgeted");
+    }
+
     const auto& config = impl.model->config();
     if (impl.tokenizer->vocabulary_size() != config.vocabulary_size) {
         fail(ErrorCode::malformed_file,
@@ -316,6 +365,8 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
                                   : options.kv_page_size);
     impl.workspace =
         impl.model->allocate_workspace(impl.workspace_pool, context);
+    impl.gpu_kv_trim_after_generation =
+        options.gpu_kv_trim_after_generation;
     if (options.prefill_batch_size != 0) {
         impl.prefill_batch_size =
             std::min(options.prefill_batch_size, context);
@@ -351,23 +402,45 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
             const std::uint64_t kv_per_layer =
                 static_cast<std::uint64_t>(2) * context *
                 config.head_count_kv * config.head_dim * sizeof(float);
-            const std::uint64_t full_weights =
-                detail::GpuLlama::estimate_layer_bytes(
-                    *impl.model, 0, config.layer_count) +
-                detail::GpuLlama::estimate_output_head_bytes(*impl.model);
+            const auto runtime_estimate = [&](bool include_head) {
+                return detail::GpuLlama::estimate_runtime_bytes(
+                    *impl.model, context, include_head,
+                    include_head ? impl.prefill_batch_size : 0);
+            };
+            const auto estimated_gpu_bytes = [&](std::uint32_t layers,
+                                                 bool include_head) {
+                std::uint64_t bytes =
+                    detail::GpuLlama::estimate_layer_bytes(
+                        *impl.model, 0, layers) +
+                    kv_per_layer * layers + runtime_estimate(include_head);
+                if (include_head) {
+                    bytes +=
+                        detail::GpuLlama::estimate_output_head_bytes(*impl.model);
+                }
+                return bytes;
+            };
+            // Other engines in this process may already hold reservations.
+            const std::uint64_t available_usable =
+                detail::GpuMemoryManager::instance().available_bytes(
+                    budgeted_usable);
+            const std::uint64_t base_overhead = runtime_estimate(false);
+            const std::uint64_t available_for_layers =
+                available_usable > base_overhead
+                    ? available_usable - base_overhead
+                    : 0;
             const std::uint64_t full_need =
-                full_weights + kv_per_layer * config.layer_count;
+                estimated_gpu_bytes(config.layer_count, true);
             const std::uint64_t per_layer =
                 detail::GpuLlama::estimate_layer_bytes(*impl.model, 0, 1) +
                 kv_per_layer;
 
             std::uint32_t selected_layers = 0;
             bool include_head = false;
-            if (full_need <= budgeted_usable) {
+            if (full_need <= available_usable) {
                 selected_layers = config.layer_count;
                 include_head = true;
-            } else if (per_layer != 0 && budgeted_usable >= per_layer) {
-                const std::uint64_t fit = budgeted_usable / per_layer;
+            } else if (per_layer != 0 && available_for_layers >= per_layer) {
+                const std::uint64_t fit = available_for_layers / per_layer;
                 selected_layers = static_cast<std::uint32_t>(
                     std::min<std::uint64_t>(fit, config.layer_count - 1));
                 include_head = false;
@@ -376,33 +449,62 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
                 selected_layers = std::min(options.gpu_layers,
                                            config.layer_count);
                 include_head =
-                    selected_layers == config.layer_count && full_need <= budgeted_usable;
+                    selected_layers == config.layer_count &&
+                    estimated_gpu_bytes(selected_layers, true) <= available_usable;
                 if (!include_head && selected_layers == config.layer_count) {
                     --selected_layers;
                 }
                 if (selected_layers != 0 && per_layer != 0) {
                     const std::uint64_t need =
-                        detail::GpuLlama::estimate_layer_bytes(
-                            *impl.model, 0, selected_layers) +
-                        kv_per_layer * selected_layers;
-                    if (need > budgeted_usable) {
-                        const std::uint64_t fit = budgeted_usable / per_layer;
+                        estimated_gpu_bytes(selected_layers, include_head);
+                    if (need > available_usable) {
+                        const std::uint64_t fit =
+                            available_for_layers / per_layer;
                         selected_layers = static_cast<std::uint32_t>(
                             std::min<std::uint64_t>(
-                                fit, std::max<std::uint32_t>(selected_layers - 1, 0)));
+                                fit, std::max<std::uint32_t>(
+                                         selected_layers - 1, 0)));
+                        include_head = false;
                     }
                 }
             }
 
             if (selected_layers == 0) {
                 impl.info.backend_reason =
-                    "Vulkan available but VRAM cannot hold one layer";
+                    "Vulkan available but the VRAM budget cannot hold one layer";
                 if (explicit_vulkan) {
                     fail(ErrorCode::out_of_range,
-                         "Vulkan is available but VRAM cannot hold one layer "
-                         "of this model");
+                         "Vulkan is available but the VRAM budget cannot hold "
+                         "one layer of this model");
                 }
             } else {
+                std::string reserve_error;
+                bool reserved = false;
+                for (;;) {
+                    const std::uint64_t need =
+                        estimated_gpu_bytes(selected_layers, include_head);
+                    if (impl.gpu_reservation.reserve(need, budgeted_usable,
+                                                     reserve_error)) {
+                        reserved = true;
+                        break;
+                    }
+                    if (explicit_vulkan) {
+                        fail(ErrorCode::out_of_range,
+                             "GPU memory reservation failed: " + reserve_error);
+                    }
+                    if (selected_layers <= 1) {
+                        break;
+                    }
+                    selected_layers = std::max<std::uint32_t>(
+                        1U, selected_layers / 2U);
+                    include_head = false;
+                }
+                if (!reserved) {
+                    impl.info.backend_reason =
+                        "GPU memory reservation failed: " + reserve_error;
+                    log_warn("Vulkan placement fell back to CPU: " +
+                             reserve_error);
+                } else {
                 std::string gpu_error;
                 impl.gpu = detail::GpuLlama::create(
                     *impl.model, selected_layers, context, include_head,
@@ -410,6 +512,7 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
                     options.gpu_kv_paging, options.gpu_kv_page_size,
                     gpu_error);
                 if (!impl.gpu) {
+                    impl.gpu_reservation.release();
                     if (explicit_vulkan) {
                         fail(ErrorCode::backend_unavailable,
                              "Vulkan initialization failed: " + gpu_error);
@@ -428,6 +531,10 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
                         impl.gpu->info().kv_cache_bytes;
                     impl.info.gpu_allocated_bytes =
                         impl.gpu->info().allocated_bytes;
+                    impl.info.gpu_reserved_bytes =
+                        impl.gpu_reservation.bytes();
+                    impl.info.process_gpu_reserved_bytes =
+                        detail::GpuMemoryManager::instance().reserved_bytes();
                     impl.info.gpu_kv_paged = impl.gpu->info().kv_paged;
                     impl.info.gpu_kv_page_size = impl.gpu->info().kv_page_size;
                     impl.info.gpu_kv_pages_allocated =
@@ -463,6 +570,7 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
                              ", weights=" +
                              std::to_string(impl.info.gpu_weight_bytes) +
                              " bytes");
+                }
                 }
             }
         }
@@ -521,6 +629,35 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
     impl.info.memory_budget_vram_bytes = options.memory_budget.vram_bytes;
     impl.info.memory_budget_shared_gpu_bytes =
         options.memory_budget.shared_gpu_bytes;
+    impl.info.gpu_reserved_bytes = impl.gpu_reservation.bytes();
+    impl.info.process_gpu_reserved_bytes =
+        detail::GpuMemoryManager::instance().reserved_bytes();
+    {
+        const std::uint64_t cpu_kv_per_layer =
+            static_cast<std::uint64_t>(2) * context * config.head_count_kv *
+            config.head_dim * sizeof(float);
+        const std::uint64_t cpu_layers =
+            config.layer_count - std::min(impl.gpu_layers, config.layer_count);
+        const std::uint64_t cpu_kv_bytes = cpu_kv_per_layer * cpu_layers;
+        const std::uint64_t workspace_ram =
+            workspace_bytes(impl.workspace) +
+            batch_workspace_bytes(impl.batch_workspace) +
+            impl.cache->metadata_bytes();
+        impl.info.estimated_ram_bytes =
+            impl.model->weight_bytes() + cpu_kv_bytes + workspace_ram;
+        if (options.memory_budget.ram_bytes != 0 &&
+            impl.info.estimated_ram_bytes > options.memory_budget.ram_bytes) {
+            fail(ErrorCode::out_of_range,
+                 "RAM budget exceeded: estimated " +
+                     std::to_string(impl.info.estimated_ram_bytes) +
+                     " bytes required, " +
+                     std::to_string(options.memory_budget.ram_bytes) +
+                     " bytes budgeted (weights " +
+                     std::to_string(impl.model->weight_bytes()) +
+                     ", CPU KV " + std::to_string(cpu_kv_bytes) +
+                     ", workspace " + std::to_string(workspace_ram) + ")");
+        }
+    }
     impl.info.add_bos = impl.add_bos;
     impl.info.load_time_ms = elapsed_ms(load_start, Clock::now());
 
@@ -829,6 +966,14 @@ GenerationResult Engine::generate(std::string_view prompt,
     }
     result.cancelled = result.cancelled ||
                        result.finish_reason == FinishReason::cancelled;
+#if defined(NEXUS_HAS_VULKAN)
+    if (impl_->gpu && impl_->gpu_kv_trim_after_generation) {
+        std::string trim_error;
+        if (!impl_->gpu->trim_kv_cache(trim_error)) {
+            log_warn("GPU KV trim failed: " + trim_error);
+        }
+    }
+#endif
     const auto kv_pages = impl_->cache->page_stats();
     impl_->info.kv_cache_allocated_bytes =
         impl_->cache->memory_bytes() + impl_->info.gpu_kv_cache_bytes;

@@ -9,6 +9,7 @@ add_library(nexus_runtime STATIC
     src/core/system.cpp
     src/core/mapped_file.cpp
     src/core/multi_gpu.cpp
+    src/core/gpu_memory.cpp
     src/tensor/shape.cpp
     src/tensor/dtype.cpp
     src/tensor/quant.cpp

@@ -62,6 +62,8 @@ struct EngineOptions {
     // the GPU uses the flat preallocated KV cache.
     bool gpu_kv_paging = true;
     std::uint32_t gpu_kv_page_size = 128;
+    // Compact GPU KV storage after generation, releasing unused pages.
+    bool gpu_kv_trim_after_generation = true;
     MemoryBudgetOptions memory_budget;
 };
 
@@ -109,6 +111,11 @@ struct EngineInfo {
     std::uint64_t memory_budget_ram_bytes = 0;
     std::uint64_t memory_budget_vram_bytes = 0;
     std::uint64_t memory_budget_shared_gpu_bytes = 0;
+    // Estimated CPU-resident memory for weights, CPU KV pages, and workspaces.
+    std::uint64_t estimated_ram_bytes = 0;
+    // This engine's process-wide GPU reservation and the process total.
+    std::uint64_t gpu_reserved_bytes = 0;
+    std::uint64_t process_gpu_reserved_bytes = 0;
     bool gpu_kv_paged = false;
     std::uint32_t gpu_kv_page_size = 0;
     std::uint32_t gpu_kv_pages_allocated = 0;

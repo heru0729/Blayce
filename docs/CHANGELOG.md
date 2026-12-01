@@ -26,8 +26,16 @@
   Flash Attention and batched Flash Attention shaders, and flat fallback.
   `EngineOptions::gpu_kv_paging` / `gpu_kv_page_size`; `--gpu-kv-paging` /
   `--gpu-kv-page-size`.
-- VRAM budget cap (`MemoryBudgetOptions::vram_bytes`, `--vram-budget-mib`);
-  RAM budget is recorded but not enforced.
+- GPU KV page trimming (`gpu_kv_trim_after_generation`, `--gpu-kv-trim`)
+  compacts storage after generation by reallocating only the used pages and
+  freeing the old buffers, with reuse/soak tests.
+- VRAM budget cap (`MemoryBudgetOptions::vram_bytes`, `--vram-budget-mib`),
+  process-wide GPU reservation ledger shared by all Engines, and automatic
+  CPU fallback when a reservation or Vulkan allocation fails.
+- RAM budget enforcement (`MemoryBudgetOptions::ram_bytes`, `--ram-budget-mib`)
+  against estimated weights, CPU KV capacity, and workspaces. `EngineInfo`
+  exposes `estimated_ram_bytes`, `gpu_reserved_bytes`, and
+  `process_gpu_reserved_bytes`.
 
 ### Fixed
 - GPU buffer accounting uses actual `VkMemoryRequirements::size` for both add
@@ -38,7 +46,10 @@
 - Hub version label derived from `runtime::kVersionString` (RC.4 fix retained).
 
 ### Not yet implemented
-- Process-wide GPU reservation, driver-level KV page release, long soak.
+- Driver-pressure telemetry and long-duration fragmented multi-model soak.
+- Model Memory Manager with explicit unload API (Engine destruction is unload).
+- Budget-limited workspace/model allocation; budgets reject placements but do
+  not shrink the allocated workspace.
 - Multi-GPU execution.
 - P2P distributed inference.
 - GPT-2/Qwen/Gemma tokenizers/graphs.

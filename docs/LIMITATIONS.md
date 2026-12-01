@@ -55,13 +55,17 @@ working in UI, CLI output, documentation, or release notes.
 - GGUF weights are mmap-backed and read-only. CPU inference does not copy the
   whole model.
 - CPU KV cache is F32 and paged; pages are allocated on demand and reused
-  across generations. GPU KV is F32 and fully preallocated for the context.
-- GPU weights and GPU KV cache are device-local F32. Full-GPU memory is roughly
-  `4 * parameter_count` plus KV cache and staging.
-- Full GPU is practical only when the F32 model fits in the usable VRAM budget
-  (device-local heap minus 512 MiB or 10%). Otherwise NEXUS uses hybrid or CPU.
-- Hybrid still allocates the full CPU KV cache and the GPU KV cache for the
-  offloaded layers. Memory accounting reports both.
+  across generations. GPU KV is F32, paged by default, and trimmed to the used
+  pages after generation unless `gpu_kv_trim_after_generation=false`.
+- GPU weights and GPU KV cache are device-local; quantized weights keep their
+  packed storage and F32 activations/workspaces add a few tens of MiB.
+- Full GPU is practical only when the model plus its estimated full-context KV
+  and scratch fits in the usable VRAM budget (device-local heap minus 512 MiB or
+  10%, optionally capped by `--vram-budget-mib`). Otherwise NEXUS uses hybrid or
+  CPU. In-process Engines share a reservation ledger; cross-process GPU use is
+  still not tracked.
+- `--ram-budget-mib` enforces an estimate of weights + CPU KV + workspaces. It
+  does not shrink the workspace or account for shared GPU memory.
 - There is no model sharding, paging, dynamic weight streaming or Multi-GPU.
 - Mistral-7B Q4_K_M is validated on CPU and full GPU. 3B/8B/14B and larger are
   not validated. A 7B F32 model still needs about 28 GB VRAM, so quantized

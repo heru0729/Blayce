@@ -340,6 +340,7 @@ struct GpuLlama::Impl {
     bool ensure_kv_page(std::uint32_t position, std::string& error);
     bool grow_kv_cache(std::string& error);
     void reset_kv_cache() noexcept;
+    bool trim_kv_cache(std::string& error);
     VkDeviceSize kv_page_offset(std::uint32_t position) const noexcept;
     bool rms_norm_batch(const GpuBuffer& input, const GpuBuffer& weight,
                         const GpuBuffer& output, std::uint32_t rows,
@@ -1310,6 +1311,103 @@ void GpuLlama::Impl::reset_kv_cache() noexcept
     info.kv_pages_used = 0;
 }
 
+bool GpuLlama::Impl::trim_kv_cache(std::string& error)
+{
+    if (!kv_paged) {
+        return true;
+    }
+    std::uint32_t used = 0;
+    auto* table = static_cast<std::uint32_t*>(kv_page_table.mapped);
+    for (std::uint32_t logical = 0; logical < kv_max_pages; ++logical) {
+        if (table[logical] != 0xFFFFFFFFU) {
+            ++used;
+        }
+    }
+    const std::uint32_t new_capacity = std::max<std::uint32_t>(4U, used);
+    if (new_capacity >= kv_capacity_pages) {
+        return true;
+    }
+    const VkDeviceSize page_bytes =
+        VkDeviceSize(kv_page_size) * kv_dim * sizeof(float);
+    const VkDeviceSize new_bytes = VkDeviceSize(new_capacity) * page_bytes;
+    const VkBufferUsageFlags usage =
+        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+        VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+        VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    std::vector<GpuBuffer> new_k(layer_count);
+    std::vector<GpuBuffer> new_v(layer_count);
+    for (std::uint32_t layer = 0; layer < layer_count; ++layer) {
+        if (!create_buffer(new_k[layer], new_bytes, usage, false, error) ||
+            !create_buffer(new_v[layer], new_bytes, usage, false, error)) {
+            for (auto& buffer : new_k) {
+                destroy_buffer(buffer);
+            }
+            for (auto& buffer : new_v) {
+                destroy_buffer(buffer);
+            }
+            return false;
+        }
+    }
+    if (!begin_commands(error)) {
+        for (auto& buffer : new_k) {
+            destroy_buffer(buffer);
+        }
+        for (auto& buffer : new_v) {
+            destroy_buffer(buffer);
+        }
+        return false;
+    }
+    std::vector<std::uint32_t> new_table(kv_max_pages, 0xFFFFFFFFU);
+    std::uint32_t next_physical = 0;
+    for (std::uint32_t logical = 0; logical < kv_max_pages; ++logical) {
+        if (table[logical] == 0xFFFFFFFFU) {
+            continue;
+        }
+        const std::uint32_t old_physical = table[logical];
+        const std::uint32_t new_physical = next_physical++;
+        new_table[logical] = new_physical;
+        for (std::uint32_t layer = 0; layer < layer_count; ++layer) {
+            record_copy(k_cache[layer].buffer, new_k[layer].buffer, page_bytes,
+                        VkDeviceSize(old_physical) * page_bytes,
+                        VkDeviceSize(new_physical) * page_bytes);
+            record_copy(v_cache[layer].buffer, new_v[layer].buffer, page_bytes,
+                        VkDeviceSize(old_physical) * page_bytes,
+                        VkDeviceSize(new_physical) * page_bytes);
+        }
+    }
+    record_barrier(VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
+                   VK_PIPELINE_STAGE_TRANSFER_BIT,
+                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+    if (!submit_commands(error)) {
+        for (auto& buffer : new_k) {
+            destroy_buffer(buffer);
+        }
+        for (auto& buffer : new_v) {
+            destroy_buffer(buffer);
+        }
+        return false;
+    }
+    for (std::uint32_t layer = 0; layer < layer_count; ++layer) {
+        destroy_buffer(k_cache[layer]);
+        destroy_buffer(v_cache[layer]);
+        k_cache[layer] = new_k[layer];
+        v_cache[layer] = new_v[layer];
+    }
+    for (std::uint32_t logical = 0; logical < kv_max_pages; ++logical) {
+        table[logical] = new_table[logical];
+    }
+    kv_free_pages.clear();
+    for (std::uint32_t page = next_physical; page < new_capacity; ++page) {
+        kv_free_pages.push_back(page);
+    }
+    kv_capacity_pages = new_capacity;
+    kv_pages_used = next_physical;
+    info.kv_cache_bytes = new_bytes * layer_count * 2;
+    info.kv_pages_allocated = new_capacity;
+    info.kv_pages_used = kv_pages_used;
+    return true;
+}
+
 bool GpuLlama::Impl::upload_weights(const LlamaModel& model,
                                     bool include_output_head,
                                     std::string& error)
@@ -2270,6 +2368,11 @@ void GpuLlama::reset_kv_cache() noexcept
     impl_->reset_kv_cache();
 }
 
+bool GpuLlama::trim_kv_cache(std::string& error)
+{
+    return impl_->trim_kv_cache(error);
+}
+
 bool GpuLlama::forward_prefill_layers(const float* input,
                                       std::uint32_t token_count,
                                       std::uint32_t start_position,
@@ -2331,6 +2434,66 @@ std::uint64_t GpuLlama::estimate_output_head_bytes(const LlamaModel& model)
     const auto& weights = model.weights();
     return weights.output_norm.storage_bytes() +
            weights.output.storage_bytes();
+}
+
+std::uint64_t GpuLlama::estimate_runtime_bytes(
+    const LlamaModel& model, std::uint32_t context_length,
+    bool include_output_head, std::uint32_t prefill_batch_size)
+{
+    const auto& config = model.config();
+    const std::uint64_t hidden = config.embedding_length;
+    const std::uint64_t ffn = config.feed_forward_length;
+    const std::uint64_t kv = static_cast<std::uint64_t>(config.head_count_kv) *
+                             config.head_dim;
+    const std::uint64_t vocabulary = config.vocabulary_size;
+    const std::uint64_t token_activations =
+        (5U * hidden + 2U * kv + 2U * ffn) * sizeof(float);
+    std::uint64_t bytes = token_activations + 256U + 2U * sizeof(std::uint32_t);
+    if (include_output_head) {
+        bytes += vocabulary * sizeof(float);
+    }
+    const std::uint64_t batch = prefill_batch_size > 1
+                                    ? std::min<std::uint64_t>(
+                                          prefill_batch_size, context_length)
+                                    : 0;
+    if (batch > 0) {
+        bytes += batch * token_activations;
+    }
+    // Weights are uploaded through one staging buffer, which grows to the
+    // largest uploaded tensor. Missing this would under-reserve large F32 models.
+    std::uint64_t largest_weight = 0;
+    const auto consider = [&largest_weight](const Tensor& tensor) {
+        largest_weight = std::max<std::uint64_t>(
+            largest_weight, tensor.storage_bytes());
+    };
+    for (const auto& layer : model.weights().layers) {
+        consider(layer.attn_norm);
+        consider(layer.attn_q);
+        consider(layer.attn_k);
+        consider(layer.attn_v);
+        consider(layer.attn_output);
+        consider(layer.ffn_norm);
+        consider(layer.ffn_gate);
+        consider(layer.ffn_up);
+        consider(layer.ffn_down);
+    }
+    if (include_output_head) {
+        consider(model.weights().output_norm);
+        consider(model.weights().output);
+    }
+    // Upload/readback staging starts at 32 MiB and may grow to one tensor/logit
+    // row.
+    const std::uint64_t staging =
+        std::max<std::uint64_t>(
+            32ULL * 1024 * 1024,
+            std::max<std::uint64_t>(
+                largest_weight,
+                include_output_head ? vocabulary * sizeof(float) : 0));
+    bytes += staging;
+    // Paged KV page table (128 positions per page is the default).
+    bytes += ((static_cast<std::uint64_t>(context_length) + 127U) / 128U) *
+             sizeof(std::uint32_t);
+    return bytes;
 }
 
 } // namespace nexus::runtime::detail

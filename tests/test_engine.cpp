@@ -74,8 +74,27 @@ TEST(EngineTest, LoadsTinyModelWithValidatedWeights)
     EXPECT_EQ(model.kv_cache_bytes, 1ULL * 2 * kContext * 4 * sizeof(float));
     EXPECT_TRUE(model.add_bos);
     EXPECT_GT(model.load_time_ms, 0.0);
+    EXPECT_GT(model.estimated_ram_bytes, 0U);
+    EXPECT_EQ(model.memory_budget_ram_bytes, 0U);
+    EXPECT_EQ(model.gpu_reserved_bytes, 0U);
     EXPECT_EQ(engine->tokenizer().bos_token_id(), 1);
     EXPECT_EQ(engine->tokenizer().eos_token_id(), 2);
+}
+
+TEST(EngineTest, RejectsRamBudgetBelowEstimatedRequirement)
+{
+    TempModelFile file;
+    file.write(build_tiny_llama(6));
+    auto options = test_options();
+    options.memory_budget.ram_bytes = 1;
+    try {
+        (void)Engine::load(file.path(), options);
+        FAIL() << "Engine::load should enforce the RAM budget";
+    } catch (const Error& error) {
+        EXPECT_EQ(error.code(), ErrorCode::out_of_range);
+        EXPECT_NE(std::string(error.what()).find("RAM budget"),
+                  std::string::npos);
+    }
 }
 
 TEST(EngineTest, StreamsAndResetsCacheBetweenGenerations)

@@ -23,6 +23,7 @@ add_executable(nexus_runtime_tests
     test_chat_template.cpp
     test_prefill.cpp
     test_multi_gpu.cpp
+    test_memory_budget.cpp
     test_fuzz_smoke.cpp
 )
 

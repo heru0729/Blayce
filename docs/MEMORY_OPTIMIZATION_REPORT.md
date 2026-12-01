@@ -37,7 +37,10 @@ not the same as private RAM. GPU dedicated and shared memory come from Windows
 | Case | Flat GPU KV | Paged GPU KV | Pages allocated/used |
 |---|---:|---:|---|
 | 5-token prompt + 4 gen | 1.00 GiB | **128.00 MiB** | 4 / 1 |
-| ~1025-token prompt | 1.00 GiB | **512.00 MiB** | 16 / 9 |
+| ~1025-token prompt | 1.00 GiB | **288.00 MiB** (after trim) | 9 / 9 |
+
+The pre-trim growth reached 16 pages (512 MiB); `gpu_kv_trim_after_generation`
+(default true) compacts to the used page count while preserving output.
 
 Paged outputs matched flat outputs for TinyLlama and Mistral greedy tests,
 including page sizes 64/128/256 and a second-generation reuse check. Page
@@ -95,35 +98,77 @@ was 5.15 GiB. This is not evidence of a leak; a long soak is still required.
 - Hub idle overhead is small (~23 MiB WS) because native Win32 controls are used.
 - Loaded model memory is dominated by the mmap-backed GGUF and the GPU copy of
   quantized weights; Hub does not duplicate the model in a second engine.
-- Full-GPU Mistral keeps a flat 1.00 GiB KV cache even for short runs. This is
-  the largest avoidable VRAM allocation on this configuration.
+- Full-GPU Mistral in flat KV mode keeps a 1.00 GiB KV cache even for short
+  runs; paged KV is the default and reduces this to 128 MiB for short runs.
+  This remains the largest avoidable VRAM allocation when paging is disabled.
 - The API server is single-threaded and holds one Engine; no per-request model
   copies were observed.
 - Native Hub transcript/history buffers are unbounded but were small in these
   tests; long-chat retention remains a risk.
 
-## VRAM budget cap
+### Repeated generation soak
+
+One Engine, paged KV, trim after generation, greedy 16 tokens per iteration:
+
+| Model | Iterations | KV pages | Alloc/Reuse | GPU KV | GPU total | RSS first/last |
+|---|---:|---:|---|---:|---:|---:|
+| TinyLlama | 50 | 1/4 | 4 / 49 | 22.00 MiB | ~677 MiB | 805.7 / 796.0 MiB |
+| Mistral 7B | 20 | 1/4 | 4 / 19 | 128.00 MiB | ~4.25 GiB | 4553 / 4463 MiB |
+
+No monotonic growth was observed; RSS decreased slightly after mmap/allocator
+warm-up. This is a short soak (50/20 generations), not a multi-hour leak proof.
+
+## GPU and RAM budgets
+
+### VRAM budget and process-wide reservation
 
 `EngineOptions::memory_budget.vram_bytes` (CLI `--vram-budget-mib`) caps the
-usable device-local budget before placement. Measured on TinyLlama context 512:
+usable device-local budget before placement. A process-wide reservation ledger
+(`GpuMemoryManager`) makes every Engine reserve its estimated weights,
+full-context KV worst case, activation buffers, and staging before allocating
+Vulkan memory. A second Engine sees only the unreserved remainder. Measured on
+TinyLlama Q4_K_M, context 512, 700 MiB budget per Engine:
+
+| Scenario | Result |
+|---|---|
+| First Engine | 22/22 layers, 677.18 MiB reserved |
+| Second Engine while first is alive | CPU fallback, 0 GPU layers, process reservation unchanged |
+| Third Engine after first is destroyed | 22/22 layers, 677.18 MiB reserved |
+
+Measured budget cap on TinyLlama context 512:
 
 | Budget | Result |
 |---:|---|
-| 100 MiB | 3/22 layers on GPU (hybrid), 76.85 MiB weights + 3 MiB KV |
-| 10 MiB | automatic falls back to CPU; explicit Vulkan fails with "VRAM cannot hold one layer" |
+| 100 MiB | 2/22 layers on GPU (hybrid), 53.21 MiB weights + 2 MiB KV, 87.30 MiB reserved |
+| 10 MiB | automatic falls back to CPU; explicit Vulkan fails with "VRAM budget cannot hold one layer" |
 
-`ram_bytes` is recorded in `EngineInfo` but is **not enforced**. Shared GPU
-memory is not portable to query and is not budgeted yet.
+If an automatic placement fails during Vulkan allocation, the Engine releases
+its reservation and falls back to CPU. Explicit `BackendPreference::vulkan`
+returns a typed error instead of silently degrading.
+
+### RAM budget
+
+`EngineOptions::memory_budget.ram_bytes` (CLI `--ram-budget-mib`) is enforced
+against an estimate of model weights + CPU KV capacity for the non-GPU layers +
+single/batch workspaces + KV metadata. It is exposed as
+`EngineInfo::estimated_ram_bytes`. GPU-resident KV is excluded from the CPU
+estimate.
+
+| Case | Estimate / requirement | Budget result |
+|---|---:|---|
+| TinyLlama Q4_K_M, context 512, full GPU | 639.21 MiB | 64 MiB rejected; 1 GiB accepted |
+| Mistral 7B Q4_K_M weights | 4,372,054,016 bytes | 4 GiB rejected before workspace allocation |
+
+Budgets reject placements; they do not shrink the existing workspace. Shared
+GPU memory is not portable to query and is not budgeted yet.
 
 ## Not implemented
 
-- Process-wide GPU budget reservation (two Engines can still overcommit VRAM).
+- Driver-pressure telemetry and long-duration fragmented model switching.
 - Model Memory Manager with explicit unload API (Engine destruction is unload).
 - Budget-limited workspace/model allocation.
-- Vulkan KV page release to the driver; pages are retained for reuse within an
-  Engine and released only at destruction.
 - ASAN/Valgrind leak verification (not available in this environment).
-- Long-duration memory soak and fragmented multi-model switching.
+- Multi-hour memory soak; only the short repeated-generation soak above was run.
 
 ## Conclusions
 

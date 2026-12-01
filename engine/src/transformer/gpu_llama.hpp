@@ -79,6 +79,10 @@ public:
     // reuse. No-op in flat KV mode.
     void reset_kv_cache() noexcept;
 
+    // Compacts paged GPU KV storage to the pages used by the last sequence,
+    // releasing unused driver allocations. No-op in flat mode.
+    bool trim_kv_cache(std::string& error);
+
     // Samples one token from the last GPU logits buffer. The caller supplies the
     // uniform target for stochastic sampling so the CPU and GPU random streams
     // stay identical. Returns false when unsupported; the caller must fall back
@@ -104,6 +108,12 @@ public:
                                               std::uint32_t layer_begin,
                                               std::uint32_t layer_end);
     static std::uint64_t estimate_output_head_bytes(const LlamaModel& model);
+    // Activations, staging, and small control buffers. KV storage is excluded
+    // because the caller budgets it from the configured context length.
+    static std::uint64_t estimate_runtime_bytes(const LlamaModel& model,
+                                                std::uint32_t context_length,
+                                                bool include_output_head,
+                                                std::uint32_t prefill_batch_size);
 
 private:
     GpuLlama();

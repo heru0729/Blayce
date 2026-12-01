@@ -59,7 +59,8 @@ not a budget reservation and not an execution scheduler.
 - Three independent device selectors remain (Engine, GpuLlama, VulkanCompute).
 - `GpuLlama` still creates one `VkDevice` and one queue; inference uses one GPU
   or a CPU/GPU hybrid.
-- No device UUID/LUID or process-wide reservation registry.
+- No device UUID/LUID mapping; the in-process GPU reservation ledger is not
+  partitioned per physical device.
 - The planner is first-fit heuristic and does not model head divisibility,
   replicated tensors, all-reduce buffers, PCIe/NVLink costs, or device loss.
 - Integrated/virtual Vulkan devices are included as compute devices; only
@@ -70,7 +71,8 @@ not a budget reservation and not an execution scheduler.
 
 1. Unify device selection and pass a stable device ID/UUID through Engine and
    GpuLlama.
-2. Add a process-wide GPU reservation ledger before creating buffers.
+2. Partition the GPU reservation ledger by device UUID so multi-GPU engines
+   cannot double-book one adapter.
 3. Implement real multi-device execution only when at least two GPUs and a
    multi-device Vulkan test host are available.
 4. Add device-loss and OOM recovery tests on synthetic and real devices.

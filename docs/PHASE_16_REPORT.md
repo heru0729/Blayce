@@ -3,9 +3,10 @@
 Date: 2026-12-01
 Status: PARTIAL.
 
-> Post-RC.4 development adds paged Vulkan KV, VRAM budget cap, and GPU buffer
-> accounting. See `docs/MEMORY_OPTIMIZATION_REPORT.md`; process-wide reservation
-> and long soak remain open.
+> Post-RC.4 development adds paged Vulkan KV, KV trimming, VRAM/RAM budgets, a
+> process-wide GPU reservation ledger, and GPU buffer accounting. See
+> `docs/MEMORY_OPTIMIZATION_REPORT.md`; long-duration soak and cross-process GPU
+> accounting remain open.
 
 ## Verified stability
 

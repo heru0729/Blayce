@@ -6,13 +6,13 @@ Priority: P0 release-blocking, P1 important, P2 planned, P3 low.
 | ID | Priority | Item | Impact | Plan |
 |---|---|---|---|---|
 | TD-01 | P0 | No ASAN/UBSAN/Valgrind | Memory safety unproven | Install clang/MSVC or Linux sanitizer CI |
-| TD-02 | P1 | Vulkan KV page release/long soak | Pages are retained for reuse until Engine destruction; driver-level release and long soak missing | Add explicit trim and soak tests |
+| TD-02 | P1 | Vulkan KV trim exists; long soak missing | Pages are compacted after generation, but no multi-hour/fragmented stress | Add long-duration soak and fragmentation tests |
 | TD-03 | P0 | No multi-GPU execution | Phase 15 only planning | Requires 2+ GPUs and device selection refactor |
 | TD-04 | P0 | No distributed P2P | Phase 20 foundation only | Pairing, TLS, discovery, scheduler |
 | TD-05 | P1 | Hub `main.cpp` monolith | Review/test difficulty | Extract theme/layout/controllers |
 | TD-06 | P1 | Transcript unbounded EDIT + per-token messages | Long-chat memory/latency | Coalesce tokens, cap/rotate transcript, virtual view |
 | TD-07 | P1 | Three Vulkan device selectors | Budget/device mismatch | Shared device selection with UUID |
-| TD-08 | P1 | No process-wide GPU reservation | Two Engines can OOM | Reservation ledger before buffer creation |
+| TD-08 | P3 | No cross-process GPU budget | In-process ledger covers Engines; other processes are invisible | Platform GPU telemetry / external scheduler |
 | TD-09 | P1 | API server single-threaded | One client blocks others | Bounded queue/worker pool after Engine concurrency work |
 | TD-10 | P1 | No streaming API | UX/API compatibility | SSE streaming with backpressure |
 | TD-11 | P1 | No GPT-2/Qwen/Gemma tokenizer/graph | Model compatibility limited | Tokenizer + architecture tests per model |

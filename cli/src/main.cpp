@@ -116,8 +116,9 @@ int print_usage()
         << "                               --kv-page-size N (KV positions per page, default 16)\n"
         << "                               --gpu-kv-paging 0|1 (Vulkan paged KV, default 1)\n"
         << "                               --gpu-kv-page-size N (Vulkan KV page size, default 128)\n"
+        << "                               --gpu-kv-trim 0|1 (compact GPU KV after generation)\n"
         << "                               --vram-budget-mib N (cap Vulkan placement)\n"
-        << "                               --ram-budget-mib N (record RAM budget)\n"
+        << "                               --ram-budget-mib N (enforce estimated RAM use)\n"
         << "  benchmark <file.gguf> [options]\n"
         << "                               Measure load, TTFT, prompt/generation speed, RAM, CPU\n"
         << "  hardware                     Show real CPU and memory information\n"
@@ -776,6 +777,9 @@ int generate_command(int argc, char** argv)
         } else if (option == "--gpu-kv-page-size") {
             engine_options.gpu_kv_page_size =
                 static_cast<std::uint32_t>(std::stoul(require_value("--gpu-kv-page-size")));
+        } else if (option == "--gpu-kv-trim") {
+            engine_options.gpu_kv_trim_after_generation =
+                std::stoul(require_value("--gpu-kv-trim")) != 0;
         } else if (option == "--vram-budget-mib") {
             engine_options.memory_budget.vram_bytes =
                 std::stoull(require_value("--vram-budget-mib")) * 1024ULL * 1024ULL;
@@ -837,14 +841,24 @@ int generate_command(int argc, char** argv)
               << info.load_time_ms << " ms | kv cache: "
               << human_bytes(info.kv_cache_bytes) << " capacity"
               << " | paged " << info.kv_page_size << " pos/page, resident "
-              << human_bytes(info.kv_cache_allocated_bytes) << '\n';
+              << human_bytes(info.kv_cache_allocated_bytes) << '\n'
+              << "RAM estimate: " << human_bytes(info.estimated_ram_bytes)
+              << " (budget "
+              << (info.memory_budget_ram_bytes == 0
+                      ? std::string("none")
+                      : human_bytes(info.memory_budget_ram_bytes))
+              << ")\n";
     if (!info.gpu_name.empty()) {
         std::cerr << "GPU: " << info.gpu_name
                   << " | layers: " << info.gpu_layers << "/" << info.layer_count
                   << " | GPU weights: " << human_bytes(info.gpu_weight_bytes)
                   << " | GPU KV: " << human_bytes(info.gpu_kv_cache_bytes)
                   << (info.gpu_kv_paged ? " (paged " + std::to_string(info.gpu_kv_page_size) + " pos/page, " + std::to_string(info.gpu_kv_pages_used) + "/" + std::to_string(info.gpu_kv_pages_allocated) + " pages, alloc " + std::to_string(info.gpu_kv_page_allocations) + ", reuse " + std::to_string(info.gpu_kv_page_reuses) + ")" : " (flat)")
-                  << '\n';
+                  << '\n'
+                  << "GPU reservation: " << human_bytes(info.gpu_reserved_bytes)
+                  << " this engine | "
+                  << human_bytes(info.process_gpu_reserved_bytes)
+                  << " process\n";
     }
 
     std::string generation_prompt = prompt;
@@ -948,6 +962,9 @@ int benchmark_command(int argc, char** argv)
         } else if (option == "--gpu-kv-page-size") {
             engine_options.gpu_kv_page_size =
                 static_cast<std::uint32_t>(std::stoul(require_value("--gpu-kv-page-size")));
+        } else if (option == "--gpu-kv-trim") {
+            engine_options.gpu_kv_trim_after_generation =
+                std::stoul(require_value("--gpu-kv-trim")) != 0;
         } else if (option == "--vram-budget-mib") {
             engine_options.memory_budget.vram_bytes =
                 std::stoull(require_value("--vram-budget-mib")) * 1024ULL * 1024ULL;
@@ -1011,8 +1028,18 @@ int benchmark_command(int argc, char** argv)
                   << " | GPU weights: " << human_bytes(info.gpu_weight_bytes)
                   << " | GPU KV: " << human_bytes(info.gpu_kv_cache_bytes)
                   << (info.gpu_kv_paged ? " (paged " + std::to_string(info.gpu_kv_page_size) + " pos/page, " + std::to_string(info.gpu_kv_pages_used) + "/" + std::to_string(info.gpu_kv_pages_allocated) + " pages, alloc " + std::to_string(info.gpu_kv_page_allocations) + ", reuse " + std::to_string(info.gpu_kv_page_reuses) + ")" : " (flat)")
-                  << '\n';
+                  << '\n'
+                  << "GPU reservation: " << human_bytes(info.gpu_reserved_bytes)
+                  << " this engine | "
+                  << human_bytes(info.process_gpu_reserved_bytes)
+                  << " process\n";
     }
+    std::cout << "RAM estimate: " << human_bytes(info.estimated_ram_bytes)
+              << " (budget "
+              << (info.memory_budget_ram_bytes == 0
+                      ? std::string("none")
+                      : human_bytes(info.memory_budget_ram_bytes))
+              << ")\n";
     std::cout << "prompt: \"" << prompt << "\"\n"
               << "sampling: greedy (temperature 0)\n\n"
               << std::fixed << std::setprecision(3)

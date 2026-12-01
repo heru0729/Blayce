@@ -19,12 +19,12 @@ cross-vendor claim is made.
 | Phase | Status | Summary |
 |---|---|---|
 | 15 Multi-GPU | PARTIAL | real device metadata/enumeration; pipeline/tensor/hybrid planning + tests; **no multi-device execution** |
-| 16 Performance/Memory | PARTIAL | paged Vulkan KV + accounting + memory diagnostics; no process-wide GPU reservation/long soak |
+| 16 Performance/Memory | PARTIAL | paged/trimmed Vulkan KV + accounting + process-wide GPU reservation + VRAM/RAM budgets; no multi-hour soak |
 | 17 Cross-platform/Model | PARTIAL | richer Vulkan capabilities; Windows x64 only validated; no GPT-2/Qwen/Gemma |
 | 18 Security/QA/Maintainability | PARTIAL | API server hardening, fuzz smoke, CI workflow; **no ASAN/Valgrind, CI not run** |
 | 19 Hub UI/UX | PARTIAL | dark theme + sidebar + UI generation; no Markdown/component library/dialog automation |
 | 20 Distributed | PARTIAL | local API server + `/v1/node`; **no P2P discovery/auth/scheduler** |
-| 21 Product Integration | PARTIAL | server built/tested; development installer/SDK not produced |
+| 21 Product Integration | PARTIAL | server built/tested; `NEXUS-1.1.0-dev` Setup/SDK produced and smoke-tested |
 
 New components:
 - `nexus-server` (`server/`): loopback HTTP API, `/health`, `/v1/models`,
@@ -184,7 +184,7 @@ are implemented. Unavailable backends report reasons and are not selectable.
 ## Immediately next (if continuing)
 
 1. Implement CUDA/HIP/Intel backends on real hardware with toolchains.
-2. Add a process-wide GPU reservation manager and long-duration paged-KV soak.
+2. Run long-duration paged-KV/RAM soak and cross-process GPU pressure tests.
 3. Implement multi-GPU layer/tensor parallelism and validate.
 4. Implement GPT-2 BPE/tiktoken tokenizers and Qwen2 graph/bias support.
 5. Validate 3B/8B/14B models.
