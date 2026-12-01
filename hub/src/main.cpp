@@ -18,6 +18,8 @@
 #include <commdlg.h>
 #include <shlobj.h>
 #include <shellapi.h>
+#include <dwmapi.h>
+#include <uxtheme.h>
 
 #include <algorithm>
 #include <array>
@@ -43,6 +45,17 @@ using namespace nexus::runtime;
 namespace fs = std::filesystem;
 
 constexpr int kTabCount = 5;
+constexpr int kSidebarWidth = 184;
+constexpr int kSidebarCollapsedWidth = 56;
+constexpr COLORREF kColorBackground = RGB(17, 19, 24);
+constexpr COLORREF kColorSurface = RGB(25, 28, 35);
+constexpr COLORREF kColorSurfaceRaised = RGB(34, 38, 46);
+constexpr COLORREF kColorBorder = RGB(55, 61, 72);
+constexpr COLORREF kColorText = RGB(232, 235, 240);
+constexpr COLORREF kColorMuted = RGB(148, 156, 168);
+constexpr COLORREF kColorAccent = RGB(86, 156, 255);
+constexpr COLORREF kColorAccentDim = RGB(37, 65, 105);
+constexpr COLORREF kColorDanger = RGB(240, 100, 100);
 enum TabIndex : int {
     tab_chat = 0,
     tab_models = 1,
@@ -115,6 +128,11 @@ enum ControlId : int {
     id_chat_save = 154,
     id_chat_template = 155,
     id_chat_system = 156,
+    id_nav_chat = 157,
+    id_nav_models = 158,
+    id_nav_hardware = 159,
+    id_nav_benchmarks = 160,
+    id_nav_settings = 161,
 };
 
 std::wstring widen(const std::string& value)
@@ -343,11 +361,24 @@ public:
         if (font_ != nullptr) {
             DeleteObject(font_);
         }
+        if (heading_font_ != nullptr) {
+            DeleteObject(heading_font_);
+        }
+        if (mono_font_ != nullptr) {
+            DeleteObject(mono_font_);
+        }
+        if (background_brush_ != nullptr) {
+            DeleteObject(background_brush_);
+        }
+        if (surface_brush_ != nullptr) {
+            DeleteObject(surface_brush_);
+        }
     }
 
     bool create()
     {
         startup_log(L"create: begin");
+        background_brush_ = CreateSolidBrush(kColorBackground);
 
         WNDCLASSEXW window_class{};
         window_class.cbSize = sizeof(window_class);
@@ -357,8 +388,7 @@ public:
         window_class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
         window_class.hIcon = LoadIconW(instance_, MAKEINTRESOURCEW(1));
         window_class.hIconSm = LoadIconW(instance_, MAKEINTRESOURCEW(1));
-        window_class.hbrBackground =
-            reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+        window_class.hbrBackground = background_brush_;
         window_class.lpszClassName = L"NEXUSHubWindow";
         if (!RegisterClassExW(&window_class)) {
             startup_log(L"RegisterClassExW failed: " +
@@ -380,7 +410,13 @@ public:
             return false;
         }
         startup_log(L"window: ok");
+        BOOL dark_mode = TRUE;
+        if (FAILED(DwmSetWindowAttribute(hwnd_, 20, &dark_mode,
+                                         sizeof(dark_mode)))) {
+            DwmSetWindowAttribute(hwnd_, 19, &dark_mode, sizeof(dark_mode));
+        }
         create_controls();
+        create_sidebar();
         load_last_chat();
         startup_log(L"controls: ok");
         refresh_models();
@@ -477,11 +513,62 @@ private:
     {
         HDC dc = GetDC(hwnd_);
         const int height = -MulDiv(9, GetDeviceCaps(dc, LOGPIXELSY), 72);
+        const int heading_height =
+            -MulDiv(12, GetDeviceCaps(dc, LOGPIXELSY), 72);
+        const int mono_height =
+            -MulDiv(9, GetDeviceCaps(dc, LOGPIXELSY), 72);
         ReleaseDC(hwnd_, dc);
         font_ = CreateFontW(height, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
                             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
                             CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                             DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+        heading_font_ = CreateFontW(
+            heading_height, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+            CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+        mono_font_ = CreateFontW(
+            mono_height, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+            CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas");
+        surface_brush_ = CreateSolidBrush(kColorSurface);
+    }
+
+    void create_sidebar()
+    {
+        sidebar_brand_ = CreateWindowExW(
+            0, L"STATIC", L"NEXUS", WS_CHILD | WS_VISIBLE | SS_LEFT, 18, 18,
+            kSidebarWidth - 36, 30, hwnd_, nullptr, instance_, nullptr);
+        SendMessageW(sidebar_brand_, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(heading_font_), TRUE);
+
+        const wchar_t* labels[kTabCount] = {L"Chat", L"Models", L"Hardware",
+                                            L"Benchmarks", L"Settings"};
+        const int ids[kTabCount] = {id_nav_chat, id_nav_models, id_nav_hardware,
+                                    id_nav_benchmarks, id_nav_settings};
+        for (int i = 0; i < kTabCount; ++i) {
+            nav_[i] = CreateWindowExW(
+                0, L"BUTTON", labels[i],
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW, 8,
+                72 + i * 46, kSidebarWidth - 16, 38, hwnd_,
+                reinterpret_cast<HMENU>(static_cast<INT_PTR>(ids[i])),
+                instance_, nullptr);
+            SendMessageW(nav_[i], WM_SETFONT,
+                         reinterpret_cast<WPARAM>(font_), TRUE);
+        }
+
+        SetWindowTheme(models_list_, L"DarkMode_Explorer", nullptr);
+        SetWindowTheme(bench_history_, L"DarkMode_Explorer", nullptr);
+        ListView_SetBkColor(models_list_, kColorSurface);
+        ListView_SetTextBkColor(models_list_, kColorSurface);
+        ListView_SetTextColor(models_list_, kColorText);
+        ListView_SetBkColor(bench_history_, kColorSurface);
+        ListView_SetTextBkColor(bench_history_, kColorSurface);
+        ListView_SetTextColor(bench_history_, kColorText);
+        SendMessageW(download_progress_, PBM_SETBKCOLOR, 0,
+                     static_cast<LPARAM>(kColorSurfaceRaised));
+        SendMessageW(download_progress_, PBM_SETBARCOLOR, 0,
+                     static_cast<LPARAM>(kColorAccent));
+        ShowWindow(tab_, SW_HIDE);
     }
 
     void create_controls()
@@ -777,13 +864,16 @@ private:
         }
         RECT client{};
         GetClientRect(hwnd_, &client);
-        MoveWindow(tab_, 10, 10, client.right - 20, client.bottom - 20, TRUE);
-        RECT page{12, 44, client.right - 12, client.bottom - 12};
-        TabCtrl_AdjustRect(tab_, FALSE, &page);
-        page.left += 10;
-        page.top += 10;
-        page.right -= 10;
-        page.bottom -= 10;
+        MoveWindow(sidebar_brand_, 18, 18, kSidebarWidth - 36, 30, TRUE);
+        const wchar_t* labels[kTabCount] = {L"Chat", L"Models", L"Hardware",
+                                            L"Benchmarks", L"Settings"};
+        for (int i = 0; i < kTabCount; ++i) {
+            MoveWindow(nav_[i], 8, 72 + i * 46, kSidebarWidth - 16, 38, TRUE);
+            SetWindowTextW(nav_[i], labels[i]);
+        }
+        RECT page{kSidebarWidth + 16, 16,
+                  std::max<LONG>(kSidebarWidth + 220, client.right - 16),
+                  std::max<LONG>(240, client.bottom - 16)};
         const int width = page.right - page.left;
         const int height = page.bottom - page.top;
         layout_chat(page.left, page.top, width, height);
@@ -948,6 +1038,9 @@ private:
             }
         }
         layout();
+        for (HWND nav : nav_) {
+            InvalidateRect(nav, nullptr, TRUE);
+        }
         RedrawWindow(hwnd_, nullptr, nullptr,
                      RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
         if (tab == tab_hardware) {
@@ -1769,6 +1862,77 @@ private:
     LRESULT handle_message(UINT message, WPARAM wparam, LPARAM lparam)
     {
         switch (message) {
+        case WM_ERASEBKGND: {
+            HDC dc = reinterpret_cast<HDC>(wparam);
+            RECT client{};
+            GetClientRect(hwnd_, &client);
+            FillRect(dc, &client, background_brush_);
+            RECT sidebar{0, 0, kSidebarWidth, client.bottom};
+            FillRect(dc, &sidebar, surface_brush_);
+            RECT divider{kSidebarWidth - 1, 0, kSidebarWidth, client.bottom};
+            HBRUSH border = CreateSolidBrush(kColorBorder);
+            FillRect(dc, &divider, border);
+            DeleteObject(border);
+            return 1;
+        }
+        case WM_CTLCOLORSTATIC: {
+            HDC dc = reinterpret_cast<HDC>(wparam);
+            HWND control = reinterpret_cast<HWND>(lparam);
+            const LONG style = GetWindowLongW(control, GWL_STYLE);
+            SetTextColor(dc, kColorText);
+            if ((style & ES_READONLY) != 0) {
+                SetBkColor(dc, kColorSurface);
+                return reinterpret_cast<LRESULT>(surface_brush_);
+            }
+            SetBkMode(dc, TRANSPARENT);
+            SetBkColor(dc, kColorBackground);
+            return reinterpret_cast<LRESULT>(background_brush_);
+        }
+        case WM_CTLCOLOREDIT:
+        case WM_CTLCOLORLISTBOX: {
+            HDC dc = reinterpret_cast<HDC>(wparam);
+            SetTextColor(dc, kColorText);
+            SetBkColor(dc, kColorSurface);
+            return reinterpret_cast<LRESULT>(surface_brush_);
+        }
+        case WM_GETMINMAXINFO: {
+            auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
+            info->ptMinTrackSize.x = 1100;
+            info->ptMinTrackSize.y = 720;
+            return 0;
+        }
+        case WM_DRAWITEM: {
+            auto* item = reinterpret_cast<DRAWITEMSTRUCT*>(lparam);
+            if (item == nullptr || item->CtlID < id_nav_chat ||
+                item->CtlID > id_nav_settings) {
+                break;
+            }
+            const int index = item->CtlID - id_nav_chat;
+            const bool active = index == current_tab_;
+            HBRUSH fill = CreateSolidBrush(active ? kColorAccentDim
+                                                  : kColorSurface);
+            FillRect(item->hDC, &item->rcItem, fill);
+            DeleteObject(fill);
+            if (active) {
+                RECT accent = item->rcItem;
+                accent.right = accent.left + 3;
+                HBRUSH accent_brush = CreateSolidBrush(kColorAccent);
+                FillRect(item->hDC, &accent, accent_brush);
+                DeleteObject(accent_brush);
+            }
+            wchar_t text[64]{};
+            GetWindowTextW(item->hwndItem, text, 64);
+            SetBkMode(item->hDC, TRANSPARENT);
+            SetTextColor(item->hDC, active ? kColorText : kColorMuted);
+            RECT text_rect = item->rcItem;
+            text_rect.left += 16;
+            DrawTextW(item->hDC, text, -1, &text_rect,
+                      DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            if ((item->itemState & ODS_FOCUS) != 0) {
+                DrawFocusRect(item->hDC, &item->rcItem);
+            }
+            return TRUE;
+        }
         case WM_SIZE:
             if (wparam != SIZE_MINIMIZED) {
                 layout();
@@ -1797,6 +1961,21 @@ private:
             const int code = HIWORD(wparam);
             if (code == BN_CLICKED) {
                 switch (id) {
+                case id_nav_chat:
+                    show_tab(tab_chat);
+                    return 0;
+                case id_nav_models:
+                    show_tab(tab_models);
+                    return 0;
+                case id_nav_hardware:
+                    show_tab(tab_hardware);
+                    return 0;
+                case id_nav_benchmarks:
+                    show_tab(tab_benchmarks);
+                    return 0;
+                case id_nav_settings:
+                    show_tab(tab_settings);
+                    return 0;
                 case id_chat_browse:
                 case id_models_import:
                     start_import();
@@ -1991,6 +2170,12 @@ private:
     HWND hwnd_ = nullptr;
     HWND tab_ = nullptr;
     HFONT font_ = nullptr;
+    HFONT heading_font_ = nullptr;
+    HFONT mono_font_ = nullptr;
+    HBRUSH background_brush_ = nullptr;
+    HBRUSH surface_brush_ = nullptr;
+    HWND sidebar_brand_ = nullptr;
+    std::array<HWND, kTabCount> nav_{};
     hub::Settings settings_;
     std::vector<hub::ModelEntry> models_;
     std::array<std::vector<HWND>, kTabCount> pages_{};

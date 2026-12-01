@@ -36,6 +36,8 @@ target_link_libraries(nexus_hub
         comdlg32
         shell32
         shlwapi
+        uxtheme
+        dwmapi
         ole32
         uuid
 )

@@ -24,6 +24,10 @@ New-Item -ItemType Directory -Force (Join-Path $stage "docs") | Out-Null
 
 Copy-Item $hub $stage
 Copy-Item $cli $stage
+$server = Join-Path $build "server\nexus-server.exe"
+if (Test-Path $server) {
+    Copy-Item $server $stage
+}
 foreach ($dll in @("libstdc++-6.dll", "libgcc_s_seh-1.dll", "libwinpthread-1.dll")) {
     $source = Join-Path "C:\msys64\mingw64\bin" $dll
     if (-not (Test-Path $source)) {
