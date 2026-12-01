@@ -263,6 +263,21 @@ std::string serialize_http_response(const HttpResponse& response)
     return out.str();
 }
 
+bool send_all(SOCKET socket, std::string_view data)
+{
+    std::size_t sent = 0;
+    while (sent < data.size()) {
+        const int result =
+            send(socket, data.data() + sent,
+                 static_cast<int>(data.size() - sent), 0);
+        if (result <= 0) {
+            return false;
+        }
+        sent += static_cast<std::size_t>(result);
+    }
+    return true;
+}
+
 struct ApiServer::Impl {
     Impl(nexus::runtime::Engine& engine_value, std::string model,
          Config config)
@@ -279,6 +294,12 @@ struct ApiServer::Impl {
     void accept_loop();
     void serve_client(SOCKET client);
     HttpResponse handle(const HttpRequest& request);
+    bool parse_completion(const HttpRequest& request, bool chat, bool& stream,
+                          std::string& prompt,
+                          nexus::runtime::GenerationConfig& config,
+                          HttpResponse& error);
+    bool handle_streaming(const HttpRequest& request, const StreamSink& sink,
+                          HttpResponse& early_response);
     bool authorized(const HttpRequest& request) const;
     std::string model_id() const;
 
@@ -443,22 +464,21 @@ void ApiServer::Impl::serve_client(SOCKET client)
     HttpRequest request;
     std::string error;
     HttpResponse response;
+    bool streamed = false;
     if (!parse_http_request(raw, settings.max_body_bytes, request, error)) {
         response = json_error(
             error.find("exceeds") != std::string::npos ? 413 : 400, error);
     } else {
-        response = handle(request);
-    }
-    const std::string encoded = serialize_http_response(response);
-    std::size_t sent = 0;
-    while (sent < encoded.size()) {
-        const int result =
-            send(client, encoded.data() + sent,
-                 static_cast<int>(encoded.size() - sent), 0);
-        if (result <= 0) {
-            break;
+        streamed = handle_streaming(
+            request,
+            [client](std::string_view data) { return send_all(client, data); },
+            response);
+        if (!streamed) {
+            response = handle(request);
         }
-        sent += static_cast<std::size_t>(result);
+    }
+    if (!streamed) {
+        (void)send_all(client, serialize_http_response(response));
     }
 }
 
@@ -491,6 +511,129 @@ std::string ApiServer::Impl::model_id() const
         id = "nexus-model";
     }
     return id;
+}
+
+bool ApiServer::Impl::parse_completion(
+    const HttpRequest& request, bool chat, bool& stream, std::string& prompt,
+    nexus::runtime::GenerationConfig& config, HttpResponse& error)
+{
+    std::string parse_error;
+    const JsonValue body = JsonValue::parse(request.body, parse_error);
+    if (!parse_error.empty()) {
+        error = json_error(400, "invalid JSON: " + parse_error);
+        return false;
+    }
+    if (!body.is_object()) {
+        error = json_error(400, "request body must be a JSON object");
+        return false;
+    }
+    const JsonValue* stream_value = body.find("stream");
+    stream = stream_value != nullptr && stream_value->as_bool(false);
+
+    if (chat) {
+        const JsonValue* messages = require_object_member(body, "messages", parse_error);
+        if (messages == nullptr || !messages->is_array() || messages->array.empty()) {
+            error = json_error(400, "messages must be a non-empty array");
+            return false;
+        }
+        std::string system_prompt;
+        std::size_t user_messages = 0;
+        for (const auto& message : messages->array) {
+            if (!message.is_object()) {
+                error = json_error(400, "each message must be an object");
+                return false;
+            }
+            const JsonValue* role = message.find("role");
+            const JsonValue* content = message.find("content");
+            if (role == nullptr || content == nullptr ||
+                !role->is_string() || !content->is_string()) {
+                error = json_error(400, "message role/content must be strings");
+                return false;
+            }
+            if (role->string == "system") {
+                system_prompt = content->string;
+            } else if (role->string == "user") {
+                ++user_messages;
+                prompt = content->string;
+            } else if (role->string == "assistant") {
+                error = json_error(
+                    400, "multi-turn assistant messages are not implemented for the API");
+                return false;
+            } else {
+                error = json_error(400, "unsupported message role");
+                return false;
+            }
+        }
+        if (user_messages != 1) {
+            error = json_error(400, "exactly one user message is supported");
+            return false;
+        }
+        prompt = nexus::runtime::format_chat_prompt(
+            engine.info().chat_template, system_prompt, prompt);
+    } else {
+        const JsonValue* prompt_value =
+            require_object_member(body, "prompt", parse_error);
+        if (prompt_value == nullptr || !prompt_value->is_string() ||
+            prompt_value->string.empty()) {
+            error = json_error(400, "prompt must be a non-empty string");
+            return false;
+        }
+        prompt = prompt_value->string;
+    }
+
+    const JsonValue* max_tokens = body.find("max_tokens");
+    if (max_tokens != nullptr) {
+        if (!max_tokens->is_number()) {
+            error = json_error(400, "max_tokens must be a number");
+            return false;
+        }
+        config.max_new_tokens = static_cast<std::uint32_t>(
+            std::clamp<std::int64_t>(max_tokens->as_int(128), 1, 4096));
+    } else {
+        config.max_new_tokens = 128;
+    }
+    const JsonValue* temperature = body.find("temperature");
+    if (temperature != nullptr) {
+        config.sampling.temperature =
+            static_cast<float>(temperature->as_number(0.8));
+    } else {
+        config.sampling.temperature = 0.8F;
+    }
+    const JsonValue* top_p = body.find("top_p");
+    if (top_p != nullptr) {
+        config.sampling.top_p = static_cast<float>(top_p->as_number(1.0));
+    } else {
+        config.sampling.top_p = 1.0F;
+    }
+    const JsonValue* top_k = body.find("top_k");
+    if (top_k != nullptr) {
+        config.sampling.top_k = static_cast<std::int32_t>(top_k->as_int(0));
+    } else {
+        config.sampling.top_k = 0;
+    }
+    const JsonValue* seed = body.find("seed");
+    if (seed != nullptr) {
+        config.sampling.seed =
+            static_cast<std::uint64_t>(seed->as_int(0));
+    }
+    const JsonValue* stop = body.find("stop");
+    if (stop != nullptr) {
+        if (stop->is_string()) {
+            config.stop_sequences.push_back(stop->string);
+        } else if (stop->is_array()) {
+            for (const auto& entry : stop->array) {
+                if (!entry.is_string()) {
+                    error = json_error(400, "stop entries must be strings");
+                    return false;
+                }
+                config.stop_sequences.push_back(entry.string);
+            }
+        } else {
+            error = json_error(400, "stop must be a string or array");
+            return false;
+        }
+    }
+    return true;
 }
 
 HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
@@ -572,112 +715,18 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
         return json_error(404, "not found");
     }
 
-    std::string error;
-    const JsonValue body = JsonValue::parse(request.body, error);
-    if (!error.empty()) {
-        return json_error(400, "invalid JSON: " + error);
-    }
-    if (!body.is_object()) {
-        return json_error(400, "request body must be a JSON object");
-    }
-    const JsonValue* stream_value = body.find("stream");
-    if (stream_value != nullptr && stream_value->as_bool(false)) {
-        return json_error(501, "streaming responses are not implemented; set stream=false");
-    }
-
+    bool stream = false;
     std::string prompt;
-    if (chat) {
-        const JsonValue* messages = require_object_member(body, "messages", error);
-        if (messages == nullptr || !messages->is_array() || messages->array.empty()) {
-            return json_error(400, "messages must be a non-empty array");
-        }
-        std::string system_prompt;
-        std::size_t user_messages = 0;
-        for (const auto& message : messages->array) {
-            if (!message.is_object()) {
-                return json_error(400, "each message must be an object");
-            }
-            const JsonValue* role = message.find("role");
-            const JsonValue* content = message.find("content");
-            if (role == nullptr || content == nullptr ||
-                !role->is_string() || !content->is_string()) {
-                return json_error(400, "message role/content must be strings");
-            }
-            if (role->string == "system") {
-                system_prompt = content->string;
-            } else if (role->string == "user") {
-                ++user_messages;
-                prompt = content->string;
-            } else if (role->string == "assistant") {
-                return json_error(
-                    400, "multi-turn assistant messages are not implemented for the API");
-            } else {
-                return json_error(400, "unsupported message role");
-            }
-        }
-        if (user_messages != 1) {
-            return json_error(400, "exactly one user message is supported");
-        }
-        prompt = nexus::runtime::format_chat_prompt(
-            engine.info().chat_template, system_prompt, prompt);
-    } else {
-        const JsonValue* prompt_value = require_object_member(body, "prompt", error);
-        if (prompt_value == nullptr || !prompt_value->is_string() ||
-            prompt_value->string.empty()) {
-            return json_error(400, "prompt must be a non-empty string");
-        }
-        prompt = prompt_value->string;
-    }
-
     nexus::runtime::GenerationConfig config;
-    const JsonValue* max_tokens = body.find("max_tokens");
-    if (max_tokens != nullptr) {
-        if (!max_tokens->is_number()) {
-            return json_error(400, "max_tokens must be a number");
-        }
-        config.max_new_tokens = static_cast<std::uint32_t>(
-            std::clamp<std::int64_t>(max_tokens->as_int(128), 1, 4096));
-    } else {
-        config.max_new_tokens = 128;
+    HttpResponse parse_error;
+    if (!parse_completion(request, chat, stream, prompt, config,
+                          parse_error)) {
+        return parse_error;
     }
-    const JsonValue* temperature = body.find("temperature");
-    if (temperature != nullptr) {
-        config.sampling.temperature =
-            static_cast<float>(temperature->as_number(0.8));
-    } else {
-        config.sampling.temperature = 0.8F;
-    }
-    const JsonValue* top_p = body.find("top_p");
-    if (top_p != nullptr) {
-        config.sampling.top_p = static_cast<float>(top_p->as_number(1.0));
-    } else {
-        config.sampling.top_p = 1.0F;
-    }
-    const JsonValue* top_k = body.find("top_k");
-    if (top_k != nullptr) {
-        config.sampling.top_k = static_cast<std::int32_t>(top_k->as_int(0));
-    } else {
-        config.sampling.top_k = 0;
-    }
-    const JsonValue* seed = body.find("seed");
-    if (seed != nullptr) {
-        config.sampling.seed =
-            static_cast<std::uint64_t>(seed->as_int(0));
-    }
-    const JsonValue* stop = body.find("stop");
-    if (stop != nullptr) {
-        if (stop->is_string()) {
-            config.stop_sequences.push_back(stop->string);
-        } else if (stop->is_array()) {
-            for (const auto& entry : stop->array) {
-                if (!entry.is_string()) {
-                    return json_error(400, "stop entries must be strings");
-                }
-                config.stop_sequences.push_back(entry.string);
-            }
-        } else {
-            return json_error(400, "stop must be a string or array");
-        }
+    if (stream) {
+        return json_error(
+            501, "streaming is only available over the HTTP socket; "
+                 "use handle_stream_request or set stream=false");
     }
 
     nexus::runtime::GenerationResult result;
@@ -734,6 +783,149 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
     return json_ok(std::move(root));
 }
 
+bool ApiServer::Impl::handle_streaming(const HttpRequest& request,
+                                       const StreamSink& sink,
+                                       HttpResponse& early_response)
+{
+    (void)early_response;
+    const bool completion = request.path == "/v1/completions";
+    const bool chat = request.path == "/v1/chat/completions";
+    if ((!completion && !chat) || request.method != "POST") {
+        return false;
+    }
+    if (!authorized(request)) {
+        return false;
+    }
+
+    bool stream = false;
+    std::string prompt;
+    nexus::runtime::GenerationConfig config;
+    HttpResponse parse_error;
+    if (!parse_completion(request, chat, stream, prompt, config,
+                          parse_error)) {
+        return false;
+    }
+    if (!stream) {
+        return false;
+    }
+
+    const std::string headers =
+        "HTTP/1.1 200 OK\r\n"
+        "Content-Type: text/event-stream\r\n"
+        "Cache-Control: no-store\r\n"
+        "Connection: close\r\n"
+        "\r\n";
+    if (!sink(headers)) {
+        return true;
+    }
+
+    const std::uint64_t counter = ++request_counter;
+    const std::string id =
+        request_id(chat ? "chatcmpl-" : "cmpl-", counter);
+    const double created = static_cast<double>(std::time(nullptr));
+    const auto send_event = [&](const JsonValue& value) {
+        return sink("data: " + value.dump() + "\n\n");
+    };
+    const auto send_done = [&]() { (void)sink("data: [DONE]\n\n"); };
+    const auto base_chunk = [&](const char* object) {
+        JsonValue root = JsonValue::make_object();
+        root.object["id"] = JsonValue::make_string(id);
+        root.object["object"] = JsonValue::make_string(object);
+        root.object["created"] = JsonValue::make_number(created);
+        root.object["model"] = JsonValue::make_string(model_id());
+        return root;
+    };
+
+    if (chat) {
+        JsonValue root = base_chunk("chat.completion.chunk");
+        JsonValue choice = JsonValue::make_object();
+        choice.object["index"] = JsonValue::make_number(0);
+        JsonValue delta = JsonValue::make_object();
+        delta.object["role"] = JsonValue::make_string("assistant");
+        delta.object["content"] = JsonValue::make_string("");
+        choice.object["delta"] = std::move(delta);
+        choice.object["finish_reason"] = JsonValue::make_null();
+        JsonValue choices = JsonValue::make_array();
+        choices.array.push_back(std::move(choice));
+        root.object["choices"] = std::move(choices);
+        if (!send_event(root)) {
+            return true;
+        }
+    }
+
+    std::atomic<bool> cancel{false};
+    try {
+        const auto result = engine.generate(
+            prompt, config,
+            [&](const nexus::runtime::GeneratedToken& token) {
+                if (token.text.empty()) {
+                    return true;
+                }
+                JsonValue root = base_chunk(
+                    chat ? "chat.completion.chunk" : "text_completion");
+                JsonValue choice = JsonValue::make_object();
+                choice.object["index"] = JsonValue::make_number(0);
+                if (chat) {
+                    JsonValue delta = JsonValue::make_object();
+                    delta.object["content"] =
+                        JsonValue::make_string(token.text);
+                    choice.object["delta"] = std::move(delta);
+                } else {
+                    choice.object["text"] =
+                        JsonValue::make_string(token.text);
+                }
+                choice.object["finish_reason"] = JsonValue::make_null();
+                JsonValue choices = JsonValue::make_array();
+                choices.array.push_back(std::move(choice));
+                root.object["choices"] = std::move(choices);
+                if (!send_event(root)) {
+                    cancel.store(true);
+                    return false;
+                }
+                return true;
+            },
+            &cancel);
+        if (cancel.load()) {
+            return true;
+        }
+
+        JsonValue root = base_chunk(
+            chat ? "chat.completion.chunk" : "text_completion");
+        JsonValue choice = JsonValue::make_object();
+        choice.object["index"] = JsonValue::make_number(0);
+        if (chat) {
+            choice.object["delta"] = JsonValue::make_object();
+        } else {
+            choice.object["text"] = JsonValue::make_string("");
+        }
+        choice.object["finish_reason"] = JsonValue::make_string(
+            finish_reason(result.finish_reason));
+        JsonValue choices = JsonValue::make_array();
+        choices.array.push_back(std::move(choice));
+        root.object["choices"] = std::move(choices);
+        JsonValue usage = JsonValue::make_object();
+        usage.object["prompt_tokens"] =
+            JsonValue::make_number(result.stats.prompt_tokens);
+        usage.object["completion_tokens"] =
+            JsonValue::make_number(result.stats.generated_tokens);
+        usage.object["total_tokens"] = JsonValue::make_number(
+            result.stats.prompt_tokens + result.stats.generated_tokens);
+        root.object["usage"] = std::move(usage);
+        if (send_event(root)) {
+            send_done();
+        }
+    } catch (const std::exception& exception) {
+        JsonValue root = JsonValue::make_object();
+        JsonValue error = JsonValue::make_object();
+        error.object["message"] = JsonValue::make_string(exception.what());
+        root.object["error"] = std::move(error);
+        if (send_event(root)) {
+            send_done();
+        }
+    }
+    return true;
+}
+
 ApiServer::ApiServer(nexus::runtime::Engine& engine, std::string model_path,
                      Config config)
     : impl_(std::make_unique<Impl>(engine, std::move(model_path),
@@ -766,6 +958,13 @@ std::uint16_t ApiServer::port() const noexcept
 HttpResponse ApiServer::handle_request(const HttpRequest& request)
 {
     return impl_->handle(request);
+}
+
+bool ApiServer::handle_stream_request(const HttpRequest& request,
+                                      const StreamSink& sink,
+                                      HttpResponse& early_response)
+{
+    return impl_->handle_streaming(request, sink, early_response);
 }
 
 } // namespace nexus::server

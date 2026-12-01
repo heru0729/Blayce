@@ -212,6 +212,57 @@ TEST(ServerApiTest, CompletionValidationAndGeneration)
     EXPECT_NE(response.body.find("assistant"), std::string::npos);
 }
 
+TEST(ServerApiTest, StreamsSseCompletionChunks)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 64;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    ApiServer server(*engine, model.string(), ApiServer::Config{});
+
+    std::string output;
+    HttpResponse early;
+    const bool handled = server.handle_stream_request(
+        request("POST", "/v1/completions",
+                R"({"prompt":"a","max_tokens":2,"temperature":0,"stream":true})"),
+        [&](std::string_view chunk) {
+            output.append(chunk);
+            return true;
+        },
+        early);
+    ASSERT_TRUE(handled);
+    EXPECT_NE(output.find("HTTP/1.1 200 OK"), std::string::npos);
+    EXPECT_NE(output.find("Content-Type: text/event-stream"), std::string::npos);
+    EXPECT_NE(output.find("\"object\":\"text_completion\""), std::string::npos);
+    EXPECT_NE(output.find("data: [DONE]"), std::string::npos);
+    EXPECT_NE(output.find("\"usage\""), std::string::npos);
+
+    std::string chat_output;
+    const bool chat_handled = server.handle_stream_request(
+        request("POST", "/v1/chat/completions",
+                R"({"messages":[{"role":"user","content":"a"}],"max_tokens":1,"temperature":0,"stream":true})"),
+        [&](std::string_view chunk) {
+            chat_output.append(chunk);
+            return true;
+        },
+        early);
+    ASSERT_TRUE(chat_handled);
+    EXPECT_NE(chat_output.find("chat.completion.chunk"), std::string::npos);
+    EXPECT_NE(chat_output.find("\"role\":\"assistant\""), std::string::npos);
+    EXPECT_NE(chat_output.find("data: [DONE]"), std::string::npos);
+
+    // Non-streaming direct calls still reject stream=true explicitly.
+    const auto response = server.handle_request(request(
+        "POST", "/v1/completions",
+        R"({"prompt":"a","stream":true})"));
+    EXPECT_EQ(response.status, 501);
+}
+
 #if defined(_WIN32)
 namespace {
 
@@ -252,6 +303,40 @@ std::string http_roundtrip(std::uint16_t port, const std::string& request)
 }
 
 } // namespace
+
+TEST(ServerSocketTest, StreamsSseCompletionOverLoopback)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 64;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    ApiServer::Config config;
+    config.host = "127.0.0.1";
+    config.port = 0;
+    config.request_timeout_ms = 10000;
+    ApiServer server(*engine, model.string(), config);
+    std::string error;
+    ASSERT_TRUE(server.start(error)) << error;
+    const std::uint16_t port = server.port();
+    const std::string body =
+        R"({"prompt":"a","max_tokens":2,"temperature":0,"stream":true})";
+    const std::string response = http_roundtrip(
+        port,
+        "POST /v1/completions HTTP/1.1\r\nHost: localhost\r\n"
+        "Content-Type: application/json\r\nContent-Length: " +
+            std::to_string(body.size()) + "\r\n\r\n" + body);
+    server.stop();
+    EXPECT_NE(response.find("HTTP/1.1 200 OK"), std::string::npos);
+    EXPECT_NE(response.find("Content-Type: text/event-stream"), std::string::npos);
+    EXPECT_NE(response.find("data: "), std::string::npos);
+    EXPECT_NE(response.find("data: [DONE]"), std::string::npos);
+    EXPECT_EQ(response.find("Content-Length:"), std::string::npos);
+}
 
 TEST(ServerSocketTest, ServesHealthOverLoopback)
 {

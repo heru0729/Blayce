@@ -29,6 +29,9 @@
 - GPU KV page trimming (`gpu_kv_trim_after_generation`, `--gpu-kv-trim`)
   compacts storage after generation by reallocating only the used pages and
   freeing the old buffers, with reuse/soak tests.
+- SSE streaming for `/v1/completions` and `/v1/chat/completions`
+  (`stream=true`), with final `[DONE]`, usage frame, and client-disconnect
+  cancellation. Direct in-process `handle_request()` remains non-streaming.
 - VRAM budget cap (`MemoryBudgetOptions::vram_bytes`, `--vram-budget-mib`),
   process-wide GPU reservation ledger shared by all Engines, and automatic
   CPU fallback when a reservation or Vulkan allocation fails.

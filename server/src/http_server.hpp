@@ -5,6 +5,7 @@
 #include "nexus/runtime/vulkan.h"
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -62,6 +63,14 @@ public:
 
     // Exposed for unit/integration tests; performs no socket I/O.
     HttpResponse handle_request(const HttpRequest& request);
+
+    // Server-sent-events sink: returns false when the client is gone.
+    using StreamSink = std::function<bool(std::string_view)>;
+    // Handles a `stream=true` completion request by writing SSE frames to the
+    // sink. Returns false when the request is not a completion or does not ask
+    // for streaming, in which case handle_request() should be used.
+    bool handle_stream_request(const HttpRequest& request, const StreamSink& sink,
+                               HttpResponse& early_response);
 
 private:
     struct Impl;

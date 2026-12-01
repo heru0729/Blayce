@@ -32,7 +32,6 @@ Date: 2026-12-02
 | Three independent Vulkan device selectors | High | Budget/device mismatch on multi-GPU hosts |
 | No cross-process GPU budget | Medium | Another process can still consume VRAM |
 | API server single-threaded | Medium | One generation blocks all clients |
-| No streaming API | Medium | Chat UI/API compatibility gap |
 | No tokenizer/model architecture expansion | Medium | GPT-2/Qwen/Gemma unsupported |
 | Download manager `busy` race window | Medium | Rapid start/close can join unexpectedly |
 | Settings rename not fully atomic | Low-Medium | Failure after removal can lose settings |

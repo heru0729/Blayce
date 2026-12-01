@@ -39,16 +39,29 @@ The executable is `build/server/nexus-server.exe`.
 | POST | `/v1/chat/completions` | one user message plus optional system message |
 
 All endpoints except `/health` require `Authorization: Bearer <key>` when a key
-is configured. Streaming is not implemented: `stream=true` returns HTTP 501.
-Multi-turn assistant messages are not implemented for the chat endpoint.
+is configured. `stream=true` on either completion endpoint returns
+`text/event-stream` over the HTTP socket with OpenAI-like chunk objects and a
+final `data: [DONE]` frame. A client disconnect cancels generation. Direct
+`handle_request()` unit calls still return HTTP 501 for `stream=true` because
+they have no streaming sink. Multi-turn assistant messages are not implemented
+for the chat endpoint.
 
-Example:
+Example (non-streaming):
 
 ```powershell
 $headers = @{ Authorization = 'Bearer change-me' }
 Invoke-RestMethod http://127.0.0.1:8080/v1/completions `
   -Method Post -Headers $headers -ContentType 'application/json' `
   -Body '{"prompt":"Once upon a time","max_tokens":16,"temperature":0}'
+```
+
+Streaming with curl:
+
+```powershell
+curl.exe -N http://127.0.0.1:8080/v1/completions `
+  -H "Authorization: Bearer change-me" `
+  -H "Content-Type: application/json" `
+  -d '{"prompt":"Once upon a time","max_tokens":16,"stream":true}'
 ```
 
 ## Limits

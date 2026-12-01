@@ -23,7 +23,7 @@ cross-vendor claim is made.
 | 17 Cross-platform/Model | PARTIAL | richer Vulkan capabilities; Windows x64 only validated; no GPT-2/Qwen/Gemma |
 | 18 Security/QA/Maintainability | PARTIAL | API server hardening, fuzz smoke, CI workflow; **no ASAN/Valgrind, CI not run** |
 | 19 Hub UI/UX | PARTIAL | dark theme + sidebar + generation + copy/regenerate; no Markdown/component library/edit automation |
-| 20 Distributed | PARTIAL | local API server + `/v1/node`; **no P2P discovery/auth/scheduler** |
+| 20 Distributed | PARTIAL | local API server + SSE streaming + `/v1/node`; **no P2P discovery/auth/scheduler** |
 | 21 Product Integration | PARTIAL | server built/tested; `NEXUS-1.1.0-dev` Setup/SDK produced and smoke-tested |
 
 New components:

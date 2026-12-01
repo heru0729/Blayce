@@ -54,8 +54,9 @@ CPU/Vulkan Llama/Mistral scope.
 New in this branch:
 - Separate `nexus-server` process with `/health`, `/v1/models`, `/v1/node`,
   `/v1/completions`, `/v1/chat/completions`.
-- Streaming responses are **not implemented** (`stream=true` returns 501).
-- Multi-turn chat history is not implemented; one user message is supported.
+- SSE streaming is implemented for `stream=true` over the HTTP socket; direct
+  `handle_request()` calls have no sink and still return 501.
+- Still single-connection/single-generation; no TLS or multi-client queue.
 - The public Engine/SDK headers remain source-compatible; fields were added to
   `ProcessMemoryInfo` and `VulkanDeviceInfo` without removing existing fields.
 

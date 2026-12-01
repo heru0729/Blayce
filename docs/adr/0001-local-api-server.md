@@ -17,10 +17,13 @@ external clients and future peer communication.
 - Require an API key for non-health routes when configured; refuse insecure LAN
   bind unless explicitly allowed.
 - Start with non-streaming OpenAI-like completions only.
+- Post-decision update: SSE streaming (`stream=true`) was added over the HTTP
+  socket. Direct `handle_request()` calls remain non-streaming.
 
 ## Consequences
 
 - No new dependencies; small attack surface.
 - API server is single-threaded; one generation blocks other clients.
-- No TLS, rate limiting, or streaming yet.
+- SSE streaming has no multi-client queue or explicit backpressure; a failed
+  send cancels the generation. No TLS or rate limiting yet.
 - Can be extended to peer transport later without changing Runtime.
