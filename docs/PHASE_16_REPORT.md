@@ -3,6 +3,10 @@
 Date: 2026-12-01
 Status: PARTIAL.
 
+> Post-RC.4 development adds paged Vulkan KV, VRAM budget cap, and GPU buffer
+> accounting. See `docs/MEMORY_OPTIMIZATION_REPORT.md`; process-wide reservation
+> and long soak remain open.
+
 ## Verified stability
 
 - Mistral-7B Q4_K_M generated 256 tokens at context 4096 on full Vulkan GPU.

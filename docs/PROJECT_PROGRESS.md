@@ -34,8 +34,8 @@ New components:
 - Hub dark theme/sidebar in `hub/src/main.cpp`.
 
 Actual gtest counts on this branch:
-- Windows Vulkan + Hub + Server: 191/191 passed, 0 skipped.
-- Windows CPU-only + Hub + Server: 177/188 passed, 11 expected Vulkan skips.
+- Windows Vulkan + Hub + Server: 193/193 passed, 0 skipped.
+- Windows CPU-only + Hub + Server: 178/190 passed, 12 expected Vulkan skips.
 - Hub core: 4/4 passed.
 
 ## RC.1 quality verification
@@ -87,8 +87,8 @@ Mistral-7B-Instruct-v0.3 Q4_K_M (Apache-2.0, 4.37 GB):
 - Raw 32-token completion matched llama.cpp exactly.
 - 256-token GPU generation completed.
 - CPU context 8192/16384 loaded and generated.
-- GPU context 8192 validated with Flash Attention; Vulkan KV remains a flat
-  preallocated buffer.
+- GPU context 8192 validated with Flash Attention; Vulkan KV supports paged
+  physical pages with a flat fallback.
 - No NVIDIA/Intel/ARM/3B/8B/14B validation.
 
 ## Phase 13 evidence
@@ -116,12 +116,12 @@ Mistral-7B-Instruct-v0.3 Q4_K_M (Apache-2.0, 4.37 GB):
   sampling on a 64-token TinyLlama run.
 - Measured: TinyLlama Vulkan 64 tok 115.17→128.49 tok/s; Mistral 19.95→20.52;
   TinyLlama 338-token Vulkan prefill 118.33→201.53 tok/s; Mistral 20.14→25.69.
-- Vulkan KV remains flat and preallocated; GPU KV paging is not claimed.
+- Vulkan KV supports paged Flash Attention (128-position pages, flat fallback).
 
 ## Tests and builds
 
-- Vulkan build: **171/171 gtest tests passed** (RC.4 clean build).
-- CPU-only build: **168 gtest tests run, 157 passed, 11 expected Vulkan skips**.
+- Vulkan build: **193/193 gtest tests passed** (RC.4 clean build).
+- CPU-only build: **190 gtest tests run, 178 passed, 12 expected Vulkan skips**.
 - Added: batched-prefill parity, Flash Attention, paged KV allocation/reuse/
   exception tests, GPU sampler parity, RC.4 regression coverage.
 
@@ -168,7 +168,8 @@ are implemented. Unavailable backends report reasons and are not selectable.
 - GPU context limit 4096; CPU long context works.
 - GPU F32 weights path still exists for F32 tensors; quantized weights use
   packed storage.
-- Vulkan KV cache is flat; paged KV is CPU-only.
+- Vulkan KV pages are retained for reuse until Engine destruction; there is no
+  explicit driver trim yet. Flat KV remains available as a fallback.
 - GPU sampling falls back to CPU for vocab > 32768, top_k outside 1–128, or an
   active repetition penalty.
 - Stochastic CPU/Vulkan token streams are not bit-identical because backend
@@ -183,7 +184,7 @@ are implemented. Unavailable backends report reasons and are not selectable.
 ## Immediately next (if continuing)
 
 1. Implement CUDA/HIP/Intel backends on real hardware with toolchains.
-2. Implement Vulkan paged KV if GPU memory pressure requires it.
+2. Add a process-wide GPU reservation manager and long-duration paged-KV soak.
 3. Implement multi-GPU layer/tensor parallelism and validate.
 4. Implement GPT-2 BPE/tiktoken tokenizers and Qwen2 graph/bias support.
 5. Validate 3B/8B/14B models.

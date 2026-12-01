@@ -17,8 +17,8 @@ Date: 2026-12-02
 
 | Build | gtest tests | Passed | Skipped |
 |---|---:|---:|---:|
-| Windows Vulkan + Hub + Server | 191 | 191 | 0 |
-| Windows CPU-only + Hub + Server | 188 | 177 | 11 |
+| Windows Vulkan + Hub + Server | 193 | 193 | 0 |
+| Windows CPU-only + Hub + Server | 190 | 178 | 12 |
 | Hub core tests (both builds) | 4 | 4 | 0 |
 
 CTest totals include hub tests and count skipped tests as passed; the table

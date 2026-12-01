@@ -27,8 +27,8 @@ implemented. No new release tag was created for this branch.
 
 | Build | Passed | Skipped |
 |---|---:|---:|
-| Windows Vulkan + Hub + Server | 191 | 0 |
-| Windows CPU-only + Hub + Server | 177 | 11 |
+| Windows Vulkan + Hub + Server | 193 | 0 |
+| Windows CPU-only + Hub + Server | 178 | 12 |
 | Hub core tests | 4 | 0 |
 
 Actual gtest counts; CTest's "passed" summary counts skips as passed.
