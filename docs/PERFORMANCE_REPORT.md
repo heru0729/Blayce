@@ -43,6 +43,17 @@ The API server runs the same Engine synchronously. It adds HTTP parsing and JSON
 serialization but no model copy. It is single-connection/single-generation; it
 is not a throughput server. No multi-client benchmark is claimed.
 
+TinyLlama Q4_K_M, full Vulkan, context 512, 16 generated tokens, one
+`/v1/completions` request:
+
+```text
+prompt 133.75 tok/s | decode 141.19 tok/s | TTFT 37.61 ms
+prefill 37.38 ms | decode 106.24 ms
+```
+
+These are Runtime timings reported through the HTTP response; they include the
+same Engine work as the CLI, not JSON/HTTP parsing time.
+
 ## Memory measurements
 
 See `docs/MEMORY_OPTIMIZATION_REPORT.md`. Key points:
