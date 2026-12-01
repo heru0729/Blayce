@@ -200,6 +200,18 @@ Acceptance: benchmark results survive restart and match the Runtime API values.
 - Official 1.0.0 withheld until NVIDIA/Intel/ARM/Multi-GPU and remaining
   tokenizer/optimization gaps are validated.
 
+## Post-RC.4 Phase 15–21 development status
+
+| Phase | Status | Notes |
+|---|---|---|
+| 15 Multi-GPU | PARTIAL | detection + planning simulation; no multi-device execution/hardware |
+| 16 Performance/Memory | PARTIAL | diagnostics/accounting; no Vulkan KV paging or budget manager |
+| 17 Cross-platform/Model | PARTIAL | Windows x64 only; no GPT-2/Qwen/Gemma/Linux/ARM validation |
+| 18 Security/QA | PARTIAL | API server hardening, fuzz smoke, CI workflow; no ASAN/Valgrind, CI not run |
+| 19 Hub UI/UX | PARTIAL | dark theme/sidebar; advanced chat and UI automation missing |
+| 20 Distributed | PARTIAL | local API server only; no P2P discovery/auth/scheduler |
+| 21 Integration | PARTIAL | server built/tested; no development release artifacts |
+
 ## Cross-cutting constraints
 
 - Windows 11 x64 primary; Linux/macOS untested.

@@ -1,0 +1,69 @@
+# Performance Report (Phase 16 / development branch)
+
+Date: 2026-12-02
+Hardware: AMD Ryzen 7 5700X (8C/16T, AVX2/FMA), AMD Radeon RX 9060 XT
+(7.95 GiB device-local, Vulkan 1.4.359), 32 GB DDR4.
+OS/toolchain: Windows 11 x64, GCC 15.2.0, Release.
+
+All values are measured. GPU session-to-session variance is significant; only
+same-session comparisons are used for change claims.
+
+## RC.4 baseline (same-session controlled)
+
+| Workload | RC.2 | RC.4 | Change |
+|---|---:|---:|---:|
+| TinyLlama Q4_K_M 64 tok, Vulkan | 116.21 tok/s | 135.61 tok/s | +16.7% |
+| Mistral 7B Q4_K_M 64 tok, Vulkan | 23.67 tok/s | 24.07 tok/s | +1.7% |
+| TinyLlama 338-token prefill, Vulkan | 125.23 tok/s | 200.63 tok/s | +60.2% |
+| Mistral 338-token prefill, Vulkan | 23.20 tok/s | 25.81 tok/s | +11.2% |
+| TinyLlama 64 tok, CPU | 18.94 tok/s | 19.22 tok/s | +1.5% |
+| Mistral 64 tok, CPU | 3.11 tok/s | 3.18 tok/s | +2.3% |
+
+Measurement conditions: `Once upon a time` prompt, 8 threads, context 512
+(TinyLlama) / 4096 (Mistral), 3-run medians, no concurrent GPU workload.
+The RC.2 CLI has no `--prefill-batch`, so its prefill is sequential.
+
+## Development branch impact
+
+The Phase 15–21 work in this branch does not change transformer math or GPU
+kernels. It adds:
+- device metadata and multi-GPU planning (CLI only),
+- memory diagnostics,
+- actual-size GPU allocation accounting,
+- a local API server,
+- Hub dark theme/sidebar.
+
+No inference performance regression is expected. Hub Chat generation on the
+dark UI measured **131.28 tok/s** decode and **144.82 tok/s** prefill for
+TinyLlama Q4_K_M (3 generated tokens, full Vulkan, context 512).
+
+## API server overhead
+
+The API server runs the same Engine synchronously. It adds HTTP parsing and JSON
+serialization but no model copy. It is single-connection/single-generation; it
+is not a throughput server. No multi-client benchmark is claimed.
+
+## Memory measurements
+
+See `docs/MEMORY_OPTIMIZATION_REPORT.md`. Key points:
+- Hub idle: 22.7 MiB working set.
+- Hub + TinyLlama full GPU: 733.4 MiB working set, 650 MiB GPU dedicated.
+- API server + Mistral full GPU after a short generation: 4.34 GiB working set,
+  5.15 GiB GPU dedicated, 1.00 GiB of which is flat KV.
+
+## Not measured
+
+- Multi-GPU execution (no hardware).
+- Vulkan KV paging (not implemented).
+- Distributed execution (not implemented).
+- ASAN/Valgrind timing effects.
+- Long-duration thermal/clock characterization.
+- NVIDIA/Intel/ARM.
+
+## Benchmark protocol for future work
+
+Record CPU/GPU model, OS, driver, backend, model name and SHA-256, quantization,
+context, prompt/generation tokens, batch size, GPU layers, warm-up count, run
+count, mean/median/min/max, peak RAM, peak VRAM, shared GPU memory, prefill and
+decode tok/s, TTFT, temperature/clocks when available. Do not compare different
+sessions as if they were controlled A/B runs.

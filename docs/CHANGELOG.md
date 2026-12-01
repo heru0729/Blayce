@@ -1,0 +1,44 @@
+# Changelog
+
+## Unreleased — development branch (after RC.4)
+
+### Added
+- `multi_gpu.h/.cpp`: pipeline, tensor, and hybrid placement planning with
+  explicit `execution_available=false`.
+- `nexus gpu plan` simulation command.
+- Extended Vulkan device metadata (vendor/device ID, type, driver version,
+  limits, heap/queue counts) and multi-device listing in `gpu info`.
+- `nexus runtime memory` and private/commit/page-fault counters.
+- `nexus-server` local HTTP API:
+  - `/health`, `/v1/models`, `/v1/node`,
+  - `/v1/completions`, `/v1/chat/completions`,
+  - loopback default, optional API key, LAN opt-in guard, request limits.
+- Hub dark theme, sidebar navigation, owner-draw active state, dark title bar,
+  themed list views/progress, minimum window size.
+- CI workflow for Windows/Linux, GGUF fuzz smoke test, API server tests,
+  multi-GPU planner tests.
+- Reports: MULTI_GPU, MEMORY_OPTIMIZATION, UI_UX_REDESIGN, PERFORMANCE,
+  COMPATIBILITY, SECURITY_AUDIT, MAINTAINABILITY, CI_CD,
+  DISTRIBUTED_INFERENCE, RELEASE_READINESS, TECHNICAL_DEBT; ADRs.
+
+### Fixed
+- GPU buffer accounting now uses actual `VkMemoryRequirements::size` for both
+  add and subtract (GpuLlama and VulkanCompute).
+- `EngineInfo.gpu_allocated_bytes` refreshed after generation.
+- Multi-GPU planner overflow/zero-byte edge cases and missing hybrid/tensor
+  totals.
+- Hub version label derived from `runtime::kVersionString` (RC.4 fix retained).
+
+### Not yet implemented
+- Vulkan KV paging, process-wide GPU budget reservation.
+- Multi-GPU execution.
+- P2P distributed inference.
+- GPT-2/Qwen/Gemma tokenizers/graphs.
+- Markdown/code-block chat UI, UI import/delete automation.
+- ASAN/UBSAN/Valgrind and CI execution evidence.
+
+## 1.0.0-rc.4
+- Fixed GPU top-p sampling collapse for flat distributions.
+- Fixed Hub RC2 version labels.
+- Corrected actual gtest counts/skips.
+- Added RC.3 verification reports.

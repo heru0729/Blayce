@@ -1,0 +1,27 @@
+# Technical Debt Register
+
+Date: 2026-12-02
+Priority: P0 release-blocking, P1 important, P2 planned, P3 low.
+
+| ID | Priority | Item | Impact | Plan |
+|---|---|---|---|---|
+| TD-01 | P0 | No ASAN/UBSAN/Valgrind | Memory safety unproven | Install clang/MSVC or Linux sanitizer CI |
+| TD-02 | P0 | Vulkan KV flat preallocation | Excess VRAM on short contexts | Design page table + device-local page pool; shader changes |
+| TD-03 | P0 | No multi-GPU execution | Phase 15 only planning | Requires 2+ GPUs and device selection refactor |
+| TD-04 | P0 | No distributed P2P | Phase 20 foundation only | Pairing, TLS, discovery, scheduler |
+| TD-05 | P1 | Hub `main.cpp` monolith | Review/test difficulty | Extract theme/layout/controllers |
+| TD-06 | P1 | Transcript unbounded EDIT + per-token messages | Long-chat memory/latency | Coalesce tokens, cap/rotate transcript, virtual view |
+| TD-07 | P1 | Three Vulkan device selectors | Budget/device mismatch | Shared device selection with UUID |
+| TD-08 | P1 | No process-wide GPU reservation | Two Engines can OOM | Reservation ledger before buffer creation |
+| TD-09 | P1 | API server single-threaded | One client blocks others | Bounded queue/worker pool after Engine concurrency work |
+| TD-10 | P1 | No streaming API | UX/API compatibility | SSE streaming with backpressure |
+| TD-11 | P1 | No GPT-2/Qwen/Gemma tokenizer/graph | Model compatibility limited | Tokenizer + architecture tests per model |
+| TD-12 | P1 | Unicode CLI paths fail | Non-ASCII paths unusable | wmain/wide path refactor |
+| TD-13 | P2 | Settings rename not fully atomic | Rare settings loss | temp + ReplaceFile/rename retry |
+| TD-14 | P2 | Download manager busy race | Rapid start/close | Set busy before thread launch |
+| TD-15 | P2 | Hub UI fixed pixels/no DPI awareness | Clipping at scaling | DPI-aware layout or manifest |
+| TD-16 | P2 | No Hub UI automation | Regression risk | Win32 UI test harness |
+| TD-17 | P2 | CI workflow not executed | No independent gate | Configure remote runner |
+| TD-18 | P2 | `docs/LICENSES.md` stale Runtime version | Documentation accuracy | Update at release |
+| TD-19 | P3 | Multi-GPU planner first-fit heuristic | Suboptimal placement | Backtracking/bin packing |
+| TD-20 | P3 | Benchmark history unbounded | Disk/UI growth | Retention/compaction |

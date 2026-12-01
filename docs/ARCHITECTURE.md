@@ -8,17 +8,19 @@ and Vulkan full-GPU/hybrid Llama inference.
 NEXUS is split into two products with a strict dependency direction:
 
 ```text
-NEXUS Hub (UI, storage, model management)          [1.0.0-rc.4]
+NEXUS Hub (UI, storage, model management)          [RC.4 baseline]
+        |  direct C++ calls
+NEXUS CLI / SDK / nexus-server (local HTTP API)
         |
-        |  direct C++ calls (no local HTTP server)
         v
 NEXUS Runtime public API (include/nexus/runtime)
         |
         v
 Tokenizer / Engine / Llama Transformer / Sampler / KV Cache
-        |
+        |                                   |
+        |                                   +-- multi_gpu planning (simulation)
         v
-Tensor Engine / CPU Backend / GGUF / (future) Vulkan
+Tensor Engine / CPU Backend / GGUF / Vulkan
 ```
 
 Rules:

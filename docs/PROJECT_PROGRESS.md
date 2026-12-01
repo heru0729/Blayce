@@ -1,7 +1,7 @@
 # NEXUS Project Progress
 
-Last updated: 2026-12-01
-Version: 1.0.0-rc.4
+Last updated: 2026-12-02
+Version: 1.0.0-rc.4 (baseline) + `development` branch
 Release status: **Release Candidate** (not official 1.0.0; unvalidated vendors
 remain).
 
@@ -13,6 +13,30 @@ Phases 11–14 and 17 have real validated results on AMD CPU/GPU. Phase 16 is
 partial and Phase 15 (multi-GPU) is not implemented because the machine has one
 GPU. NVIDIA/Intel GPU, CUDA, HIP/ROCm and ARM64 are not available, so no
 cross-vendor claim is made.
+
+## Post-RC.4 development (Phase 15–21)
+
+| Phase | Status | Summary |
+|---|---|---|
+| 15 Multi-GPU | PARTIAL | real device metadata/enumeration; pipeline/tensor/hybrid planning + tests; **no multi-device execution** |
+| 16 Performance/Memory | PARTIAL | process memory diagnostics, GPU allocation accounting fix, measurements; **Vulkan KV paging/budget manager not done** |
+| 17 Cross-platform/Model | PARTIAL | richer Vulkan capabilities; Windows x64 only validated; no GPT-2/Qwen/Gemma |
+| 18 Security/QA/Maintainability | PARTIAL | API server hardening, fuzz smoke, CI workflow; **no ASAN/Valgrind, CI not run** |
+| 19 Hub UI/UX | PARTIAL | dark theme + sidebar + UI generation; no Markdown/component library/dialog automation |
+| 20 Distributed | PARTIAL | local API server + `/v1/node`; **no P2P discovery/auth/scheduler** |
+| 21 Product Integration | PARTIAL | server built/tested; development installer/SDK not produced |
+
+New components:
+- `nexus-server` (`server/`): loopback HTTP API, `/health`, `/v1/models`,
+  `/v1/node`, `/v1/completions`, `/v1/chat/completions`.
+- `multi_gpu.h/.cpp`: placement simulation, explicitly not executable.
+- `nexus gpu plan`, `runtime memory`, richer `gpu info`.
+- Hub dark theme/sidebar in `hub/src/main.cpp`.
+
+Actual gtest counts on this branch:
+- Windows Vulkan + Hub + Server: 191/191 passed, 0 skipped.
+- Windows CPU-only + Hub + Server: 177/188 passed, 11 expected Vulkan skips.
+- Hub core: 4/4 passed.
 
 ## RC.1 quality verification
 
