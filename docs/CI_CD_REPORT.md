@@ -8,6 +8,7 @@ Date: 2026-12-02
   - Windows MSYS2 CPU-only build and gtest.
   - Windows MSYS2 Vulkan build and gtest (GPU tests may skip without a device).
   - Ubuntu CPU-only build and gtest.
+  - Ubuntu Clang ASAN/UBSAN build and gtest.
   - gtest logs uploaded as artifacts.
 - Local build/test procedure remains `cmake -G Ninja`, `cmake --build`, direct
   gtest execution.

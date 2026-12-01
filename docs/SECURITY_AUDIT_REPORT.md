@@ -12,10 +12,11 @@ memory diagnostics, Hub theme/sidebar).
 | UBSAN | **NOT AVAILABLE** — no `libubsan` |
 | Valgrind | **NOT AVAILABLE** — Windows environment |
 | Compiler warnings | PASS — `-Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor -Werror` |
-| ASAN alternative | Not found; no MSVC/clang toolchain installed |
+| ASAN alternative | Clang 21 installed, but MinGW compiler-rt has no ASAN runtime; CI adds an Ubuntu ASAN/UBSAN job (not executed locally) |
 
 No memory-safety guarantee is made. The new server/planner code has unit tests
-but has not been run under a sanitizer.
+but has not been run under a local sanitizer. The CI workflow defines an Ubuntu
+ASAN/UBSAN job for future execution.
 
 ## API server security design
 
