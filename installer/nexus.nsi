@@ -2,7 +2,7 @@
 !include "LogicLib.nsh"
 
 !define APPNAME "NEXUS"
-!define VERSION "1.0.0-rc.4"
+!define VERSION "1.1.0-dev"
 !define PUBLISHER "NEXUS Project"
 !define STAGE "..\dist\stage"
 
@@ -14,7 +14,7 @@ RequestExecutionLevel user
 Unicode True
 SetCompressor /SOLID lzma
 
-VIProductVersion "1.0.0.0"
+VIProductVersion "1.1.0.0"
 VIAddVersionKey "ProductName" "NEXUS"
 VIAddVersionKey "CompanyName" "${PUBLISHER}"
 VIAddVersionKey "FileDescription" "NEXUS local LLM platform installer"
@@ -97,6 +97,7 @@ Section "Uninstall"
     RMDir /r "$INSTDIR\docs"
     Delete "$INSTDIR\NEXUSHub.exe"
     Delete "$INSTDIR\nexus.exe"
+    Delete "$INSTDIR\nexus-server.exe"
     Delete "$INSTDIR\Uninstall.exe"
     Delete "$INSTDIR\README.md"
     Delete "$INSTDIR\LICENSE"

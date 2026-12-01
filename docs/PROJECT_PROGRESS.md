@@ -1,7 +1,7 @@
 # NEXUS Project Progress
 
 Last updated: 2026-12-02
-Version: 1.0.0-rc.4 (baseline) + `development` branch
+Version: 1.1.0-dev (development branch; RC.4 baseline preserved)
 Release status: **Release Candidate** (not official 1.0.0; unvalidated vendors
 remain).
 

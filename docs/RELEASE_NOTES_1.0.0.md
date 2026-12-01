@@ -1,5 +1,10 @@
 # NEXUS 1.0.0-rc.4 Release Notes
 
+> Development snapshot `1.1.0-dev` (branch `development`) adds paged Vulkan KV,
+> VRAM budget cap, local API server, Hub dark theme/sidebar, multi-GPU planning,
+> and sanitizer CI definitions. It is not a tagged release. See
+> `docs/RELEASE_READINESS_REPORT.md` and `docs/CHANGELOG.md`.
+
 Release date: 2026-12-01
 Status: Release Candidate RC.4. Not official 1.0.0.
 

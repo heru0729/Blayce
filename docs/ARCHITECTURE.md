@@ -1,6 +1,6 @@
 # NEXUS Architecture
 
-Version 1.0.0-rc.4 — Phases 1–4 complete: F32, direct-quantized CPU inference,
+Version 1.1.0-dev — Phases 1–4 complete: F32, direct-quantized CPU inference,
 and Vulkan full-GPU/hybrid Llama inference.
 
 ## 1. Goals and boundaries

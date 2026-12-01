@@ -32,7 +32,7 @@
 #include <vector>
 
 #ifndef NEXUS_VERSION_STRING
-#define NEXUS_VERSION_STRING "1.0.0-rc.4"
+#define NEXUS_VERSION_STRING "1.1.0-dev"
 #endif
 
 namespace fs = std::filesystem;

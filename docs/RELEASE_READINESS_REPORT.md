@@ -2,7 +2,7 @@
 
 Date: 2026-12-02
 Baseline: NEXUS 1.0.0-rc.4, commit `7774b3f`, tag `v1.0.0-rc.4`
-Development branch: `development`
+Development branch: `development` (version `1.1.0-dev`)
 RC.4 artifacts: **unchanged** (`release/rc4/`, SHA-256 previously recorded)
 
 ## Decision
@@ -21,7 +21,7 @@ implemented. No new release tag was created for this branch.
 | 18 Security/QA | PARTIAL | build/tests/fuzz smoke/CI workflow; no ASAN/Valgrind; CI not run |
 | 19 Hub UI/UX | PARTIAL | dark theme + sidebar + generation; no Markdown/component library/UI dialog automation |
 | 20 Distributed | PARTIAL | local API server/node info; no P2P discovery/scheduler/execution |
-| 21 Product integration | PARTIAL | server built/tested; installer not rebuilt for development; docs in progress |
+| 21 Product integration | PARTIAL | dev Setup/SDK built and smoke-tested; installer includes server; docs updated |
 
 ## Test counts
 
@@ -52,6 +52,20 @@ Actual gtest counts; CTest's "passed" summary counts skips as passed.
 | Supported/unsupported environments documented | In progress |
 | Known issues documented | Yes, across reports |
 | Artifact SHA-256 recorded | RC.4 recorded; development artifacts not released |
+
+## Development artifacts
+
+```text
+dist\NEXUS-1.1.0-dev-Setup.exe
+SHA-256 43d007665747105715ade5079e8ad73ff1287638bbdec248e8be058db0de6ccb
+
+dist\NEXUS-1.1.0-dev-SDK.zip
+SHA-256 6f0a643c6d8efe2af1b0ba81268e5a37cd94f22cb2cdb3ecbb49059a418315fa
+```
+
+Also preserved under `release/dev/` with `SHA256SUMS-dev.txt`. The installer
+contains `nexus-server.exe`; silent install/uninstall was verified. These are
+development artifacts, not a release tag and not official 1.0.0.
 
 ## Supported declaration (current, conservative)
 

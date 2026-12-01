@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — development branch (after RC.4)
+## 1.1.0-dev — development branch (after RC.4)
 
 ### Added
 - `multi_gpu.h/.cpp`: pipeline, tensor, and hybrid placement planning with
