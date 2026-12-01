@@ -534,6 +534,13 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
             JsonValue::make_number(info.prefill_batch_size);
         root.object["kv_cache_bytes"] =
             JsonValue::make_number(static_cast<double>(info.kv_cache_bytes));
+        root.object["gpu_kv_paged"] = JsonValue::make_bool(info.gpu_kv_paged);
+        root.object["gpu_kv_page_size"] =
+            JsonValue::make_number(info.gpu_kv_page_size);
+        root.object["gpu_kv_pages_allocated"] =
+            JsonValue::make_number(info.gpu_kv_pages_allocated);
+        root.object["gpu_kv_pages_used"] =
+            JsonValue::make_number(info.gpu_kv_pages_used);
         const auto memory = nexus::runtime::query_memory_info();
         root.object["ram_total_bytes"] =
             JsonValue::make_number(static_cast<double>(memory.total_physical_bytes));

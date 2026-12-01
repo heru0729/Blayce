@@ -21,8 +21,37 @@ not the same as private RAM. GPU dedicated and shared memory come from Windows
   size. This fixes drift in `GpuLlamaInfo::allocated_bytes` and
   `VulkanComputeInfo::allocated_bytes`.
 - `EngineInfo.gpu_allocated_bytes` is refreshed after generation.
-- CPU KV remains paged with lazy allocation/reuse. GPU KV remains a flat,
-  fully preallocated buffer.
+- CPU KV remains paged with lazy allocation/reuse.
+- Vulkan KV now has an optional paged path:
+  - 128-position default pages, 4 initial physical pages,
+  - geometric growth up to the context page limit,
+  - logical-to-physical page table shared by all layers,
+  - paged Flash Attention and paged batched Flash Attention shaders,
+  - flat KV fallback via `--gpu-kv-paging 0`,
+  - page state exposed in `EngineInfo` and `nexus benchmark` output.
+- GPU memory buffer accounting now uses actual `VkMemoryRequirements::size` and
+  is refreshed after generation.
+
+## GPU KV paging measurements (Mistral 7B Q4_K_M, context 4096)
+
+| Case | Flat GPU KV | Paged GPU KV | Pages allocated/used |
+|---|---:|---:|---|
+| 5-token prompt + 4 gen | 1.00 GiB | **128.00 MiB** | 4 / 1 |
+| ~1025-token prompt | 1.00 GiB | **512.00 MiB** | 16 / 9 |
+
+Paged outputs matched flat outputs for TinyLlama and Mistral greedy tests,
+including page sizes 64/128/256 and a second-generation reuse check. Paged KV
+uses a 4–16 page geometric growth policy; page-table overhead is small.
+
+Measured performance (TinyLlama / Mistral, 64 generated tokens, context 4096):
+
+- Flat: 140.37 / 24.67 tok/s.
+- Paged: 138.83 / 24.60 tok/s.
+- 338-token prefill: flat 200.01 / 26.70 tok/s, paged 200.91 / 26.59 tok/s.
+
+Paged KV costs about 1% on TinyLlama decode and is within noise on Mistral; it
+saves 128 MiB vs 1 GiB on short Mistral runs. No multi-page OOM test was forced
+beyond context bounds; page allocation is capped by the context page count.
 
 ## Measurements
 
@@ -74,15 +103,17 @@ is still required.
 
 ## Not implemented
 
-- Vulkan KV paging (GPU KV is still flat/preallocated).
 - Process-wide GPU budget reservation (two Engines can still overcommit VRAM).
 - Model Memory Manager with explicit unload API (Engine destruction is unload).
 - Budget-limited workspace/model allocation.
+- Vulkan KV page release to the driver; pages are retained for reuse within an
+  Engine and released only at destruction.
 - ASAN/Valgrind leak verification (not available in this environment).
 - Long-duration memory soak and fragmented multi-model switching.
 
 ## Conclusions
 
 The measured process-level memory is consistent with mmap weights + GPU weights +
-flat GPU KV, not with duplicated model copies. The largest concrete optimization
-target is Vulkan KV paging, which is not implemented and is not claimed.
+paged GPU KV, not with duplicated model copies. Vulkan KV paging now avoids the
+full-context flat allocation for short runs (Mistral: 128 MiB vs 1.00 GiB) with
+about 1% TinyLlama decode overhead and no measurable Mistral decode regression.

@@ -57,7 +57,7 @@ TEST(GpuSamplingTest, MatchesCpuSamplerOnIdenticalLogits)
 
     std::string error;
     auto gpu = GpuLlama::create(*model, model->config().layer_count,
-                                model->config().context_length, true, 0, error);
+                                model->config().context_length, true, 0, true, 128, error);
     ASSERT_NE(gpu, nullptr) << error;
 
     const std::uint32_t vocabulary = model->config().vocabulary_size;
@@ -122,7 +122,7 @@ TEST(GpuSamplingTest, TopPKeepsAllWhenTopKMassIsBelowThreshold)
 
     std::string error;
     auto gpu = GpuLlama::create(*model, model->config().layer_count,
-                                model->config().context_length, true, 0, error);
+                                model->config().context_length, true, 0, true, 128, error);
     ASSERT_NE(gpu, nullptr) << error;
 
     const std::uint32_t vocabulary = model->config().vocabulary_size;
@@ -166,7 +166,7 @@ TEST(GpuSamplingTest, RejectsUnsupportedVocabularyOrTopK)
 
     std::string error;
     auto gpu = GpuLlama::create(*model, model->config().layer_count,
-                                model->config().context_length, true, 0, error);
+                                model->config().context_length, true, 0, true, 128, error);
     ASSERT_NE(gpu, nullptr) << error;
 
     std::vector<float> logits(model->config().vocabulary_size, 0.0F);

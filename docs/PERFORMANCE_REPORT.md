@@ -62,6 +62,20 @@ See `docs/MEMORY_OPTIMIZATION_REPORT.md`. Key points:
 - API server + Mistral full GPU after a short generation: 4.34 GiB working set,
   5.15 GiB GPU dedicated, 1.00 GiB of which is flat KV.
 
+## GPU KV paging (new)
+
+Mistral context 4096, flat vs paged:
+
+| Case | Flat GPU KV | Paged GPU KV | Pages |
+|---|---:|---:|---|
+| 5-token prompt + 4 gen | 1.00 GiB | 128 MiB | 4 / 1 |
+| ~1025-token prompt | 1.00 GiB | 512 MiB | 16 / 9 |
+
+Decode (64 tokens, context 4096): TinyLlama flat 140.37 → paged 138.83 tok/s;
+Mistral flat 24.67 → paged 24.60 tok/s. 338-token prefill: TinyLlama 200.01 →
+200.91, Mistral 26.70 → 26.59 tok/s. Paging overhead is ~1% on TinyLlama decode
+and within noise on Mistral; the memory saving is 896 MiB on short Mistral runs.
+
 ## Not measured
 
 - Multi-GPU execution (no hardware).

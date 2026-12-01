@@ -17,6 +17,12 @@ struct GpuLlamaInfo {
     std::uint64_t weight_bytes = 0;
     std::uint64_t kv_cache_bytes = 0;
     std::uint64_t allocated_bytes = 0;
+    // GPU KV paging state. When kv_paged is false the KV cache is flat and
+    // kv_cache_bytes is the full context allocation.
+    bool kv_paged = false;
+    std::uint32_t kv_page_size = 0;
+    std::uint32_t kv_pages_allocated = 0;
+    std::uint32_t kv_pages_used = 0;
     // Host <-> device traffic for token/prefill data (weights excluded).
     std::uint64_t uploaded_bytes = 0;
     std::uint64_t downloaded_bytes = 0;
@@ -34,6 +40,8 @@ public:
                                             std::uint32_t context_length,
                                             bool include_output_head,
                                             std::uint32_t prefill_batch_size,
+                                            bool gpu_kv_paging,
+                                            std::uint32_t gpu_kv_page_size,
                                             std::string& error);
 
     ~GpuLlama();
@@ -64,6 +72,10 @@ public:
 
     // Downloads the last GPU logits into a host buffer.
     bool read_logits(float* output, std::string& error);
+
+    // Releases logical KV pages for a new generation; storage is retained for
+    // reuse. No-op in flat KV mode.
+    void reset_kv_cache() noexcept;
 
     // Samples one token from the last GPU logits buffer. The caller supplies the
     // uniform target for stochastic sampling so the CPU and GPU random streams

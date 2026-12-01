@@ -50,6 +50,10 @@ struct EngineOptions {
     // Positions per physical KV-cache page. Pages are allocated on first write
     // and reused after reset(). 0 selects KVCache::default_page_size.
     std::uint32_t kv_page_size = 0;
+    // Vulkan KV paging. If the paged shaders are unavailable or this is false,
+    // the GPU uses the flat preallocated KV cache.
+    bool gpu_kv_paging = true;
+    std::uint32_t gpu_kv_page_size = 128;
 };
 
 struct EngineInfo {
@@ -93,6 +97,10 @@ struct EngineInfo {
     std::uint64_t gpu_weight_bytes = 0;
     std::uint64_t gpu_kv_cache_bytes = 0;
     std::uint64_t gpu_allocated_bytes = 0;
+    bool gpu_kv_paged = false;
+    std::uint32_t gpu_kv_page_size = 0;
+    std::uint32_t gpu_kv_pages_allocated = 0;
+    std::uint32_t gpu_kv_pages_used = 0;
     std::uint64_t gpu_uploaded_bytes = 0;
     std::uint64_t gpu_downloaded_bytes = 0;
 };

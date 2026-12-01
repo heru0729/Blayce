@@ -6,7 +6,7 @@ $ErrorActionPreference = "Stop"
 $shaderDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = Resolve-Path (Join-Path $shaderDir "..\..")
 $headerPath = Join-Path $repoRoot "engine\src\vulkan\shaders_spv.h"
-$names = @("matmul", "gemv", "gemv_quant", "rmsnorm", "rmsnorm_batch", "rope", "rope_batch", "attention", "attention_flash", "attention_flash_batch", "add", "silu_mul", "sampling")
+$names = @("matmul", "gemv", "gemv_quant", "rmsnorm", "rmsnorm_batch", "rope", "rope_batch", "attention", "attention_flash", "attention_flash_paged", "attention_flash_batch", "attention_flash_batch_paged", "add", "silu_mul", "sampling")
 
 foreach ($name in $names) {
     $source = Join-Path $shaderDir "$name.comp"

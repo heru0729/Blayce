@@ -220,6 +220,58 @@ TEST(TinyLlamaGpuTest, BatchedPrefillMatchesSequentialOnVulkan)
     EXPECT_EQ(actual.text, expected.text);
 }
 
+TEST(TinyLlamaGpuTest, PagedKvGrowsAndMatchesFlatOnVulkan)
+{
+    if (!vulkan_available()) {
+        GTEST_SKIP() << "Vulkan device unavailable";
+        return;
+    }
+    const auto dir = tinyllama_dir();
+    if (dir.empty()) {
+        GTEST_SKIP() << "NEXUS_TEST_TINYLLAMA_DIR is not set";
+    }
+    const auto model = dir / "tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf";
+    if (!std::filesystem::exists(model)) {
+        GTEST_SKIP() << "Q4_K_M TinyLlama test model is unavailable";
+    }
+    const std::string prompt =
+        "The quick brown fox jumps over the lazy dog. "
+        "The quick brown fox jumps over the lazy dog. "
+        "The quick brown fox jumps over the lazy dog. "
+        "The quick brown fox jumps over the lazy dog. "
+        "The quick brown fox jumps over the lazy dog. "
+        "The quick brown fox jumps over the lazy dog. "
+        "The quick brown fox jumps over the lazy dog. "
+        "The quick brown fox jumps over the lazy dog. ";
+
+    EngineOptions flat_options;
+    flat_options.threads = 8;
+    flat_options.context_length = 512;
+    flat_options.backend = BackendPreference::vulkan;
+    flat_options.gpu_kv_paging = false;
+    EngineOptions paged_options = flat_options;
+    paged_options.gpu_kv_paging = true;
+    paged_options.gpu_kv_page_size = 16;
+
+    auto flat = Engine::load(model, flat_options);
+    auto paged = Engine::load(model, paged_options);
+    GenerationConfig config = greedy_twelve();
+    const auto expected = flat->generate(prompt, config);
+    const auto actual = paged->generate(prompt, config);
+    EXPECT_EQ(actual.token_ids, expected.token_ids);
+    EXPECT_TRUE(paged->info().gpu_kv_paged);
+    EXPECT_EQ(paged->info().gpu_kv_page_size, 16U);
+    EXPECT_GT(paged->info().gpu_kv_pages_allocated, 4U);
+    EXPECT_GT(paged->info().gpu_kv_pages_used, 4U);
+    EXPECT_LT(paged->info().gpu_kv_cache_bytes,
+              flat->info().gpu_kv_cache_bytes);
+    const std::uint32_t allocated =
+        paged->info().gpu_kv_pages_allocated;
+    const auto second = paged->generate(prompt, config);
+    EXPECT_EQ(second.token_ids, actual.token_ids);
+    EXPECT_EQ(paged->info().gpu_kv_pages_allocated, allocated);
+}
+
 TEST(TinyLlamaGpuTest, GreedySamplingMatchesCpuTokenStream)
 {
     if (!vulkan_available()) {

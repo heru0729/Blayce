@@ -402,7 +402,9 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
                 std::string gpu_error;
                 impl.gpu = detail::GpuLlama::create(
                     *impl.model, selected_layers, context, include_head,
-                    include_head ? impl.prefill_batch_size : 0, gpu_error);
+                    include_head ? impl.prefill_batch_size : 0,
+                    options.gpu_kv_paging, options.gpu_kv_page_size,
+                    gpu_error);
                 if (!impl.gpu) {
                     if (explicit_vulkan) {
                         fail(ErrorCode::backend_unavailable,
@@ -422,6 +424,11 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
                         impl.gpu->info().kv_cache_bytes;
                     impl.info.gpu_allocated_bytes =
                         impl.gpu->info().allocated_bytes;
+                    impl.info.gpu_kv_paged = impl.gpu->info().kv_paged;
+                    impl.info.gpu_kv_page_size = impl.gpu->info().kv_page_size;
+                    impl.info.gpu_kv_pages_allocated =
+                        impl.gpu->info().kv_pages_allocated;
+                    impl.info.gpu_kv_pages_used = impl.gpu->info().kv_pages_used;
                     impl.info.gpu_uploaded_bytes =
                         impl.gpu->info().uploaded_bytes;
                     impl.info.gpu_downloaded_bytes =
@@ -596,6 +603,11 @@ GenerationResult Engine::generate(std::string_view prompt,
     }
 
     impl_->cache->reset();
+#if defined(NEXUS_HAS_VULKAN)
+    if (impl_->gpu) {
+        impl_->gpu->reset_kv_cache();
+    }
+#endif
     const auto prefill_start = Clock::now();
     const Tensor* logits = nullptr;
 #if defined(NEXUS_HAS_VULKAN)
@@ -819,6 +831,12 @@ GenerationResult Engine::generate(std::string_view prompt,
         impl_->info.gpu_uploaded_bytes = impl_->gpu->info().uploaded_bytes;
         impl_->info.gpu_downloaded_bytes = impl_->gpu->info().downloaded_bytes;
         impl_->info.gpu_allocated_bytes = impl_->gpu->info().allocated_bytes;
+        impl_->info.gpu_kv_cache_bytes = impl_->gpu->info().kv_cache_bytes;
+        impl_->info.gpu_kv_paged = impl_->gpu->info().kv_paged;
+        impl_->info.gpu_kv_page_size = impl_->gpu->info().kv_page_size;
+        impl_->info.gpu_kv_pages_allocated =
+            impl_->gpu->info().kv_pages_allocated;
+        impl_->info.gpu_kv_pages_used = impl_->gpu->info().kv_pages_used;
     }
 #endif
     return result;

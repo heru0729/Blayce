@@ -98,6 +98,8 @@ struct PushAttention {
     std::uint32_t capacity;
     std::uint32_t kv_dim;
     float scale;
+    std::uint32_t kv_page_size;
+    std::uint32_t kv_page_count;
 };
 
 struct PushCount {
@@ -116,7 +118,7 @@ struct PushSample {
 static_assert(sizeof(PushGemv) == 8);
 static_assert(sizeof(PushRmsNorm) == 8);
 static_assert(sizeof(PushRope) == 20);
-static_assert(sizeof(PushAttention) == 28);
+static_assert(sizeof(PushAttention) == 36);
 static_assert(sizeof(PushCount) == 4);
 static_assert(sizeof(PushSample) == 24);
 
@@ -179,7 +181,9 @@ struct GpuLlama::Impl {
     VkPipeline rope_pipeline = VK_NULL_HANDLE;
     VkPipeline attention_pipeline = VK_NULL_HANDLE;
     VkPipeline flash_attention_pipeline = VK_NULL_HANDLE;
+    VkPipeline flash_attention_paged_pipeline = VK_NULL_HANDLE;
     VkPipeline flash_attention_batch_pipeline = VK_NULL_HANDLE;
+    VkPipeline flash_attention_batch_paged_pipeline = VK_NULL_HANDLE;
     VkPipeline rmsnorm_batch_pipeline = VK_NULL_HANDLE;
     VkPipeline rope_batch_pipeline = VK_NULL_HANDLE;
     VkPipeline add_pipeline = VK_NULL_HANDLE;
@@ -229,6 +233,7 @@ struct GpuLlama::Impl {
     GpuBuffer batch_gate;
     GpuBuffer batch_up;
     GpuBuffer batch_ffn;
+    GpuBuffer kv_page_table;
     std::uint32_t prefill_batch_capacity = 0;
 
     std::uint32_t hidden = 0;
@@ -245,12 +250,21 @@ struct GpuLlama::Impl {
     float rope_freq_base = 10000.0F;
     float attention_scale = 0.0F;
     bool has_output_head = false;
+    bool kv_paged = false;
+    bool kv_paging_requested = true;
+    std::uint32_t kv_requested_page_size = 128;
+    std::uint32_t kv_page_size = 0;
+    std::uint32_t kv_max_pages = 0;
+    std::uint32_t kv_capacity_pages = 0;
+    std::uint32_t kv_pages_used = 0;
+    std::vector<std::uint32_t> kv_free_pages;
 
     ~Impl() { destroy(); }
 
     bool initialize(const LlamaModel& model, std::uint32_t gpu_layers,
                     std::uint32_t context_length, bool include_output_head,
-                    std::uint32_t prefill_batch_size, std::string& error);
+                    std::uint32_t prefill_batch_size, bool gpu_kv_paging,
+                    std::uint32_t gpu_kv_page_size, std::string& error);
 
     bool create_device(std::string& error);
     bool create_pipelines(std::string& error);
@@ -312,6 +326,18 @@ struct GpuLlama::Impl {
                    const GpuBuffer& values, const GpuBuffer& output,
                    std::uint32_t layer, std::uint32_t position,
                    std::string& error);
+    bool attention_paged(const GpuBuffer& query, const GpuBuffer& keys,
+                         const GpuBuffer& values, const GpuBuffer& output,
+                         std::uint32_t position, std::string& error);
+    bool attention_batch_paged(const GpuBuffer& query, const GpuBuffer& keys,
+                               const GpuBuffer& values, const GpuBuffer& output,
+                               std::uint32_t token_count,
+                               std::uint32_t position_base,
+                               std::string& error);
+    bool ensure_kv_page(std::uint32_t position, std::string& error);
+    bool grow_kv_cache(std::string& error);
+    void reset_kv_cache() noexcept;
+    VkDeviceSize kv_page_offset(std::uint32_t position) const noexcept;
     bool rms_norm_batch(const GpuBuffer& input, const GpuBuffer& weight,
                         const GpuBuffer& output, std::uint32_t rows,
                         std::string& error);
@@ -709,6 +735,12 @@ bool GpuLlama::Impl::create_pipelines(std::string& error)
                          flash_attention_pipeline, flash_error)) {
         flash_attention_pipeline = VK_NULL_HANDLE;
     }
+    std::string paged_error;
+    if (!create_pipeline(shaders::kAttentionFlashPagedSpv,
+                         shaders::kAttentionFlashPagedSpvWordCount,
+                         flash_attention_paged_pipeline, paged_error)) {
+        flash_attention_paged_pipeline = VK_NULL_HANDLE;
+    }
     if (!create_pipeline(shaders::kRmsnormBatchSpv,
                          shaders::kRmsnormBatchSpvWordCount,
                          rmsnorm_batch_pipeline, error) ||
@@ -719,6 +751,13 @@ bool GpuLlama::Impl::create_pipelines(std::string& error)
                          shaders::kAttentionFlashBatchSpvWordCount,
                          flash_attention_batch_pipeline, error)) {
         return false;
+    }
+    std::string batch_paged_error;
+    if (!create_pipeline(shaders::kAttentionFlashBatchPagedSpv,
+                         shaders::kAttentionFlashBatchPagedSpvWordCount,
+                         flash_attention_batch_paged_pipeline,
+                         batch_paged_error)) {
+        flash_attention_batch_paged_pipeline = VK_NULL_HANDLE;
     }
     std::string sampling_error;
     if (!create_pipeline(shaders::kSamplingSpv,
@@ -1058,24 +1097,199 @@ bool GpuLlama::Impl::create_batch_activations(std::string& error)
 }
 bool GpuLlama::Impl::create_kv_cache(std::string& error)
 {
-    const VkDeviceSize per_layer =
-        VkDeviceSize(context) * kv_dim * sizeof(float);
+    kv_paged = kv_paging_requested &&
+               flash_attention_paged_pipeline != VK_NULL_HANDLE &&
+               flash_attention_batch_paged_pipeline != VK_NULL_HANDLE;
+    VkDeviceSize per_layer = 0;
+    if (kv_paged) {
+        kv_page_size = std::min<std::uint32_t>(
+            kv_requested_page_size == 0 ? 128U : kv_requested_page_size,
+            context);
+        const std::uint64_t max_pages =
+            (static_cast<std::uint64_t>(context) + kv_page_size - 1U) /
+            kv_page_size;
+        if (max_pages == 0 ||
+            max_pages > std::numeric_limits<std::uint32_t>::max()) {
+            error = "invalid GPU KV page count";
+            return false;
+        }
+        kv_max_pages = static_cast<std::uint32_t>(max_pages);
+        kv_capacity_pages = std::min<std::uint32_t>(4U, kv_max_pages);
+        kv_pages_used = 0;
+        kv_free_pages.clear();
+        for (std::uint32_t page = 0; page < kv_capacity_pages; ++page) {
+            kv_free_pages.push_back(page);
+        }
+        if (!create_buffer(
+                kv_page_table,
+                VkDeviceSize(kv_max_pages) * sizeof(std::uint32_t),
+                VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true, error)) {
+            return false;
+        }
+        auto* table = static_cast<std::uint32_t*>(kv_page_table.mapped);
+        std::fill(table, table + kv_max_pages, 0xFFFFFFFFU);
+        per_layer = VkDeviceSize(kv_capacity_pages) * kv_page_size * kv_dim *
+                    sizeof(float);
+    } else {
+        per_layer = VkDeviceSize(context) * kv_dim * sizeof(float);
+    }
+
+    const VkBufferUsageFlags usage =
+        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+        VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+        VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     k_cache.resize(layer_count);
     v_cache.resize(layer_count);
     for (std::uint32_t layer = 0; layer < layer_count; ++layer) {
-        if (!create_buffer(k_cache[layer], per_layer,
-                           VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
-                               VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                           false, error) ||
-            !create_buffer(v_cache[layer], per_layer,
-                           VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
-                               VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                           false, error)) {
+        if (!create_buffer(k_cache[layer], per_layer, usage, false, error) ||
+            !create_buffer(v_cache[layer], per_layer, usage, false, error)) {
             return false;
         }
     }
     info.kv_cache_bytes = per_layer * layer_count * 2;
+    info.kv_paged = kv_paged;
+    info.kv_page_size = kv_page_size;
+    info.kv_pages_allocated = kv_capacity_pages;
+    info.kv_pages_used = kv_pages_used;
     return true;
+}
+
+VkDeviceSize GpuLlama::Impl::kv_page_offset(std::uint32_t position) const noexcept
+{
+    if (!kv_paged) {
+        return VkDeviceSize(position) * kv_dim * sizeof(float);
+    }
+    const auto* table = static_cast<const std::uint32_t*>(kv_page_table.mapped);
+    const std::uint32_t logical = position / kv_page_size;
+    const std::uint32_t physical_page = table[logical];
+    if (physical_page == 0xFFFFFFFFU) {
+        return 0;
+    }
+    const std::uint32_t slot =
+        physical_page * kv_page_size + (position % kv_page_size);
+    return VkDeviceSize(slot) * kv_dim * sizeof(float);
+}
+
+bool GpuLlama::Impl::grow_kv_cache(std::string& error)
+{
+    if (!kv_paged) {
+        return true;
+    }
+    if (kv_capacity_pages >= kv_max_pages) {
+        error = "GPU KV page pool is exhausted";
+        return false;
+    }
+    const std::uint32_t old_capacity = kv_capacity_pages;
+    const std::uint32_t new_capacity = std::min<std::uint32_t>(
+        kv_max_pages,
+        std::max<std::uint32_t>(1U, old_capacity * 2U));
+    if (new_capacity <= old_capacity) {
+        error = "GPU KV page pool cannot grow";
+        return false;
+    }
+    const VkDeviceSize old_bytes =
+        VkDeviceSize(old_capacity) * kv_page_size * kv_dim * sizeof(float);
+    const VkDeviceSize new_bytes =
+        VkDeviceSize(new_capacity) * kv_page_size * kv_dim * sizeof(float);
+    const VkBufferUsageFlags usage =
+        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+        VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+        VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    std::vector<GpuBuffer> new_k(layer_count);
+    std::vector<GpuBuffer> new_v(layer_count);
+    for (std::uint32_t layer = 0; layer < layer_count; ++layer) {
+        if (!create_buffer(new_k[layer], new_bytes, usage, false, error) ||
+            !create_buffer(new_v[layer], new_bytes, usage, false, error)) {
+            for (auto& buffer : new_k) {
+                destroy_buffer(buffer);
+            }
+            for (auto& buffer : new_v) {
+                destroy_buffer(buffer);
+            }
+            return false;
+        }
+    }
+    if (!begin_commands(error)) {
+        for (auto& buffer : new_k) {
+            destroy_buffer(buffer);
+        }
+        for (auto& buffer : new_v) {
+            destroy_buffer(buffer);
+        }
+        return false;
+    }
+    for (std::uint32_t layer = 0; layer < layer_count; ++layer) {
+        record_copy(k_cache[layer].buffer, new_k[layer].buffer, old_bytes, 0, 0);
+        record_copy(v_cache[layer].buffer, new_v[layer].buffer, old_bytes, 0, 0);
+    }
+    record_barrier(VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
+                   VK_PIPELINE_STAGE_TRANSFER_BIT,
+                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+    if (!submit_commands(error)) {
+        for (auto& buffer : new_k) {
+            destroy_buffer(buffer);
+        }
+        for (auto& buffer : new_v) {
+            destroy_buffer(buffer);
+        }
+        return false;
+    }
+    for (std::uint32_t layer = 0; layer < layer_count; ++layer) {
+        destroy_buffer(k_cache[layer]);
+        destroy_buffer(v_cache[layer]);
+        k_cache[layer] = new_k[layer];
+        v_cache[layer] = new_v[layer];
+    }
+    for (std::uint32_t page = old_capacity; page < new_capacity; ++page) {
+        kv_free_pages.push_back(page);
+    }
+    kv_capacity_pages = new_capacity;
+    info.kv_cache_bytes =
+        VkDeviceSize(new_capacity) * kv_page_size * kv_dim * sizeof(float) *
+        layer_count * 2;
+    info.kv_pages_allocated = new_capacity;
+    return true;
+}
+
+bool GpuLlama::Impl::ensure_kv_page(std::uint32_t position, std::string& error)
+{
+    if (!kv_paged) {
+        return true;
+    }
+    const std::uint32_t logical = position / kv_page_size;
+    if (logical >= kv_max_pages) {
+        error = "GPU KV position exceeds page table";
+        return false;
+    }
+    auto* table = static_cast<std::uint32_t*>(kv_page_table.mapped);
+    if (table[logical] != 0xFFFFFFFFU) {
+        return true;
+    }
+    if (kv_free_pages.empty() && !grow_kv_cache(error)) {
+        return false;
+    }
+    const std::uint32_t physical_page = kv_free_pages.back();
+    kv_free_pages.pop_back();
+    table[logical] = physical_page;
+    ++kv_pages_used;
+    info.kv_pages_used = kv_pages_used;
+    return true;
+}
+
+void GpuLlama::Impl::reset_kv_cache() noexcept
+{
+    if (!kv_paged || kv_page_table.mapped == nullptr) {
+        return;
+    }
+    auto* table = static_cast<std::uint32_t*>(kv_page_table.mapped);
+    for (std::uint32_t logical = 0; logical < kv_max_pages; ++logical) {
+        if (table[logical] != 0xFFFFFFFFU) {
+            kv_free_pages.push_back(table[logical]);
+            table[logical] = 0xFFFFFFFFU;
+        }
+    }
+    kv_pages_used = 0;
+    info.kv_pages_used = 0;
 }
 
 bool GpuLlama::Impl::upload_weights(const LlamaModel& model,
@@ -1123,6 +1337,8 @@ bool GpuLlama::Impl::initialize(const LlamaModel& model,
                                 std::uint32_t context_length,
                                 bool include_output_head,
                                 std::uint32_t prefill_batch_size,
+                                bool gpu_kv_paging,
+                                std::uint32_t gpu_kv_page_size,
                                 std::string& error)
 {
     const auto& config = model.config();
@@ -1141,6 +1357,8 @@ bool GpuLlama::Impl::initialize(const LlamaModel& model,
     has_output_head = include_output_head;
     prefill_batch_capacity =
         prefill_batch_size > 1 ? std::min(prefill_batch_size, context_length) : 0;
+    kv_paging_requested = gpu_kv_paging;
+    kv_requested_page_size = gpu_kv_page_size == 0 ? 128 : gpu_kv_page_size;
     attention_scale = 1.0F / std::sqrt(static_cast<float>(head_dim));
 
     if (gpu_layers == 0 || gpu_layers > config.layer_count) {
@@ -1252,14 +1470,40 @@ bool GpuLlama::Impl::attention(const GpuBuffer& query, const GpuBuffer& keys,
                                std::string& error)
 {
     (void)layer;
+    if (kv_paged && flash_attention_paged_pipeline != VK_NULL_HANDLE) {
+        return attention_paged(query, keys, values, output, position, error);
+    }
     const PushAttention push{position, head_count, head_count_kv, head_dim,
-                             context, kv_dim, attention_scale};
+                             context, kv_dim, attention_scale, 0, 0};
     const VkPipeline selected = flash_attention_pipeline != VK_NULL_HANDLE
                                     ? flash_attention_pipeline
                                     : attention_pipeline;
     return record_dispatch(selected,
                            {query.buffer, keys.buffer, values.buffer,
                             output.buffer},
+                           &push, sizeof(push), head_count, error);
+}
+
+bool GpuLlama::Impl::attention_paged(const GpuBuffer& query,
+                                     const GpuBuffer& keys,
+                                     const GpuBuffer& values,
+                                     const GpuBuffer& output,
+                                     std::uint32_t position,
+                                     std::string& error)
+{
+    if (flash_attention_paged_pipeline == VK_NULL_HANDLE) {
+        error = "paged Flash Attention pipeline is unavailable";
+        return false;
+    }
+    record_barrier(VK_ACCESS_HOST_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
+                   VK_PIPELINE_STAGE_HOST_BIT,
+                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+    const PushAttention push{position, head_count, head_count_kv, head_dim,
+                             context, kv_dim, attention_scale, kv_page_size,
+                             kv_max_pages};
+    return record_dispatch(flash_attention_paged_pipeline,
+                           {query.buffer, keys.buffer, values.buffer,
+                            output.buffer, kv_page_table.buffer},
                            &push, sizeof(push), head_count, error);
 }
 
@@ -1311,11 +1555,37 @@ bool GpuLlama::Impl::attention_batch(
     const GpuBuffer& output, std::uint32_t token_count,
     std::uint32_t position_base, std::string& error)
 {
+    if (kv_paged && flash_attention_batch_paged_pipeline != VK_NULL_HANDLE) {
+        return attention_batch_paged(query, keys, values, output, token_count,
+                                     position_base, error);
+    }
     const PushAttention push{position_base, head_count, head_count_kv, head_dim,
-                             context, kv_dim, attention_scale};
+                             context, kv_dim, attention_scale, 0, 0};
     return record_dispatch_2d(flash_attention_batch_pipeline,
                               {query.buffer, keys.buffer, values.buffer,
                                output.buffer},
+                              &push, sizeof(push), head_count, token_count,
+                              error);
+}
+
+bool GpuLlama::Impl::attention_batch_paged(
+    const GpuBuffer& query, const GpuBuffer& keys, const GpuBuffer& values,
+    const GpuBuffer& output, std::uint32_t token_count,
+    std::uint32_t position_base, std::string& error)
+{
+    if (flash_attention_batch_paged_pipeline == VK_NULL_HANDLE) {
+        error = "paged batched Flash Attention pipeline is unavailable";
+        return false;
+    }
+    record_barrier(VK_ACCESS_HOST_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
+                   VK_PIPELINE_STAGE_HOST_BIT,
+                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+    const PushAttention push{position_base, head_count, head_count_kv, head_dim,
+                             context, kv_dim, attention_scale, kv_page_size,
+                             kv_max_pages};
+    return record_dispatch_2d(flash_attention_batch_paged_pipeline,
+                              {query.buffer, keys.buffer, values.buffer,
+                               output.buffer, kv_page_table.buffer},
                               &push, sizeof(push), head_count, token_count,
                               error);
 }
@@ -1366,8 +1636,7 @@ bool GpuLlama::Impl::record_layers(std::uint32_t layer_begin,
         record_barrier(VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
                        VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                        VK_PIPELINE_STAGE_TRANSFER_BIT);
-        const VkDeviceSize cache_offset =
-            VkDeviceSize(position) * kv_dim * sizeof(float);
+        const VkDeviceSize cache_offset = kv_page_offset(position);
         record_copy(k.buffer, k_cache[layer].buffer, kv_bytes, 0, cache_offset);
         record_copy(v.buffer, v_cache[layer].buffer, kv_bytes, 0, cache_offset);
         record_barrier(VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
@@ -1425,6 +1694,9 @@ bool GpuLlama::Impl::forward_layers(const float* input,
     }
     std::memcpy(staging.mapped, input, static_cast<std::size_t>(hidden_bytes));
     info.uploaded_bytes += hidden_bytes;
+    if (!ensure_kv_page(position, error)) {
+        return false;
+    }
     if (!begin_commands(error)) {
         return false;
     }
@@ -1474,6 +1746,9 @@ bool GpuLlama::Impl::forward_token_full(const float* input,
     }
     std::memcpy(staging.mapped, input, static_cast<std::size_t>(hidden_bytes));
     info.uploaded_bytes += hidden_bytes;
+    if (!ensure_kv_page(position, error)) {
+        return false;
+    }
     if (!begin_commands(error)) {
         return false;
     }
@@ -1578,6 +1853,11 @@ bool GpuLlama::Impl::forward_prefill_layers(const float* input,
     }
     std::memcpy(staging.mapped, input, static_cast<std::size_t>(hidden_bytes));
     info.uploaded_bytes += hidden_bytes;
+    for (std::uint32_t row = 0; row < token_count; ++row) {
+        if (!ensure_kv_page(start_position + row, error)) {
+            return false;
+        }
+    }
     if (!begin_commands(error)) {
         return false;
     }
@@ -1609,7 +1889,7 @@ bool GpuLlama::Impl::forward_prefill_layers(const float* input,
             const VkDeviceSize source_offset = VkDeviceSize(row) * kv_dim *
                                                 sizeof(float);
             const VkDeviceSize destination_offset =
-                VkDeviceSize(start_position + row) * kv_dim * sizeof(float);
+                kv_page_offset(start_position + row);
             record_copy(batch_k.buffer, k_cache[layer].buffer, kv_bytes,
                         source_offset, destination_offset);
             record_copy(batch_v.buffer, v_cache[layer].buffer, kv_bytes,
@@ -1836,6 +2116,7 @@ void GpuLlama::Impl::destroy()
         destroy_buffer(batch_gate);
         destroy_buffer(batch_up);
         destroy_buffer(batch_ffn);
+        destroy_buffer(kv_page_table);
 
         if (gemv_pipeline != VK_NULL_HANDLE) {
             vkDestroyPipeline(device, gemv_pipeline, nullptr);
@@ -1855,8 +2136,15 @@ void GpuLlama::Impl::destroy()
         if (flash_attention_pipeline != VK_NULL_HANDLE) {
             vkDestroyPipeline(device, flash_attention_pipeline, nullptr);
         }
+        if (flash_attention_paged_pipeline != VK_NULL_HANDLE) {
+            vkDestroyPipeline(device, flash_attention_paged_pipeline, nullptr);
+        }
         if (flash_attention_batch_pipeline != VK_NULL_HANDLE) {
             vkDestroyPipeline(device, flash_attention_batch_pipeline, nullptr);
+        }
+        if (flash_attention_batch_paged_pipeline != VK_NULL_HANDLE) {
+            vkDestroyPipeline(device, flash_attention_batch_paged_pipeline,
+                              nullptr);
         }
         if (rmsnorm_batch_pipeline != VK_NULL_HANDLE) {
             vkDestroyPipeline(device, rmsnorm_batch_pipeline, nullptr);
@@ -1904,6 +2192,8 @@ std::unique_ptr<GpuLlama> GpuLlama::create(const LlamaModel& model,
                                           std::uint32_t context_length,
                                           bool include_output_head,
                                           std::uint32_t prefill_batch_size,
+                                          bool gpu_kv_paging,
+                                          std::uint32_t gpu_kv_page_size,
                                           std::string& error)
 {
     if (layer_count == 0 || layer_count > model.config().layer_count) {
@@ -1913,7 +2203,7 @@ std::unique_ptr<GpuLlama> GpuLlama::create(const LlamaModel& model,
     auto gpu = std::unique_ptr<GpuLlama>(new GpuLlama());
     if (!gpu->impl_->initialize(model, layer_count, context_length,
                                 include_output_head, prefill_batch_size,
-                                error)) {
+                                gpu_kv_paging, gpu_kv_page_size, error)) {
         if (!gpu->impl_->info.error.empty()) {
             error = gpu->impl_->info.error;
         }
@@ -1955,6 +2245,11 @@ bool GpuLlama::forward_head_from_batch(std::uint32_t row, std::string& error)
 bool GpuLlama::read_logits(float* output, std::string& error)
 {
     return impl_->read_logits(output, error);
+}
+
+void GpuLlama::reset_kv_cache() noexcept
+{
+    impl_->reset_kv_cache();
 }
 
 bool GpuLlama::forward_prefill_layers(const float* input,

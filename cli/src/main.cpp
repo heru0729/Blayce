@@ -114,6 +114,8 @@ int print_usage()
         << "                               Generate text (--chat/--system/--chat-template)\n"
         << "                               --prefill-batch N (0=sequential, default 32)\n"
         << "                               --kv-page-size N (KV positions per page, default 16)\n"
+        << "                               --gpu-kv-paging 0|1 (Vulkan paged KV, default 1)\n"
+        << "                               --gpu-kv-page-size N (Vulkan KV page size, default 128)\n"
         << "  benchmark <file.gguf> [options]\n"
         << "                               Measure load, TTFT, prompt/generation speed, RAM, CPU\n"
         << "  hardware                     Show real CPU and memory information\n"
@@ -766,6 +768,12 @@ int generate_command(int argc, char** argv)
         } else if (option == "--kv-page-size") {
             engine_options.kv_page_size =
                 static_cast<std::uint32_t>(std::stoul(require_value("--kv-page-size")));
+        } else if (option == "--gpu-kv-paging") {
+            engine_options.gpu_kv_paging =
+                std::stoul(require_value("--gpu-kv-paging")) != 0;
+        } else if (option == "--gpu-kv-page-size") {
+            engine_options.gpu_kv_page_size =
+                static_cast<std::uint32_t>(std::stoul(require_value("--gpu-kv-page-size")));
         } else if (option == "--temperature") {
             config.sampling.temperature =
                 std::stof(require_value("--temperature"));
@@ -827,6 +835,7 @@ int generate_command(int argc, char** argv)
                   << " | layers: " << info.gpu_layers << "/" << info.layer_count
                   << " | GPU weights: " << human_bytes(info.gpu_weight_bytes)
                   << " | GPU KV: " << human_bytes(info.gpu_kv_cache_bytes)
+                  << (info.gpu_kv_paged ? " (paged " + std::to_string(info.gpu_kv_page_size) + " pos/page, " + std::to_string(info.gpu_kv_pages_used) + "/" + std::to_string(info.gpu_kv_pages_allocated) + " pages)" : " (flat)")
                   << '\n';
     }
 
@@ -925,6 +934,12 @@ int benchmark_command(int argc, char** argv)
         } else if (option == "--kv-page-size") {
             engine_options.kv_page_size =
                 static_cast<std::uint32_t>(std::stoul(require_value("--kv-page-size")));
+        } else if (option == "--gpu-kv-paging") {
+            engine_options.gpu_kv_paging =
+                std::stoul(require_value("--gpu-kv-paging")) != 0;
+        } else if (option == "--gpu-kv-page-size") {
+            engine_options.gpu_kv_page_size =
+                static_cast<std::uint32_t>(std::stoul(require_value("--gpu-kv-page-size")));
         } else {
             std::cerr << "Unknown benchmark option: " << option << '\n';
             return 2;
@@ -981,6 +996,7 @@ int benchmark_command(int argc, char** argv)
                   << " | layers: " << info.gpu_layers << "/" << info.layer_count
                   << " | GPU weights: " << human_bytes(info.gpu_weight_bytes)
                   << " | GPU KV: " << human_bytes(info.gpu_kv_cache_bytes)
+                  << (info.gpu_kv_paged ? " (paged " + std::to_string(info.gpu_kv_page_size) + " pos/page, " + std::to_string(info.gpu_kv_pages_used) + "/" + std::to_string(info.gpu_kv_pages_allocated) + " pages)" : " (flat)")
                   << '\n';
     }
     std::cout << "prompt: \"" << prompt << "\"\n"
