@@ -19,7 +19,7 @@ implemented. No new release tag was created for this branch.
 | 16 Performance/Memory | PARTIAL | paged/trimmed Vulkan KV, accounting, process-wide GPU reservation, VRAM/RAM budgets; no multi-hour soak |
 | 17 Cross-platform/compat | PARTIAL | Windows x64 only validated; no GPT-2/Qwen/Gemma; no Linux/ARM validation |
 | 18 Security/QA | PARTIAL | build/tests/fuzz smoke/CI workflow; no ASAN/Valgrind; CI not run |
-| 19 Hub UI/UX | PARTIAL | dark theme + sidebar + generation; no Markdown/component library/UI dialog automation |
+| 19 Hub UI/UX | PARTIAL | dark theme + sidebar + generation + copy/regenerate; no Markdown/component library/UI dialog automation |
 | 20 Distributed | PARTIAL | local API server/node info; no P2P discovery/scheduler/execution |
 | 21 Product integration | PARTIAL | dev Setup/SDK built and smoke-tested; installer includes server; docs updated |
 

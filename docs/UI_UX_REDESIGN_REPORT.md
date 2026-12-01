@@ -43,7 +43,8 @@ visibility, colors set by code, and interaction tests.
 ## Not implemented
 
 - Full component library (cards, toasts, badges, dialogs, tables, tooltips).
-- Markdown rendering, code blocks/copy, message copy/regenerate/edit.
+- Markdown rendering and syntax-highlighted code blocks; message edit is not
+  implemented. Copy-last-reply and regenerate are implemented.
 - Streaming token coalescing/backpressure (still one Win32 message per token).
 - Persisted theme/nav state (sidebar collapse itself is implemented; state is not saved).
 - High-contrast fallback (system high-contrast mode is not specially handled).
@@ -68,6 +69,6 @@ visibility, colors set by code, and interaction tests.
 
 1. Extract theme constants into `hub_theme.h` and add a high-contrast fallback.
 2. Replace the transcript with a virtualized/RichEdit view and coalesce tokens.
-3. Implement Markdown/code blocks/copy/regenerate and persist sidebar state.
+3. Implement Markdown/code blocks, message edit, and persist sidebar state.
 4. Add a deterministic UI smoke harness for model import/delete and long chats.
 5. Fix DPI scaling and test 125/150/200% scaling.

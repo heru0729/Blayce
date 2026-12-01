@@ -53,7 +53,8 @@
 - Multi-GPU execution.
 - P2P distributed inference.
 - GPT-2/Qwen/Gemma tokenizers/graphs.
-- Markdown/code-block chat UI, UI import/delete automation.
+- Markdown/code-block chat UI and message edit; copy-last-reply and regenerate
+  are implemented.
 - ASAN/UBSAN/Valgrind local execution and CI execution evidence.
 
 ### Development artifacts

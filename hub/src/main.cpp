@@ -27,6 +27,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -134,6 +135,8 @@ enum ControlId : int {
     id_nav_benchmarks = 160,
     id_nav_settings = 161,
     id_nav_toggle = 162,
+    id_chat_copy = 163,
+    id_chat_regenerate = 164,
 };
 
 std::wstring widen(const std::string& value)
@@ -169,6 +172,35 @@ std::string narrow(const std::wstring& value)
                         static_cast<int>(value.size()), result.data(), length,
                         nullptr, nullptr);
     return result;
+}
+
+bool copy_text_to_clipboard(HWND owner, const std::wstring& text)
+{
+    if (text.empty() || !OpenClipboard(owner)) {
+        return false;
+    }
+    EmptyClipboard();
+    const std::size_t bytes = (text.size() + 1) * sizeof(wchar_t);
+    HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, bytes);
+    if (memory == nullptr) {
+        CloseClipboard();
+        return false;
+    }
+    void* destination = GlobalLock(memory);
+    if (destination == nullptr) {
+        GlobalFree(memory);
+        CloseClipboard();
+        return false;
+    }
+    std::memcpy(destination, text.c_str(), bytes);
+    GlobalUnlock(memory);
+    if (SetClipboardData(CF_UNICODETEXT, memory) == nullptr) {
+        GlobalFree(memory);
+        CloseClipboard();
+        return false;
+    }
+    CloseClipboard();
+    return true;
 }
 
 std::wstring format_bytes(std::uint64_t bytes)
@@ -689,10 +721,16 @@ private:
                                    id_chat_clear);
         chat_save_ = make_control(page, L"BUTTON", L"Save Chat",
                                   BS_PUSHBUTTON, id_chat_save);
+        chat_copy_ = make_control(page, L"BUTTON", L"Copy Reply",
+                                  BS_PUSHBUTTON, id_chat_copy);
+        chat_regenerate_ = make_control(page, L"BUTTON", L"Regenerate",
+                                        BS_PUSHBUTTON, id_chat_regenerate);
         chat_status_ = make_control(page, L"STATIC", L"No model loaded",
                                     SS_LEFT, id_chat_status);
         EnableWindow(chat_send_, FALSE);
         EnableWindow(chat_stop_, FALSE);
+        EnableWindow(chat_copy_, FALSE);
+        EnableWindow(chat_regenerate_, FALSE);
     }
 
     void create_model_controls()
@@ -943,7 +981,9 @@ private:
         MoveWindow(chat_stop_, x + width - 255, top, 70, 28, TRUE);
         MoveWindow(chat_clear_, x + width - 180, top, 80, 28, TRUE);
         MoveWindow(chat_save_, x + width - 95, top, 90, 28, TRUE);
-        MoveWindow(chat_status_, x + width - 340, top + 34, 330, 42, TRUE);
+        MoveWindow(chat_copy_, x + width - 340, top + 34, 90, 26, TRUE);
+        MoveWindow(chat_regenerate_, x + width - 245, top + 34, 100, 26, TRUE);
+        MoveWindow(chat_status_, x + width - 140, top + 34, 130, 42, TRUE);
     }
     void layout_models(int x, int y, int width, int height)
     {
@@ -1256,6 +1296,9 @@ private:
         EnableWindow(chat_prompt_, !busy);
         EnableWindow(chat_send_, !busy && engine_ != nullptr);
         EnableWindow(chat_stop_, busy && generating);
+        EnableWindow(chat_copy_, !busy && !last_reply_.empty());
+        EnableWindow(chat_regenerate_,
+                     !busy && engine_ != nullptr && !last_prompt_.empty());
     }
 
     void join_worker()
@@ -1331,6 +1374,8 @@ private:
         if (prompt.empty()) {
             return;
         }
+        last_prompt_ = prompt;
+        last_reply_.clear();
         const auto config = generation_config_from_ui();
         const int template_index = static_cast<int>(
             SendMessageW(chat_template_, CB_GETCURSEL, 0, 0));
@@ -2024,6 +2069,20 @@ private:
                 case id_chat_save:
                     save_chat_transcript(false);
                     return 0;
+                case id_chat_copy:
+                    if (copy_text_to_clipboard(hwnd_, last_reply_)) {
+                        set_window_text(chat_status_, L"Reply copied");
+                    } else {
+                        set_window_text(chat_status_, L"Nothing to copy");
+                    }
+                    return 0;
+                case id_chat_regenerate:
+                    if (chat_busy_ || last_prompt_.empty()) {
+                        return 0;
+                    }
+                    set_window_text(chat_prompt_, last_prompt_);
+                    start_generation();
+                    return 0;
                 case id_models_refresh:
                     refresh_models();
                     return 0;
@@ -2129,6 +2188,7 @@ private:
         case WM_APP_TOKEN: {
             std::unique_ptr<std::wstring> text(
                 reinterpret_cast<std::wstring*>(lparam));
+            last_reply_ += *text;
             append_text(chat_transcript_, *text);
             return 0;
         }
@@ -2229,6 +2289,10 @@ private:
     HWND chat_clear_ = nullptr;
     HWND chat_status_ = nullptr;
     HWND chat_save_ = nullptr;
+    HWND chat_copy_ = nullptr;
+    HWND chat_regenerate_ = nullptr;
+    std::wstring last_prompt_;
+    std::wstring last_reply_;
     HWND chat_label_model_ = nullptr;
     HWND chat_label_backend_ = nullptr;
     HWND chat_label_gpu_ = nullptr;
