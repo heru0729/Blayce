@@ -110,6 +110,7 @@ int print_usage()
         << "                               Open every tensor read-only and validate storage\n"
         << "  generate <file.gguf> --prompt TEXT [options]\n"
         << "                               Generate text (--chat/--system/--chat-template)\n"
+        << "                               --prefill-batch N (0=sequential, default 128)\n"
         << "  benchmark <file.gguf> [options]\n"
         << "                               Measure load, TTFT, prompt/generation speed, RAM, CPU\n"
         << "  hardware                     Show real CPU and memory information\n"
@@ -660,6 +661,9 @@ int generate_command(int argc, char** argv)
         } else if (option == "--gpu-layers") {
             engine_options.gpu_layers =
                 static_cast<std::uint32_t>(std::stoul(require_value("--gpu-layers")));
+        } else if (option == "--prefill-batch") {
+            engine_options.prefill_batch_size =
+                static_cast<std::uint32_t>(std::stoul(require_value("--prefill-batch")));
         } else if (option == "--temperature") {
             config.sampling.temperature =
                 std::stof(require_value("--temperature"));
@@ -806,6 +810,9 @@ int benchmark_command(int argc, char** argv)
         } else if (option == "--gpu-layers") {
             engine_options.gpu_layers =
                 static_cast<std::uint32_t>(std::stoul(require_value("--gpu-layers")));
+        } else if (option == "--prefill-batch") {
+            engine_options.prefill_batch_size =
+                static_cast<std::uint32_t>(std::stoul(require_value("--prefill-batch")));
         } else {
             std::cerr << "Unknown benchmark option: " << option << '\n';
             return 2;
@@ -854,6 +861,7 @@ int benchmark_command(int argc, char** argv)
                                      ? std::thread::hardware_concurrency()
                                      : engine_options.threads)
               << " | context: " << info.context_length
+              << " | prefill batch: " << info.prefill_batch_size
               << " | prompt tokens: " << result.stats.prompt_tokens
               << " | max new tokens: " << max_new_tokens << '\n';
     if (!info.gpu_name.empty()) {

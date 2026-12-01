@@ -44,6 +44,9 @@ struct EngineOptions {
     // 0 = automatic. A value smaller than layer_count selects a hybrid CPU/GPU
     // split; the selected count is reduced if VRAM cannot hold the weights.
     std::uint32_t gpu_layers = 0;
+    // Number of prompt tokens processed per CPU prefill chunk. 0 disables
+    // batching and uses the original single-token loop.
+    std::uint32_t prefill_batch_size = 128;
 };
 
 struct EngineInfo {
@@ -67,6 +70,7 @@ struct EngineInfo {
     std::uint64_t model_file_bytes = 0;
     std::uint64_t weight_bytes = 0;
     std::uint64_t kv_cache_bytes = 0;
+    std::uint32_t prefill_batch_size = 0;
     double load_time_ms = 0.0;
     bool add_bos = true;
     ChatTemplateKind chat_template = ChatTemplateKind::none;

@@ -43,6 +43,22 @@ struct LlamaWeights {
     std::vector<LlamaLayerWeights> layers;
 };
 
+struct LlamaBatchWorkspace {
+    Tensor x;      // [M, hidden]
+    Tensor h;      // [M, hidden]
+    Tensor q;      // [M, hidden]
+    Tensor k;      // [M, kv_dim]
+    Tensor v;      // [M, kv_dim]
+    Tensor attn;   // [M, hidden]
+    Tensor gate;   // [M, ffn]
+    Tensor up;     // [M, ffn]
+    Tensor ffn;    // [M, hidden]
+    Tensor last_h; // [1, hidden]
+    Tensor logits; // [1, vocab]
+    Tensor scores; // [context_capacity]
+    std::uint32_t batch_capacity = 0;
+};
+
 struct LlamaWorkspace {
     Tensor x;      // [1, hidden]
     Tensor h;      // [1, hidden]
@@ -83,6 +99,15 @@ public:
     // sized for the full layer count; only [layer_begin, layer_end) is touched.
     void embedding_token(std::int32_t token, Tensor& out,
                          const ExecutionContext& ctx) const;
+    LlamaBatchWorkspace allocate_batch_workspace(MemoryPool& pool,
+                                                  std::uint32_t batch_capacity,
+                                                  std::uint32_t context_capacity) const;
+    const Tensor& forward_prefill(const std::int32_t* tokens,
+                                  std::uint32_t token_count,
+                                  std::uint32_t start_position,
+                                  KVCache& cache, LlamaBatchWorkspace& workspace,
+                                  const ExecutionContext& ctx,
+                                  bool produce_logits) const;
     void forward_layers(Tensor& x, std::uint32_t layer_begin,
                         std::uint32_t layer_end, std::uint32_t position,
                         KVCache& cache, LlamaWorkspace& workspace,

@@ -201,6 +201,8 @@ struct Engine::Impl {
 
     MemoryPool workspace_pool{64};
     detail::LlamaWorkspace workspace;
+    detail::LlamaBatchWorkspace batch_workspace;
+    std::uint32_t prefill_batch_size = 0;
     EngineInfo info;
     bool add_bos = true;
     bool parse_special_tokens = true;
@@ -301,6 +303,14 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
         impl.workspace_pool);
     impl.workspace =
         impl.model->allocate_workspace(impl.workspace_pool, context);
+    if (options.prefill_batch_size != 0) {
+        impl.prefill_batch_size =
+            std::min(options.prefill_batch_size, context);
+        if (impl.prefill_batch_size > 0) {
+            impl.batch_workspace = impl.model->allocate_batch_workspace(
+                impl.workspace_pool, impl.prefill_batch_size, context);
+        }
+    }
 
 #if defined(NEXUS_HAS_VULKAN)
     if (options.backend != BackendPreference::cpu) {
@@ -464,6 +474,8 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
     impl.info.weight_bytes = impl.model->weight_bytes();
     impl.info.kv_cache_bytes =
         impl.cache->memory_bytes() + impl.info.gpu_kv_cache_bytes;
+    impl.info.prefill_batch_size =
+        impl.gpu_layers == 0 ? impl.prefill_batch_size : 0;
     impl.info.add_bos = impl.add_bos;
     impl.info.load_time_ms = elapsed_ms(load_start, Clock::now());
 
@@ -522,9 +534,27 @@ GenerationResult Engine::generate(std::string_view prompt,
     impl_->cache->reset();
     const auto prefill_start = Clock::now();
     const Tensor* logits = nullptr;
-    for (std::size_t i = 0; i < prompt_tokens.size(); ++i) {
-        logits = &impl_->forward(
-            prompt_tokens[i], static_cast<std::uint32_t>(i));
+    if (impl_->prefill_batch_size > 1 && impl_->gpu_layers == 0 &&
+        prompt_tokens.size() > 1) {
+        std::size_t offset = 0;
+        while (offset < prompt_tokens.size()) {
+            const std::size_t remaining = prompt_tokens.size() - offset;
+            const std::size_t count = std::min<std::size_t>(
+                impl_->prefill_batch_size, remaining);
+            const bool final_chunk = offset + count == prompt_tokens.size();
+            logits = &impl_->model->forward_prefill(
+                prompt_tokens.data() + offset,
+                static_cast<std::uint32_t>(count),
+                static_cast<std::uint32_t>(offset), *impl_->cache,
+                impl_->batch_workspace, impl_->backend->context(),
+                final_chunk);
+            offset += count;
+        }
+    } else {
+        for (std::size_t i = 0; i < prompt_tokens.size(); ++i) {
+            logits = &impl_->forward(
+                prompt_tokens[i], static_cast<std::uint32_t>(i));
+        }
     }
     const auto prefill_end = Clock::now();
 

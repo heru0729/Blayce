@@ -1,0 +1,117 @@
+#version 450
+
+// Online-softmax (Flash-style) single-query causal attention. One workgroup
+// per query head. Scores are processed in 128-position tiles; no full-context
+// score array is allocated in shared memory.
+layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0) readonly buffer Q { float q[]; };
+layout(binding = 1) readonly buffer K { float k[]; };
+layout(binding = 2) readonly buffer V { float v[]; };
+layout(binding = 3) writeonly buffer O { float o[]; };
+
+layout(push_constant) uniform Push {
+    uint position;
+    uint head_count;
+    uint kv_head_count;
+    uint head_dim;
+    uint capacity;
+    uint kv_dim;
+    float scale;
+} pc;
+
+shared float q_cache[128];
+shared float tile_scores[128];
+shared float reduce_buf[128];
+
+float block_max(float value)
+{
+    const uint tid = gl_LocalInvocationID.x;
+    reduce_buf[tid] = value;
+    barrier();
+    for (uint stride = 64u; stride > 0u; stride >>= 1u) {
+        if (tid < stride) {
+            reduce_buf[tid] = max(reduce_buf[tid], reduce_buf[tid + stride]);
+        }
+        barrier();
+    }
+    return reduce_buf[0];
+}
+
+float block_sum(float value)
+{
+    const uint tid = gl_LocalInvocationID.x;
+    reduce_buf[tid] = value;
+    barrier();
+    for (uint stride = 64u; stride > 0u; stride >>= 1u) {
+        if (tid < stride) {
+            reduce_buf[tid] += reduce_buf[tid + stride];
+        }
+        barrier();
+    }
+    return reduce_buf[0];
+}
+
+void main()
+{
+    const uint tid = gl_LocalInvocationID.x;
+    const uint head = gl_WorkGroupID.x;
+    if (head >= pc.head_count || pc.position >= pc.capacity) {
+        return;
+    }
+    const uint group = pc.head_count / pc.kv_head_count;
+    const uint kv_head = head / group;
+    const uint kv_base = kv_head * pc.head_dim;
+
+    if (tid < pc.head_dim) {
+        q_cache[tid] = q[head * pc.head_dim + tid];
+    }
+    barrier();
+
+    float running_max = -3.402823466e+38;
+    float running_sum = 0.0;
+    float accumulator = 0.0;
+
+    for (uint tile_start = 0u; tile_start <= pc.position; tile_start += 128u) {
+        const uint pos = tile_start + tid;
+        float score = -3.402823466e+38;
+        if (pos <= pc.position) {
+            const uint base = pos * pc.kv_dim + kv_base;
+            float dot = 0.0;
+            for (uint d = 0u; d < pc.head_dim; ++d) {
+                dot += q_cache[d] * k[base + d];
+            }
+            score = dot * pc.scale;
+        }
+        tile_scores[tid] = score;
+        barrier();
+
+        const float tile_max = block_max(score);
+        const float new_max = max(running_max, tile_max);
+        const float old_scale = exp(running_max - new_max);
+        const float weight = (pos <= pc.position)
+                                 ? exp(score - new_max)
+                                 : 0.0;
+        tile_scores[tid] = weight;
+        barrier();
+        const float tile_sum = block_sum(weight);
+        running_sum = running_sum * old_scale + tile_sum;
+
+        if (tid < pc.head_dim) {
+            accumulator *= old_scale;
+            const uint tile_end = min(128u, pc.position - tile_start + 1u);
+            for (uint p = 0u; p < tile_end; ++p) {
+                const uint value_base = (tile_start + p) * pc.kv_dim +
+                                        kv_base + tid;
+                accumulator += tile_scores[p] * v[value_base];
+            }
+        }
+        barrier();
+        running_max = new_max;
+    }
+
+    if (tid < pc.head_dim) {
+        o[head * pc.head_dim + tid] =
+            running_sum > 0.0 ? accumulator / running_sum : 0.0;
+    }
+}

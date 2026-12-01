@@ -21,6 +21,7 @@ add_executable(nexus_runtime_tests
     test_vulkan.cpp
     test_benchmark.cpp
     test_chat_template.cpp
+    test_prefill.cpp
 )
 
 target_link_libraries(nexus_runtime_tests

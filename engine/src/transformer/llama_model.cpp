@@ -366,6 +366,187 @@ LlamaWorkspace LlamaModel::allocate_workspace(MemoryPool& pool,
     return workspace;
 }
 
+LlamaBatchWorkspace LlamaModel::allocate_batch_workspace(
+    MemoryPool& pool, std::uint32_t batch_capacity,
+    std::uint32_t context_capacity) const
+{
+    if (batch_capacity == 0 || context_capacity == 0) {
+        fail(ErrorCode::invalid_argument,
+             "batch workspace capacity must be > 0");
+    }
+    if (context_capacity > config_.context_length) {
+        fail(ErrorCode::out_of_range,
+             "batch workspace context exceeds model context");
+    }
+    const auto batch = static_cast<std::int64_t>(batch_capacity);
+    const auto hidden = static_cast<std::int64_t>(config_.embedding_length);
+    const auto kv_dim = static_cast<std::int64_t>(config_.head_count_kv) *
+                        config_.head_dim;
+    const auto ffn = static_cast<std::int64_t>(config_.feed_forward_length);
+    const auto vocab = static_cast<std::int64_t>(config_.vocabulary_size);
+
+    LlamaBatchWorkspace workspace;
+    workspace.batch_capacity = batch_capacity;
+    workspace.x = Tensor::allocate(Shape{batch, hidden}, DType::f32, pool);
+    workspace.h = Tensor::allocate(Shape{batch, hidden}, DType::f32, pool);
+    workspace.q = Tensor::allocate(Shape{batch, hidden}, DType::f32, pool);
+    workspace.k = Tensor::allocate(Shape{batch, kv_dim}, DType::f32, pool);
+    workspace.v = Tensor::allocate(Shape{batch, kv_dim}, DType::f32, pool);
+    workspace.attn = Tensor::allocate(Shape{batch, hidden}, DType::f32, pool);
+    workspace.gate = Tensor::allocate(Shape{batch, ffn}, DType::f32, pool);
+    workspace.up = Tensor::allocate(Shape{batch, ffn}, DType::f32, pool);
+    workspace.ffn = Tensor::allocate(Shape{batch, hidden}, DType::f32, pool);
+    workspace.last_h = Tensor::allocate(Shape{1, hidden}, DType::f32, pool);
+    workspace.logits = Tensor::allocate(Shape{1, vocab}, DType::f32, pool);
+    workspace.scores = Tensor::allocate(
+        Shape{static_cast<std::int64_t>(context_capacity)}, DType::f32, pool);
+    return workspace;
+}
+
+const Tensor& LlamaModel::forward_prefill(
+    const std::int32_t* tokens, std::uint32_t token_count,
+    std::uint32_t start_position, KVCache& cache,
+    LlamaBatchWorkspace& workspace, const ExecutionContext& ctx,
+    bool produce_logits) const
+{
+    if (tokens == nullptr || token_count == 0) {
+        fail(ErrorCode::invalid_argument,
+             "batch prefill requires at least one token");
+    }
+    if (token_count > workspace.batch_capacity) {
+        fail(ErrorCode::invalid_argument,
+             "batch prefill exceeds workspace capacity");
+    }
+    if (start_position > cache.capacity() ||
+        token_count > cache.capacity() - start_position) {
+        fail(ErrorCode::out_of_range,
+             "batch prefill exceeds context capacity");
+    }
+    if (cache.layer_count() != config_.layer_count ||
+        cache.kv_dim() != config_.head_count_kv * config_.head_dim) {
+        fail(ErrorCode::invalid_state,
+             "KV cache dimensions do not match this model");
+    }
+    if (workspace.x.dim(0) < static_cast<std::int64_t>(token_count)) {
+        fail(ErrorCode::invalid_state,
+             "batch workspace is smaller than the requested chunk");
+    }
+
+    const std::size_t hidden =
+        static_cast<std::size_t>(config_.embedding_length);
+    const std::size_t kv_dim =
+        static_cast<std::size_t>(config_.head_count_kv) * config_.head_dim;
+    const std::size_t ffn =
+        static_cast<std::size_t>(config_.feed_forward_length);
+    const float attention_scale =
+        1.0F / std::sqrt(static_cast<float>(config_.head_dim));
+    const auto rows = static_cast<std::int64_t>(token_count);
+    const std::size_t hidden_bytes =
+        static_cast<std::size_t>(token_count) * hidden * sizeof(float);
+    const std::size_t ffn_bytes =
+        static_cast<std::size_t>(token_count) * ffn * sizeof(float);
+
+    Tensor x = Tensor::wrap(Shape{rows, static_cast<std::int64_t>(hidden)},
+                            DType::f32, workspace.x.f32_data(), hidden_bytes,
+                            workspace.x.owner());
+    Tensor h = Tensor::wrap(Shape{rows, static_cast<std::int64_t>(hidden)},
+                            DType::f32, workspace.h.f32_data(), hidden_bytes,
+                            workspace.h.owner());
+    Tensor q = Tensor::wrap(Shape{rows, static_cast<std::int64_t>(hidden)},
+                            DType::f32, workspace.q.f32_data(), hidden_bytes,
+                            workspace.q.owner());
+    Tensor k = Tensor::wrap(Shape{rows, static_cast<std::int64_t>(kv_dim)},
+                            DType::f32, workspace.k.f32_data(),
+                            static_cast<std::size_t>(token_count) * kv_dim *
+                                sizeof(float),
+                            workspace.k.owner());
+    Tensor v = Tensor::wrap(Shape{rows, static_cast<std::int64_t>(kv_dim)},
+                            DType::f32, workspace.v.f32_data(),
+                            static_cast<std::size_t>(token_count) * kv_dim *
+                                sizeof(float),
+                            workspace.v.owner());
+    Tensor attn = Tensor::wrap(Shape{rows, static_cast<std::int64_t>(hidden)},
+                               DType::f32, workspace.attn.f32_data(),
+                               hidden_bytes, workspace.attn.owner());
+    Tensor gate = Tensor::wrap(Shape{rows, static_cast<std::int64_t>(ffn)},
+                               DType::f32, workspace.gate.f32_data(), ffn_bytes,
+                               workspace.gate.owner());
+    Tensor up = Tensor::wrap(Shape{rows, static_cast<std::int64_t>(ffn)},
+                             DType::f32, workspace.up.f32_data(), ffn_bytes,
+                             workspace.up.owner());
+    Tensor ffn_tensor =
+        Tensor::wrap(Shape{rows, static_cast<std::int64_t>(hidden)},
+                     DType::f32, workspace.ffn.f32_data(), hidden_bytes,
+                     workspace.ffn.owner());
+
+    for (std::uint32_t row = 0; row < token_count; ++row) {
+        Tensor embedding_row = Tensor::wrap(
+            Shape{1, static_cast<std::int64_t>(hidden)}, DType::f32,
+            x.f32_data() + static_cast<std::size_t>(row) * hidden,
+            hidden * sizeof(float), x.owner());
+        embedding_token(tokens[row], embedding_row, ctx);
+    }
+
+    for (std::uint32_t layer = 0; layer < config_.layer_count; ++layer) {
+        const auto& weights = weights_.layers[layer];
+
+        cpu::rms_norm(x, weights.attn_norm, h, config_.rms_epsilon, ctx);
+        project(h, weights.attn_q, q, ctx);
+        project(h, weights.attn_k, k, ctx);
+        project(h, weights.attn_v, v, ctx);
+
+        for (std::uint32_t row = 0; row < token_count; ++row) {
+            float* q_row = q.f32_data() + row * hidden;
+            float* k_row = k.f32_data() + row * kv_dim;
+            apply_rope(q_row, config_.head_count, config_.head_dim,
+                       config_.rope_dimension_count, start_position + row,
+                       config_.rope_freq_base);
+            apply_rope(k_row, config_.head_count_kv, config_.head_dim,
+                       config_.rope_dimension_count, start_position + row,
+                       config_.rope_freq_base);
+            cache.write(layer, start_position + row, k_row,
+                        v.f32_data() + row * kv_dim);
+        }
+
+        for (std::uint32_t row = 0; row < token_count; ++row) {
+            attention_last_token(
+                q.f32_data() + row * hidden, start_position + row, layer,
+                cache, config_.head_count, config_.head_count_kv,
+                config_.head_dim, attention_scale,
+                workspace.scores.f32_data(),
+                attn.f32_data() + row * hidden);
+        }
+
+        project(attn, weights.attn_output, h, ctx);
+        cpu::add(x, h, x, ctx);
+
+        cpu::rms_norm(x, weights.ffn_norm, h, config_.rms_epsilon, ctx);
+        project(h, weights.ffn_gate, gate, ctx);
+        project(h, weights.ffn_up, up, ctx);
+        cpu::silu(gate, gate, ctx);
+        cpu::mul(gate, up, gate, ctx);
+        project(gate, weights.ffn_down, ffn_tensor, ctx);
+        cpu::add(x, ffn_tensor, x, ctx);
+    }
+
+    cache.set_length(start_position + token_count);
+    if (!produce_logits) {
+        return workspace.logits;
+    }
+
+    Tensor last_x = Tensor::wrap(
+        Shape{1, static_cast<std::int64_t>(hidden)}, DType::f32,
+        x.f32_data() + static_cast<std::size_t>(token_count - 1) * hidden,
+        hidden * sizeof(float), x.owner());
+    cpu::rms_norm(last_x, weights_.output_norm, workspace.last_h,
+                  config_.rms_epsilon, ctx);
+    project(workspace.last_h, weights_.output, workspace.logits, ctx);
+    if (workspace.logits.numel() != config_.vocabulary_size) {
+        fail(ErrorCode::invalid_state, "batch logits shape is inconsistent");
+    }
+    return workspace.logits;
+}
+
 void LlamaModel::project(const Tensor& input, const Tensor& weight,
                          Tensor& output, const ExecutionContext& ctx) const
 {

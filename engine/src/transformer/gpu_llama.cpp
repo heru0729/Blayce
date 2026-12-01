@@ -20,7 +20,7 @@ namespace nexus::runtime::detail {
 namespace {
 
 constexpr std::uint32_t kMaxHeadDimension = 128;
-constexpr std::uint32_t kMaxContextForAttention = 4096;
+constexpr std::uint32_t kMaxContextForAttention = 32768;
 constexpr std::uint32_t kDescriptorSetCapacity = 4096;
 constexpr std::uint32_t kBindingCount = 5;
 
@@ -166,6 +166,7 @@ struct GpuLlama::Impl {
     VkPipeline rmsnorm_pipeline = VK_NULL_HANDLE;
     VkPipeline rope_pipeline = VK_NULL_HANDLE;
     VkPipeline attention_pipeline = VK_NULL_HANDLE;
+    VkPipeline flash_attention_pipeline = VK_NULL_HANDLE;
     VkPipeline add_pipeline = VK_NULL_HANDLE;
     VkPipeline silu_mul_pipeline = VK_NULL_HANDLE;
 
