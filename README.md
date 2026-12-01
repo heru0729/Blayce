@@ -1,0 +1,264 @@
+# NEXUS
+
+完全ローカルで動作する LLM プラットフォーム。**NEXUS Hub**（管理・操作
+アプリケーション）と **NEXUS Runtime**（独自推論エンジン）を分離して開発します。
+
+> **現在の状態: NEXUS 1.0.0-rc.2（AMD実機検証済み / NVIDIA・Intel・Multi-GPU未検証のためRC）**
+>
+> CPU では F32 と **Q8_0 / Q4_0 / Q4_1 / Q5_0 / Q5_1 / Q4_K / Q5_K / Q6_K**
+> を直接量子化推論できます。Vulkan では同じ量子化GGUFを**F32展開せず直接**読み、
+> フルGPU / Hybrid推論を行います。7B Mistral Q4_K_MもGPUで実機検証済みです。
+>
+> **NEXUS Hub**（Win32 GUI）は Runtime を直接リンクし、Chat、Model Manager、
+> 直接URLダウンロード、Hardware Monitor、Benchmark Center、設定・会話永続化、
+> System Prompt / Chat Templateを提供します。NSIS per-userインストーラーも
+> 作成済みです。
+>
+> **未検証/未実装（RC理由）:** NVIDIA GPU / Intel GPU / ARM64、CUDA / HIP /
+> Intel GPU Backend、Multi-GPU、GPT-2 BPE系Tokenizer、Qwen2グラフ、
+> バッチPrefill / Flash Attention、3B/8B/14B実機検証。
+> 詳細は [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) と
+> [`docs/FINAL_QUALITY_REPORT.md`](docs/FINAL_QUALITY_REPORT.md) を参照。
+
+## 実装状況
+
+| 領域 | 状態 | 内容 |
+|---|---|---|
+| Phase 1: 基盤 | 完了 | CMake / C++20 / ログ / エラー型 / スレッドプール / GoogleTest |
+| Phase 2: Runtime 基礎 | 完了 | Tensor、メモリプール、GGUF、CPU Backend、量子化デコード |
+| Phase 3: 推論 | 完了 | Tokenizer、Sampling、KV Cache、Llama Transformer、Streaming |
+| Phase 3.5: 量子化 | 完了 | Q8_0/Q4_0/Q4_1/Q5_0/Q5_1 直接量子化 MatMul、Mixed Weight |
+| Phase 3.6: K-quant | 完了 | Q4_K/Q5_K/Q6_K 直接 CPU カーネル、実モデル一致 |
+| Phase 4: Vulkan | 完了 | Compute、フル GPU、Hybrid、自動選択、Benchmark API |
+| Phase 5: Hub / Chat | 完了 | Win32 GUI、非同期ロード/生成、ストリーミング、停止、保存 |
+| Phase 6: Model Manager / DL | 完了 | 一覧/検査/Import/Delete、URL DL、再開、SHA-256 |
+| Phase 7: Monitor / Bench | 完了 | 実ハードウェア情報、Benchmark Center、履歴永続化 |
+| Phase 8: 設定 / 永続化 | 完了 | settings.ini、会話、ベンチマーク履歴の原子的保存 |
+| Phase 9: インストーラー | 完了 | NSIS per-user Setup/Uninstall、初回案内、オフライン検証 |
+| Phase 10: 0.5.0 | 完了 | 155テスト、GPU/CPU実機、Install/Uninstall |
+| Phase 11: GPU量子化 | 完了 (Vulkan) | 8形式を直接GEMV、VRAM約1/6.5、最大175.8 tok/s |
+| Phase 12: 大型モデル | 部分 | Mistral 7B CPU/GPU、16K CPU。NVIDIA/Intel/ARM未検証 |
+| Phase 13: Tokenizer/Template | 部分 | 4形式のTemplate、Mistral実機一致。GPT-2 BPE未実装 |
+| Phase 14: 高速化 | 部分 | 量子化GPU GEMV。Batched Prefill/Flash未実装 |
+| Phase 15: Multi-GPU | 未実装 | 実機1GPUのみ。ダミー実装なし |
+| Phase 16: 最適化/安定性 | 部分 | 7B 256トークン、VRAM/RAM実測。ASAN/soak未実施 |
+| Phase 17: セキュリティ/ライセンス | 完了 (範囲内) | MIT、URL検証、設定クランプ、SHA-256 |
+| Phase 18: 1.0.0 RC | RC | RCインストーラー/ドキュメント/最終検証 |
+
+## 推論対応マトリクス（CPU）
+
+| 形式 | 検査 | F32変換 | 直接量子化MatMul | 完全推論 |
+|---|---|---|---|---|
+| F32 | yes | copy | F32 kernel | **yes** |
+| Q8_0 | yes | yes | **yes** | **yes** |
+| Q4_0 | yes | yes | **yes** | **yes** |
+| Q4_1 | yes | yes | **yes** | **yes** |
+| Q5_0 | yes | yes | **yes** | **yes** |
+| Q5_1 | yes | yes | **yes** | **yes** |
+| Q4_K / Q5_K / Q6_K | yes | yes | **yes** | **yes** |
+| Q8_1 / F16 / BF16 | yes | yes | no | no |
+| Q2_K / Q3_K / Q8_K / IQ / TQ | 一部 inspect | no | no | no |
+
+推論条件:
+
+- `general.architecture = llama`
+- `tokenizer.ggml.model = llama`（SentencePiece BPE）
+- 正規化重みは F32、bias なし
+- 既知の Llama テンソルのみ、RoPE scaling / sliding-window なし
+- 重みは F32 または上記の直接対応形式。混在可
+
+## Vulkan GPU
+
+| 項目 | 状態 |
+|---|---|
+| デバイス検出 / VRAM / Compute queue | 実装済み・実機確認済み |
+| Compute: GEMV / RMSNorm / RoPE / Attention / SiLU / Add | 実装済み |
+| フル GPU Transformer（全層 + KV + LM Head） | 実装済み・参照一致 |
+| Hybrid（先頭 N 層 GPU + 残り CPU） | 実装済み・参照一致 |
+| 自動バックエンド選択（フル / Hybrid / CPU） | 実装済み |
+| GPU KV cache | 実装済み（device-local） |
+| GPU 量子化重み | 未実装（F32 へ展開して転送） |
+| バッチ Prefill / GPU サンプリング | 未実装 |
+
+制約:
+
+- GPU 重みは F32 のため約 4 bytes/parameter の VRAM を使用
+- context は最大 4096、`head_dim <= 128`
+- トークン単位の Prefill（バッチなし）、Sampling は CPU
+- 7B 級モデルは Hybrid または CPU へフォールバック
+
+詳細: [`docs/VULKAN_BACKEND.md`](docs/VULKAN_BACKEND.md)
+
+## NEXUS Hub
+
+`NEXUSHub.exe` は Runtime を直接リンクする Win32 GUI です。localhost の
+推論サーバーや外部 GUI ツールキットは不要です。
+
+- **Chat**: モデル/バックエンド/GPU層/threads/context/サンプリング設定、
+  System Prompt / Chat Template、非同期ストリーミング、Stop、会話保存
+- **Models**: GGUF 一覧・検査・Import・Delete・Chat で使用、直接URL DL
+- **Hardware**: CPU/RAM/プロセス、Vulkan デバイス/VRAM、Backend一覧、
+  ロード中モデル/選択理由
+- **Benchmarks**: Runtime API による実測、per-run/平均、履歴永続化
+- **Settings**: models/download ディレクトリ、既定バックエンド、threads、
+  context を `%LOCALAPPDATA%\NEXUS\settings.ini` に原子的保存
+- **Downloads**: 進捗、Pause/Resume（HTTP Range）、Cancel、任意の SHA-256
+
+インストーラー:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
+# dist\NEXUS-1.0.0-rc.2-Setup.exe
+```
+
+per-user インストール（管理者不要）、Start Menu/Desktop ショートカット、
+アンインストーラー、オフライン検証スクリプトを含みます。
+詳細: [`docs/HUB.md`](docs/HUB.md) / [`docs/INSTALL.md`](docs/INSTALL.md)
+
+## CLI
+
+```text
+nexus --help
+nexus --version
+nexus runtime info
+nexus runtime selftest [--threads N]
+nexus models list [directory]
+nexus models info <file.gguf> [--tensors]
+nexus models verify <file.gguf> [--checksum]
+nexus generate <file.gguf> --prompt TEXT [options]
+nexus benchmark <file.gguf> [options]
+nexus hardware
+nexus gpu info
+nexus gpu selftest
+nexus gpu benchmark [--size N --runs N]
+```
+
+推論バックエンド指定:
+
+```powershell
+# 自動（Vulkan が使えればフル GPU / Hybrid、なければ CPU）
+.\build\cli\nexus.exe generate model.gguf --prompt "Once upon a time" --backend auto
+
+# CPU 固定
+.\build\cli\nexus.exe generate model.gguf --prompt "Once upon a time" --backend cpu
+
+# フル GPU を要求（VRAM 不足ならエラー）
+.\build\cli\nexus.exe generate model.gguf --prompt "Once upon a time" --backend vulkan
+
+# 先頭 8 層だけ GPU、残り CPU
+.\build\cli\nexus.exe benchmark model.gguf --backend vulkan --gpu-layers 8
+```
+
+`generate` は生の completion です。Chat Template は未実装です。
+`benchmark` は単一実行の実測値を表示し、推定値は表示しません。
+
+## 実測性能
+
+TinyLlama-1.1B Q4_K_M、context 2048、prompt 38、64 tokens、greedy、8 threads。
+1構成につき1回の実測値です（推定値ではありません）。
+
+| Backend / 形式 | TTFT ms | Prompt tok/s | Generation tok/s | GPU weights |
+|---|---|---|---|---|
+| CPU AVX2 | 1800 | 21.1 | 20.6 | 0 |
+| Vulkan F32 path | 691 | 55.0 | 55.3 | 3.85 GiB |
+| Vulkan Q4_K_M（直接量子化） | 54 | 92.8 | 113.8 | 601 MiB |
+| Vulkan Q4_0（直接量子化） | 35 | 142.1 | 175.8 | 586 MiB |
+| Vulkan Q6_K（直接量子化） | 92 | 54.4 | 60.8 | 810 MiB |
+| Vulkan hybrid 8/22 | 1624 | 23.4 | 23.5 | 1.31 GiB |
+
+Mistral-7B-Instruct-v0.3 Q4_K_M、context 4096、prompt 38、64 tokens、greedy、
+8 threads:
+
+| Backend | TTFT ms | Prompt tok/s | Generation tok/s | VRAM (weights/KV) |
+|---|---|---|---|---|
+| CPU AVX2 | 10758 | 3.53 | 3.59 | RAM 5.02 GiB peak |
+| Vulkan full GPU（直接量子化） | 1575 | 24.13 | 24.37 | 4.00 GiB / 1.00 GiB |
+
+TinyLlamaとMistral 7Bの20/32-token greedy出力はllama.cppと一致。
+GPU matmulセルフテストは512³で313 GFLOP/s（参考シェーダー）。
+GPU contextは4096まで、CPUは16K contextを実機確認済みです。
+
+詳細: [`docs/BENCHMARK_REPORT.md`](docs/BENCHMARK_REPORT.md)
+
+## ビルド
+
+確認済み環境:
+
+- Windows 11
+- AMD Ryzen 7 5700X（8C/16T、AVX2/FMA）
+- AMD Radeon RX 9060 XT（Vulkan 1.4 ドライバ）
+- MinGW-w64 GCC 15.2.0
+- CMake 4.3.3、Ninja 1.12.1
+
+```powershell
+$env:PATH = "D:\NEXUS\tools;C:\msys64\mingw64\bin;$env:PATH"
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+Vulkan なしの CPU-only ビルド:
+
+```powershell
+cmake -S . -B build-cpu -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_ENABLE_VULKAN=OFF
+cmake --build build-cpu
+ctest --test-dir build-cpu --output-on-failure
+```
+
+ランタイムは Vulkan SDK / import library を必要としません。`vulkan-1.dll` を
+動的ロードします。シェーダー再生成時のみ `glslc` が必要です。
+
+詳細: [`docs/BUILD.md`](docs/BUILD.md)
+
+## テスト
+
+```powershell
+$env:NEXUS_TEST_MODEL = "D:\models\stories260K.gguf"
+$env:NEXUS_TEST_QUANT_DIR = "D:\models\quant"
+$env:NEXUS_TEST_TINYLLAMA_DIR = "D:\models\tinyllama"
+ctest --test-dir build --output-on-failure
+```
+
+- Vulkan ビルド: **159/159 passed**（約 44 秒、実機）
+- CPU-only ビルド: 151 passed / 8 skipped（約 16 秒）
+- 内訳: 既存 CPU・量子化・K-quant・エンジン、Vulkan デバイス/Compute 4 件、
+  GPU Llama 4 件、Benchmark API 2 件、Hub 4 件、Chat Template 3 件、
+  Backend Registry 1 件
+
+## ドキュメント
+
+- [`docs/PROJECT_PROGRESS.md`](docs/PROJECT_PROGRESS.md) — 現在の作業状態
+- [`docs/RC1_QUALITY_REPORT.md`](docs/RC1_QUALITY_REPORT.md) — RC.1品質検証とRC.2判定
+- [`docs/RC1_TEST_RESULTS.md`](docs/RC1_TEST_RESULTS.md) — テスト結果一覧
+- [`docs/FINAL_QUALITY_REPORT.md`](docs/FINAL_QUALITY_REPORT.md) — 1.0.0最終品質/達成マトリクス
+- [`docs/RELEASE_NOTES_1.0.0.md`](docs/RELEASE_NOTES_1.0.0.md) — 1.0.0-rc.2 リリースノート
+- [`docs/PHASE_11_REPORT.md`](docs/PHASE_11_REPORT.md) — GPU量子化
+- [`docs/PHASE_12_REPORT.md`](docs/PHASE_12_REPORT.md) — 7B/クロスベンダー
+- [`docs/PHASE_13_REPORT.md`](docs/PHASE_13_REPORT.md) — Tokenizer/Chat Template
+- [`docs/PHASE_14_REPORT.md`](docs/PHASE_14_REPORT.md) — 高速化
+- [`docs/PHASE_15_REPORT.md`](docs/PHASE_15_REPORT.md) — Multi-GPU
+- [`docs/PHASE_16_REPORT.md`](docs/PHASE_16_REPORT.md) — 最適化/安定性
+- [`docs/PHASE_17_REPORT.md`](docs/PHASE_17_REPORT.md) — セキュリティ/ライセンス
+- [`docs/PHASE_18_REPORT.md`](docs/PHASE_18_REPORT.md) — 1.0.0 RC
+- [`docs/PHASE_5_10_REPORT.md`](docs/PHASE_5_10_REPORT.md) — Hub / 製品化 / 最終検証
+- [`docs/HUB.md`](docs/HUB.md) — Hub ユーザーガイド
+- [`docs/INSTALL.md`](docs/INSTALL.md) — インストーラー / アンインストール
+- [`docs/PHASE_4_REPORT.md`](docs/PHASE_4_REPORT.md) — Vulkan / GPU Transformer
+- [`docs/VULKAN_BACKEND.md`](docs/VULKAN_BACKEND.md) — GPU バックエンド設計
+- [`docs/BENCHMARK_REPORT.md`](docs/BENCHMARK_REPORT.md) — 実測ベンチマーク
+- [`docs/PHASE_3_6_REPORT.md`](docs/PHASE_3_6_REPORT.md) — K-quant
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- [`docs/SUPPORT_MATRIX.md`](docs/SUPPORT_MATRIX.md)
+- [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md)
+- [`docs/ROADMAP.md`](docs/ROADMAP.md)
+- [`docs/BUILD.md`](docs/BUILD.md)
+- [`docs/LICENSES.md`](docs/LICENSES.md)
+
+## ライセンス
+
+NEXUS の独自コードは **MIT License**（リポジトリ直下の `LICENSE`）です。
+NEXUS Runtime は独立した推論エンジンであり、llama.cpp のラッパーではありま
+せん。llama.cpp は数値参照・テスト用にのみ使用し、リンクしていません。
+同梱第三者コンポーネント、MinGWランタイム、モデル/Tokenizerのライセンスは
+[`docs/LICENSES.md`](docs/LICENSES.md) を参照してください。モデルファイルは
+NEXUSには同梱されません。

@@ -1,0 +1,655 @@
+#include "nexus/runtime/engine.h"
+
+#include "nexus/runtime/cpu_backend.h"
+#include "nexus/runtime/error.h"
+#include "nexus/runtime/kv_cache.h"
+#include "nexus/runtime/log.h"
+#include "../transformer/llama_model.hpp"
+#if defined(NEXUS_HAS_VULKAN)
+#include "../transformer/gpu_llama.hpp"
+#endif
+#include "nexus/runtime/vulkan.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <limits>
+#include <mutex>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace nexus::runtime {
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+double elapsed_ms(Clock::time_point start, Clock::time_point end)
+{
+    return std::chrono::duration<double, std::milli>(end - start).count();
+}
+
+bool valid_utf8_continuation(unsigned char byte)
+{
+    return (byte & 0xC0U) == 0x80U;
+}
+
+// Largest prefix of `text` no longer than `limit` that ends on a complete
+// UTF-8 sequence boundary. Invalid bytes are treated as one-byte units so a
+// stream cannot stall on malformed model output.
+std::size_t complete_utf8_prefix(std::string_view text, std::size_t limit)
+{
+    std::size_t index = 0;
+    while (index < text.size()) {
+        const auto lead = static_cast<unsigned char>(text[index]);
+        std::size_t length = 1;
+        if (lead < 0x80U) {
+            length = 1;
+        } else if (lead >= 0xC2U && lead <= 0xDFU) {
+            length = 2;
+        } else if (lead >= 0xE0U && lead <= 0xEFU) {
+            length = 3;
+        } else if (lead >= 0xF0U && lead <= 0xF4U) {
+            length = 4;
+        } else {
+            length = 1; // invalid lead, emit one byte
+        }
+
+        if (length > 1) {
+            if (index + length > text.size()) {
+                break; // incomplete sequence at end of buffer
+            }
+            bool valid = true;
+            for (std::size_t j = 1; j < length; ++j) {
+                if (!valid_utf8_continuation(
+                        static_cast<unsigned char>(text[index + j]))) {
+                    valid = false;
+                    break;
+                }
+            }
+            if (valid && length == 3) {
+                const auto second = static_cast<unsigned char>(text[index + 1]);
+                if ((lead == 0xE0U && second < 0xA0U) ||
+                    (lead == 0xEDU && second > 0x9FU)) {
+                    valid = false;
+                }
+            }
+            if (valid && length == 4) {
+                const auto second = static_cast<unsigned char>(text[index + 1]);
+                if ((lead == 0xF0U && second < 0x90U) ||
+                    (lead == 0xF4U && second > 0x8FU)) {
+                    valid = false;
+                }
+            }
+            if (!valid) {
+                length = 1;
+            }
+        }
+
+        if (index + length > limit) {
+            break;
+        }
+        index += length;
+    }
+    return index;
+}
+
+class StopTextBuffer {
+public:
+    explicit StopTextBuffer(std::vector<std::string> stop_sequences)
+        : stops_(std::move(stop_sequences))
+    {
+        for (const auto& stop : stops_) {
+            if (stop.empty()) {
+                fail(ErrorCode::invalid_argument, "stop sequences must not be empty");
+            }
+            max_stop_length_ = std::max(max_stop_length_, stop.size());
+        }
+    }
+
+    struct Feed {
+        std::string text;
+        bool stopped = false;
+    };
+
+    Feed feed(std::string_view raw)
+    {
+        pending_.append(raw);
+        std::size_t earliest = std::string::npos;
+        std::size_t earliest_length = 0;
+        for (const auto& stop : stops_) {
+            const auto found = pending_.find(stop);
+            if (found == std::string::npos) {
+                continue;
+            }
+            if (found < earliest ||
+                (found == earliest && stop.size() > earliest_length)) {
+                earliest = found;
+                earliest_length = stop.size();
+            }
+        }
+        if (earliest != std::string::npos) {
+            std::string text = pending_.substr(0, earliest);
+            pending_.clear();
+            return Feed{std::move(text), true};
+        }
+
+        const std::size_t holdback =
+            max_stop_length_ > 1 ? max_stop_length_ - 1 : 0;
+        const std::size_t limit =
+            pending_.size() > holdback ? pending_.size() - holdback : 0;
+        const std::size_t emit = complete_utf8_prefix(pending_, limit);
+        if (emit == 0) {
+            return {};
+        }
+        std::string text = pending_.substr(0, emit);
+        pending_.erase(0, emit);
+        return Feed{std::move(text), false};
+    }
+
+    std::string flush()
+    {
+        std::string text = std::move(pending_);
+        pending_.clear();
+        return text;
+    }
+
+private:
+    std::vector<std::string> stops_;
+    std::string pending_;
+    std::size_t max_stop_length_ = 0;
+};
+
+} // namespace
+
+std::string_view to_string(FinishReason reason) noexcept
+{
+    switch (reason) {
+    case FinishReason::eos: return "eos";
+    case FinishReason::stop_sequence: return "stop_sequence";
+    case FinishReason::max_tokens: return "max_tokens";
+    case FinishReason::cancelled: return "cancelled";
+    }
+    return "unknown";
+}
+
+std::string_view to_string(BackendPreference preference) noexcept
+{
+    switch (preference) {
+    case BackendPreference::automatic: return "automatic";
+    case BackendPreference::cpu: return "cpu";
+    case BackendPreference::vulkan: return "vulkan";
+    }
+    return "unknown";
+}
+
+struct Engine::Impl {
+    std::shared_ptr<GgufModel> gguf;
+    std::unique_ptr<CpuBackend> backend;
+    std::unique_ptr<Tokenizer> tokenizer;
+    std::unique_ptr<detail::LlamaModel> model;
+    std::unique_ptr<KVCache> cache;
+#if defined(NEXUS_HAS_VULKAN)
+    std::unique_ptr<detail::GpuLlama> gpu;
+#endif
+    std::uint32_t gpu_layers = 0;
+    bool gpu_has_head = false;
+    std::vector<float> gpu_hidden;
+    std::vector<float> gpu_logits;
+
+    MemoryPool workspace_pool{64};
+    detail::LlamaWorkspace workspace;
+    EngineInfo info;
+    bool add_bos = true;
+    bool parse_special_tokens = true;
+    std::mutex generation_mutex;
+
+    const Tensor& forward(std::int32_t token, std::uint32_t position)
+    {
+#if defined(NEXUS_HAS_VULKAN)
+        if (gpu && gpu_layers != 0) {
+            const auto& config = model->config();
+            model->embedding_token(token, workspace.x, backend->context());
+            std::memcpy(gpu_hidden.data(), workspace.x.f32_data(),
+                        gpu_hidden.size() * sizeof(float));
+            std::string gpu_error;
+            if (!gpu->forward_layers(gpu_hidden.data(), 0, gpu_layers,
+                                     position, gpu_hidden.data(), gpu_error)) {
+                fail(ErrorCode::internal,
+                     "Vulkan forward failed: " + gpu_error);
+            }
+            if (gpu_has_head) {
+                if (!gpu->forward_head(gpu_hidden.data(), gpu_logits.data(),
+                                       gpu_error)) {
+                    fail(ErrorCode::internal,
+                         "Vulkan output head failed: " + gpu_error);
+                }
+                std::memcpy(workspace.logits.f32_data(), gpu_logits.data(),
+                            gpu_logits.size() * sizeof(float));
+                cache->set_length(position + 1);
+                return workspace.logits;
+            }
+            std::memcpy(workspace.x.f32_data(), gpu_hidden.data(),
+                        gpu_hidden.size() * sizeof(float));
+            model->forward_layers(workspace.x, gpu_layers,
+                                  config.layer_count, position, *cache,
+                                  workspace, backend->context());
+            model->forward_final(workspace.x, workspace,
+                                 backend->context());
+            cache->set_length(position + 1);
+            return workspace.logits;
+        }
+#endif
+        return model->forward_token(token, position, *cache, workspace,
+                                    backend->context());
+    }
+};
+
+Engine::Engine()
+    : impl_(std::make_unique<Impl>())
+{
+}
+
+Engine::~Engine() = default;
+
+std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
+                                     const EngineOptions& options)
+{
+    const auto load_start = Clock::now();
+    auto engine = std::unique_ptr<Engine>(new Engine());
+    auto& impl = *engine->impl_;
+
+    impl.gguf = GgufModel::open(model_path);
+    impl.backend = std::make_unique<CpuBackend>(options.threads);
+    impl.tokenizer = create_tokenizer(*impl.gguf);
+    impl.model = detail::LlamaModel::load(impl.gguf);
+
+    const auto& config = impl.model->config();
+    if (impl.tokenizer->vocabulary_size() != config.vocabulary_size) {
+        fail(ErrorCode::malformed_file,
+             "tokenizer vocabulary size " +
+                 std::to_string(impl.tokenizer->vocabulary_size()) +
+                 " does not match token embedding rows " +
+                 std::to_string(config.vocabulary_size));
+    }
+
+    std::uint32_t context = options.context_length == 0
+                                ? config.context_length
+                                : options.context_length;
+    if (context == 0) {
+        fail(ErrorCode::invalid_argument, "context length must be > 0");
+    }
+    if (context > config.context_length) {
+        fail(ErrorCode::out_of_range,
+             "requested context " + std::to_string(context) +
+                 " exceeds model context " + std::to_string(config.context_length));
+    }
+
+    impl.add_bos = options.add_bos.value_or(
+        impl.tokenizer->metadata_add_bos().value_or(true));
+    impl.parse_special_tokens = options.parse_special_tokens;
+    if (impl.add_bos && impl.tokenizer->bos_token_id() < 0) {
+        fail(ErrorCode::invalid_argument,
+             "add_bos is enabled but the tokenizer has no BOS token; set "
+             "EngineOptions::add_bos=false");
+    }
+
+    impl.cache = std::make_unique<KVCache>(
+        config.layer_count, config.head_count_kv, config.head_dim, context,
+        impl.workspace_pool);
+    impl.workspace =
+        impl.model->allocate_workspace(impl.workspace_pool, context);
+
+#if defined(NEXUS_HAS_VULKAN)
+    if (options.backend != BackendPreference::cpu) {
+        const VulkanDeviceInfo device = query_preferred_vulkan_device();
+        const bool explicit_vulkan =
+            options.backend == BackendPreference::vulkan;
+        if (!device.available) {
+            impl.info.backend_reason = "Vulkan unavailable: " + device.error;
+            if (explicit_vulkan) {
+                fail(ErrorCode::backend_unavailable,
+                     "Vulkan was requested but is unavailable: " + device.error);
+            }
+        } else {
+            const std::uint64_t reserve = std::max<std::uint64_t>(
+                512ULL * 1024 * 1024,
+                device.device_local_memory_bytes / 10);
+            const std::uint64_t usable =
+                device.device_local_memory_bytes > reserve
+                    ? device.device_local_memory_bytes - reserve
+                    : 0;
+            const std::uint64_t kv_per_layer =
+                static_cast<std::uint64_t>(2) * context *
+                config.head_count_kv * config.head_dim * sizeof(float);
+            const std::uint64_t full_weights =
+                detail::GpuLlama::estimate_layer_bytes(
+                    *impl.model, 0, config.layer_count) +
+                detail::GpuLlama::estimate_output_head_bytes(*impl.model);
+            const std::uint64_t full_need =
+                full_weights + kv_per_layer * config.layer_count;
+            const std::uint64_t per_layer =
+                detail::GpuLlama::estimate_layer_bytes(*impl.model, 0, 1) +
+                kv_per_layer;
+
+            std::uint32_t selected_layers = 0;
+            bool include_head = false;
+            if (full_need <= usable) {
+                selected_layers = config.layer_count;
+                include_head = true;
+            } else if (per_layer != 0 && usable >= per_layer) {
+                const std::uint64_t fit = usable / per_layer;
+                selected_layers = static_cast<std::uint32_t>(
+                    std::min<std::uint64_t>(fit, config.layer_count - 1));
+                include_head = false;
+            }
+            if (options.gpu_layers != 0) {
+                selected_layers = std::min(options.gpu_layers,
+                                           config.layer_count);
+                include_head =
+                    selected_layers == config.layer_count && full_need <= usable;
+                if (!include_head && selected_layers == config.layer_count) {
+                    --selected_layers;
+                }
+                if (selected_layers != 0 && per_layer != 0) {
+                    const std::uint64_t need =
+                        detail::GpuLlama::estimate_layer_bytes(
+                            *impl.model, 0, selected_layers) +
+                        kv_per_layer * selected_layers;
+                    if (need > usable) {
+                        const std::uint64_t fit = usable / per_layer;
+                        selected_layers = static_cast<std::uint32_t>(
+                            std::min<std::uint64_t>(
+                                fit, std::max<std::uint32_t>(selected_layers - 1, 0)));
+                    }
+                }
+            }
+
+            if (selected_layers == 0) {
+                impl.info.backend_reason =
+                    "Vulkan available but VRAM cannot hold one layer";
+                if (explicit_vulkan) {
+                    fail(ErrorCode::out_of_range,
+                         "Vulkan is available but VRAM cannot hold one layer "
+                         "of this model");
+                }
+            } else {
+                std::string gpu_error;
+                impl.gpu = detail::GpuLlama::create(
+                    *impl.model, selected_layers, context, include_head,
+                    gpu_error);
+                if (!impl.gpu) {
+                    if (explicit_vulkan) {
+                        fail(ErrorCode::backend_unavailable,
+                             "Vulkan initialization failed: " + gpu_error);
+                    }
+                    log_warn("Vulkan initialization fell back to CPU: " +
+                             gpu_error);
+                } else {
+                    impl.gpu_layers = selected_layers;
+                    impl.gpu_has_head = include_head;
+                    impl.gpu_hidden.assign(config.embedding_length, 0.0F);
+                    if (include_head) {
+                        impl.gpu_logits.assign(config.vocabulary_size, 0.0F);
+                    }
+                    impl.info.gpu_name = impl.gpu->info().device;
+                    impl.info.gpu_layers = selected_layers;
+                    impl.info.gpu_weight_bytes =
+                        impl.gpu->info().weight_bytes;
+                    impl.info.gpu_kv_cache_bytes =
+                        impl.gpu->info().kv_cache_bytes;
+                    impl.info.gpu_allocated_bytes =
+                        impl.gpu->info().allocated_bytes;
+                    if (include_head) {
+                        impl.info.backend_name =
+                            "NEXUS Vulkan Backend (full GPU)";
+                        impl.info.backend_reason =
+                            "Weights and KV cache fit device-local VRAM; full GPU";
+                    } else {
+                        impl.info.backend_name =
+                            "NEXUS Vulkan Hybrid Backend (" +
+                            std::to_string(selected_layers) + "/" +
+                            std::to_string(config.layer_count) + " layers)";
+                        impl.info.backend_reason =
+                            "Partial VRAM fit; first " +
+                            std::to_string(selected_layers) +
+                            " layer(s) on GPU, remainder on CPU";
+                    }
+                    log_info("Vulkan inference enabled: " +
+                             impl.info.gpu_name + ", layers=" +
+                             std::to_string(selected_layers) + "/" +
+                             std::to_string(config.layer_count) +
+                             ", weights=" +
+                             std::to_string(impl.info.gpu_weight_bytes) +
+                             " bytes");
+                }
+            }
+        }
+    }
+#endif
+
+    impl.info.model_path = model_path.string();
+    impl.info.architecture = impl.gguf->architecture();
+    impl.info.storage_summary = impl.gguf->info().quantization_summary();
+    {
+        const std::string template_metadata =
+            impl.gguf->metadata_string("tokenizer.chat_template").value_or("");
+        const std::string model_name =
+            impl.gguf->metadata_string("general.name").value_or("");
+        const ChatTemplateInfo chat = detect_chat_template(
+            template_metadata, impl.info.architecture, model_name);
+        impl.info.chat_template = chat.kind;
+        impl.info.chat_template_name = chat.name;
+    }
+    if (impl.info.backend_name.empty()) {
+        impl.info.backend_name = impl.backend->info().name;
+        if (impl.info.backend_reason.empty()) {
+            impl.info.backend_reason =
+                "CPU backend selected; no GPU placement was requested or available";
+        }
+    }
+    impl.info.simd = std::string(to_string(impl.backend->simd()));
+    impl.info.vocabulary_size = config.vocabulary_size;
+    impl.info.context_length = context;
+    impl.info.layer_count = config.layer_count;
+    impl.info.embedding_length = config.embedding_length;
+    impl.info.feed_forward_length = config.feed_forward_length;
+    impl.info.head_count = config.head_count;
+    impl.info.head_count_kv = config.head_count_kv;
+    impl.info.head_dim = config.head_dim;
+    impl.info.rope_dimension_count = config.rope_dimension_count;
+    impl.info.model_file_bytes = impl.gguf->info().file_size;
+    impl.info.weight_bytes = impl.model->weight_bytes();
+    impl.info.kv_cache_bytes =
+        impl.cache->memory_bytes() + impl.info.gpu_kv_cache_bytes;
+    impl.info.add_bos = impl.add_bos;
+    impl.info.load_time_ms = elapsed_ms(load_start, Clock::now());
+
+    log_info("NEXUS Engine loaded: " + impl.info.model_path + ", architecture=" +
+             impl.info.architecture + ", context=" +
+             std::to_string(impl.info.context_length) + ", load_ms=" +
+             std::to_string(impl.info.load_time_ms));
+    return engine;
+}
+
+const EngineInfo& Engine::info() const noexcept
+{
+    return impl_->info;
+}
+
+const Tokenizer& Engine::tokenizer() const noexcept
+{
+    return *impl_->tokenizer;
+}
+
+GenerationResult Engine::generate(std::string_view prompt,
+                                  const GenerationConfig& config,
+                                  const TokenCallback& callback,
+                                  const std::atomic<bool>* cancel)
+{
+    if (config.max_new_tokens == 0) {
+        fail(ErrorCode::invalid_argument, "max_new_tokens must be > 0");
+    }
+    for (const auto& stop : config.stop_sequences) {
+        if (stop.empty()) {
+            fail(ErrorCode::invalid_argument, "stop sequences must not be empty");
+        }
+    }
+
+    std::unique_lock lock(impl_->generation_mutex);
+    const auto start = Clock::now();
+
+    Sampler sampler(config.sampling); // validates sampling settings
+    std::vector<std::int32_t> prompt_tokens;
+    const auto tokenize_start = Clock::now();
+    prompt_tokens = impl_->tokenizer->encode(
+        prompt, EncodeOptions{impl_->add_bos, impl_->parse_special_tokens});
+    const auto tokenize_end = Clock::now();
+    if (prompt_tokens.empty()) {
+        fail(ErrorCode::invalid_argument,
+             "prompt produced no tokens; empty input with add_bos disabled");
+    }
+    const auto& cache = *impl_->cache;
+    if (prompt_tokens.size() + config.max_new_tokens > cache.capacity()) {
+        fail(ErrorCode::out_of_range,
+             "prompt tokens (" + std::to_string(prompt_tokens.size()) +
+                 ") + max_new_tokens (" + std::to_string(config.max_new_tokens) +
+                 ") exceed context capacity " + std::to_string(cache.capacity()));
+    }
+
+    impl_->cache->reset();
+    const auto prefill_start = Clock::now();
+    const Tensor* logits = nullptr;
+    for (std::size_t i = 0; i < prompt_tokens.size(); ++i) {
+        logits = &impl_->forward(
+            prompt_tokens[i], static_cast<std::uint32_t>(i));
+    }
+    const auto prefill_end = Clock::now();
+
+    std::vector<std::int32_t> history = prompt_tokens;
+    const auto history_span = [&history]() {
+        return std::span<const std::int32_t>(history.data(), history.size());
+    };
+    std::int32_t next_token = sampler.sample(
+        std::span<const float>(logits->f32_data(), logits->numel()), history_span());
+    const auto first_sample_end = Clock::now();
+
+    GenerationResult result;
+    result.stats.prompt_tokens = static_cast<std::uint32_t>(prompt_tokens.size());
+    result.stats.kv_cache_bytes = impl_->info.kv_cache_bytes;
+    result.stats.tokenization_ms = elapsed_ms(tokenize_start, tokenize_end);
+    result.stats.prefill_ms = elapsed_ms(prefill_start, prefill_end);
+    result.stats.ttft_ms = elapsed_ms(start, first_sample_end);
+    if (result.stats.prefill_ms > 0.0) {
+        result.stats.prompt_tokens_per_second =
+            static_cast<double>(prompt_tokens.size()) * 1000.0 /
+            result.stats.prefill_ms;
+    }
+
+    StopTextBuffer stream(config.stop_sequences);
+    const std::int32_t eos = impl_->tokenizer->eos_token_id();
+    std::uint32_t generated = 0;
+    std::uint32_t position = static_cast<std::uint32_t>(prompt_tokens.size());
+    bool finished = false;
+
+    const auto finish_with = [&](FinishReason reason) {
+        result.finish_reason = reason;
+        finished = true;
+    };
+
+    while (!finished) {
+        if (cancel != nullptr && cancel->load()) {
+            finish_with(FinishReason::cancelled);
+            break;
+        }
+
+        const std::uint32_t index = generated;
+        ++generated;
+        result.token_ids.push_back(next_token);
+        history.push_back(next_token);
+
+        const bool is_eos = next_token == eos && !config.ignore_eos;
+        if (is_eos) {
+            const std::string tail = stream.flush();
+            result.text.append(tail);
+            GeneratedToken event;
+            event.id = next_token;
+            event.text = tail;
+            event.index = index;
+            event.is_eos = true;
+            if (callback) {
+                (void)callback(event);
+            }
+            finish_with(FinishReason::eos);
+            break;
+        }
+
+        std::string raw_piece;
+        if (!(config.suppress_special_tokens &&
+              impl_->tokenizer->is_special(next_token))) {
+            raw_piece = impl_->tokenizer->token_to_piece(next_token);
+        }
+        auto fed = stream.feed(raw_piece);
+        result.text.append(fed.text);
+
+        GeneratedToken event;
+        event.id = next_token;
+        event.text = fed.text;
+        event.index = index;
+        event.is_stop = fed.stopped;
+        if (callback && !callback(event)) {
+            result.cancelled = true;
+            finish_with(FinishReason::cancelled);
+            break;
+        }
+        if (fed.stopped) {
+            finish_with(FinishReason::stop_sequence);
+            break;
+        }
+        if (generated >= config.max_new_tokens) {
+            const std::string tail = stream.flush();
+            if (!tail.empty()) {
+                result.text.append(tail);
+                GeneratedToken final_event;
+                final_event.id = next_token;
+                final_event.text = tail;
+                final_event.index = index;
+                final_event.is_final = true;
+                if (callback) {
+                    (void)callback(final_event);
+                }
+            }
+            finish_with(FinishReason::max_tokens);
+            break;
+        }
+        if (cancel != nullptr && cancel->load()) {
+            finish_with(FinishReason::cancelled);
+            break;
+        }
+
+        if (position >= cache.capacity()) {
+            fail(ErrorCode::internal, "generation exceeded context capacity");
+        }
+        logits = &impl_->forward(next_token, position);
+        ++position;
+        next_token = sampler.sample(
+            std::span<const float>(logits->f32_data(), logits->numel()),
+            history_span());
+    }
+
+    const auto end = Clock::now();
+    result.stats.generated_tokens = generated;
+    result.stats.decode_ms = elapsed_ms(first_sample_end, end);
+    result.stats.total_ms = elapsed_ms(start, end);
+    if (generated > 1 && result.stats.decode_ms > 0.0) {
+        result.stats.generation_tokens_per_second =
+            static_cast<double>(generated - 1) * 1000.0 / result.stats.decode_ms;
+    }
+    result.cancelled = result.cancelled ||
+                       result.finish_reason == FinishReason::cancelled;
+    return result;
+}
+
+} // namespace nexus::runtime

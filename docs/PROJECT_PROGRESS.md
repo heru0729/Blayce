@@ -1,0 +1,166 @@
+# NEXUS Project Progress
+
+Last updated: 2026-12-01
+Version: 1.0.0-rc.2
+Release status: **Release Candidate** (not official 1.0.0; unvalidated vendors
+remain).
+
+## Current phase
+
+**Phase 18 — NEXUS 1.0.0 Release Candidate: COMPLETE.**
+
+Phases 11–13 and 17 have real validated results on AMD CPU/GPU. Phases 14–16
+are partial. Phase 15 (multi-GPU) is not implemented/validated because the
+machine has one GPU. NVIDIA/Intel GPU, CUDA, HIP/ROCm and ARM64 are not
+available, so no cross-vendor claim is made.
+
+## RC.1 quality verification
+
+RC.1 was clean-built and fully tested. Two issues were found and fixed:
+
+1. Hub settings Save did not propagate threads/context/backend to Chat until a
+   Hub restart. Fixed; re-tested with 6 threads / 512 context.
+2. CLI CMake still produced `-rc.1` while the Runtime header was `-rc.2`.
+   Fixed; `nexus --version` reports 1.0.0-rc.2.
+
+RC.2 was rebuilt, clean-built and re-tested: Vulkan 159/159, CPU-only 159 with
+8 expected skips, real-model parity, Hub workflows, and installer
+fresh/upgrade/uninstall with model/user-data preservation. Full report:
+`docs/RC1_QUALITY_REPORT.md`, results: `docs/RC1_TEST_RESULTS.md`.
+
+## Phase status
+
+| Phase | Status | Summary |
+|---|---|---|
+| 1–10 | COMPLETE | CPU/GPU Llama, K-quants, Hub, installer, 0.5.0 |
+| 11 GPU quantized | COMPLETE (Vulkan) | direct Q4_0/Q4_1/Q5_0/Q5_1/Q8_0/Q4_K/Q5_K/Q6_K GEMV |
+| 12 large models / vendors | PARTIAL | Mistral 7B CPU/GPU, 16K CPU; no NVIDIA/Intel/ARM |
+| 13 tokenizer / chat templates | PARTIAL | Mistral/ChatML/Llama3/Gemma formatting; SentencePiece only |
+| 14 acceleration | PARTIAL | quantized GPU GEMV; no batched prefill/Flash/Paged KV |
+| 15 multi-GPU | NOT IMPLEMENTED | one GPU only; no fake claim |
+| 16 optimization/stability | PARTIAL | 7B 256-token, memory/VRAM measured; no ASAN/soak |
+| 17 security/license/QA | COMPLETE (scope) | URL validation, clamps, SHA-256, MIT license, tests |
+| 18 productization | RC COMPLETE | RC installer/SDK/docs/build validation |
+
+## Phase 11 evidence
+
+- Vulkan shader decodes packed GGUF blocks directly.
+- Supported: Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, Q4_K, Q5_K, Q6_K.
+- TinyLlama Q4_K_M full GPU:
+  - 601 MiB GPU weights (vs 3.85 GiB F32)
+  - ~0.5 s load (vs 6.8 s F32)
+  - 113.8 tok/s (20-token measured; F32 was 55.3)
+  - 20-token output exactly matched llama.cpp
+- Q4_0 175.8 tok/s; Q5_0 151.9; Q5_K_M 84.4; Q6_K 60.8.
+- All five tested formats passed direct-storage GPU tests.
+
+## Phase 12 evidence
+
+Mistral-7B-Instruct-v0.3 Q4_K_M (Apache-2.0, 4.37 GB):
+
+- CPU context 4096, 64 tokens: 3.59 tok/s generation, 5.02 GiB peak.
+- Full Vulkan GPU context 4096: 24.37 tok/s, 4.00 GiB weights + 1.00 GiB KV.
+- Raw 32-token completion matched llama.cpp exactly.
+- 256-token GPU generation completed.
+- CPU context 8192/16384 loaded and generated.
+- GPU context remains limited to 4096 by attention shared memory.
+- No NVIDIA/Intel/ARM/3B/8B/14B validation.
+
+## Phase 13 evidence
+
+- Runtime `chat_template.h` detects Mistral, ChatML, Llama 3, Gemma.
+- Exact formatting tests for all four + Raw.
+- EngineInfo exposes detected template.
+- Hub Chat has Template and System Prompt controls.
+- Mistral chat completion with system prompt matched llama.cpp exactly for
+  20 tokens.
+- GPT-2 BPE / tiktoken-family tokenizers are not implemented.
+
+## Tests and builds
+
+- Vulkan build: **159/159 tests passed**, ~35–44 s with real models.
+- CPU-only build: 159 tests, 0 failed, 8 Vulkan/GPU tests skipped
+  (151 passed / 8 skipped).
+- Added: GPU quantized formats, chat-template formatting/detection, backend
+  registry.
+- Existing 155 tests remain.
+
+## RC artifact
+
+```text
+dist\NEXUS-1.0.0-rc.2-Setup.exe
+SHA-256: recorded in dist\SHA256SUMS.txt
+```
+
+Installer silently installed/uninstalled; offline verification passed.
+
+## Backend status
+
+| Backend | Compiled | Available | Validated |
+|---|---|---|---|
+| CPU AVX2/FMA | yes | yes | yes (AMD 5700X) |
+| Vulkan | yes | yes | yes (AMD RX 9060 XT) |
+| CUDA | no | no | no NVIDIA GPU/toolchain |
+| HIP | no | no | no ROCm toolchain |
+| Intel GPU | no | no | no Intel GPU/toolchain |
+| Multi-GPU | no | no | one GPU only |
+
+`nexus backend list/test`, `nexus info`, `nexus config`, `nexus models import`
+are implemented. Unavailable backends report reasons and are not selectable.
+
+## Security/license
+
+- NEXUS original code: MIT (`LICENSE`).
+- Download URL scheme restricted to HTTP/HTTPS.
+- Download filename sanitization, `.part` atomic rename, optional SHA-256.
+- Hub threads/context clamps.
+- GGUF parser validation and malformed corpus tests remain.
+- Third-party/model licenses documented in `docs/LICENSES.md`.
+- No external security audit, ASAN, or signed binaries.
+
+## Known limitations
+
+- NVIDIA/Intel GPUs, CUDA/HIP/Intel backends: not built or validated.
+- ARM64: not built or validated.
+- Multi-GPU: not implemented.
+- GPU context limit 4096; CPU long context works.
+- GPU F32 weights path still exists for F32 tensors; quantized weights use
+  packed storage.
+- No batched prefill, Flash Attention, Paged KV, GPU sampling.
+- GPT-2 BPE/tiktoken tokenizers not implemented; Qwen2 graph not implemented.
+- 3B/8B/14B models not validated.
+- No 7B+ official cross-vendor performance claim.
+- Hub download is direct-URL only.
+- No ASAN/Valgrind/soak.
+- Project is not a git repository; no commit hash.
+
+## Immediately next (if continuing)
+
+1. Implement CUDA/HIP/Intel backends on real hardware with toolchains.
+2. Implement batched prefill/quantized GEMM + Flash Attention.
+3. Implement multi-GPU layer/tensor parallelism and validate.
+4. Implement GPT-2 BPE/tiktoken tokenizers and Qwen2 graph/bias support.
+5. Validate 3B/8B/14B models.
+6. Run ASAN/Valgrind and long-duration soak.
+7. Build final 1.0.0 only after the above are validated.
+
+## Relevant docs
+
+- `docs/PHASE_11_REPORT.md`
+- `docs/PHASE_12_REPORT.md`
+- `docs/PHASE_13_REPORT.md`
+- `docs/PHASE_14_REPORT.md`
+- `docs/PHASE_15_REPORT.md`
+- `docs/PHASE_16_REPORT.md`
+- `docs/PHASE_17_REPORT.md`
+- `docs/PHASE_18_REPORT.md`
+- `docs/FINAL_QUALITY_REPORT.md`
+- `docs/RELEASE_NOTES_1.0.0.md`
+- `docs/PHASE_5_10_REPORT.md`
+- `docs/PHASE_4_REPORT.md`
+- `docs/VULKAN_BACKEND.md`
+- `docs/BENCHMARK_REPORT.md`
+- `docs/HUB.md`
+- `docs/INSTALL.md`
+- `docs/LIMITATIONS.md`
+- `docs/SUPPORT_MATRIX.md`

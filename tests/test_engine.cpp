@@ -1,0 +1,280 @@
+#include "llama_test_model.hpp"
+
+#include "nexus/runtime/engine.h"
+#include "nexus/runtime/error.h"
+#include "nexus/runtime/gguf.h"
+
+#include <gtest/gtest.h>
+
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <memory>
+#include <string>
+#include <vector>
+
+using namespace nexus::runtime;
+using namespace nexus_test;
+
+namespace {
+
+EngineOptions test_options()
+{
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = kContext;
+    options.backend = BackendPreference::cpu;
+    return options;
+}
+
+GenerationConfig greedy_config(std::uint32_t max_new)
+{
+    GenerationConfig config;
+    config.max_new_tokens = max_new;
+    config.sampling.temperature = 0.0F;
+    config.sampling.top_k = 0;
+    config.sampling.top_p = 1.0F;
+    config.sampling.repetition_penalty = 1.0F;
+    config.sampling.repetition_last_n = 0;
+    config.sampling.seed = 0;
+    return config;
+}
+
+struct TinyEngine {
+    TempModelFile file;
+    std::unique_ptr<Engine> engine;
+
+    explicit TinyEngine(std::uint32_t forced_token)
+    {
+        file.write(build_tiny_llama(forced_token));
+        engine = Engine::load(file.path(), test_options());
+    }
+};
+
+} // namespace
+
+TEST(EngineTest, LoadsTinyModelWithValidatedWeights)
+{
+    TempModelFile file;
+    file.write(build_tiny_llama(6));
+    const GgufFileInfo info = GgufParser::inspect(file.path());
+    const auto status = evaluate_inference_status(info);
+    EXPECT_TRUE(status.ready) << status.reason;
+
+    auto engine = Engine::load(file.path(), test_options());
+    const auto& model = engine->info();
+    EXPECT_EQ(model.architecture, "llama");
+    EXPECT_EQ(model.vocabulary_size, kVocab);
+    EXPECT_EQ(model.context_length, kContext);
+    EXPECT_EQ(model.layer_count, kLayers);
+    EXPECT_EQ(model.head_count, kHeads);
+    EXPECT_EQ(model.head_count_kv, kKvHeads);
+    EXPECT_EQ(model.head_dim, kHeadDim);
+    EXPECT_EQ(model.kv_cache_bytes, 1ULL * 2 * kContext * 4 * sizeof(float));
+    EXPECT_TRUE(model.add_bos);
+    EXPECT_GT(model.load_time_ms, 0.0);
+    EXPECT_EQ(engine->tokenizer().bos_token_id(), 1);
+    EXPECT_EQ(engine->tokenizer().eos_token_id(), 2);
+}
+
+TEST(EngineTest, StreamsAndResetsCacheBetweenGenerations)
+{
+    TinyEngine tiny(6);
+    auto config = greedy_config(3);
+    std::vector<std::string> chunks;
+    std::vector<std::int32_t> callback_tokens;
+
+    const auto result = tiny.engine->generate(
+        "a", config,
+        [&](const GeneratedToken& token) {
+            chunks.push_back(token.text);
+            callback_tokens.push_back(token.id);
+            return true;
+        });
+
+    EXPECT_EQ(result.finish_reason, FinishReason::max_tokens);
+    EXPECT_FALSE(result.cancelled);
+    EXPECT_EQ(result.text, "xxx");
+    EXPECT_EQ(result.token_ids, (std::vector<std::int32_t>{6, 6, 6}));
+    EXPECT_EQ(result.stats.prompt_tokens, 2U);
+    EXPECT_EQ(result.stats.generated_tokens, 3U);
+    EXPECT_EQ(result.stats.kv_cache_bytes, 512U);
+    EXPECT_GT(result.stats.ttft_ms, 0.0);
+    EXPECT_GT(result.stats.total_ms, 0.0);
+    ASSERT_EQ(chunks.size(), 3U);
+    EXPECT_EQ(chunks[0], "x");
+    EXPECT_EQ(callback_tokens, (std::vector<std::int32_t>{6, 6, 6}));
+
+    const auto second = tiny.engine->generate("a", config);
+    EXPECT_EQ(second.text, "xxx");
+    EXPECT_EQ(second.token_ids, result.token_ids);
+}
+
+TEST(EngineTest, StopsAtEosAndNotifiesCallback)
+{
+    TinyEngine tiny(2); // </s>
+    auto config = greedy_config(4);
+    bool saw_eos = false;
+    const auto result = tiny.engine->generate(
+        "a", config,
+        [&](const GeneratedToken& token) {
+            if (token.is_eos) {
+                saw_eos = true;
+            }
+            return true;
+        });
+
+    EXPECT_EQ(result.finish_reason, FinishReason::eos);
+    EXPECT_TRUE(saw_eos);
+    EXPECT_TRUE(result.text.empty());
+    EXPECT_EQ(result.token_ids, (std::vector<std::int32_t>{2}));
+    EXPECT_EQ(result.stats.generated_tokens, 1U);
+}
+
+TEST(EngineTest, DetectsStopSequenceWithinOneToken)
+{
+    TinyEngine tiny(4); // "stop"
+    auto config = greedy_config(4);
+    config.stop_sequences.push_back("stop");
+    bool saw_stop = false;
+    const auto result = tiny.engine->generate(
+        "a", config,
+        [&](const GeneratedToken& token) {
+            saw_stop = saw_stop || token.is_stop;
+            return true;
+        });
+
+    EXPECT_EQ(result.finish_reason, FinishReason::stop_sequence);
+    EXPECT_TRUE(saw_stop);
+    EXPECT_TRUE(result.text.empty());
+    EXPECT_EQ(result.stats.generated_tokens, 1U);
+}
+
+TEST(EngineTest, DetectsStopSequenceSpanningTokens)
+{
+    TinyEngine tiny(6); // "x"
+    auto config = greedy_config(4);
+    config.stop_sequences.push_back("xx");
+    const auto result = tiny.engine->generate("a", config);
+
+    EXPECT_EQ(result.finish_reason, FinishReason::stop_sequence);
+    EXPECT_TRUE(result.text.empty());
+    EXPECT_EQ(result.stats.generated_tokens, 2U);
+}
+
+TEST(EngineTest, FlushesHeldTextAtMaxTokens)
+{
+    TinyEngine tiny(6); // "x"
+    auto config = greedy_config(3);
+    config.stop_sequences.push_back("zz"); // never matches, forces holdback
+    std::string callback_text;
+    bool final_event = false;
+    const auto result = tiny.engine->generate(
+        "a", config,
+        [&](const GeneratedToken& token) {
+            callback_text.append(token.text);
+            final_event = final_event || token.is_final;
+            return true;
+        });
+
+    EXPECT_EQ(result.finish_reason, FinishReason::max_tokens);
+    EXPECT_EQ(result.text, "xxx");
+    EXPECT_EQ(callback_text, "xxx");
+    EXPECT_TRUE(final_event);
+}
+
+TEST(EngineTest, CallbackCancellationStopsGeneration)
+{
+    TinyEngine tiny(6);
+    auto config = greedy_config(5);
+    int calls = 0;
+    const auto result = tiny.engine->generate(
+        "a", config,
+        [&](const GeneratedToken&) {
+            ++calls;
+            return calls < 2;
+        });
+
+    EXPECT_EQ(result.finish_reason, FinishReason::cancelled);
+    EXPECT_TRUE(result.cancelled);
+    EXPECT_EQ(result.stats.generated_tokens, 2U);
+    EXPECT_EQ(result.text, "xx");
+}
+
+TEST(EngineTest, AtomicCancellationStopsBeforeFirstToken)
+{
+    TinyEngine tiny(6);
+    auto config = greedy_config(5);
+    std::atomic<bool> cancel{true};
+    int callbacks = 0;
+    const auto result = tiny.engine->generate(
+        "a", config,
+        [&](const GeneratedToken&) {
+            ++callbacks;
+            return true;
+        },
+        &cancel);
+
+    EXPECT_EQ(result.finish_reason, FinishReason::cancelled);
+    EXPECT_TRUE(result.cancelled);
+    EXPECT_EQ(result.stats.generated_tokens, 0U);
+    EXPECT_TRUE(result.text.empty());
+    EXPECT_EQ(callbacks, 0);
+}
+
+TEST(EngineTest, RejectsUnsupportedBiasGraph)
+{
+    TempModelFile file;
+    file.write(build_tiny_llama(6, false, 12345, true));
+    const GgufFileInfo info = GgufParser::inspect(file.path());
+    const auto status = evaluate_inference_status(info);
+    EXPECT_FALSE(status.ready);
+    EXPECT_NE(status.reason.find("bias"), std::string::npos) << status.reason;
+    EXPECT_THROW(Engine::load(file.path(), test_options()), Error);
+}
+
+TEST(EngineTest, RejectsContextOverflowAndInvalidConfig)
+{
+    TinyEngine tiny(6);
+    auto config = greedy_config(15); // 2 prompt + 15 > 16
+    EXPECT_THROW(tiny.engine->generate("a", config), Error);
+
+    config = greedy_config(1);
+    config.max_new_tokens = 0;
+    EXPECT_THROW(tiny.engine->generate("a", config), Error);
+
+    config = greedy_config(1);
+    config.stop_sequences.push_back("");
+    EXPECT_THROW(tiny.engine->generate("a", config), Error);
+}
+
+TEST(EngineIntegrationTest, RealModelMatchesReferenceGreedyGeneration)
+{
+    const char* model_path = std::getenv("NEXUS_TEST_MODEL");
+    if (model_path == nullptr || *model_path == '\0') {
+        GTEST_SKIP() << "set NEXUS_TEST_MODEL to run full inference comparison";
+    }
+
+    EngineOptions options;
+    options.threads = 1;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model_path, options);
+    auto config = greedy_config(30);
+    const auto result = engine->generate("Once upon a time", config);
+
+    // Reference: llama.cpp b12859 llama-completion, temp=0, 1 thread.
+    EXPECT_EQ(result.finish_reason, FinishReason::max_tokens);
+    EXPECT_EQ(result.text,
+              ", there was a little girl named Lily. She loved to play outside "
+              "in the park. One day,");
+    EXPECT_EQ(result.stats.prompt_tokens, 5U);
+    EXPECT_EQ(result.stats.generated_tokens, 30U);
+    EXPECT_GT(result.stats.ttft_ms, 0.0);
+    EXPECT_GT(result.stats.generation_tokens_per_second, 0.0);
+    EXPECT_EQ(result.stats.kv_cache_bytes, engine->info().kv_cache_bytes);
+
+    const auto second = engine->generate("Once upon a time", config);
+    EXPECT_EQ(second.token_ids, result.token_ids);
+    EXPECT_EQ(second.text, result.text);
+}

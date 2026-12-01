@@ -1,0 +1,219 @@
+#version 450
+
+// Direct quantized GEMV: C[n] = dot(A[0..K), dequant(B[n, 0..K)]).
+// One workgroup per output row. 128 threads cover 32-element quantization
+// units; the partial sums are reduced in shared memory. B is the raw GGML
+// block storage, read as bytes so unaligned block layouts are safe.
+layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0) readonly buffer A { float a[]; };
+layout(binding = 1) readonly buffer B { uint b[]; };
+layout(binding = 2) writeonly buffer C { float c[]; };
+
+layout(push_constant) uniform Push {
+    uint n;
+    uint k;
+    uint format;
+    uint row_bytes;
+} pc;
+
+shared float partial[128];
+
+uint load_u8(uint offset)
+{
+    const uint word = b[offset >> 2U];
+    return (word >> ((offset & 3U) * 8U)) & 0xFFU;
+}
+
+uint load_u16(uint offset)
+{
+    return load_u8(offset) | (load_u8(offset + 1U) << 8U);
+}
+
+uint load_u32(uint offset)
+{
+    return load_u8(offset) | (load_u8(offset + 1U) << 8U) |
+           (load_u8(offset + 2U) << 16U) | (load_u8(offset + 3U) << 24U);
+}
+
+float load_half(uint offset)
+{
+    return unpackHalf2x16(load_u16(offset)).x;
+}
+
+int load_i8(uint offset)
+{
+    const int value = int(load_u8(offset));
+    return (value & 0x80) != 0 ? value - 256 : value;
+}
+
+void get_scale_min_k4(uint index, uint scales_offset, out uint scale,
+                      out uint minimum)
+{
+    if (index < 4U) {
+        scale = load_u8(scales_offset + index) & 63U;
+        minimum = load_u8(scales_offset + index + 4U) & 63U;
+    } else {
+        scale = (load_u8(scales_offset + index + 4U) & 15U) |
+                ((load_u8(scales_offset + index - 4U) >> 6U) << 4U);
+        minimum = (load_u8(scales_offset + index + 4U) >> 4U) |
+                  ((load_u8(scales_offset + index) >> 6U) << 4U);
+    }
+}
+
+void main()
+{
+    const uint tid = gl_LocalInvocationID.x;
+    const uint output_index = gl_WorkGroupID.x;
+    const uint units = pc.k >> 5U;
+    const uint row_offset = output_index * pc.row_bytes;
+    float sum = 0.0;
+
+    for (uint unit = tid; unit < units; unit += 128U) {
+        const uint k_base = unit * 32U;
+        if (pc.format == 3U) { // q4_0
+            const uint base = row_offset + unit * 18U;
+            const float d = load_half(base);
+            for (uint i = 0U; i < 16U; ++i) {
+                const uint byte = load_u8(base + 2U + i);
+                const float low = float(int(byte & 15U) - 8);
+                const float high = float(int(byte >> 4U) - 8);
+                sum += d * (low * a[k_base + i] +
+                            high * a[k_base + 16U + i]);
+            }
+        } else if (pc.format == 4U) { // q4_1
+            const uint base = row_offset + unit * 20U;
+            const float d = load_half(base);
+            const float m = load_half(base + 2U);
+            float x_sum = 0.0;
+            for (uint i = 0U; i < 16U; ++i) {
+                const uint byte = load_u8(base + 4U + i);
+                const float low = float(byte & 15U);
+                const float high = float(byte >> 4U);
+                const float x0 = a[k_base + i];
+                const float x1 = a[k_base + 16U + i];
+                sum += d * (low * x0 + high * x1);
+                x_sum += x0 + x1;
+            }
+            sum += m * x_sum;
+        } else if (pc.format == 5U) { // q5_0
+            const uint base = row_offset + unit * 22U;
+            const float d = load_half(base);
+            const uint qh = load_u32(base + 2U);
+            for (uint i = 0U; i < 16U; ++i) {
+                const uint byte = load_u8(base + 6U + i);
+                const int low = int(byte & 15U) |
+                                (int((qh >> i) & 1U) << 4U);
+                const int high = int(byte >> 4U) |
+                                 (int((qh >> (i + 16U)) & 1U) << 4U);
+                sum += d * (float(low - 16) * a[k_base + i] +
+                            float(high - 16) * a[k_base + 16U + i]);
+            }
+        } else if (pc.format == 6U) { // q5_1
+            const uint base = row_offset + unit * 24U;
+            const float d = load_half(base);
+            const float m = load_half(base + 2U);
+            const uint qh = load_u32(base + 4U);
+            float x_sum = 0.0;
+            for (uint i = 0U; i < 16U; ++i) {
+                const uint byte = load_u8(base + 8U + i);
+                const int low = int(byte & 15U) |
+                                (int((qh >> i) & 1U) << 4U);
+                const int high = int(byte >> 4U) |
+                                 (int((qh >> (i + 16U)) & 1U) << 4U);
+                const float x0 = a[k_base + i];
+                const float x1 = a[k_base + 16U + i];
+                sum += d * (float(low) * x0 + float(high) * x1);
+                x_sum += x0 + x1;
+            }
+            sum += m * x_sum;
+        } else if (pc.format == 7U) { // q8_0
+            const uint base = row_offset + unit * 34U;
+            const float d = load_half(base);
+            for (uint i = 0U; i < 32U; ++i) {
+                sum += d * float(load_i8(base + 2U + i)) *
+                       a[k_base + i];
+            }
+        } else if (pc.format == 9U) { // q4_k
+            const uint super_block = unit / 8U;
+            const uint sub = unit % 8U;
+            const uint base = row_offset + super_block * 144U;
+            const float d = load_half(base);
+            const float dmin = load_half(base + 2U);
+            uint scale = 0U;
+            uint minimum = 0U;
+            get_scale_min_k4(sub, base + 4U, scale, minimum);
+            const uint qs = base + 16U + (sub / 2U) * 32U;
+            const bool high = (sub & 1U) != 0U;
+            for (uint i = 0U; i < 32U; ++i) {
+                const uint byte = load_u8(qs + i);
+                const uint q = high ? (byte >> 4U) : (byte & 15U);
+                sum += (d * float(scale) * float(q) -
+                        dmin * float(minimum)) * a[k_base + i];
+            }
+        } else if (pc.format == 10U) { // q5_k
+            const uint super_block = unit / 8U;
+            const uint sub = unit % 8U;
+            const uint base = row_offset + super_block * 176U;
+            const float d = load_half(base);
+            const float dmin = load_half(base + 2U);
+            uint scale = 0U;
+            uint minimum = 0U;
+            get_scale_min_k4(sub, base + 4U, scale, minimum);
+            const uint group = sub / 2U;
+            const uint u1 = 1U << (2U * group);
+            const uint u2 = 2U << (2U * group);
+            const uint qs = base + 48U + group * 32U;
+            const bool high = (sub & 1U) != 0U;
+            for (uint i = 0U; i < 32U; ++i) {
+                const uint byte = load_u8(qs + i);
+                const uint qh = load_u8(base + 16U + i);
+                uint q = high ? (byte >> 4U) : (byte & 15U);
+                q += (qh & (high ? u2 : u1)) != 0U ? 16U : 0U;
+                sum += (d * float(scale) * float(q) -
+                        dmin * float(minimum)) * a[k_base + i];
+            }
+        } else if (pc.format == 11U) { // q6_k
+            const uint super_block = unit / 8U;
+            const uint sub = unit % 8U;
+            const uint base = row_offset + super_block * 210U;
+            const float d = load_half(base + 208U);
+            const uint n_offset = (sub / 4U) * 128U;
+            const uint group = sub % 4U;
+            const uint ql = base + n_offset / 2U +
+                            ((group == 1U || group == 3U) ? 32U : 0U);
+            const uint qh = base + 128U + n_offset / 4U;
+            for (uint i = 0U; i < 32U; ++i) {
+                const uint byte = load_u8(ql + i);
+                const uint high = load_u8(qh + i);
+                uint q = 0U;
+                if (group == 0U) {
+                    q = (byte & 15U) | (((high >> 0U) & 3U) << 4U);
+                } else if (group == 1U) {
+                    q = (byte & 15U) | (((high >> 2U) & 3U) << 4U);
+                } else if (group == 2U) {
+                    q = (byte >> 4U) | (((high >> 4U) & 3U) << 4U);
+                } else {
+                    q = (byte >> 4U) | (((high >> 6U) & 3U) << 4U);
+                }
+                const uint is = (i / 16U) + group * 2U;
+                const int scale =
+                    load_i8(base + 192U + n_offset / 16U + is);
+                sum += d * float(scale) * float(int(q) - 32) *
+                       a[k_base + i];
+            }
+        }
+    }
+
+    partial[tid] = sum;
+    barrier();
+    for (uint stride = 64U; stride > 0U; stride >>= 1U) {
+        if (tid < stride) {
+            partial[tid] += partial[tid + stride];
+        }
+        barrier();
+    }
+    if (tid == 0U) {
+        c[output_index] = partial[0];
+    }
+}

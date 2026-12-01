@@ -1,0 +1,41 @@
+#version 450
+
+// Rotates adjacent pairs for one head/pair per invocation, matching the CPU
+// recurrence theta = position * theta_scale^i.
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0) buffer Data { float data[]; };
+
+layout(push_constant) uniform Push {
+    uint head_count;
+    uint head_dim;
+    uint rope_dim;
+    uint position;
+    float freq_base;
+} pc;
+
+void main()
+{
+    const uint id = gl_GlobalInvocationID.x;
+    const uint pairs_per_head = pc.rope_dim / 2u;
+    const uint total = pc.head_count * pairs_per_head;
+    if (id >= total) {
+        return;
+    }
+    const uint head = id / pairs_per_head;
+    const uint pair = id % pairs_per_head;
+
+    const float theta_scale =
+        pow(pc.freq_base, -2.0 / float(pc.rope_dim));
+    float theta = float(pc.position);
+    for (uint i = 0u; i < pair; ++i) {
+        theta *= theta_scale;
+    }
+    const float cosine = cos(theta);
+    const float sine = sin(theta);
+    const uint base = head * pc.head_dim + pair * 2u;
+    const float x0 = data[base];
+    const float x1 = data[base + 1u];
+    data[base] = x0 * cosine - x1 * sine;
+    data[base + 1u] = x0 * sine + x1 * cosine;
+}

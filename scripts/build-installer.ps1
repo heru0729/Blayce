@@ -1,0 +1,64 @@
+param(
+    [string]$BuildDirectory = "build",
+    [string]$Configuration = "Release"
+)
+
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+$build = Join-Path $root $BuildDirectory
+$stage = Join-Path $root "dist\stage"
+$hub = Join-Path $build "hub\NEXUSHub.exe"
+$cli = Join-Path $build "cli\nexus.exe"
+
+if (-not (Test-Path $hub) -or -not (Test-Path $cli)) {
+    Write-Host "Build artifacts are missing. Building..."
+    cmake --build $build --config $Configuration
+}
+
+Write-Host "Staging NEXUS files..."
+if (Test-Path $stage) {
+    Remove-Item -Recurse -Force $stage
+}
+New-Item -ItemType Directory -Force $stage | Out-Null
+New-Item -ItemType Directory -Force (Join-Path $stage "docs") | Out-Null
+
+Copy-Item $hub $stage
+Copy-Item $cli $stage
+foreach ($dll in @("libstdc++-6.dll", "libgcc_s_seh-1.dll", "libwinpthread-1.dll")) {
+    $source = Join-Path "C:\msys64\mingw64\bin" $dll
+    if (-not (Test-Path $source)) {
+        throw "Required MinGW runtime DLL not found: $source"
+    }
+    Copy-Item $source $stage
+}
+Copy-Item (Join-Path $root "README.md") $stage
+Copy-Item (Join-Path $root "LICENSE") $stage
+Copy-Item (Join-Path $root "docs\LICENSES.md") (Join-Path $stage "LICENSES.md")
+Copy-Item (Join-Path $root "docs\*") (Join-Path $stage "docs") -Recurse
+Copy-Item (Join-Path $root "scripts\verify-offline.ps1") $stage
+
+$makensis = "C:\msys64\mingw64\bin\makensis.exe"
+if (-not (Test-Path $makensis)) {
+    $found = Get-Command makensis -ErrorAction SilentlyContinue
+    if ($found) {
+        $makensis = $found.Source
+    } else {
+        throw "makensis was not found. Install NSIS or add it to PATH."
+    }
+}
+
+Write-Host "Building installer..."
+& $makensis -V2 (Join-Path $root "installer\nexus.nsi")
+if ($LASTEXITCODE -ne 0) {
+    throw "makensis failed with exit code $LASTEXITCODE"
+}
+
+$setup = Join-Path $root "dist\NEXUS-1.0.0-rc.2-Setup.exe"
+if (-not (Test-Path $setup)) {
+    throw "Installer output was not created: $setup"
+}
+$hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+$size = [Math]::Round((Get-Item $setup).Length / 1MB, 2)
+Write-Host "Installer: $setup"
+Write-Host "Size: $size MiB"
+Write-Host "SHA-256: $hash"

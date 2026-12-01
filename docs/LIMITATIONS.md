@@ -1,0 +1,153 @@
+# Known Limitations (1.0.0-rc.2)
+
+This list is intentionally blunt. A missing item must not be presented as
+working in UI, CLI output, documentation, or release notes.
+
+## Inference scope
+
+- Only architecture `llama` has an implemented transformer runtime.
+- Only models whose GGUF tokenizer is `tokenizer.ggml.model=llama`
+  (SentencePiece BPE with scores/token_type) are accepted.
+- CPU inference supports F32 and directly-computed Q8_0, Q4_0, Q4_1, Q5_0,
+  Q5_1, Q4_K, Q5_K, Q6_K matmul weights.
+- GPU inference accepts the same formats but expands quantized tensors to F32
+  during upload; GPU storage is not quantized.
+- Normalization tensors must be F32. F16/BF16/Q8_1 inference, Q2_K/Q3_K/Q8_K,
+  IQ and TQ are not supported.
+- Bias tensors, unexpected extra tensors (for example `rope_freqs.weight`),
+  RoPE scaling, sliding-window attention, and non-causal graphs are rejected.
+- No Mistral/Qwen/Gemma/Phi inference.
+- No GPT-2 BPE / tiktoken-family tokenizer; Qwen2 graph/bias support is not
+  implemented. Chat template formatting exists for Mistral/ChatML/Llama 3/Gemma,
+  but only Mistral is validated on a real model. No tool calling.
+- `generate` is raw completion by default. `--chat`, `--system` and
+  `--chat-template` apply a formatted prompt; Hub uses its Template selector.
+- Mixed F32/quantized per-tensor graphs are accepted. The common F32 norms +
+  quantized projection layout is tested; arbitrary mixtures are handled by the
+  loader but not all combinations are individually benchmarked.
+- NEXUS does not quantize activations. Its quantized matmul uses F32
+  activations and dequantized block values. llama.cpp uses its own activation
+  quantization; top logprob differences of roughly 0.02–0.13 and occasional
+  greedy-token divergence were measured. This is not hidden.
+
+## Quantized compute
+
+- Q8_0/Q4_0/Q4_1/Q5_0/Q5_1 and Q4_K/Q5_K/Q6_K have direct CPU paths.
+- K-quant kernels use integer unpack and per-sub-block scale/min; they do not
+  expand a whole tensor to F32. They are still slower than the best legacy
+  AVX2 kernels on some formats (see the benchmark report).
+- Vulkan now decodes Q4_0/Q4_1/Q5_0/Q5_1/Q8_0/Q4_K/Q5_K/Q6_K directly from
+  packed GGUF blocks. F32 tensors still use the F32/transposed path.
+- GPU attention is limited to context 4096 by shared-memory score storage.
+- GPU quantized GEMV is M=1; batched prefill/quantized GEMM, Flash Attention,
+  Paged KV and GPU sampling are not implemented.
+- CUDA/HIP/Intel GPU kernels do not exist in this build.
+- GPU matmul/GEMV uses a bandwidth-oriented reference kernel, not a tiled
+  high-throughput GEMM. The 512³ reference shader measured 313 GFLOP/s, far
+  below the hardware peak.
+- No activation quantization, no Flash Attention, no fused attention/FFN beyond
+  the single SiLU-mul fusion.
+
+## Model loading / memory
+
+- GGUF weights are mmap-backed and read-only. CPU inference does not copy the
+  whole model.
+- CPU KV cache is F32 and allocated for the full context/layer count.
+- GPU weights and GPU KV cache are device-local F32. Full-GPU memory is roughly
+  `4 * parameter_count` plus KV cache and staging.
+- Full GPU is practical only when the F32 model fits in the usable VRAM budget
+  (device-local heap minus 512 MiB or 10%). Otherwise NEXUS uses hybrid or CPU.
+- Hybrid still allocates the full CPU KV cache and the GPU KV cache for the
+  offloaded layers. Memory accounting reports both.
+- There is no model sharding, paging, dynamic weight streaming or Multi-GPU.
+- Mistral-7B Q4_K_M is validated on CPU and full GPU. 3B/8B/14B and larger are
+  not validated. A 7B F32 model still needs about 28 GB VRAM, so quantized
+  weights or CPU/hybrid are required on 8 GB cards.
+
+## Vulkan / GPU
+
+- Vulkan is optional at build time and loaded dynamically at runtime.
+- GPU attention limits context to 4096 positions and `head_dim` to 128.
+- Prompt tokens are processed one at a time; there is no batched prefill.
+  Prompt throughput is faster than CPU but not representative of a batched
+  implementation.
+- Sampling, tokenization, and scheduling stay on the CPU. GPU logits are copied
+  back every token.
+- Full GPU runs all layers on one device. Hybrid is a simple first-N-layer
+  split, not a tuned per-node placement or automatic profiling.
+- No GPU timestamp per-op profiler; timings are whole-token wall-clock.
+- No validation layers in release; no long-duration thermal/stability soak.
+- AMD RX 9060 XT is the only validated GPU. NVIDIA/Intel GPUs, ARM64 and
+  Multi-GPU are not validated; CUDA/HIP/Intel backends are not built.
+- Vulkan device enumeration can list other Vulkan devices, but inference
+  placement uses one device.
+- If Vulkan initialization fails under `automatic`, NEXUS falls back to CPU
+  with a log warning. Explicit `--backend vulkan` fails instead of silently
+  changing behavior.
+
+## CPU inference performance
+
+- Generation is memory-bandwidth-bound for large models.
+- Quantized matmul is parallelized over output rows; small matrices may not
+  saturate all cores.
+- K-quant performance depends on format and block count; measured numbers are
+  in `docs/BENCHMARK_REPORT.md`.
+- No NUMA tuning, huge-page tuning, or CPU affinity control.
+
+## Engine / API
+
+- One Engine serializes generation with a mutex; concurrent `generate()` calls
+  do not run in parallel.
+- The KV cache is reset for each `generate()` call; there is no prefix cache or
+  conversation-state reuse yet.
+- Generation is synchronous on the calling thread; Hub must run it on a worker.
+- Only one context length/KV capacity per Engine.
+- Cancellation is checked between tokens, not inside a long kernel.
+
+## Hub / UI
+
+- NEXUS Hub is a native Win32 application and links Runtime directly.
+- Chat has a System Prompt field and Template selector; Mistral is validated,
+  ChatML/Llama 3/Gemma formatters are unit-tested but not real-model validated.
+- One active conversation in the UI; saved transcripts exist but there is no
+  conversation browser.
+- Download manager handles direct URLs only, not a model catalog or search.
+- Pause/resume requires server Range support; otherwise the partial download is
+  restarted or must be deleted.
+- No theme switcher, localization or auto-update.
+- First-run setup is a guidance dialog plus the Settings tab, not a wizard.
+- The installer is per-user and does not install a Windows service or driver.
+
+## CLI / benchmark
+
+- `nexus benchmark` is a single-run measurement, not a statistically controlled
+  suite.
+- `nexus gpu benchmark` measures only the reference matmul shader, not token
+  generation.
+- No benchmark persistence or comparison in the CLI; Hub keeps a persistent
+  history in `benchmarks.tsv`.
+- No automatic upload of telemetry; nothing is sent to a network service.
+
+## Data / security / quality
+
+- No sandboxing of downloaded models; users must verify sources and licenses.
+- Model files are memory-mapped read-only but not cryptographically verified.
+- Download checksum verification is optional; HTTPS uses standard Windows
+  certificate validation, with no certificate pinning.
+- Model files are not signed or sandboxed; verify sources and licenses.
+- No ASAN/Valgrind run in this environment.
+- No long-duration thermal soak. Mistral 7B completed 256 tokens on GPU; CPU
+  context 16384 was loaded/generated.
+- GPU context is limited to 4096; CPU long context works.
+- CPU temperature is not reported; no supported sensor API is wired.
+- Windows 11 x64 is the primary target; Linux/macOS are untested.
+
+## Test coverage gaps
+
+- GPU tests require a Vulkan device and real TinyLlama files; they skip on
+  machines without them.
+- Benchmark tests use the small stories model, not a 1.1B model every run.
+- No fuzzing of GGUF metadata or shader inputs.
+- Hub settings/model-store tests exist; installer tests are smoke tests
+  (install, launch, offline verification, uninstall), not a full GUI automation
+  suite.

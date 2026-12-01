@@ -1,0 +1,52 @@
+param(
+    [string]$InstallDir = "$env:LOCALAPPDATA\Programs\NEXUS"
+)
+
+$ErrorActionPreference = "Stop"
+$hub = Join-Path $InstallDir "NEXUSHub.exe"
+$cli = Join-Path $InstallDir "nexus.exe"
+$docs = Join-Path $InstallDir "docs"
+$failures = 0
+
+function Check([string]$Name, [bool]$Condition) {
+    if ($Condition) {
+        Write-Host "PASS  $Name"
+    } else {
+        Write-Host "FAIL  $Name"
+        $script:failures += 1
+    }
+}
+
+Write-Host "NEXUS offline verification"
+Write-Host "Install directory: $InstallDir"
+Check "NEXUSHub.exe" (Test-Path $hub)
+Check "nexus.exe" (Test-Path $cli)
+Check "runtime DLLs" ((Test-Path (Join-Path $InstallDir 'libstdc++-6.dll')) -and
+                      (Test-Path (Join-Path $InstallDir 'libgcc_s_seh-1.dll')) -and
+                      (Test-Path (Join-Path $InstallDir 'libwinpthread-1.dll')))
+Check "documentation" (Test-Path $docs)
+Check "README" (Test-Path (Join-Path $InstallDir 'README.md'))
+Check "licenses" ((Test-Path (Join-Path $InstallDir 'LICENSES.md')) -and
+                      (Test-Path (Join-Path $InstallDir 'LICENSE')))
+
+if (Test-Path $cli) {
+    & $cli --version | Out-Host
+    & $cli runtime info | Out-Host
+    Check "runtime info" ($LASTEXITCODE -eq 0)
+    & $cli runtime selftest --threads 4 | Out-Host
+    Check "runtime selftest" ($LASTEXITCODE -eq 0)
+    & $cli gpu info | Out-Host
+    Write-Host "GPU info exit code: $LASTEXITCODE (CPU-only is valid)"
+}
+
+if (Test-Path $hub) {
+    Check "Hub binary version" ((Get-Item $hub).Length -gt 0)
+}
+
+if ($failures -ne 0) {
+    Write-Host "OFFLINE VERIFICATION FAILED ($failures check(s))"
+    exit 1
+}
+Write-Host "OFFLINE VERIFICATION PASSED"
+Write-Host "The checks above do not require a network connection or a model file."
+exit 0

@@ -1,0 +1,71 @@
+if(WIN32)
+    enable_language(RC)
+endif()
+
+add_library(nexus_hub_core STATIC
+    src/hub_settings.cpp
+    src/model_store.cpp
+    src/download_manager.cpp
+)
+
+target_link_libraries(nexus_hub_core
+    PUBLIC
+        nexus_runtime
+    PRIVATE
+        winhttp
+        bcrypt
+)
+
+target_compile_definitions(nexus_hub_core
+    PUBLIC
+        UNICODE
+        _UNICODE
+        NOMINMAX
+        WIN32_LEAN_AND_MEAN
+)
+
+add_executable(nexus_hub WIN32
+    src/main.cpp
+    hub.rc
+)
+
+target_link_libraries(nexus_hub
+    PRIVATE
+        nexus_hub_core
+        comctl32
+        comdlg32
+        shell32
+        shlwapi
+        ole32
+        uuid
+)
+
+if(MINGW)
+    target_link_options(nexus_hub PRIVATE -municode)
+endif()
+
+if(MSVC)
+    target_compile_options(nexus_hub PRIVATE /utf-8)
+endif()
+
+set_target_properties(nexus_hub PROPERTIES
+    OUTPUT_NAME "NEXUSHub"
+)
+
+if(NEXUS_BUILD_TESTS AND TARGET GTest::gtest_main)
+    add_executable(nexus_hub_tests
+        tests/test_hub_core.cpp
+    )
+    target_link_libraries(nexus_hub_tests
+        PRIVATE
+            nexus_hub_core
+            GTest::gtest
+            GTest::gtest_main
+    )
+    target_include_directories(nexus_hub_tests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    include(GoogleTest)
+    gtest_discover_tests(nexus_hub_tests
+        PROPERTIES TIMEOUT 120
+    )
+endif()

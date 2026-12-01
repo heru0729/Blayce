@@ -1,0 +1,181 @@
+#include "nexus/runtime/engine.h"
+#include "nexus/runtime/error.h"
+#include "nexus/runtime/vulkan.h"
+
+#include <gtest/gtest.h>
+
+#include <cstdlib>
+#include <filesystem>
+#include <string>
+
+using namespace nexus::runtime;
+
+namespace {
+
+std::filesystem::path tinyllama_dir()
+{
+    const char* value = std::getenv("NEXUS_TEST_TINYLLAMA_DIR");
+    return value == nullptr ? std::filesystem::path{} : std::filesystem::path(value);
+}
+
+GenerationConfig greedy_twelve()
+{
+    GenerationConfig config;
+    config.max_new_tokens = 12;
+    config.sampling.temperature = 0.0F;
+    config.sampling.top_k = 0;
+    config.sampling.top_p = 1.0F;
+    config.sampling.repetition_penalty = 1.0F;
+    config.sampling.repetition_last_n = 0;
+    config.sampling.seed = 0;
+    return config;
+}
+
+bool vulkan_available()
+{
+    return query_preferred_vulkan_device().available;
+}
+
+} // namespace
+
+TEST(TinyLlamaGpuTest, FullGpuMatchesReferenceCompletion)
+{
+    if (!vulkan_available()) {
+        GTEST_SKIP() << "Vulkan device unavailable";
+        return;
+    }
+    const auto dir = tinyllama_dir();
+    if (dir.empty()) {
+        GTEST_SKIP() << "NEXUS_TEST_TINYLLAMA_DIR is not set";
+    }
+    const auto model = dir / "tinyllama-1.1b-chat-v1.0.F32.gguf";
+    if (!std::filesystem::exists(model)) {
+        GTEST_SKIP() << "F32 TinyLlama test model is unavailable";
+    }
+
+    EngineOptions options;
+    options.threads = 8;
+    options.context_length = 512;
+    options.backend = BackendPreference::vulkan;
+    auto engine = Engine::load(model, options);
+    const auto& info = engine->info();
+    ASSERT_GT(info.gpu_layers, 0U);
+    EXPECT_EQ(info.gpu_layers, info.layer_count);
+    EXPECT_FALSE(info.gpu_name.empty());
+    EXPECT_GT(info.gpu_weight_bytes, 0U);
+    EXPECT_GT(info.gpu_kv_cache_bytes, 0U);
+
+    const auto result = engine->generate("Once upon a time", greedy_twelve());
+    EXPECT_EQ(result.text,
+              ", there was a young girl named Lily. Lily");
+}
+
+TEST(TinyLlamaGpuTest, HybridGpuMatchesReferenceCompletion)
+{
+    if (!vulkan_available()) {
+        GTEST_SKIP() << "Vulkan device unavailable";
+        return;
+    }
+    const auto dir = tinyllama_dir();
+    if (dir.empty()) {
+        GTEST_SKIP() << "NEXUS_TEST_TINYLLAMA_DIR is not set";
+    }
+    const auto model = dir / "tinyllama-1.1b-chat-v1.0.F32.gguf";
+    if (!std::filesystem::exists(model)) {
+        GTEST_SKIP() << "F32 TinyLlama test model is unavailable";
+    }
+
+    EngineOptions options;
+    options.threads = 8;
+    options.context_length = 512;
+    options.backend = BackendPreference::vulkan;
+    options.gpu_layers = 4;
+    auto engine = Engine::load(model, options);
+    const auto& info = engine->info();
+    EXPECT_EQ(info.gpu_layers, 4U);
+    EXPECT_NE(info.backend_name.find("Hybrid"), std::string::npos);
+
+    const auto result = engine->generate("Once upon a time", greedy_twelve());
+    EXPECT_EQ(result.text,
+              ", there was a young girl named Lily. Lily");
+}
+
+TEST(TinyLlamaGpuTest, QuantizedFormatsUseDirectGpuStorage)
+{
+    if (!vulkan_available()) {
+        GTEST_SKIP() << "Vulkan device unavailable";
+        return;
+    }
+    const auto dir = tinyllama_dir();
+    if (dir.empty()) {
+        GTEST_SKIP() << "NEXUS_TEST_TINYLLAMA_DIR is not set";
+    }
+
+    struct Case {
+        const char* file;
+        const char* expected;
+    };
+    const Case cases[] = {
+        {"tinyllama-1.1b-chat-v1.0.Q4_0.output-q8.gguf",
+         ", there was a young girl named Lily. Lily was a kind and gentle girl who loved"},
+        {"tinyllama-1.1b-chat-v1.0.Q5_0.output-q8.gguf",
+         ", there was a young girl named Lily. She lived in a small village, surrounded by fields"},
+        {"tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf",
+         ", there was a young girl named Lily. Lily was a kind and gentle girl who loved"},
+        {"tinyllama-1.1b-chat-v1.0.Q5_K_M.gguf",
+         ", there was a young girl named Lily. Lily was a kind and gentle girl, always"},
+        {"tinyllama-1.1b-chat-v1.0.Q6_K.gguf",
+         ", there was a young girl named Lily. Lily was a kind and gentle girl who loved"},
+    };
+
+    for (const Case& test : cases) {
+        const auto model = dir / test.file;
+        if (!std::filesystem::exists(model)) {
+            continue;
+        }
+        EngineOptions options;
+        options.threads = 8;
+        options.context_length = 512;
+        options.backend = BackendPreference::vulkan;
+        auto engine = Engine::load(model, options);
+        const auto& info = engine->info();
+        EXPECT_EQ(info.gpu_layers, info.layer_count) << test.file;
+        EXPECT_LT(info.gpu_weight_bytes, info.weight_bytes * 1.1)
+            << test.file << ": GPU storage should be close to quantized size";
+        EXPECT_GT(info.gpu_weight_bytes, 0U) << test.file;
+
+        GenerationConfig config;
+        config.max_new_tokens = 20;
+        config.sampling.temperature = 0.0F;
+        config.sampling.top_k = 0;
+        config.sampling.top_p = 1.0F;
+        config.sampling.repetition_penalty = 1.0F;
+        config.sampling.repetition_last_n = 0;
+        config.sampling.seed = 0;
+        const auto result = engine->generate("Once upon a time", config);
+        EXPECT_EQ(result.text, test.expected) << test.file;
+    }
+}
+TEST(TinyLlamaGpuTest, AutomaticBackendUsesVulkanWhenAvailable)
+{
+    if (!vulkan_available()) {
+        GTEST_SKIP() << "Vulkan device unavailable";
+        return;
+    }
+    const auto dir = tinyllama_dir();
+    if (dir.empty()) {
+        GTEST_SKIP() << "NEXUS_TEST_TINYLLAMA_DIR is not set";
+    }
+    const auto model = dir / "tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf";
+    if (!std::filesystem::exists(model)) {
+        GTEST_SKIP() << "Q4_K_M TinyLlama test model is unavailable";
+    }
+
+    EngineOptions options;
+    options.threads = 4;
+    options.context_length = 256;
+    options.backend = BackendPreference::automatic;
+    auto engine = Engine::load(model, options);
+    EXPECT_GT(engine->info().gpu_layers, 0U);
+    EXPECT_NE(engine->info().backend_name.find("Vulkan"), std::string::npos);
+}

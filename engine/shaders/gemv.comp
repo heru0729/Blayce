@@ -1,0 +1,41 @@
+#version 450
+
+// GEMV: C[n] = sum_k A[k] * B[k][n], with B stored row-major [K, N].
+// One workgroup computes 16 outputs; 8 slices of K are reduced in shared memory.
+layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0) readonly buffer A { float a[]; };
+layout(binding = 1) readonly buffer B { float b[]; };
+layout(binding = 2) writeonly buffer C { float c[]; };
+
+layout(push_constant) uniform Push {
+    uint n;
+    uint k;
+} pc;
+
+shared float partial[128];
+
+void main()
+{
+    const uint tid = gl_LocalInvocationID.x;
+    const uint out_local = tid & 15u;
+    const uint slice = tid >> 4u;
+    const uint out_index = gl_WorkGroupID.x * 16u + out_local;
+
+    float sum = 0.0;
+    if (out_index < pc.n) {
+        for (uint i = slice; i < pc.k; i += 8u) {
+            sum += a[i] * b[i * pc.n + out_index];
+        }
+    }
+    partial[tid] = sum;
+    barrier();
+
+    if (slice == 0u && out_index < pc.n) {
+        float total = 0.0;
+        for (uint s = 0u; s < 8u; ++s) {
+            total += partial[s * 16u + out_local];
+        }
+        c[out_index] = total;
+    }
+}

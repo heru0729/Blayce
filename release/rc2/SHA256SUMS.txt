@@ -1,0 +1,2 @@
+3a1f49ac7c119c785f567d65dc9f680b047472bdaef46ff7bfeea220c8938df3  NEXUS-1.0.0-rc.2-Setup.exe
+c5a4416303f1f0d103d52c492040aa5989bd15bbce34e8e83eb40fa8e3fa7ba8  NEXUS-1.0.0-rc.2-SDK.zip

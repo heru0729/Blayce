@@ -1,0 +1,28 @@
+# Build output
+/build*/
+/dist/
+/out/
+/.cache/
+CMakeFiles/
+CMakeCache.txt
+
+# Local tooling
+/tools/
+/third_party/googletest/
+
+# User data / models (never commit weights)
+/models/
+*.gguf
+*.gguf.part
+*.gguf.tmp
+
+# Logs
+*.log
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
+
+# Release artifacts are kept under release/rcN

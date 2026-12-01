@@ -1,0 +1,41 @@
+add_executable(nexus_runtime_tests
+    test_core.cpp
+    test_error.cpp
+    test_dtype_shape.cpp
+    test_quant.cpp
+    test_memory_tensor.cpp
+    test_thread_pool.cpp
+    test_cpu_ops.cpp
+    test_gguf.cpp
+    test_tokenizer.cpp
+    test_sampling.cpp
+    test_kv_cache.cpp
+    test_transformer_math.cpp
+    test_engine.cpp
+    test_llama_layer.cpp
+    test_reference_logits.cpp
+    test_quant_matmul.cpp
+    test_quantized_inference.cpp
+    test_tinyllama.cpp
+    test_gpu.cpp
+    test_vulkan.cpp
+    test_benchmark.cpp
+    test_chat_template.cpp
+)
+
+target_link_libraries(nexus_runtime_tests
+    PRIVATE
+        NEXUS::Runtime
+        GTest::gtest
+        GTest::gtest_main
+)
+
+target_include_directories(nexus_runtime_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${PROJECT_SOURCE_DIR}/engine/src
+)
+
+include(GoogleTest)
+gtest_discover_tests(nexus_runtime_tests
+    PROPERTIES TIMEOUT 120
+)

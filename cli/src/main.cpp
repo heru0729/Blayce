@@ -1,0 +1,1184 @@
+#include "nexus/runtime/backends.h"
+#include "nexus/runtime/cpu.h"
+#include "nexus/runtime/cpu_backend.h"
+#include "nexus/runtime/engine.h"
+#include "nexus/runtime/error.h"
+#include "nexus/runtime/gguf.h"
+#include "nexus/runtime/ops.h"
+#include "nexus/runtime/registry.h"
+#include "nexus/runtime/system.h"
+#include "nexus/runtime/version.h"
+#include "nexus/runtime/vulkan.h"
+#include "nexus/runtime/vulkan_compute.h"
+
+#include <algorithm>
+#include <cctype>
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <iomanip>
+#include <iostream>
+#include <limits>
+#include <map>
+#include <random>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <vector>
+
+#ifndef NEXUS_VERSION_STRING
+#define NEXUS_VERSION_STRING "1.0.0-rc.2"
+#endif
+
+namespace fs = std::filesystem;
+using namespace nexus::runtime;
+
+namespace {
+
+constexpr std::string_view kCliVersion = NEXUS_VERSION_STRING;
+
+std::string human_bytes(std::uint64_t bytes)
+{
+    constexpr double kKB = 1024.0;
+    constexpr double kMB = kKB * 1024.0;
+    constexpr double kGB = kMB * 1024.0;
+    std::ostringstream stream;
+    stream << std::fixed << std::setprecision(2);
+    if (static_cast<double>(bytes) >= kGB) {
+        stream << static_cast<double>(bytes) / kGB << " GiB";
+    } else if (static_cast<double>(bytes) >= kMB) {
+        stream << static_cast<double>(bytes) / kMB << " MiB";
+    } else if (static_cast<double>(bytes) >= kKB) {
+        stream << static_cast<double>(bytes) / kKB << " KiB";
+    } else {
+        stream << bytes << " B";
+    }
+    return stream.str();
+}
+
+BackendPreference parse_backend_preference(std::string_view value)
+{
+    if (value == "auto" || value == "automatic") {
+        return BackendPreference::automatic;
+    }
+    if (value == "cpu") {
+        return BackendPreference::cpu;
+    }
+    if (value == "vulkan" || value == "gpu") {
+        return BackendPreference::vulkan;
+    }
+    throw std::invalid_argument("backend must be auto, cpu, or vulkan");
+}
+
+fs::path default_models_directory()
+{
+#if defined(_WIN32)
+    if (const char* local = std::getenv("LOCALAPPDATA")) {
+        return fs::path(local) / "NEXUS" / "models";
+    }
+    return fs::path("models");
+#else
+    if (const char* data = std::getenv("XDG_DATA_HOME")) {
+        return fs::path(data) / "nexus" / "models";
+    }
+    if (const char* home = std::getenv("HOME")) {
+        return fs::path(home) / ".local" / "share" / "nexus" / "models";
+    }
+    return fs::path("models");
+#endif
+}
+
+int print_usage()
+{
+    std::cout
+        << "NEXUS " << kCliVersion << " - local LLM platform (foundation build)\n\n"
+        << "Usage: nexus <command> [options]\n\n"
+        << "Commands:\n"
+        << "  info                         Alias for runtime info + backend list\n"
+        << "  runtime info                 Show runtime version, CPU features and capabilities\n"
+        << "  runtime selftest [--threads N]\n"
+        << "                               Run real tensor-op correctness and throughput test\n"
+        << "  models list [directory]      Inspect GGUF files in a directory\n"
+        << "  models import <file> [dir]   Copy a GGUF file into the models directory\n"
+        << "  models info <file.gguf> [--tensors]\n"
+        << "                               Show GGUF metadata, tensor types and support status\n"
+        << "  models verify <file.gguf> [--checksum]\n"
+        << "                               Open every tensor read-only and validate storage\n"
+        << "  generate <file.gguf> --prompt TEXT [options]\n"
+        << "                               Generate text (--chat/--system/--chat-template)\n"
+        << "  benchmark <file.gguf> [options]\n"
+        << "                               Measure load, TTFT, prompt/generation speed, RAM, CPU\n"
+        << "  hardware                     Show real CPU and memory information\n"
+        << "  gpu info                     Show Vulkan device and compute status\n"
+        << "  gpu selftest                 Run a real GPU matrix multiply against CPU\n"
+        << "  gpu benchmark [options]      Measure GPU matmul time (--size N --runs N)\n"
+        << "  backend list                 Show compiled/available inference backends\n"
+        << "  backend test [--threads N]    Run CPU and available GPU self-tests\n"
+        << "  config                       Show local paths and backend defaults\n"
+        << "  --version                    Show version\n"
+        << "  --help                       Show this help\n\n"
+        << "Implemented now: Runtime core, CPU tensor ops, GGUF inspection, F32 and\n"
+        << "Q8_0/Q4_0/Q4_1/Q5_0/Q5_1/Q4_K/Q5_K/Q6_K Llama inference, streaming,\n"
+        << "tokenizer, sampling, KV cache, a single-run CLI benchmark and a Vulkan\n"
+        << "compute self-test and full-GPU/hybrid Llama inference. NEXUS Hub is\n"
+        << "built as a separate GUI target. Not implemented in the CLI: chat\n"
+        << "templates, model downloads, and the Benchmark Center UI.\n\n"
+        << "Models directory: " << default_models_directory().string() << '\n';
+    return 0;
+}
+
+void print_runtime_info()
+{
+    const CpuInfo cpu = CpuInfo::query();
+    const MemoryInfo memory = query_memory_info();
+    CpuBackend backend;
+
+    std::cout << version_line() << '\n'
+              << "Backend: " << backend.info().name << '\n'
+              << "  SIMD dispatch: " << to_string(backend.simd()) << '\n'
+              << "  Threads: " << backend.thread_pool().size() << '\n'
+              << "  CPU: " << cpu.brand << '\n'
+              << "  Cores: " << cpu.logical_cores << " logical";
+    if (cpu.physical_cores != 0) {
+        std::cout << " / " << cpu.physical_cores << " physical";
+    }
+    std::cout << '\n'
+              << "  Features: " << cpu.features.to_string() << '\n'
+              << "  RAM: " << human_bytes(memory.total_physical_bytes) << " total, "
+              << human_bytes(memory.available_physical_bytes) << " available\n\n";
+
+    std::cout << "Tensor storage formats (decode -> F32):\n";
+    for (const auto& entry : quantization_registry()) {
+        std::cout << "  " << std::left << std::setw(8) << entry.name << " "
+                  << (entry.native_compute ? "native compute" : "dequantize")
+                  << " - " << entry.notes << '\n';
+    }
+
+    std::cout << "\nArchitectures:\n";
+    for (const auto& entry : architecture_registry()) {
+        std::cout << "  " << std::left << std::setw(10) << entry.name
+                  << " inspect: yes"
+                  << " | inference: " << (entry.inference_implemented ? "yes" : "no")
+                  << '\n';
+    }
+    const VulkanDeviceInfo gpu = query_preferred_vulkan_device();
+    if (gpu.available) {
+        std::cout << "\nVulkan device detected: " << gpu.name << " (VRAM "
+                  << human_bytes(gpu.device_local_memory_bytes)
+                  << ", compute queue " << (gpu.compute_queue ? "yes" : "no")
+                  << ")\n"
+                  << "GPU inference: full/hybrid through Engine (--backend vulkan).\n";
+    } else {
+        std::cout << "\nVulkan device unavailable: " << gpu.error
+                  << "\nCPU fallback active.\n";
+    }
+}
+
+void print_hardware()
+{
+    const CpuInfo cpu = CpuInfo::query();
+    const MemoryInfo memory = query_memory_info();
+    CpuBackend backend;
+
+    std::cout << "CPU: " << cpu.brand << '\n'
+              << "  Logical cores: " << cpu.logical_cores << '\n'
+              << "  Physical cores: ";
+    if (cpu.physical_cores == 0) {
+        std::cout << "unavailable\n";
+    } else {
+        std::cout << cpu.physical_cores << '\n';
+    }
+    std::cout << "  SIMD features: " << cpu.features.to_string() << '\n'
+              << "  Runtime dispatch: " << to_string(backend.simd()) << '\n'
+              << "RAM total: " << human_bytes(memory.total_physical_bytes) << '\n'
+              << "RAM available: " << human_bytes(memory.available_physical_bytes) << '\n';
+
+    const VulkanDeviceInfo gpu = query_preferred_vulkan_device();
+    if (gpu.available) {
+        const std::uint32_t major = gpu.api_version >> 22U;
+        const std::uint32_t minor = (gpu.api_version >> 12U) & 0x3FFU;
+        std::cout << "GPU: " << gpu.name << '\n'
+                  << "  Vulkan API: " << major << '.' << minor << '\n'
+                  << "  Driver: " << gpu.driver << '\n'
+                  << "  Device-local VRAM: "
+                  << human_bytes(gpu.device_local_memory_bytes) << '\n'
+                  << "  Compute queue: " << (gpu.compute_queue ? "yes" : "no")
+                  << '\n'
+                  << "  NEXUS GPU inference: full/hybrid through Engine (--backend vulkan)\n";
+    } else {
+        std::cout << "GPU: unavailable (" << gpu.error << ")\n"
+                  << "CPU fallback: active\n";
+    }
+    std::cout << "CPU temperature: unavailable (no supported sensor API wired).\n";
+}
+
+void print_gpu_info()
+{
+    const VulkanDeviceInfo device = query_preferred_vulkan_device();
+    VulkanCompute compute;
+    if (!compute.available()) {
+        std::cout << "Vulkan compute: unavailable\n"
+                  << "  Reason: " << compute.info().error << '\n'
+                  << "  CPU fallback: active\n";
+        return;
+    }
+    const VulkanComputeInfo& info = compute.info();
+    const std::uint32_t major = info.api_version >> 22U;
+    const std::uint32_t minor = (info.api_version >> 12U) & 0x3FFU;
+    std::cout << "Vulkan compute: available\n"
+              << "  Device: " << info.device << '\n'
+              << "  Driver: " << info.driver << '\n'
+              << "  Vulkan API: " << major << '.' << minor << '\n'
+              << "  Device-local VRAM: " << human_bytes(info.device_local_bytes)
+              << '\n'
+              << "  Compute queue: yes\n"
+              << "  Timestamp queries: "
+              << (info.timestamp_queries ? "yes" : "no") << '\n'
+              << "  GPU inference: full/hybrid through Engine (--backend vulkan)\n";
+    if (device.available) {
+        std::cout << "  Enumerated device: " << device.name << '\n';
+    }
+}
+
+struct GpuTestShape {
+    std::uint32_t m;
+    std::uint32_t n;
+    std::uint32_t k;
+};
+
+std::vector<float> gpu_test_values(std::size_t count, std::uint32_t seed)
+{
+    std::vector<float> values(count);
+    std::uint32_t state = seed;
+    for (float& value : values) {
+        state = state * 1664525U + 1013904223U;
+        value = static_cast<float>(static_cast<int>(state >> 8U) % 2001 - 1000) /
+                1000.0F;
+    }
+    return values;
+}
+
+std::vector<float> gpu_cpu_matmul(const std::vector<float>& a,
+                                  const std::vector<float>& b,
+                                  const GpuTestShape& shape)
+{
+    std::vector<float> c(static_cast<std::size_t>(shape.m) * shape.n, 0.0F);
+    for (std::uint32_t row = 0; row < shape.m; ++row) {
+        for (std::uint32_t col = 0; col < shape.n; ++col) {
+            double sum = 0.0;
+            for (std::uint32_t inner = 0; inner < shape.k; ++inner) {
+                sum += static_cast<double>(a[row * shape.k + inner]) *
+                       static_cast<double>(b[inner * shape.n + col]);
+            }
+            c[static_cast<std::size_t>(row) * shape.n + col] =
+                static_cast<float>(sum);
+        }
+    }
+    return c;
+}
+
+float gpu_max_error(const std::vector<float>& actual,
+                    const std::vector<float>& expected)
+{
+    float max_error = 0.0F;
+    for (std::size_t i = 0; i < actual.size(); ++i) {
+        max_error = std::max(max_error, std::fabs(actual[i] - expected[i]));
+    }
+    return max_error;
+}
+
+int gpu_selftest()
+{
+    VulkanCompute compute;
+    if (!compute.available()) {
+        std::cerr << "Vulkan compute unavailable: " << compute.info().error
+                  << '\n';
+        return 1;
+    }
+    const GpuTestShape shapes[] = {{37, 53, 29}, {64, 48, 96}, {128, 128, 128}};
+    bool ok = true;
+    for (const GpuTestShape& shape : shapes) {
+        const auto a =
+            gpu_test_values(static_cast<std::size_t>(shape.m) * shape.k, 17U);
+        const auto b =
+            gpu_test_values(static_cast<std::size_t>(shape.k) * shape.n, 29U);
+        std::vector<float> gpu(static_cast<std::size_t>(shape.m) * shape.n, 0.0F);
+        const auto reference = gpu_cpu_matmul(a, b, shape);
+        const VulkanMatmulResult result = compute.matmul_f32(
+            a.data(), b.data(), gpu.data(), shape.m, shape.n, shape.k);
+        if (!result.ok) {
+            std::cerr << "  " << shape.m << 'x' << shape.n << 'x' << shape.k
+                      << " FAILED: " << result.error << '\n';
+            ok = false;
+            continue;
+        }
+        const float error = gpu_max_error(gpu, reference);
+        std::cout << "  " << shape.m << 'x' << shape.n << 'x' << shape.k
+                  << " max_abs_error=" << error
+                  << " gpu_ms=" << result.gpu_ms
+                  << " upload_ms=" << result.upload_ms
+                  << " download_ms=" << result.download_ms << '\n';
+        if (error > 2.0e-4F) {
+            std::cerr << "  error exceeds tolerance\n";
+            ok = false;
+        }
+    }
+    std::cout << (ok ? "GPU selftest: PASS\n" : "GPU selftest: FAIL\n");
+    return ok ? 0 : 1;
+}
+
+int gpu_benchmark(int argc, char** argv)
+{
+    std::uint32_t size = 512;
+    int runs = 5;
+    for (int i = 0; i < argc; ++i) {
+        const std::string option = argv[i];
+        if (option == "--size" && i + 1 < argc) {
+            size = static_cast<std::uint32_t>(std::stoul(argv[++i]));
+        } else if (option == "--runs" && i + 1 < argc) {
+            runs = std::stoi(argv[++i]);
+        } else {
+            std::cerr << "Unknown gpu benchmark option: " << option << '\n';
+            return 2;
+        }
+    }
+    if (size == 0 || runs <= 0) {
+        std::cerr << "Invalid size or run count\n";
+        return 2;
+    }
+
+    VulkanCompute compute;
+    if (!compute.available()) {
+        std::cerr << "Vulkan compute unavailable: " << compute.info().error
+                  << '\n';
+        return 1;
+    }
+    const GpuTestShape shape{size, size, size};
+    const auto a =
+        gpu_test_values(static_cast<std::size_t>(shape.m) * shape.k, 41U);
+    const auto b =
+        gpu_test_values(static_cast<std::size_t>(shape.k) * shape.n, 43U);
+    std::vector<float> c(static_cast<std::size_t>(shape.m) * shape.n, 0.0F);
+
+    // Warm-up initializes buffers and the command path before measuring.
+    VulkanMatmulResult result =
+        compute.matmul_f32(a.data(), b.data(), c.data(), size, size, size);
+    if (!result.ok) {
+        std::cerr << "GPU matmul failed: " << result.error << '\n';
+        return 1;
+    }
+    const auto reference = gpu_cpu_matmul(a, b, shape);
+    const float max_error = gpu_max_error(c, reference);
+
+    std::vector<double> timings;
+    timings.reserve(static_cast<std::size_t>(runs));
+    for (int run = 0; run < runs; ++run) {
+        result = compute.matmul_f32(a.data(), b.data(), c.data(), size, size,
+                                    size);
+        if (!result.ok) {
+            std::cerr << "GPU matmul failed: " << result.error << '\n';
+            return 1;
+        }
+        timings.push_back(result.gpu_ms);
+    }
+    std::sort(timings.begin(), timings.end());
+    double total = 0.0;
+    for (const double timing : timings) {
+        total += timing;
+    }
+    const double mean = total / static_cast<double>(timings.size());
+    const double gflops =
+        (2.0 * static_cast<double>(size) * size * size) /
+        (mean * 1.0e-3) / 1.0e9;
+    std::cout << "NEXUS Vulkan matmul benchmark (measured, not estimated)\n"
+              << "  device: " << compute.info().device << '\n'
+              << "  shape: " << size << 'x' << size << 'x' << size << '\n'
+              << std::fixed << std::setprecision(3)
+              << "  runs: " << runs << '\n'
+              << "  gpu_ms min/mean: " << timings.front() << " / " << mean
+              << '\n'
+              << "  throughput: " << gflops << " GFLOP/s (timestamp-derived)\n"
+              << std::setprecision(6)
+              << "  max_abs_error vs CPU: " << max_error << '\n'
+              << "  note: this measures the reference compute shader, not a\n"
+              << "        GPU transformer; token generation still runs on CPU.\n";
+    return 0;
+}
+
+int gpu_command(int argc, char** argv)
+{
+    if (argc < 1) {
+        std::cerr << "gpu requires a subcommand: info, selftest, benchmark\n";
+        return 2;
+    }
+    const std::string subcommand = argv[0];
+    if (subcommand == "info") {
+        print_gpu_info();
+        return 0;
+    }
+    if (subcommand == "selftest") {
+        return gpu_selftest();
+    }
+    if (subcommand == "benchmark") {
+        return gpu_benchmark(argc - 1, argv + 1);
+    }
+    std::cerr << "Unknown gpu subcommand: " << subcommand << '\n';
+    return 2;
+}
+
+void print_model_line(const fs::path& path, const GgufFileInfo& info)
+{
+    const auto& arch = info.architecture.empty() ? std::string("unknown")
+                                                 : info.architecture;
+    std::cout << path.filename().string() << '\n'
+              << "  path: " << path.string() << '\n'
+              << "  GGUF v" << info.version << ", " << info.tensors.size()
+              << " tensors, " << human_bytes(info.file_size) << '\n'
+              << "  architecture: " << arch;
+    const auto* support = find_architecture(arch);
+    if (support == nullptr) {
+        std::cout << " (not recognised)";
+    }
+    const auto status = evaluate_inference_status(info);
+    std::cout << '\n'
+              << "  storage: " << info.quantization_summary() << '\n'
+              << "  inference: "
+              << (status.ready ? "ready (F32/quantized Llama CPU)"
+                               : "unavailable")
+              << '\n';
+    if (!status.ready) {
+        std::cout << "  inference reason: " << status.reason << '\n';
+    }
+    if (info.unsupported_tensor_count() != 0) {
+        std::cout << "  unsupported tensors: " << info.unsupported_tensor_count() << '\n';
+    }
+}
+
+int models_list(int argc, char** argv)
+{
+    fs::path directory = default_models_directory();
+    if (argc >= 1) {
+        directory = argv[0];
+    }
+    if (!fs::exists(directory)) {
+        std::cerr << "Models directory does not exist: " << directory.string() << '\n'
+                  << "Create it or pass a directory containing .gguf files.\n";
+        return 1;
+    }
+    if (!fs::is_directory(directory)) {
+        std::cerr << "Not a directory: " << directory.string() << '\n';
+        return 1;
+    }
+
+    std::vector<fs::path> files;
+    for (const auto& entry : fs::directory_iterator(directory)) {
+        if (!entry.is_regular_file()) {
+            continue;
+        }
+        std::string extension = entry.path().extension().string();
+        std::transform(extension.begin(), extension.end(), extension.begin(),
+                       [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+        if (extension == ".gguf") {
+            files.push_back(entry.path());
+        }
+    }
+    std::sort(files.begin(), files.end());
+
+    if (files.empty()) {
+        std::cout << "No .gguf files found in " << directory.string() << '\n';
+        return 0;
+    }
+
+    std::cout << "Found " << files.size() << " GGUF file(s) in " << directory.string()
+              << "\n\n";
+    for (const auto& file : files) {
+        try {
+            const GgufFileInfo info = GgufParser::inspect(file);
+            print_model_line(file, info);
+        } catch (const Error& error) {
+            std::cout << file.filename().string() << "\n  unreadable: " << error.what()
+                      << '\n';
+        }
+        std::cout << '\n';
+    }
+    return 0;
+}
+
+int models_info(const std::string& file_argument, bool show_tensors)
+{
+    const fs::path path = file_argument;
+    const GgufFileInfo info = GgufParser::inspect(path);
+
+    std::cout << "File: " << path.string() << '\n'
+              << "GGUF version: " << info.version << '\n'
+              << "File size: " << human_bytes(info.file_size) << '\n'
+              << "Alignment: " << info.alignment << '\n'
+              << "Data offset: " << info.data_offset << '\n'
+              << "Tensors: " << info.tensors.size() << '\n'
+              << "Unsupported tensors: " << info.unsupported_tensor_count() << '\n'
+              << "Architecture: "
+              << (info.architecture.empty() ? "unknown" : info.architecture) << '\n'
+              << "Storage formats: " << info.quantization_summary() << '\n';
+
+    if (const auto context = info.context_length()) {
+        std::cout << "Context length: " << *context << '\n';
+    } else {
+        std::cout << "Context length: unavailable\n";
+    }
+    if (const auto embedding = info.embedding_length()) {
+        std::cout << "Embedding length: " << *embedding << '\n';
+    }
+    if (const auto blocks = info.block_count()) {
+        std::cout << "Layer count: " << *blocks << '\n';
+    }
+    if (info.token_count() != 0) {
+        std::cout << "Vocabulary tokens: " << info.token_count() << '\n';
+    }
+
+    if (const auto name = info.metadata_string("general.name")) {
+        std::cout << "Model name: " << *name << '\n';
+    }
+    if (const auto file_type = info.metadata_uint("general.file_type")) {
+        std::cout << "GGUF file type: " << *file_type << '\n';
+    }
+
+    const auto* support = find_architecture(info.architecture);
+    const auto status = evaluate_inference_status(info);
+    std::cout << "\nSupport status:\n"
+              << "  GGUF inspection: yes\n"
+              << "  Quantization decodable: "
+              << (info.all_tensors_supported() ? "yes" : "no") << '\n'
+              << "  Architecture recognised: "
+              << (support != nullptr ? "yes" : "no") << '\n'
+              << "  Transformer inference: "
+              << (status.ready ? "ready (F32/quantized Llama CPU)"
+                               : "unavailable")
+              << '\n'
+              << "  Reason: " << status.reason << '\n';
+    if (support != nullptr) {
+        std::cout << "  Architecture notes: " << support->notes << '\n';
+    }
+
+    if (show_tensors) {
+        std::cout << "\nTensors:\n";
+        for (const auto& tensor : info.tensors) {
+            std::cout << "  " << tensor.name << "  " << tensor.shape.to_string() << "  "
+                      << (tensor.dtype ? std::string(to_string(*tensor.dtype))
+                                       : std::string(ggml_type_name(tensor.ggml_type)))
+                      << "  " << human_bytes(tensor.size_bytes) << '\n';
+        }
+    }
+    return 0;
+}
+
+int models_verify(const std::string& file_argument, bool checksum)
+{
+    const fs::path path = file_argument;
+    auto model = GgufModel::open(path);
+
+    std::uint64_t storage_bytes = 0;
+    std::map<std::string, std::pair<std::size_t, std::uint64_t>> types;
+    double sum = 0.0;
+
+    for (const auto& name : model->tensor_names()) {
+        Tensor view = model->tensor(name);
+        storage_bytes += view.storage_bytes();
+        auto& entry = types[std::string(to_string(view.dtype()))];
+        ++entry.first;
+        entry.second += view.storage_bytes();
+
+        if (checksum) {
+            Tensor f32 = model->tensor_f32(name, MemoryPool::default_pool());
+            const Tensor& values = f32;
+            const float* data = values.f32_data();
+            for (std::size_t i = 0; i < f32.numel(); ++i) {
+                sum += static_cast<double>(data[i]);
+            }
+        }
+    }
+
+    std::cout << "Model: " << path.string() << '\n'
+              << "Architecture: " << model->architecture() << '\n'
+              << "Tensors opened: " << model->info().tensors.size() << '\n'
+              << "Mapped tensor bytes: " << human_bytes(storage_bytes) << '\n';
+    for (const auto& [dtype, entry] : types) {
+        std::cout << "  " << dtype << ": " << entry.first << " tensor(s), "
+                  << human_bytes(entry.second) << '\n';
+    }
+    if (checksum) {
+        std::cout << "F32 value checksum: " << std::setprecision(10) << sum << '\n';
+    } else {
+        std::cout << "Checksum: not requested (pass --checksum)\n";
+    }
+    std::cout << "Result: PASS (all tensor views validated; no inference performed)\n";
+    return 0;
+}
+
+int generate_command(int argc, char** argv)
+{
+    if (argc < 1) {
+        std::cerr << "generate requires a model path\n";
+        return 2;
+    }
+    const fs::path model_path = argv[0];
+    std::string prompt;
+    bool prompt_set = false;
+    bool stream_output = true;
+    EngineOptions engine_options;
+    GenerationConfig config;
+    bool chat_mode = false;
+    std::string system_prompt;
+    std::string template_name = "auto";
+
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view option = argv[i];
+        const auto require_value = [&](const char* name) -> const char* {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument(std::string(name) + " requires a value");
+            }
+            return argv[++i];
+        };
+        if (option == "--prompt") {
+            prompt = require_value("--prompt");
+            prompt_set = true;
+        } else if (option == "--max-new-tokens") {
+            config.max_new_tokens =
+                static_cast<std::uint32_t>(std::stoul(require_value("--max-new-tokens")));
+        } else if (option == "--threads") {
+            engine_options.threads =
+                static_cast<std::size_t>(std::stoul(require_value("--threads")));
+        } else if (option == "--context") {
+            engine_options.context_length =
+                static_cast<std::uint32_t>(std::stoul(require_value("--context")));
+        } else if (option == "--backend") {
+            engine_options.backend =
+                parse_backend_preference(require_value("--backend"));
+        } else if (option == "--gpu-layers") {
+            engine_options.gpu_layers =
+                static_cast<std::uint32_t>(std::stoul(require_value("--gpu-layers")));
+        } else if (option == "--temperature") {
+            config.sampling.temperature =
+                std::stof(require_value("--temperature"));
+        } else if (option == "--top-k") {
+            config.sampling.top_k =
+                std::stoi(require_value("--top-k"));
+        } else if (option == "--top-p") {
+            config.sampling.top_p = std::stof(require_value("--top-p"));
+        } else if (option == "--repeat-penalty") {
+            config.sampling.repetition_penalty =
+                std::stof(require_value("--repeat-penalty"));
+        } else if (option == "--seed") {
+            config.sampling.seed =
+                std::stoull(require_value("--seed"));
+        } else if (option == "--stop") {
+            config.stop_sequences.emplace_back(require_value("--stop"));
+        } else if (option == "--no-bos") {
+            engine_options.add_bos = false;
+        } else if (option == "--no-parse-special") {
+            engine_options.parse_special_tokens = false;
+        } else if (option == "--chat") {
+            chat_mode = true;
+        } else if (option == "--system") {
+            system_prompt = require_value("--system");
+            chat_mode = true;
+        } else if (option == "--chat-template") {
+            template_name = require_value("--chat-template");
+            chat_mode = true;
+        } else if (option == "--no-stream") {
+            stream_output = false;
+        } else if (option == "--ignore-eos") {
+            config.ignore_eos = true;
+        } else {
+            std::cerr << "Unknown generate option: " << option << '\n';
+            return 2;
+        }
+    }
+    if (!prompt_set) {
+        std::cerr << "generate requires --prompt\n";
+        return 2;
+    }
+
+    auto engine = Engine::load(model_path, engine_options);
+    const auto& info = engine->info();
+    std::cerr << "model: " << info.model_path << '\n'
+              << "architecture: " << info.architecture
+              << " | storage: " << info.storage_summary
+              << " | context: " << info.context_length
+              << " | chat template: " << info.chat_template_name << '\n'
+              << "backend: " << info.backend_name << " (" << info.simd << ")"
+              << " | threads: " << engine_options.threads << '\n'
+              << "load: " << std::fixed << std::setprecision(3)
+              << info.load_time_ms << " ms | kv cache: "
+              << human_bytes(info.kv_cache_bytes) << '\n';
+    if (!info.gpu_name.empty()) {
+        std::cerr << "GPU: " << info.gpu_name
+                  << " | layers: " << info.gpu_layers << "/" << info.layer_count
+                  << " | GPU weights: " << human_bytes(info.gpu_weight_bytes)
+                  << " | GPU KV: " << human_bytes(info.gpu_kv_cache_bytes)
+                  << '\n';
+    }
+
+    std::string generation_prompt = prompt;
+    if (chat_mode) {
+        ChatTemplateKind kind = info.chat_template;
+        if (template_name == "raw") {
+            kind = ChatTemplateKind::none;
+        } else if (template_name == "mistral") {
+            kind = ChatTemplateKind::mistral;
+        } else if (template_name == "chatml") {
+            kind = ChatTemplateKind::chatml;
+        } else if (template_name == "llama3") {
+            kind = ChatTemplateKind::llama3;
+        } else if (template_name == "gemma") {
+            kind = ChatTemplateKind::gemma;
+        } else if (template_name != "auto") {
+            std::cerr << "Unknown chat template: " << template_name << '\n';
+            return 2;
+        }
+        generation_prompt = format_chat_prompt(kind, system_prompt, prompt);
+    }
+    const auto result = engine->generate(
+        generation_prompt, config,
+        [&](const GeneratedToken& token) {
+            if (stream_output && !token.text.empty()) {
+                std::cout.write(token.text.data(),
+                                static_cast<std::streamsize>(token.text.size()));
+                std::cout.flush();
+            }
+            return true;
+        });
+    if (stream_output) {
+        std::cout << '\n';
+    } else {
+        std::cout << result.text << '\n';
+    }
+    std::cerr << "finish: " << to_string(result.finish_reason)
+              << " | prompt tokens: " << result.stats.prompt_tokens
+              << " | generated: " << result.stats.generated_tokens << '\n'
+              << "tokenization: " << result.stats.tokenization_ms << " ms"
+              << " | prefill: " << result.stats.prefill_ms << " ms"
+              << " | TTFT: " << result.stats.ttft_ms << " ms"
+              << " | decode: " << result.stats.decode_ms << " ms\n"
+              << "prompt speed: " << result.stats.prompt_tokens_per_second
+              << " tok/s | generation speed: "
+              << result.stats.generation_tokens_per_second << " tok/s\n"
+              << "kv cache: " << human_bytes(result.stats.kv_cache_bytes) << '\n';
+    return 0;
+}
+
+int benchmark_command(int argc, char** argv)
+{
+    if (argc < 1) {
+        std::cerr << "benchmark requires a model path\n";
+        return 2;
+    }
+    const fs::path model_path = argv[0];
+    std::string prompt = "Once upon a time";
+    EngineOptions engine_options;
+    std::uint32_t max_new_tokens = 64;
+
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view option = argv[i];
+        const auto require_value = [&](const char* name) -> const char* {
+            if (i + 1 >= argc) {
+                throw std::invalid_argument(std::string(name) + " requires a value");
+            }
+            return argv[++i];
+        };
+        if (option == "--prompt") {
+            prompt = require_value("--prompt");
+        } else if (option == "--max-new-tokens") {
+            max_new_tokens =
+                static_cast<std::uint32_t>(std::stoul(require_value("--max-new-tokens")));
+        } else if (option == "--threads") {
+            engine_options.threads =
+                static_cast<std::size_t>(std::stoul(require_value("--threads")));
+        } else if (option == "--context") {
+            engine_options.context_length =
+                static_cast<std::uint32_t>(std::stoul(require_value("--context")));
+        } else if (option == "--backend") {
+            engine_options.backend =
+                parse_backend_preference(require_value("--backend"));
+        } else if (option == "--gpu-layers") {
+            engine_options.gpu_layers =
+                static_cast<std::uint32_t>(std::stoul(require_value("--gpu-layers")));
+        } else {
+            std::cerr << "Unknown benchmark option: " << option << '\n';
+            return 2;
+        }
+    }
+    if (max_new_tokens == 0) {
+        std::cerr << "--max-new-tokens must be > 0\n";
+        return 2;
+    }
+
+    const auto wall_start = std::chrono::steady_clock::now();
+    const ProcessMemoryInfo memory_before = query_process_memory();
+    const ProcessCpuTime cpu_before = query_process_cpu_time();
+
+    auto engine = Engine::load(model_path, engine_options);
+    const ProcessMemoryInfo memory_loaded = query_process_memory();
+
+    GenerationConfig config;
+    config.max_new_tokens = max_new_tokens;
+    config.sampling.temperature = 0.0F;
+    config.sampling.top_k = 0;
+    config.sampling.top_p = 1.0F;
+    config.sampling.repetition_penalty = 1.0F;
+    config.sampling.repetition_last_n = 0;
+    config.sampling.seed = 0;
+
+    const auto result = engine->generate(prompt, config);
+    const auto wall_end = std::chrono::steady_clock::now();
+    const ProcessMemoryInfo memory_after = query_process_memory();
+    const ProcessCpuTime cpu_after = query_process_cpu_time();
+    const MemoryInfo system_memory = query_memory_info();
+
+    const double wall_seconds =
+        std::chrono::duration<double>(wall_end - wall_start).count();
+    const double cpu_seconds =
+        (cpu_after.user_seconds + cpu_after.kernel_seconds) -
+        (cpu_before.user_seconds + cpu_before.kernel_seconds);
+
+    const auto& info = engine->info();
+    std::cout << "NEXUS benchmark (measured once; no estimated values)\n"
+              << "model: " << info.model_path << '\n'
+              << "architecture: " << info.architecture
+              << " | storage: " << info.storage_summary << '\n'
+              << "backend: " << info.backend_name << " (" << info.simd << ")\n"
+              << "threads: " << (engine_options.threads == 0
+                                     ? std::thread::hardware_concurrency()
+                                     : engine_options.threads)
+              << " | context: " << info.context_length
+              << " | prompt tokens: " << result.stats.prompt_tokens
+              << " | max new tokens: " << max_new_tokens << '\n';
+    if (!info.gpu_name.empty()) {
+        std::cout << "GPU: " << info.gpu_name
+                  << " | layers: " << info.gpu_layers << "/" << info.layer_count
+                  << " | GPU weights: " << human_bytes(info.gpu_weight_bytes)
+                  << " | GPU KV: " << human_bytes(info.gpu_kv_cache_bytes)
+                  << '\n';
+    }
+    std::cout << "prompt: \"" << prompt << "\"\n"
+              << "sampling: greedy (temperature 0)\n\n"
+              << std::fixed << std::setprecision(3)
+              << "model load time: " << info.load_time_ms << " ms\n"
+              << "tokenization: " << result.stats.tokenization_ms << " ms\n"
+              << "prefill: " << result.stats.prefill_ms << " ms\n"
+              << "TTFT: " << result.stats.ttft_ms << " ms\n"
+              << "decode: " << result.stats.decode_ms << " ms\n"
+              << "total generation: " << result.stats.total_ms << " ms\n"
+              << "prompt processing: " << result.stats.prompt_tokens_per_second
+              << " tokens/s\n"
+              << "generation: " << result.stats.generation_tokens_per_second
+              << " tokens/s\n"
+              << "generated tokens: " << result.stats.generated_tokens
+              << " (finish: " << to_string(result.finish_reason) << ")\n\n"
+              << "KV cache: " << human_bytes(result.stats.kv_cache_bytes) << '\n'
+              << "weight bytes: " << human_bytes(info.weight_bytes) << '\n'
+              << "process working set before load: "
+              << human_bytes(memory_before.working_set_bytes) << '\n'
+              << "process working set after load: "
+              << human_bytes(memory_loaded.working_set_bytes) << '\n'
+              << "process working set after generation: "
+              << human_bytes(memory_after.working_set_bytes) << '\n'
+              << "process peak working set: "
+              << human_bytes(memory_after.peak_working_set_bytes) << '\n'
+              << "system RAM total/available: "
+              << human_bytes(system_memory.total_physical_bytes) << " / "
+              << human_bytes(system_memory.available_physical_bytes) << '\n'
+              << "CPU time (user/kernel): " << cpu_after.user_seconds
+              << " s / " << cpu_after.kernel_seconds << " s\n"
+              << "process CPU utilization (one core = 100%): "
+              << (wall_seconds > 0.0 ? 100.0 * cpu_seconds / wall_seconds : 0.0)
+              << " %\n"
+              << "wall time including load: " << wall_seconds * 1000.0 << " ms\n";
+    return 0;
+}
+
+int runtime_selftest(std::size_t threads);
+
+int backend_command(int argc, char** argv)
+{
+    if (argc < 1) {
+        std::cerr << "backend requires a subcommand: list, test\n";
+        return 2;
+    }
+    const std::string subcommand = argv[0];
+    if (subcommand == "list") {
+        const auto backends = enumerate_backends();
+        std::cout << "NEXUS backends (compiled/available are separate states)\n";
+        for (const auto& backend : backends) {
+            std::cout << "  " << std::left << std::setw(10)
+                      << to_string(backend.kind) << " compiled="
+                      << (backend.compiled ? "yes" : "no")
+                      << " available=" << (backend.available ? "yes" : "no")
+                      << " devices=" << backend.device_count << " | "
+                      << backend.reason << '\n';
+        }
+        return 0;
+    }
+    if (subcommand == "test") {
+        std::size_t threads = 0;
+        for (int i = 1; i < argc; ++i) {
+            if (std::string_view(argv[i]) == "--threads" && i + 1 < argc) {
+                threads = static_cast<std::size_t>(std::stoul(argv[++i]));
+            }
+        }
+        const int cpu_result = runtime_selftest(threads);
+        int gpu_result = 0;
+        const VulkanDeviceInfo gpu = query_preferred_vulkan_device();
+        if (gpu.available) {
+            gpu_result = gpu_selftest();
+        } else {
+            std::cout << "GPU backend unavailable: " << gpu.error << '\n';
+        }
+        return cpu_result == 0 ? gpu_result : 1;
+    }
+    std::cerr << "Unknown backend subcommand: " << subcommand << '\n';
+    return 2;
+}
+int runtime_selftest(std::size_t threads)
+{
+    CpuBackend backend(threads);
+    const auto ctx = backend.context();
+
+    std::mt19937 rng(0x4E455855U);
+    std::uniform_real_distribution<float> distribution(-0.5F, 0.5F);
+
+    constexpr std::int64_t kM = 64;
+    constexpr std::int64_t kK = 48;
+    constexpr std::int64_t kN = 40;
+
+    Tensor a = Tensor::allocate(Shape::matrix(kM, kK), DType::f32);
+    Tensor b = Tensor::allocate(Shape::matrix(kK, kN), DType::f32);
+    Tensor out = Tensor::allocate(Shape::matrix(kM, kN), DType::f32);
+    for (std::size_t i = 0; i < a.numel(); ++i) {
+        a.f32_data()[i] = distribution(rng);
+    }
+    for (std::size_t i = 0; i < b.numel(); ++i) {
+        b.f32_data()[i] = distribution(rng);
+    }
+
+    cpu::matmul(a, b, out, MatmulLayout::nn, ctx);
+
+    double max_error = 0.0;
+    for (std::int64_t row = 0; row < kM; ++row) {
+        for (std::int64_t col = 0; col < kN; ++col) {
+            double reference = 0.0;
+            for (std::int64_t k = 0; k < kK; ++k) {
+                reference += static_cast<double>(a.f32_data()[row * kK + k]) *
+                             static_cast<double>(b.f32_data()[k * kN + col]);
+            }
+            max_error =
+                std::max(max_error, std::abs(reference - out.f32_data()[row * kN + col]));
+        }
+    }
+
+    std::cout << "Matmul correctness (64x48 * 48x40) max abs error vs double: "
+              << std::scientific << max_error << std::defaultfloat << '\n';
+    if (!(max_error < 1.0e-3)) {
+        std::cerr << "FAILED: matmul correctness exceeded tolerance\n";
+        return 1;
+    }
+
+    constexpr std::int64_t kSize = 512;
+    constexpr int kIterations = 10;
+    Tensor big_a = Tensor::allocate(Shape::matrix(kSize, kSize), DType::f32);
+    Tensor big_b = Tensor::allocate(Shape::matrix(kSize, kSize), DType::f32);
+    Tensor big_out = Tensor::allocate(Shape::matrix(kSize, kSize), DType::f32);
+    for (std::size_t i = 0; i < big_a.numel(); ++i) {
+        big_a.f32_data()[i] = distribution(rng);
+        big_b.f32_data()[i] = distribution(rng);
+    }
+
+    cpu::matmul(big_a, big_b, big_out, MatmulLayout::nn, ctx);
+    const auto start = std::chrono::steady_clock::now();
+    for (int iteration = 0; iteration < kIterations; ++iteration) {
+        cpu::matmul(big_a, big_b, big_out, MatmulLayout::nn, ctx);
+    }
+    const auto elapsed = std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - start);
+    const double operations = 2.0 * static_cast<double>(kSize) * kSize * kSize *
+                              static_cast<double>(kIterations);
+    const double gflops = operations / elapsed.count() / 1.0e9;
+
+    double checksum = 0.0;
+    for (std::size_t i = 0; i < big_out.numel(); i += 997) {
+        checksum += big_out.f32_data()[i];
+    }
+
+    std::cout << "CPU matmul 512x512x512 x " << kIterations
+              << " (threads=" << backend.thread_pool().size()
+              << ", simd=" << to_string(backend.simd()) << ")\n"
+              << "  measured: " << std::fixed << std::setprecision(3)
+              << elapsed.count() << " s, " << std::setprecision(2) << gflops
+              << " GFLOP/s\n"
+              << "  checksum: " << checksum << "\n"
+              << "This is a single-machine measurement of this build, not a comparison "
+                 "against other engines.\n";
+    return 0;
+}
+
+int run(int argc, char** argv)
+{
+    if (argc <= 1) {
+        return print_usage();
+    }
+
+    std::string command = argv[1];
+    if (command == "--help" || command == "-h" || command == "help") {
+        return print_usage();
+    }
+    if (command == "--version" || command == "-V" || command == "version") {
+        std::cout << "nexus " << kCliVersion << '\n' << version_line() << '\n';
+        return 0;
+    }
+
+    if (command == "info") {
+        print_runtime_info();
+        char list[] = "list";
+        char* backend_args[] = {list};
+        return backend_command(1, backend_args);
+    }
+    if (command == "config") {
+        std::cout << version_line() << '\n'
+                  << "models directory: " << default_models_directory().string()
+                  << '\n'
+                  << "data directory: "
+                  << (std::getenv("LOCALAPPDATA") != nullptr
+                          ? (fs::path(std::getenv("LOCALAPPDATA")) / "NEXUS")
+                                .string()
+                          : std::string("NEXUS"))
+                  << '\n';
+        for (const auto& backend : enumerate_backends()) {
+            std::cout << "backend " << to_string(backend.kind)
+                      << ": compiled=" << (backend.compiled ? "yes" : "no")
+                      << " available=" << (backend.available ? "yes" : "no")
+                      << " | " << backend.reason << '\n';
+        }
+        return 0;
+    }
+
+    if (command == "runtime" && argc >= 3) {
+        const std::string subcommand = argv[2];
+        if (subcommand == "info") {
+            print_runtime_info();
+            return 0;
+        }
+        if (subcommand == "selftest") {
+            std::size_t threads = 0;
+            for (int i = 3; i < argc; ++i) {
+                if (std::string_view(argv[i]) == "--threads" && i + 1 < argc) {
+                    threads = static_cast<std::size_t>(std::stoul(argv[++i]));
+                }
+            }
+            return runtime_selftest(threads);
+        }
+    }
+
+    if (command == "models" && argc >= 3) {
+        const std::string subcommand = argv[2];
+        if (subcommand == "import") {
+            if (argc < 4) {
+                std::cerr << "models import requires a source .gguf path\n";
+                return 2;
+            }
+            const fs::path source = argv[3];
+            const fs::path directory = argc >= 5
+                                           ? fs::path(argv[4])
+                                           : default_models_directory();
+            std::error_code ec;
+            fs::create_directories(directory, ec);
+            if (ec) {
+                std::cerr << "cannot create models directory: " << ec.message()
+                          << '\n';
+                return 1;
+            }
+            const fs::path destination = directory / source.filename();
+            if (fs::exists(destination, ec)) {
+                std::cerr << "destination already exists: " << destination
+                          << '\n';
+                return 1;
+            }
+            fs::copy_file(source, destination, fs::copy_options::none, ec);
+            if (ec) {
+                std::cerr << "import failed: " << ec.message() << '\n';
+                return 1;
+            }
+            std::cout << "imported: " << destination << '\n';
+            return 0;
+        }
+        if (subcommand == "list") {
+            return models_list(argc - 3, argv + 3);
+        }
+        if (subcommand == "info") {
+            if (argc < 4) {
+                std::cerr << "models info requires a .gguf file path\n";
+                return 2;
+            }
+            bool show_tensors = false;
+            for (int i = 4; i < argc; ++i) {
+                if (std::string_view(argv[i]) == "--tensors") {
+                    show_tensors = true;
+                }
+            }
+            return models_info(argv[3], show_tensors);
+        }
+        if (subcommand == "verify") {
+            if (argc < 4) {
+                std::cerr << "models verify requires a .gguf file path\n";
+                return 2;
+            }
+            bool checksum = false;
+            for (int i = 4; i < argc; ++i) {
+                if (std::string_view(argv[i]) == "--checksum") {
+                    checksum = true;
+                }
+            }
+            return models_verify(argv[3], checksum);
+        }
+    }
+
+    if (command == "generate") {
+        return generate_command(argc - 2, argv + 2);
+    }
+
+    if (command == "benchmark") {
+        return benchmark_command(argc - 2, argv + 2);
+    }
+
+    if (command == "hardware") {
+        print_hardware();
+        return 0;
+    }
+    if (command == "gpu") {
+        return gpu_command(argc - 2, argv + 2);
+    }
+    if (command == "backend") {
+        return backend_command(argc - 2, argv + 2);
+    }
+
+    std::cerr << "Unknown or incomplete command: " << command << '\n'
+              << "Run 'nexus --help' for available commands.\n";
+    return 2;
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    try {
+        return run(argc, argv);
+    } catch (const Error& error) {
+        std::cerr << "error: " << error.what() << '\n';
+        return 1;
+    } catch (const std::exception& error) {
+        std::cerr << "unexpected error: " << error.what() << '\n';
+        return 1;
+    }
+}
