@@ -1,0 +1,764 @@
+#include "http_server.hpp"
+
+#include "json.hpp"
+
+#include "nexus/runtime/chat_template.h"
+#include "nexus/runtime/error.h"
+#include "nexus/runtime/version.h"
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cctype>
+#include <cstring>
+#include <ctime>
+#include <filesystem>
+#include <iomanip>
+#include <sstream>
+#include <stdexcept>
+#include <thread>
+#include <vector>
+
+#if defined(_WIN32)
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
+#error "NEXUS API server currently requires Windows Winsock"
+#endif
+
+namespace nexus::server {
+namespace {
+
+constexpr std::size_t kMaxHeaderBytes = 64 * 1024;
+constexpr std::size_t kMaxRequestLine = 8 * 1024;
+
+std::string lower_ascii(std::string value)
+{
+    for (char& c : value) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return value;
+}
+
+std::string trim(std::string_view value)
+{
+    std::size_t begin = 0;
+    while (begin < value.size() &&
+           (value[begin] == ' ' || value[begin] == '\t')) {
+        ++begin;
+    }
+    std::size_t end = value.size();
+    while (end > begin &&
+           (value[end - 1] == ' ' || value[end - 1] == '\t')) {
+        --end;
+    }
+    return std::string(value.substr(begin, end - begin));
+}
+
+bool parse_content_length(std::string_view text, std::size_t& result)
+{
+    if (text.empty()) {
+        return false;
+    }
+    std::size_t value = 0;
+    for (const char c : text) {
+        if (c < '0' || c > '9') {
+            return false;
+        }
+        const std::size_t digit = static_cast<std::size_t>(c - '0');
+        if (value > (static_cast<std::size_t>(-1) - digit) / 10) {
+            return false;
+        }
+        value = value * 10 + digit;
+    }
+    result = value;
+    return true;
+}
+
+bool is_loopback_host(const std::string& host)
+{
+    return host == "127.0.0.1" || host == "localhost" ||
+           host == "::1" || host == "[::1]";
+}
+
+HttpResponse json_error(int status, std::string message)
+{
+    JsonValue root = JsonValue::make_object();
+    root.object["error"] = JsonValue::make_object();
+    auto& error = root.object["error"];
+    error.object["message"] = JsonValue::make_string(std::move(message));
+    error.object["type"] = JsonValue::make_string(
+        status == 401 ? "authentication_error" : "invalid_request_error");
+    HttpResponse response;
+    response.status = status;
+    response.body = root.dump();
+    return response;
+}
+
+HttpResponse json_ok(JsonValue value)
+{
+    HttpResponse response;
+    response.status = 200;
+    response.body = value.dump();
+    return response;
+}
+
+std::string finish_reason(nexus::runtime::FinishReason reason)
+{
+    switch (reason) {
+    case nexus::runtime::FinishReason::eos:
+    case nexus::runtime::FinishReason::stop_sequence:
+        return "stop";
+    case nexus::runtime::FinishReason::max_tokens:
+        return "length";
+    case nexus::runtime::FinishReason::cancelled:
+        return "cancelled";
+    }
+    return "length";
+}
+
+std::string request_id(const char* prefix, std::uint64_t counter)
+{
+    const auto now = std::chrono::system_clock::now().time_since_epoch();
+    const auto millis =
+        std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
+    return std::string(prefix) + std::to_string(millis) + "-" +
+           std::to_string(counter);
+}
+
+const JsonValue* require_object_member(const JsonValue& root,
+                                       std::string_view key,
+                                       std::string& error)
+{
+    const JsonValue* value = root.find(key);
+    if (value == nullptr) {
+        error = "missing field: " + std::string(key);
+    }
+    return value;
+}
+
+} // namespace
+
+bool parse_http_request(std::string_view raw, std::size_t max_body_bytes,
+                        HttpRequest& request, std::string& error)
+{
+    request = HttpRequest{};
+    error.clear();
+    const std::size_t header_end = raw.find("\r\n\r\n");
+    if (header_end == std::string_view::npos) {
+        error = "missing HTTP header terminator";
+        return false;
+    }
+    if (header_end > kMaxHeaderBytes) {
+        error = "HTTP headers exceed limit";
+        return false;
+    }
+    const std::string_view header_block = raw.substr(0, header_end);
+    const std::size_t line_end = header_block.find("\r\n");
+    const std::string_view request_line =
+        header_block.substr(0, line_end == std::string_view::npos
+                                   ? header_block.size()
+                                   : line_end);
+    if (request_line.size() > kMaxRequestLine) {
+        error = "HTTP request line exceeds limit";
+        return false;
+    }
+    std::istringstream line_stream{std::string(request_line)};
+    std::string version;
+    line_stream >> request.method >> request.path >> version;
+    if (request.method.empty() || request.path.empty() ||
+        version.rfind("HTTP/1.", 0) != 0) {
+        error = "malformed HTTP request line";
+        return false;
+    }
+    if (request.method != "GET" && request.method != "POST" &&
+        request.method != "OPTIONS") {
+        error = "unsupported HTTP method";
+        return false;
+    }
+    if (request.path.empty() || request.path[0] != '/') {
+        error = "invalid HTTP target";
+        return false;
+    }
+    const std::size_t query = request.path.find('?');
+    if (query != std::string::npos) {
+        request.path.resize(query);
+    }
+
+    std::size_t position = line_end == std::string_view::npos
+                               ? header_block.size()
+                               : line_end + 2;
+    while (position < header_block.size()) {
+        const std::size_t end = header_block.find("\r\n", position);
+        const std::string_view line = header_block.substr(
+            position, end == std::string_view::npos
+                          ? header_block.size() - position
+                          : end - position);
+        position = end == std::string_view::npos ? header_block.size()
+                                                 : end + 2;
+        if (line.empty()) {
+            continue;
+        }
+        const std::size_t colon = line.find(':');
+        if (colon == std::string_view::npos) {
+            error = "malformed HTTP header";
+            return false;
+        }
+        const std::string name = lower_ascii(trim(line.substr(0, colon)));
+        const std::string value = trim(line.substr(colon + 1));
+        if (name.empty()) {
+            error = "empty HTTP header name";
+            return false;
+        }
+        if (name == "transfer-encoding") {
+            error = "Transfer-Encoding is not supported";
+            return false;
+        }
+        request.headers[name] = value;
+    }
+
+    const std::size_t body_available = raw.size() - (header_end + 4);
+    const auto length_it = request.headers.find("content-length");
+    std::size_t content_length = 0;
+    if (length_it != request.headers.end()) {
+        if (!parse_content_length(length_it->second, content_length)) {
+            error = "invalid Content-Length";
+            return false;
+        }
+    }
+    if (content_length > max_body_bytes) {
+        error = "HTTP body exceeds limit";
+        return false;
+    }
+    if (body_available < content_length) {
+        error = "incomplete HTTP body";
+        return false;
+    }
+    request.body = std::string(raw.substr(header_end + 4, content_length));
+    return true;
+}
+
+std::string serialize_http_response(const HttpResponse& response)
+{
+    const char* reason = "OK";
+    switch (response.status) {
+    case 200: reason = "OK"; break;
+    case 400: reason = "Bad Request"; break;
+    case 401: reason = "Unauthorized"; break;
+    case 404: reason = "Not Found"; break;
+    case 405: reason = "Method Not Allowed"; break;
+    case 413: reason = "Payload Too Large"; break;
+    case 500: reason = "Internal Server Error"; break;
+    case 501: reason = "Not Implemented"; break;
+    default: reason = "Error"; break;
+    }
+    std::ostringstream out;
+    out << "HTTP/1.1 " << response.status << ' ' << reason << "\r\n"
+        << "Content-Type: " << response.content_type << "\r\n"
+        << "Content-Length: " << response.body.size() << "\r\n"
+        << "Connection: close\r\n"
+        << "Cache-Control: no-store\r\n"
+        << "\r\n"
+        << response.body;
+    return out.str();
+}
+
+struct ApiServer::Impl {
+    Impl(nexus::runtime::Engine& engine_value, std::string model,
+         Config config)
+        : engine(engine_value)
+        , model_path(std::move(model))
+        , settings(std::move(config))
+    {
+    }
+
+    ~Impl() { stop(); }
+
+    bool start(std::string& error);
+    void stop() noexcept;
+    void accept_loop();
+    void serve_client(SOCKET client);
+    HttpResponse handle(const HttpRequest& request);
+    bool authorized(const HttpRequest& request) const;
+    std::string model_id() const;
+
+    nexus::runtime::Engine& engine;
+    std::string model_path;
+    Config settings;
+    SOCKET listener = INVALID_SOCKET;
+    std::thread accept_thread;
+    std::atomic<bool> running{false};
+    std::uint16_t bound_port = 0;
+    std::chrono::steady_clock::time_point started_at;
+    std::atomic<std::uint64_t> request_counter{0};
+};
+
+bool ApiServer::Impl::start(std::string& error)
+{
+    if (running.load()) {
+        error = "server is already running";
+        return false;
+    }
+    if (!is_loopback_host(settings.host) && settings.api_key.empty() &&
+        !settings.allow_insecure_lan) {
+        error = "refusing LAN bind without --api-key; pass "
+                "--allow-insecure-lan only for trusted networks";
+        return false;
+    }
+    WSADATA wsa{};
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
+        error = "WSAStartup failed";
+        return false;
+    }
+    listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (listener == INVALID_SOCKET) {
+        WSACleanup();
+        error = "socket creation failed";
+        return false;
+    }
+    BOOL reuse = TRUE;
+    setsockopt(listener, SOL_SOCKET, SO_REUSEADDR,
+               reinterpret_cast<const char*>(&reuse), sizeof(reuse));
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(settings.port);
+    if (settings.host == "localhost" || settings.host == "::1" ||
+        settings.host == "[::1]") {
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    } else if (inet_pton(AF_INET, settings.host.c_str(),
+                         &address.sin_addr) != 1) {
+        closesocket(listener);
+        listener = INVALID_SOCKET;
+        WSACleanup();
+        error = "invalid bind host (IPv4 address or localhost required)";
+        return false;
+    }
+    if (bind(listener, reinterpret_cast<sockaddr*>(&address),
+             sizeof(address)) == SOCKET_ERROR) {
+        closesocket(listener);
+        listener = INVALID_SOCKET;
+        WSACleanup();
+        error = "bind failed on " + settings.host + ":" +
+                std::to_string(settings.port);
+        return false;
+    }
+    sockaddr_in actual{};
+    int actual_length = sizeof(actual);
+    if (getsockname(listener, reinterpret_cast<sockaddr*>(&actual),
+                    &actual_length) == 0) {
+        bound_port = ntohs(actual.sin_port);
+    } else {
+        bound_port = settings.port;
+    }
+    if (listen(listener, SOMAXCONN) == SOCKET_ERROR) {
+        closesocket(listener);
+        listener = INVALID_SOCKET;
+        WSACleanup();
+        error = "listen failed";
+        return false;
+    }
+    started_at = std::chrono::steady_clock::now();
+    running.store(true);
+    accept_thread = std::thread([this]() { accept_loop(); });
+    return true;
+}
+
+void ApiServer::Impl::stop() noexcept
+{
+    if (!running.exchange(false)) {
+        return;
+    }
+    if (listener != INVALID_SOCKET) {
+        closesocket(listener);
+        listener = INVALID_SOCKET;
+    }
+    if (accept_thread.joinable()) {
+        accept_thread.join();
+    }
+    WSACleanup();
+}
+
+void ApiServer::Impl::accept_loop()
+{
+    while (running.load()) {
+        sockaddr_in client_address{};
+        int client_length = sizeof(client_address);
+        SOCKET client =
+            accept(listener, reinterpret_cast<sockaddr*>(&client_address),
+                   &client_length);
+        if (client == INVALID_SOCKET) {
+            if (!running.load()) {
+                break;
+            }
+            continue;
+        }
+        serve_client(client);
+        closesocket(client);
+    }
+}
+
+void ApiServer::Impl::serve_client(SOCKET client)
+{
+    DWORD timeout = settings.request_timeout_ms;
+    setsockopt(client, SOL_SOCKET, SO_RCVTIMEO,
+               reinterpret_cast<const char*>(&timeout), sizeof(timeout));
+    setsockopt(client, SOL_SOCKET, SO_SNDTIMEO,
+               reinterpret_cast<const char*>(&timeout), sizeof(timeout));
+
+    std::string raw;
+    char buffer[8192];
+    while (raw.size() < settings.max_body_bytes + kMaxHeaderBytes) {
+        const int received = recv(client, buffer, sizeof(buffer), 0);
+        if (received <= 0) {
+            break;
+        }
+        raw.append(buffer, static_cast<std::size_t>(received));
+        const std::size_t header_end = raw.find("\r\n\r\n");
+        if (header_end != std::string::npos) {
+            const std::size_t body_available = raw.size() - (header_end + 4);
+            const std::size_t content_length = [&]() {
+                const std::string lower = lower_ascii(raw);
+                const std::size_t key = lower.find("\r\ncontent-length:");
+                if (key == std::string::npos) {
+                    return std::size_t{0};
+                }
+                const std::size_t begin = key + 17;
+                const std::size_t end = lower.find("\r\n", begin);
+                std::size_t value = 0;
+                if (!parse_content_length(
+                        trim(lower.substr(begin, end - begin)), value)) {
+                    return std::size_t{0};
+                }
+                return value;
+            }();
+            if (body_available >= content_length) {
+                break;
+            }
+        }
+        if (raw.size() > settings.max_body_bytes + kMaxHeaderBytes) {
+            break;
+        }
+    }
+
+    HttpRequest request;
+    std::string error;
+    HttpResponse response;
+    if (!parse_http_request(raw, settings.max_body_bytes, request, error)) {
+        response = json_error(
+            error.find("exceeds") != std::string::npos ? 413 : 400, error);
+    } else {
+        response = handle(request);
+    }
+    const std::string encoded = serialize_http_response(response);
+    std::size_t sent = 0;
+    while (sent < encoded.size()) {
+        const int result =
+            send(client, encoded.data() + sent,
+                 static_cast<int>(encoded.size() - sent), 0);
+        if (result <= 0) {
+            break;
+        }
+        sent += static_cast<std::size_t>(result);
+    }
+}
+
+bool ApiServer::Impl::authorized(const HttpRequest& request) const
+{
+    if (settings.api_key.empty()) {
+        return true;
+    }
+    const auto header = request.headers.find("authorization");
+    if (header == request.headers.end()) {
+        return false;
+    }
+    const std::string expected = "Bearer " + settings.api_key;
+    if (header->second.size() != expected.size()) {
+        return false;
+    }
+    unsigned char difference = 0;
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        difference |= static_cast<unsigned char>(
+            header->second[i] ^ expected[i]);
+    }
+    return difference == 0;
+}
+
+std::string ApiServer::Impl::model_id() const
+{
+    std::filesystem::path path(model_path);
+    std::string id = path.filename().string();
+    if (id.empty()) {
+        id = "nexus-model";
+    }
+    return id;
+}
+
+HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
+{
+    if (request.path == "/health" && request.method == "GET") {
+        JsonValue root = JsonValue::make_object();
+        root.object["status"] = JsonValue::make_string("ok");
+        root.object["version"] =
+            JsonValue::make_string(std::string(nexus::runtime::kVersionString));
+        root.object["model_loaded"] = JsonValue::make_bool(true);
+        return json_ok(std::move(root));
+    }
+    if (!authorized(request)) {
+        return json_error(401, "missing or invalid API key");
+    }
+    if (request.method == "GET" && request.path == "/v1/models") {
+        JsonValue root = JsonValue::make_object();
+        root.object["object"] = JsonValue::make_string("list");
+        JsonValue data = JsonValue::make_array();
+        JsonValue model = JsonValue::make_object();
+        model.object["id"] = JsonValue::make_string(model_id());
+        model.object["object"] = JsonValue::make_string("model");
+        model.object["owned_by"] = JsonValue::make_string("nexus");
+        data.array.push_back(std::move(model));
+        root.object["data"] = std::move(data);
+        return json_ok(std::move(root));
+    }
+    if (request.method == "GET" && request.path == "/v1/node") {
+        JsonValue root = JsonValue::make_object();
+        root.object["node_id"] =
+            JsonValue::make_string("local-" + model_id());
+        root.object["runtime_version"] =
+            JsonValue::make_string(std::string(nexus::runtime::kVersionString));
+        const auto info = engine.info();
+        root.object["backend"] = JsonValue::make_string(info.backend_name);
+        root.object["model"] = JsonValue::make_string(model_id());
+        root.object["context_length"] =
+            JsonValue::make_number(info.context_length);
+        root.object["gpu_layers"] = JsonValue::make_number(info.gpu_layers);
+        root.object["prefill_batch_size"] =
+            JsonValue::make_number(info.prefill_batch_size);
+        root.object["kv_cache_bytes"] =
+            JsonValue::make_number(static_cast<double>(info.kv_cache_bytes));
+        const auto memory = nexus::runtime::query_memory_info();
+        root.object["ram_total_bytes"] =
+            JsonValue::make_number(static_cast<double>(memory.total_physical_bytes));
+        root.object["ram_available_bytes"] =
+            JsonValue::make_number(static_cast<double>(memory.available_physical_bytes));
+        JsonValue gpus = JsonValue::make_array();
+        for (const auto& device : nexus::runtime::enumerate_vulkan_devices()) {
+            JsonValue gpu = JsonValue::make_object();
+            gpu.object["name"] = JsonValue::make_string(device.name);
+            gpu.object["type"] = JsonValue::make_string(device.device_type);
+            gpu.object["vendor_id"] = JsonValue::make_number(device.vendor_id);
+            gpu.object["device_id"] = JsonValue::make_number(device.device_id);
+            gpu.object["vram_bytes"] =
+                JsonValue::make_number(
+                    static_cast<double>(device.device_local_memory_bytes));
+            gpu.object["compute"] = JsonValue::make_bool(device.compute_queue);
+            gpus.array.push_back(std::move(gpu));
+        }
+        root.object["gpus"] = std::move(gpus);
+        return json_ok(std::move(root));
+    }
+
+    const bool completion = request.path == "/v1/completions";
+    const bool chat = request.path == "/v1/chat/completions";
+    if ((completion || chat) && request.method != "POST") {
+        return json_error(405, "use POST for this endpoint");
+    }
+    if (!completion && !chat) {
+        return json_error(404, "not found");
+    }
+
+    std::string error;
+    const JsonValue body = JsonValue::parse(request.body, error);
+    if (!error.empty()) {
+        return json_error(400, "invalid JSON: " + error);
+    }
+    if (!body.is_object()) {
+        return json_error(400, "request body must be a JSON object");
+    }
+    const JsonValue* stream_value = body.find("stream");
+    if (stream_value != nullptr && stream_value->as_bool(false)) {
+        return json_error(501, "streaming responses are not implemented; set stream=false");
+    }
+
+    std::string prompt;
+    if (chat) {
+        const JsonValue* messages = require_object_member(body, "messages", error);
+        if (messages == nullptr || !messages->is_array() || messages->array.empty()) {
+            return json_error(400, "messages must be a non-empty array");
+        }
+        std::string system_prompt;
+        std::size_t user_messages = 0;
+        for (const auto& message : messages->array) {
+            if (!message.is_object()) {
+                return json_error(400, "each message must be an object");
+            }
+            const JsonValue* role = message.find("role");
+            const JsonValue* content = message.find("content");
+            if (role == nullptr || content == nullptr ||
+                !role->is_string() || !content->is_string()) {
+                return json_error(400, "message role/content must be strings");
+            }
+            if (role->string == "system") {
+                system_prompt = content->string;
+            } else if (role->string == "user") {
+                ++user_messages;
+                prompt = content->string;
+            } else if (role->string == "assistant") {
+                return json_error(
+                    400, "multi-turn assistant messages are not implemented for the API");
+            } else {
+                return json_error(400, "unsupported message role");
+            }
+        }
+        if (user_messages != 1) {
+            return json_error(400, "exactly one user message is supported");
+        }
+        prompt = nexus::runtime::format_chat_prompt(
+            engine.info().chat_template, system_prompt, prompt);
+    } else {
+        const JsonValue* prompt_value = require_object_member(body, "prompt", error);
+        if (prompt_value == nullptr || !prompt_value->is_string() ||
+            prompt_value->string.empty()) {
+            return json_error(400, "prompt must be a non-empty string");
+        }
+        prompt = prompt_value->string;
+    }
+
+    nexus::runtime::GenerationConfig config;
+    const JsonValue* max_tokens = body.find("max_tokens");
+    if (max_tokens != nullptr) {
+        if (!max_tokens->is_number()) {
+            return json_error(400, "max_tokens must be a number");
+        }
+        config.max_new_tokens = static_cast<std::uint32_t>(
+            std::clamp<std::int64_t>(max_tokens->as_int(128), 1, 4096));
+    } else {
+        config.max_new_tokens = 128;
+    }
+    const JsonValue* temperature = body.find("temperature");
+    if (temperature != nullptr) {
+        config.sampling.temperature =
+            static_cast<float>(temperature->as_number(0.8));
+    } else {
+        config.sampling.temperature = 0.8F;
+    }
+    const JsonValue* top_p = body.find("top_p");
+    if (top_p != nullptr) {
+        config.sampling.top_p = static_cast<float>(top_p->as_number(1.0));
+    } else {
+        config.sampling.top_p = 1.0F;
+    }
+    const JsonValue* top_k = body.find("top_k");
+    if (top_k != nullptr) {
+        config.sampling.top_k = static_cast<std::int32_t>(top_k->as_int(0));
+    } else {
+        config.sampling.top_k = 0;
+    }
+    const JsonValue* seed = body.find("seed");
+    if (seed != nullptr) {
+        config.sampling.seed =
+            static_cast<std::uint64_t>(seed->as_int(0));
+    }
+    const JsonValue* stop = body.find("stop");
+    if (stop != nullptr) {
+        if (stop->is_string()) {
+            config.stop_sequences.push_back(stop->string);
+        } else if (stop->is_array()) {
+            for (const auto& entry : stop->array) {
+                if (!entry.is_string()) {
+                    return json_error(400, "stop entries must be strings");
+                }
+                config.stop_sequences.push_back(entry.string);
+            }
+        } else {
+            return json_error(400, "stop must be a string or array");
+        }
+    }
+
+    nexus::runtime::GenerationResult result;
+    try {
+        result = engine.generate(prompt, config);
+    } catch (const nexus::runtime::Error& exception) {
+        return json_error(400, exception.what());
+    } catch (const std::exception& exception) {
+        return json_error(500, exception.what());
+    }
+
+    const std::uint64_t counter = ++request_counter;
+    JsonValue root = JsonValue::make_object();
+    root.object["id"] = JsonValue::make_string(
+        request_id(chat ? "chatcmpl-" : "cmpl-", counter));
+    root.object["object"] =
+        JsonValue::make_string(chat ? "chat.completion" : "text_completion");
+    root.object["created"] = JsonValue::make_number(static_cast<double>(
+        std::time(nullptr)));
+    root.object["model"] = JsonValue::make_string(model_id());
+    JsonValue choices = JsonValue::make_array();
+    JsonValue choice = JsonValue::make_object();
+    choice.object["index"] = JsonValue::make_number(0);
+    if (chat) {
+        JsonValue message = JsonValue::make_object();
+        message.object["role"] = JsonValue::make_string("assistant");
+        message.object["content"] = JsonValue::make_string(result.text);
+        choice.object["message"] = std::move(message);
+    } else {
+        choice.object["text"] = JsonValue::make_string(result.text);
+    }
+    choice.object["finish_reason"] =
+        JsonValue::make_string(finish_reason(result.finish_reason));
+    choices.array.push_back(std::move(choice));
+    root.object["choices"] = std::move(choices);
+    JsonValue usage = JsonValue::make_object();
+    usage.object["prompt_tokens"] =
+        JsonValue::make_number(result.stats.prompt_tokens);
+    usage.object["completion_tokens"] =
+        JsonValue::make_number(result.stats.generated_tokens);
+    usage.object["total_tokens"] = JsonValue::make_number(
+        result.stats.prompt_tokens + result.stats.generated_tokens);
+    root.object["usage"] = std::move(usage);
+    JsonValue nexus = JsonValue::make_object();
+    nexus.object["prefill_ms"] =
+        JsonValue::make_number(result.stats.prefill_ms);
+    nexus.object["ttft_ms"] = JsonValue::make_number(result.stats.ttft_ms);
+    nexus.object["decode_ms"] = JsonValue::make_number(result.stats.decode_ms);
+    nexus.object["prompt_tokens_per_second"] =
+        JsonValue::make_number(result.stats.prompt_tokens_per_second);
+    nexus.object["generation_tokens_per_second"] =
+        JsonValue::make_number(result.stats.generation_tokens_per_second);
+    root.object["nexus"] = std::move(nexus);
+    return json_ok(std::move(root));
+}
+
+ApiServer::ApiServer(nexus::runtime::Engine& engine, std::string model_path,
+                     Config config)
+    : impl_(std::make_unique<Impl>(engine, std::move(model_path),
+                                   std::move(config)))
+{
+}
+
+ApiServer::~ApiServer() = default;
+
+bool ApiServer::start(std::string& error)
+{
+    return impl_->start(error);
+}
+
+void ApiServer::stop() noexcept
+{
+    impl_->stop();
+}
+
+bool ApiServer::running() const noexcept
+{
+    return impl_->running.load();
+}
+
+std::uint16_t ApiServer::port() const noexcept
+{
+    return impl_->bound_port;
+}
+
+HttpResponse ApiServer::handle_request(const HttpRequest& request)
+{
+    return impl_->handle(request);
+}
+
+} // namespace nexus::server

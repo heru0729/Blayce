@@ -1,0 +1,78 @@
+name: build-and-test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  windows-cpu:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+      - name: Configure CPU-only
+        shell: msys2 {0}
+        run: cmake -S . -B build-ci-cpu -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_ENABLE_VULKAN=OFF -DNEXUS_BUILD_HUB=OFF -DNEXUS_BUILD_SERVER=OFF
+      - name: Build CPU-only
+        shell: msys2 {0}
+        run: cmake --build build-ci-cpu
+      - name: Test CPU-only
+        shell: msys2 {0}
+        run: ./build-ci-cpu/tests/nexus_runtime_tests.exe --gtest_brief=1 | tee gtest-cpu.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gtest-cpu
+          path: gtest-cpu.txt
+
+  windows-vulkan:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+      - name: Configure Vulkan build
+        shell: msys2 {0}
+        run: cmake -S . -B build-ci-vulkan -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_ENABLE_VULKAN=ON -DNEXUS_BUILD_HUB=OFF
+      - name: Build Vulkan
+        shell: msys2 {0}
+        run: cmake --build build-ci-vulkan
+      - name: Test Vulkan (GPU tests may skip without a device)
+        shell: msys2 {0}
+        run: ./build-ci-vulkan/tests/nexus_runtime_tests.exe --gtest_brief=1 | tee gtest-vulkan.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gtest-vulkan
+          path: gtest-vulkan.txt
+
+  linux-cpu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++
+      - name: Configure
+        run: cmake -S . -B build-ci-linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_ENABLE_VULKAN=OFF -DNEXUS_BUILD_HUB=OFF -DNEXUS_BUILD_SERVER=OFF
+      - name: Build
+        run: cmake --build build-ci-linux
+      - name: Test
+        run: ./build-ci-linux/tests/nexus_runtime_tests --gtest_brief=1 | tee gtest-linux.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gtest-linux
+          path: gtest-linux.txt

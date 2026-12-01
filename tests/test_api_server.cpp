@@ -1,0 +1,262 @@
+#include "http_server.hpp"
+#include "json.hpp"
+
+#include "nexus/runtime/engine.h"
+
+#include <gtest/gtest.h>
+
+#include <cstdlib>
+#include <filesystem>
+#include <string>
+
+#if defined(_WIN32)
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#endif
+
+using namespace nexus::server;
+using namespace nexus::runtime;
+
+namespace {
+
+std::filesystem::path test_model()
+{
+    const char* value = std::getenv("NEXUS_TEST_MODEL");
+    return value == nullptr ? std::filesystem::path{}
+                            : std::filesystem::path(value);
+}
+
+HttpRequest request(const std::string& method, const std::string& path,
+                    std::string body = {})
+{
+    HttpRequest value;
+    value.method = method;
+    value.path = path;
+    value.body = std::move(body);
+    return value;
+}
+
+} // namespace
+
+TEST(ServerJsonTest, ParsesAndDumpsValues)
+{
+    std::string error;
+    const JsonValue value = JsonValue::parse(
+        R"({"prompt":"hello","max_tokens":4,"stream":false,"stop":["x","y"]})",
+        error);
+    ASSERT_TRUE(error.empty()) << error;
+    ASSERT_TRUE(value.is_object());
+    ASSERT_NE(value.find("prompt"), nullptr);
+    EXPECT_EQ(value.find("prompt")->as_string(), "hello");
+    EXPECT_EQ(value.find("max_tokens")->as_int(), 4);
+    EXPECT_FALSE(value.find("stream")->as_bool(true));
+    ASSERT_NE(value.find("stop"), nullptr);
+    ASSERT_TRUE(value.find("stop")->is_array());
+    EXPECT_EQ(value.find("stop")->array.size(), 2U);
+    EXPECT_EQ(value.find("missing"), nullptr);
+}
+
+TEST(ServerJsonTest, RejectsMalformedJson)
+{
+    std::string error;
+    EXPECT_TRUE(JsonValue::parse("", error).is_null());
+    EXPECT_FALSE(error.empty());
+    error.clear();
+    JsonValue::parse(R"({"a":})", error);
+    EXPECT_FALSE(error.empty());
+    error.clear();
+    JsonValue::parse(R"({"a":1} trailing)", error);
+    EXPECT_FALSE(error.empty());
+    error.clear();
+    JsonValue::parse(R"({"a":"\uD800"})", error);
+    EXPECT_FALSE(error.empty());
+}
+
+TEST(ServerJsonTest, DumpEscapesStrings)
+{
+    const JsonValue value = JsonValue::make_string("a\"b\nc");
+    EXPECT_EQ(value.dump(), "\"a\\\"b\\nc\"");
+}
+
+TEST(ServerHttpTest, ParsesGetAndPostRequests)
+{
+    HttpRequest parsed;
+    std::string error;
+    ASSERT_TRUE(parse_http_request(
+        "GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n", 1024, parsed,
+        error)) << error;
+    EXPECT_EQ(parsed.method, "GET");
+    EXPECT_EQ(parsed.path, "/health");
+
+    const std::string body = R"({"prompt":"hi"})";
+    const std::string raw = "POST /v1/completions?x=1 HTTP/1.1\r\n"
+                            "Content-Length: " +
+                            std::to_string(body.size()) +
+                            "\r\nContent-Type: application/json\r\n\r\n" + body;
+    ASSERT_TRUE(parse_http_request(raw, 1024, parsed, error)) << error;
+    EXPECT_EQ(parsed.path, "/v1/completions");
+    EXPECT_EQ(parsed.body, body);
+    EXPECT_EQ(parsed.headers.at("content-type"), "application/json");
+}
+
+TEST(ServerHttpTest, RejectsBadOrOversizedRequests)
+{
+    HttpRequest parsed;
+    std::string error;
+    EXPECT_FALSE(parse_http_request(
+        "POST / HTTP/1.1\r\nContent-Length: 5\r\n\r\nhello", 4, parsed,
+        error));
+    EXPECT_FALSE(error.empty());
+    error.clear();
+    EXPECT_FALSE(parse_http_request("POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n",
+                                    1024, parsed, error));
+    EXPECT_FALSE(error.empty());
+    error.clear();
+    EXPECT_FALSE(parse_http_request("NOPE / HTTP/1.1\r\n\r\n", 1024, parsed,
+                                    error));
+}
+
+TEST(ServerHttpTest, SerializesResponse)
+{
+    HttpResponse response;
+    response.status = 200;
+    response.body = "{}";
+    const std::string encoded = serialize_http_response(response);
+    EXPECT_NE(encoded.find("HTTP/1.1 200 OK"), std::string::npos);
+    EXPECT_NE(encoded.find("Content-Length: 2"), std::string::npos);
+    EXPECT_NE(encoded.find("Connection: close"), std::string::npos);
+}
+
+TEST(ServerApiTest, HealthIsOpenAndOtherRoutesRequireKey)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 32;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    ApiServer::Config config;
+    config.api_key = "secret";
+    ApiServer server(*engine, model.string(), config);
+
+    const auto health = server.handle_request(request("GET", "/health"));
+    EXPECT_EQ(health.status, 200);
+    EXPECT_NE(health.body.find("ok"), std::string::npos);
+
+    const auto models = server.handle_request(request("GET", "/v1/models"));
+    EXPECT_EQ(models.status, 401);
+
+    HttpRequest authorized = request("GET", "/v1/models");
+    authorized.headers["authorization"] = "Bearer secret";
+    const auto authorized_response = server.handle_request(authorized);
+    EXPECT_EQ(authorized_response.status, 200);
+    EXPECT_NE(authorized_response.body.find("model"), std::string::npos);
+}
+
+TEST(ServerApiTest, CompletionValidationAndGeneration)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 64;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    ApiServer server(*engine, model.string(), ApiServer::Config{});
+
+    auto response = server.handle_request(
+        request("POST", "/v1/completions", R"({"prompt":""})"));
+    EXPECT_EQ(response.status, 400);
+
+    response = server.handle_request(request(
+        "POST", "/v1/completions",
+        R"({"prompt":"a","stream":true})"));
+    EXPECT_EQ(response.status, 501);
+
+    response = server.handle_request(request(
+        "POST", "/v1/completions",
+        R"({"prompt":"a","max_tokens":1,"temperature":0})"));
+    EXPECT_EQ(response.status, 200) << response.body;
+    EXPECT_NE(response.body.find("\"choices\""), std::string::npos);
+    EXPECT_NE(response.body.find("\"usage\""), std::string::npos);
+
+    response = server.handle_request(request(
+        "POST", "/v1/chat/completions",
+        R"({"messages":[{"role":"user","content":"a"}],"max_tokens":1,"temperature":0})"));
+    EXPECT_EQ(response.status, 200) << response.body;
+    EXPECT_NE(response.body.find("assistant"), std::string::npos);
+}
+
+#if defined(_WIN32)
+namespace {
+
+std::string http_roundtrip(std::uint16_t port, const std::string& request)
+{
+    WSADATA wsa{};
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
+        return {};
+    }
+    SOCKET client = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (client == INVALID_SOCKET) {
+        WSACleanup();
+        return {};
+    }
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(port);
+    inet_pton(AF_INET, "127.0.0.1", &address.sin_addr);
+    if (connect(client, reinterpret_cast<sockaddr*>(&address),
+                sizeof(address)) == SOCKET_ERROR) {
+        closesocket(client);
+        WSACleanup();
+        return {};
+    }
+    send(client, request.data(), static_cast<int>(request.size()), 0);
+    std::string response;
+    char buffer[4096];
+    while (true) {
+        const int received = recv(client, buffer, sizeof(buffer), 0);
+        if (received <= 0) {
+            break;
+        }
+        response.append(buffer, static_cast<std::size_t>(received));
+    }
+    closesocket(client);
+    WSACleanup();
+    return response;
+}
+
+} // namespace
+
+TEST(ServerSocketTest, ServesHealthOverLoopback)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 32;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    ApiServer::Config config;
+    config.host = "127.0.0.1";
+    config.port = 0;
+    config.request_timeout_ms = 5000;
+    ApiServer server(*engine, model.string(), config);
+    std::string error;
+    ASSERT_TRUE(server.start(error)) << error;
+    const std::uint16_t port = server.port();
+    EXPECT_NE(port, 0);
+    const std::string response = http_roundtrip(
+        port, "GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    server.stop();
+    EXPECT_NE(response.find("HTTP/1.1 200 OK"), std::string::npos);
+    EXPECT_NE(response.find("\"status\":\"ok\""), std::string::npos);
+}
+#endif

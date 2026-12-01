@@ -13,6 +13,7 @@ option(NEXUS_BUILD_TESTS "Build NEXUS Runtime unit tests" ON)
 option(NEXUS_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 option(NEXUS_BUILD_CLI "Build the nexus command line tool" ON)
 option(NEXUS_BUILD_HUB "Build the NEXUS Hub GUI (Windows only)" ON)
+option(NEXUS_BUILD_SERVER "Build the local HTTP API server (Windows only)" ON)
 option(NEXUS_ENABLE_VULKAN "Build the Vulkan backend when headers and volk are available" ON)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -39,6 +40,10 @@ if(WIN32)
 endif()
 
 add_subdirectory(engine)
+
+if(NEXUS_BUILD_SERVER AND WIN32)
+    add_subdirectory(server)
+endif()
 
 if(NEXUS_BUILD_CLI)
     add_subdirectory(cli)
