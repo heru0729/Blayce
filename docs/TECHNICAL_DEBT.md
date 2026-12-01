@@ -6,7 +6,7 @@ Priority: P0 release-blocking, P1 important, P2 planned, P3 low.
 | ID | Priority | Item | Impact | Plan |
 |---|---|---|---|---|
 | TD-01 | P0 | No ASAN/UBSAN/Valgrind | Memory safety unproven | Install clang/MSVC or Linux sanitizer CI |
-| TD-02 | P0 | Vulkan KV flat preallocation | Excess VRAM on short contexts | Design page table + device-local page pool; shader changes |
+| TD-02 | P1 | Vulkan KV page release/long soak | Pages are retained for reuse until Engine destruction; driver-level release and long soak missing | Add explicit trim and soak tests |
 | TD-03 | P0 | No multi-GPU execution | Phase 15 only planning | Requires 2+ GPUs and device selection refactor |
 | TD-04 | P0 | No distributed P2P | Phase 20 foundation only | Pairing, TLS, discovery, scheduler |
 | TD-05 | P1 | Hub `main.cpp` monolith | Review/test difficulty | Extract theme/layout/controllers |

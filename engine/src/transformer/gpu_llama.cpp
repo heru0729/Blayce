@@ -252,11 +252,14 @@ struct GpuLlama::Impl {
     bool has_output_head = false;
     bool kv_paged = false;
     bool kv_paging_requested = true;
+    bool kv_reuse_enabled = false;
     std::uint32_t kv_requested_page_size = 128;
     std::uint32_t kv_page_size = 0;
     std::uint32_t kv_max_pages = 0;
     std::uint32_t kv_capacity_pages = 0;
     std::uint32_t kv_pages_used = 0;
+    std::uint64_t kv_page_allocations = 0;
+    std::uint64_t kv_page_reuses = 0;
     std::vector<std::uint32_t> kv_free_pages;
 
     ~Impl() { destroy(); }
@@ -1120,6 +1123,9 @@ bool GpuLlama::Impl::create_kv_cache(std::string& error)
         for (std::uint32_t page = 0; page < kv_capacity_pages; ++page) {
             kv_free_pages.push_back(page);
         }
+        kv_page_allocations = kv_capacity_pages;
+        kv_page_reuses = 0;
+        kv_reuse_enabled = false;
         if (!create_buffer(
                 kv_page_table,
                 VkDeviceSize(kv_max_pages) * sizeof(std::uint32_t),
@@ -1151,6 +1157,8 @@ bool GpuLlama::Impl::create_kv_cache(std::string& error)
     info.kv_page_size = kv_page_size;
     info.kv_pages_allocated = kv_capacity_pages;
     info.kv_pages_used = kv_pages_used;
+    info.kv_page_allocations = kv_page_allocations;
+    info.kv_page_reuses = kv_page_reuses;
     return true;
 }
 
@@ -1243,11 +1251,13 @@ bool GpuLlama::Impl::grow_kv_cache(std::string& error)
     for (std::uint32_t page = old_capacity; page < new_capacity; ++page) {
         kv_free_pages.push_back(page);
     }
+    kv_page_allocations += new_capacity - old_capacity;
     kv_capacity_pages = new_capacity;
     info.kv_cache_bytes =
         VkDeviceSize(new_capacity) * kv_page_size * kv_dim * sizeof(float) *
         layer_count * 2;
     info.kv_pages_allocated = new_capacity;
+    info.kv_page_allocations = kv_page_allocations;
     return true;
 }
 
@@ -1265,14 +1275,21 @@ bool GpuLlama::Impl::ensure_kv_page(std::uint32_t position, std::string& error)
     if (table[logical] != 0xFFFFFFFFU) {
         return true;
     }
-    if (kv_free_pages.empty() && !grow_kv_cache(error)) {
+    const bool had_free_page = !kv_free_pages.empty();
+    if (!had_free_page && !grow_kv_cache(error)) {
         return false;
     }
     const std::uint32_t physical_page = kv_free_pages.back();
     kv_free_pages.pop_back();
+    if (had_free_page) {
+        if (kv_reuse_enabled) {
+            ++kv_page_reuses;
+        }
+    }
     table[logical] = physical_page;
     ++kv_pages_used;
     info.kv_pages_used = kv_pages_used;
+    info.kv_page_reuses = kv_page_reuses;
     return true;
 }
 
@@ -1288,6 +1305,7 @@ void GpuLlama::Impl::reset_kv_cache() noexcept
             table[logical] = 0xFFFFFFFFU;
         }
     }
+    kv_reuse_enabled = kv_reuse_enabled || kv_pages_used > 0;
     kv_pages_used = 0;
     info.kv_pages_used = 0;
 }

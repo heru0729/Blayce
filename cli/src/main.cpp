@@ -116,6 +116,8 @@ int print_usage()
         << "                               --kv-page-size N (KV positions per page, default 16)\n"
         << "                               --gpu-kv-paging 0|1 (Vulkan paged KV, default 1)\n"
         << "                               --gpu-kv-page-size N (Vulkan KV page size, default 128)\n"
+        << "                               --vram-budget-mib N (cap Vulkan placement)\n"
+        << "                               --ram-budget-mib N (record RAM budget)\n"
         << "  benchmark <file.gguf> [options]\n"
         << "                               Measure load, TTFT, prompt/generation speed, RAM, CPU\n"
         << "  hardware                     Show real CPU and memory information\n"
@@ -774,6 +776,12 @@ int generate_command(int argc, char** argv)
         } else if (option == "--gpu-kv-page-size") {
             engine_options.gpu_kv_page_size =
                 static_cast<std::uint32_t>(std::stoul(require_value("--gpu-kv-page-size")));
+        } else if (option == "--vram-budget-mib") {
+            engine_options.memory_budget.vram_bytes =
+                std::stoull(require_value("--vram-budget-mib")) * 1024ULL * 1024ULL;
+        } else if (option == "--ram-budget-mib") {
+            engine_options.memory_budget.ram_bytes =
+                std::stoull(require_value("--ram-budget-mib")) * 1024ULL * 1024ULL;
         } else if (option == "--temperature") {
             config.sampling.temperature =
                 std::stof(require_value("--temperature"));
@@ -835,7 +843,7 @@ int generate_command(int argc, char** argv)
                   << " | layers: " << info.gpu_layers << "/" << info.layer_count
                   << " | GPU weights: " << human_bytes(info.gpu_weight_bytes)
                   << " | GPU KV: " << human_bytes(info.gpu_kv_cache_bytes)
-                  << (info.gpu_kv_paged ? " (paged " + std::to_string(info.gpu_kv_page_size) + " pos/page, " + std::to_string(info.gpu_kv_pages_used) + "/" + std::to_string(info.gpu_kv_pages_allocated) + " pages)" : " (flat)")
+                  << (info.gpu_kv_paged ? " (paged " + std::to_string(info.gpu_kv_page_size) + " pos/page, " + std::to_string(info.gpu_kv_pages_used) + "/" + std::to_string(info.gpu_kv_pages_allocated) + " pages, alloc " + std::to_string(info.gpu_kv_page_allocations) + ", reuse " + std::to_string(info.gpu_kv_page_reuses) + ")" : " (flat)")
                   << '\n';
     }
 
@@ -940,6 +948,12 @@ int benchmark_command(int argc, char** argv)
         } else if (option == "--gpu-kv-page-size") {
             engine_options.gpu_kv_page_size =
                 static_cast<std::uint32_t>(std::stoul(require_value("--gpu-kv-page-size")));
+        } else if (option == "--vram-budget-mib") {
+            engine_options.memory_budget.vram_bytes =
+                std::stoull(require_value("--vram-budget-mib")) * 1024ULL * 1024ULL;
+        } else if (option == "--ram-budget-mib") {
+            engine_options.memory_budget.ram_bytes =
+                std::stoull(require_value("--ram-budget-mib")) * 1024ULL * 1024ULL;
         } else {
             std::cerr << "Unknown benchmark option: " << option << '\n';
             return 2;
@@ -996,7 +1010,7 @@ int benchmark_command(int argc, char** argv)
                   << " | layers: " << info.gpu_layers << "/" << info.layer_count
                   << " | GPU weights: " << human_bytes(info.gpu_weight_bytes)
                   << " | GPU KV: " << human_bytes(info.gpu_kv_cache_bytes)
-                  << (info.gpu_kv_paged ? " (paged " + std::to_string(info.gpu_kv_page_size) + " pos/page, " + std::to_string(info.gpu_kv_pages_used) + "/" + std::to_string(info.gpu_kv_pages_allocated) + " pages)" : " (flat)")
+                  << (info.gpu_kv_paged ? " (paged " + std::to_string(info.gpu_kv_page_size) + " pos/page, " + std::to_string(info.gpu_kv_pages_used) + "/" + std::to_string(info.gpu_kv_pages_allocated) + " pages, alloc " + std::to_string(info.gpu_kv_page_allocations) + ", reuse " + std::to_string(info.gpu_kv_page_reuses) + ")" : " (flat)")
                   << '\n';
     }
     std::cout << "prompt: \"" << prompt << "\"\n"

@@ -19,7 +19,7 @@ cross-vendor claim is made.
 | Phase | Status | Summary |
 |---|---|---|
 | 15 Multi-GPU | PARTIAL | real device metadata/enumeration; pipeline/tensor/hybrid planning + tests; **no multi-device execution** |
-| 16 Performance/Memory | PARTIAL | process memory diagnostics, GPU allocation accounting fix, measurements; **Vulkan KV paging/budget manager not done** |
+| 16 Performance/Memory | PARTIAL | paged Vulkan KV + accounting + memory diagnostics; no process-wide GPU reservation/long soak |
 | 17 Cross-platform/Model | PARTIAL | richer Vulkan capabilities; Windows x64 only validated; no GPT-2/Qwen/Gemma |
 | 18 Security/QA/Maintainability | PARTIAL | API server hardening, fuzz smoke, CI workflow; **no ASAN/Valgrind, CI not run** |
 | 19 Hub UI/UX | PARTIAL | dark theme + sidebar + UI generation; no Markdown/component library/dialog automation |

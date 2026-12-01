@@ -23,6 +23,8 @@ struct GpuLlamaInfo {
     std::uint32_t kv_page_size = 0;
     std::uint32_t kv_pages_allocated = 0;
     std::uint32_t kv_pages_used = 0;
+    std::uint64_t kv_page_allocations = 0;
+    std::uint64_t kv_page_reuses = 0;
     // Host <-> device traffic for token/prefill data (weights excluded).
     std::uint64_t uploaded_bytes = 0;
     std::uint64_t downloaded_bytes = 0;

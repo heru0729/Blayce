@@ -270,6 +270,7 @@ TEST(TinyLlamaGpuTest, PagedKvGrowsAndMatchesFlatOnVulkan)
     const auto second = paged->generate(prompt, config);
     EXPECT_EQ(second.token_ids, actual.token_ids);
     EXPECT_EQ(paged->info().gpu_kv_pages_allocated, allocated);
+    EXPECT_GT(paged->info().gpu_kv_page_reuses, 0U);
 }
 
 TEST(TinyLlamaGpuTest, GreedySamplingMatchesCpuTokenStream)

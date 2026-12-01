@@ -344,6 +344,10 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
                 device.device_local_memory_bytes > reserve
                     ? device.device_local_memory_bytes - reserve
                     : 0;
+            const std::uint64_t budgeted_usable =
+                options.memory_budget.vram_bytes == 0
+                    ? usable
+                    : std::min(usable, options.memory_budget.vram_bytes);
             const std::uint64_t kv_per_layer =
                 static_cast<std::uint64_t>(2) * context *
                 config.head_count_kv * config.head_dim * sizeof(float);
@@ -359,11 +363,11 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
 
             std::uint32_t selected_layers = 0;
             bool include_head = false;
-            if (full_need <= usable) {
+            if (full_need <= budgeted_usable) {
                 selected_layers = config.layer_count;
                 include_head = true;
-            } else if (per_layer != 0 && usable >= per_layer) {
-                const std::uint64_t fit = usable / per_layer;
+            } else if (per_layer != 0 && budgeted_usable >= per_layer) {
+                const std::uint64_t fit = budgeted_usable / per_layer;
                 selected_layers = static_cast<std::uint32_t>(
                     std::min<std::uint64_t>(fit, config.layer_count - 1));
                 include_head = false;
@@ -372,7 +376,7 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
                 selected_layers = std::min(options.gpu_layers,
                                            config.layer_count);
                 include_head =
-                    selected_layers == config.layer_count && full_need <= usable;
+                    selected_layers == config.layer_count && full_need <= budgeted_usable;
                 if (!include_head && selected_layers == config.layer_count) {
                     --selected_layers;
                 }
@@ -381,8 +385,8 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
                         detail::GpuLlama::estimate_layer_bytes(
                             *impl.model, 0, selected_layers) +
                         kv_per_layer * selected_layers;
-                    if (need > usable) {
-                        const std::uint64_t fit = usable / per_layer;
+                    if (need > budgeted_usable) {
+                        const std::uint64_t fit = budgeted_usable / per_layer;
                         selected_layers = static_cast<std::uint32_t>(
                             std::min<std::uint64_t>(
                                 fit, std::max<std::uint32_t>(selected_layers - 1, 0)));
@@ -429,6 +433,10 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
                     impl.info.gpu_kv_pages_allocated =
                         impl.gpu->info().kv_pages_allocated;
                     impl.info.gpu_kv_pages_used = impl.gpu->info().kv_pages_used;
+                    impl.info.gpu_kv_page_allocations =
+                        impl.gpu->info().kv_page_allocations;
+                    impl.info.gpu_kv_page_reuses =
+                        impl.gpu->info().kv_page_reuses;
                     impl.info.gpu_uploaded_bytes =
                         impl.gpu->info().uploaded_bytes;
                     impl.info.gpu_downloaded_bytes =
@@ -509,6 +517,10 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
         (impl.gpu_layers == 0 || impl.gpu_has_head)
             ? impl.prefill_batch_size
             : 0;
+    impl.info.memory_budget_ram_bytes = options.memory_budget.ram_bytes;
+    impl.info.memory_budget_vram_bytes = options.memory_budget.vram_bytes;
+    impl.info.memory_budget_shared_gpu_bytes =
+        options.memory_budget.shared_gpu_bytes;
     impl.info.add_bos = impl.add_bos;
     impl.info.load_time_ms = elapsed_ms(load_start, Clock::now());
 
@@ -837,6 +849,10 @@ GenerationResult Engine::generate(std::string_view prompt,
         impl_->info.gpu_kv_pages_allocated =
             impl_->gpu->info().kv_pages_allocated;
         impl_->info.gpu_kv_pages_used = impl_->gpu->info().kv_pages_used;
+        impl_->info.gpu_kv_page_allocations =
+            impl_->gpu->info().kv_page_allocations;
+        impl_->info.gpu_kv_page_reuses =
+            impl_->gpu->info().kv_page_reuses;
     }
 #endif
     return result;

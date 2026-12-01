@@ -40,8 +40,9 @@ not the same as private RAM. GPU dedicated and shared memory come from Windows
 | ~1025-token prompt | 1.00 GiB | **512.00 MiB** | 16 / 9 |
 
 Paged outputs matched flat outputs for TinyLlama and Mistral greedy tests,
-including page sizes 64/128/256 and a second-generation reuse check. Paged KV
-uses a 4–16 page geometric growth policy; page-table overhead is small.
+including page sizes 64/128/256 and a second-generation reuse check. Page
+counters are exposed through `EngineInfo` and the benchmark GPU line; a second
+generation reuses the free list and keeps the same allocated page count.
 
 Measured performance (TinyLlama / Mistral, 64 generated tokens, context 4096):
 
@@ -100,6 +101,19 @@ is still required.
   copies were observed.
 - Native Hub transcript/history buffers are unbounded but were small in these
   tests; long-chat retention remains a risk.
+
+## VRAM budget cap
+
+`EngineOptions::memory_budget.vram_bytes` (CLI `--vram-budget-mib`) caps the
+usable device-local budget before placement. Measured on TinyLlama context 512:
+
+| Budget | Result |
+|---:|---|
+| 100 MiB | 3/22 layers on GPU (hybrid), 76.85 MiB weights + 3 MiB KV |
+| 10 MiB | automatic falls back to CPU; explicit Vulkan fails with "VRAM cannot hold one layer" |
+
+`ram_bytes` is recorded in `EngineInfo` but is **not enforced**. Shared GPU
+memory is not portable to query and is not budgeted yet.
 
 ## Not implemented
 

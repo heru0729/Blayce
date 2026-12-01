@@ -21,9 +21,17 @@
   COMPATIBILITY, SECURITY_AUDIT, MAINTAINABILITY, CI_CD,
   DISTRIBUTED_INFERENCE, RELEASE_READINESS, TECHNICAL_DEBT; ADRs.
 
+### Added
+- Paged Vulkan KV cache with page table, geometric growth, reuse, paged
+  Flash Attention and batched Flash Attention shaders, and flat fallback.
+  `EngineOptions::gpu_kv_paging` / `gpu_kv_page_size`; `--gpu-kv-paging` /
+  `--gpu-kv-page-size`.
+- VRAM budget cap (`MemoryBudgetOptions::vram_bytes`, `--vram-budget-mib`);
+  RAM budget is recorded but not enforced.
+
 ### Fixed
-- GPU buffer accounting now uses actual `VkMemoryRequirements::size` for both
-  add and subtract (GpuLlama and VulkanCompute).
+- GPU buffer accounting uses actual `VkMemoryRequirements::size` for both add
+  and subtract (GpuLlama and VulkanCompute).
 - `EngineInfo.gpu_allocated_bytes` refreshed after generation.
 - Multi-GPU planner overflow/zero-byte edge cases and missing hybrid/tensor
   totals.

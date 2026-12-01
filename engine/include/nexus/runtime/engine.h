@@ -33,6 +33,14 @@ enum class BackendPreference {
 
 std::string_view to_string(BackendPreference preference) noexcept;
 
+struct MemoryBudgetOptions {
+    // 0 = no explicit limit / use detected hardware.
+    std::uint64_t ram_bytes = 0;
+    std::uint64_t vram_bytes = 0;
+    // Shared GPU memory is not portable to query; 0 means unmanaged/unknown.
+    std::uint64_t shared_gpu_bytes = 0;
+};
+
 struct EngineOptions {
     std::size_t threads = 0;          // 0 = detected logical cores
     std::uint32_t context_length = 0; // 0 = model metadata value
@@ -54,6 +62,7 @@ struct EngineOptions {
     // the GPU uses the flat preallocated KV cache.
     bool gpu_kv_paging = true;
     std::uint32_t gpu_kv_page_size = 128;
+    MemoryBudgetOptions memory_budget;
 };
 
 struct EngineInfo {
@@ -97,10 +106,15 @@ struct EngineInfo {
     std::uint64_t gpu_weight_bytes = 0;
     std::uint64_t gpu_kv_cache_bytes = 0;
     std::uint64_t gpu_allocated_bytes = 0;
+    std::uint64_t memory_budget_ram_bytes = 0;
+    std::uint64_t memory_budget_vram_bytes = 0;
+    std::uint64_t memory_budget_shared_gpu_bytes = 0;
     bool gpu_kv_paged = false;
     std::uint32_t gpu_kv_page_size = 0;
     std::uint32_t gpu_kv_pages_allocated = 0;
     std::uint32_t gpu_kv_pages_used = 0;
+    std::uint64_t gpu_kv_page_allocations = 0;
+    std::uint64_t gpu_kv_page_reuses = 0;
     std::uint64_t gpu_uploaded_bytes = 0;
     std::uint64_t gpu_downloaded_bytes = 0;
 };

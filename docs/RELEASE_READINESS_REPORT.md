@@ -16,7 +16,7 @@ implemented. No new release tag was created for this branch.
 | Phase | Status | Evidence / gap |
 |---|---|---|
 | 15 Multi-GPU | PARTIAL | detection + planning + 10 unit tests; no multi-device execution; one GPU |
-| 16 Performance/Memory | PARTIAL | diagnostics, accounting fix, measurements; no Vulkan KV paging; no budget manager integration |
+| 16 Performance/Memory | PARTIAL | paged Vulkan KV, GPU accounting, memory diagnostics, VRAM budget cap; no process-wide reservation/long soak |
 | 17 Cross-platform/compat | PARTIAL | Windows x64 only validated; no GPT-2/Qwen/Gemma; no Linux/ARM validation |
 | 18 Security/QA | PARTIAL | build/tests/fuzz smoke/CI workflow; no ASAN/Valgrind; CI not run |
 | 19 Hub UI/UX | PARTIAL | dark theme + sidebar + generation; no Markdown/component library/UI dialog automation |
@@ -40,7 +40,7 @@ Actual gtest counts; CTest's "passed" summary counts skips as passed.
 | No critical known bug | RC.3 top-p bug fixed in RC.4; development branch not fully audited |
 | Major regression tests PASS | Yes on this machine |
 | Exact test/skip counts reported | Yes in this report |
-| Memory issues resolved | No — Vulkan KV paging and reservation not done |
+| Memory issues resolved | Partial - paged Vulkan KV + VRAM budget cap added; process-wide reservation/driver page release missing |
 | Major leaks verified | No — no ASAN/Valgrind |
 | Hub UI major functions work | Chat/settings/nav verified; import/delete dialogs not automated |
 | CPU/Vulkan inference | Yes on AMD hardware |
@@ -65,7 +65,7 @@ Everything else is unsupported/unvalidated.
 
 ## Next gates
 
-1. Implement Vulkan KV paging and a process-wide GPU budget manager.
+1. Implement a process-wide GPU reservation manager and long-duration KV paging soak.
 2. Add real multi-GPU execution only with hardware; keep planning labeled
    simulation until then.
 3. Add GPT-2 BPE/Qwen/Gemma support with model-level validation.
