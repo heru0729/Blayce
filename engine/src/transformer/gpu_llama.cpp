@@ -51,6 +51,8 @@ struct GpuBuffer {
     VkBuffer buffer = VK_NULL_HANDLE;
     VkDeviceMemory memory = VK_NULL_HANDLE;
     VkDeviceSize size = 0;
+    // Actual vkAllocateMemory size (may exceed size due to alignment).
+    VkDeviceSize allocation_bytes = 0;
     bool host_visible = false;
     void* mapped = nullptr;
 };
@@ -445,6 +447,7 @@ bool GpuLlama::Impl::create_buffer(GpuBuffer& result, VkDeviceSize size,
         return false;
     }
     result.size = size;
+    result.allocation_bytes = requirements.size;
     result.host_visible = host_visible;
     if (host_visible) {
         vk = vkMapMemory(device, result.memory, 0, VK_WHOLE_SIZE, 0,
@@ -473,8 +476,9 @@ void GpuLlama::Impl::destroy_buffer(GpuBuffer& buffer)
     if (buffer.memory != VK_NULL_HANDLE) {
         vkFreeMemory(device, buffer.memory, nullptr);
     }
-    if (buffer.size != 0 && info.allocated_bytes >= buffer.size) {
-        info.allocated_bytes -= buffer.size;
+    if (buffer.allocation_bytes != 0 &&
+        info.allocated_bytes >= buffer.allocation_bytes) {
+        info.allocated_bytes -= buffer.allocation_bytes;
     }
     buffer = GpuBuffer{};
 }

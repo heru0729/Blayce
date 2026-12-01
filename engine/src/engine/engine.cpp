@@ -268,6 +268,12 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
     auto engine = std::unique_ptr<Engine>(new Engine());
     auto& impl = *engine->impl_;
 
+#if !defined(NEXUS_HAS_VULKAN)
+    if (options.backend == BackendPreference::vulkan) {
+        fail(ErrorCode::backend_unavailable,
+             "Vulkan was requested but this build has no Vulkan backend");
+    }
+#endif
     impl.gguf = GgufModel::open(model_path);
     impl.backend = std::make_unique<CpuBackend>(options.threads);
     impl.tokenizer = create_tokenizer(*impl.gguf);
@@ -812,6 +818,7 @@ GenerationResult Engine::generate(std::string_view prompt,
     if (impl_->gpu) {
         impl_->info.gpu_uploaded_bytes = impl_->gpu->info().uploaded_bytes;
         impl_->info.gpu_downloaded_bytes = impl_->gpu->info().downloaded_bytes;
+        impl_->info.gpu_allocated_bytes = impl_->gpu->info().allocated_bytes;
     }
 #endif
     return result;

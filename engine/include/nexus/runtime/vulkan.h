@@ -12,7 +12,16 @@ struct VulkanDeviceInfo {
     std::string driver;
     std::string error;
     std::uint32_t api_version = 0;
+    std::uint32_t vendor_id = 0;
+    std::uint32_t device_id = 0;
+    std::uint32_t driver_version = 0;
+    std::string device_type; // "discrete", "integrated", "virtual", ...
     std::uint64_t device_local_memory_bytes = 0;
+    std::uint64_t max_storage_buffer_range_bytes = 0;
+    std::uint32_t max_compute_shared_memory_bytes = 0;
+    std::uint32_t max_compute_workgroup_invocations = 0;
+    std::uint32_t memory_heap_count = 0;
+    std::uint32_t queue_family_count = 0;
     bool compute_queue = false;
 };
 

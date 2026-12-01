@@ -18,6 +18,11 @@ MemoryInfo query_memory_info() noexcept;
 struct ProcessMemoryInfo {
     std::uint64_t working_set_bytes = 0;
     std::uint64_t peak_working_set_bytes = 0;
+    // Private commit and total commit as reported by the OS. Unsupported
+    // platforms leave these zero.
+    std::uint64_t private_bytes = 0;
+    std::uint64_t commit_bytes = 0;
+    std::uint64_t page_fault_count = 0;
 };
 
 struct ProcessCpuTime {

@@ -4,6 +4,7 @@
 #include "nexus/runtime/engine.h"
 #include "nexus/runtime/error.h"
 #include "nexus/runtime/gguf.h"
+#include "nexus/runtime/multi_gpu.h"
 #include "nexus/runtime/ops.h"
 #include "nexus/runtime/registry.h"
 #include "nexus/runtime/system.h"
@@ -102,6 +103,7 @@ int print_usage()
         << "  runtime info                 Show runtime version, CPU features and capabilities\n"
         << "  runtime selftest [--threads N]\n"
         << "                               Run real tensor-op correctness and throughput test\n"
+        << "  runtime memory               Show process and system memory counters\n"
         << "  models list [directory]      Inspect GGUF files in a directory\n"
         << "  models import <file> [dir]   Copy a GGUF file into the models directory\n"
         << "  models info <file.gguf> [--tensors]\n"
@@ -116,6 +118,7 @@ int print_usage()
         << "                               Measure load, TTFT, prompt/generation speed, RAM, CPU\n"
         << "  hardware                     Show real CPU and memory information\n"
         << "  gpu info                     Show Vulkan device and compute status\n"
+        << "  gpu plan [options]           Simulate multi-GPU layer/tensor placement\n"
         << "  gpu selftest                 Run a real GPU matrix multiply against CPU\n"
         << "  gpu benchmark [options]      Measure GPU matmul time (--size N --runs N)\n"
         << "  backend list                 Show compiled/available inference backends\n"
@@ -218,6 +221,24 @@ void print_hardware()
     std::cout << "CPU temperature: unavailable (no supported sensor API wired).\n";
 }
 
+void print_process_memory()
+{
+    const MemoryInfo system = query_memory_info();
+    const ProcessMemoryInfo process = query_process_memory();
+    std::cout << "system RAM total/available: "
+              << human_bytes(system.total_physical_bytes) << " / "
+              << human_bytes(system.available_physical_bytes) << '\n'
+              << "process working set: "
+              << human_bytes(process.working_set_bytes) << '\n'
+              << "process peak working set: "
+              << human_bytes(process.peak_working_set_bytes) << '\n'
+              << "process private bytes: "
+              << human_bytes(process.private_bytes) << '\n'
+              << "process commit: " << human_bytes(process.commit_bytes)
+              << '\n'
+              << "process page faults: " << process.page_fault_count << '\n';
+}
+
 void print_gpu_info()
 {
     const VulkanDeviceInfo device = query_preferred_vulkan_device();
@@ -243,6 +264,22 @@ void print_gpu_info()
               << "  GPU inference: full/hybrid through Engine (--backend vulkan)\n";
     if (device.available) {
         std::cout << "  Enumerated device: " << device.name << '\n';
+    }
+    const std::vector<VulkanDeviceInfo> devices = enumerate_vulkan_devices();
+    std::cout << "  Vulkan devices: " << devices.size() << '\n';
+    for (std::size_t i = 0; i < devices.size(); ++i) {
+        const auto& entry = devices[i];
+        const std::uint32_t device_major = entry.api_version >> 22U;
+        const std::uint32_t device_minor = (entry.api_version >> 12U) & 0x3FFU;
+        std::cout << "    [" << i << "] " << entry.name << " | "
+                  << entry.device_type << " | vendor=0x" << std::hex
+                  << entry.vendor_id << std::dec << " device=0x" << std::hex
+                  << entry.device_id << std::dec << " | Vulkan "
+                  << device_major << '.' << device_minor << " | VRAM "
+                  << human_bytes(entry.device_local_memory_bytes)
+                  << " | queues " << entry.queue_family_count
+                  << " | compute " << (entry.compute_queue ? "yes" : "no")
+                  << '\n';
     }
 }
 
@@ -411,16 +448,77 @@ int gpu_benchmark(int argc, char** argv)
     return 0;
 }
 
+int gpu_plan(int argc, char** argv)
+{
+    std::uint32_t layers = 32;
+    double layer_mib = 128.0;
+    double kv_mib = 32.0;
+    double reserve_mib = 512.0;
+    for (int i = 0; i < argc; ++i) {
+        const std::string option = argv[i];
+        auto value = [&]() -> std::string {
+            if (i + 1 >= argc) {
+                throw std::runtime_error("missing value for " + option);
+            }
+            return argv[++i];
+        };
+        if (option == "--layers") {
+            layers = static_cast<std::uint32_t>(std::stoul(value()));
+        } else if (option == "--layer-mib") {
+            layer_mib = std::stod(value());
+        } else if (option == "--kv-mib") {
+            kv_mib = std::stod(value());
+        } else if (option == "--reserve-mib") {
+            reserve_mib = std::stod(value());
+        } else {
+            throw std::runtime_error("unknown gpu plan option " + option);
+        }
+    }
+    if (layers == 0 || layer_mib <= 0.0 || kv_mib < 0.0 ||
+        reserve_mib < 0.0) {
+        std::cerr << "gpu plan values must be positive\n";
+        return 2;
+    }
+    const std::uint64_t mib = 1024ULL * 1024ULL;
+    std::vector<std::uint64_t> layer_bytes(layers,
+                                          static_cast<std::uint64_t>(
+                                              layer_mib * mib));
+    const auto devices = enumerate_vulkan_devices();
+    const auto pipeline = plan_pipeline_parallelism(
+        devices, layer_bytes, static_cast<std::uint64_t>(kv_mib * mib),
+        static_cast<std::uint64_t>(reserve_mib * mib));
+    const auto tensor = plan_tensor_parallelism(
+        devices, layer_bytes, static_cast<std::uint64_t>(kv_mib * mib),
+        static_cast<std::uint64_t>(reserve_mib * mib));
+    const auto hybrid = plan_hybrid(
+        devices, layer_bytes, static_cast<std::uint64_t>(kv_mib * mib),
+        static_cast<std::uint64_t>(reserve_mib * mib),
+        query_memory_info().available_physical_bytes);
+    std::cout << "NEXUS multi-GPU placement plan (simulation; no multi-device execution)\n"
+              << "  layers=" << layers << " layer_mib=" << layer_mib
+              << " kv_mib=" << kv_mib << " reserve_mib=" << reserve_mib
+              << '\n'
+              << "  detected devices=" << devices.size() << '\n'
+              << "  pipeline: " << describe_plan(pipeline) << '\n'
+              << "  tensor:   " << describe_plan(tensor) << '\n'
+              << "  hybrid:   " << describe_plan(hybrid) << '\n'
+              << "  note: only placement arithmetic is simulated; inference uses one GPU today.\n";
+    return 0;
+}
+
 int gpu_command(int argc, char** argv)
 {
     if (argc < 1) {
-        std::cerr << "gpu requires a subcommand: info, selftest, benchmark\n";
+        std::cerr << "gpu requires a subcommand: info, plan, selftest, benchmark\n";
         return 2;
     }
     const std::string subcommand = argv[0];
     if (subcommand == "info") {
         print_gpu_info();
         return 0;
+    }
+    if (subcommand == "plan") {
+        return gpu_plan(argc - 1, argv + 1);
     }
     if (subcommand == "selftest") {
         return gpu_selftest();
@@ -921,6 +1019,10 @@ int benchmark_command(int argc, char** argv)
               << human_bytes(memory_after.working_set_bytes) << '\n'
               << "process peak working set: "
               << human_bytes(memory_after.peak_working_set_bytes) << '\n'
+              << "process private/commit: "
+              << human_bytes(memory_after.private_bytes) << " / "
+              << human_bytes(memory_after.commit_bytes) << '\n'
+              << "process page faults: " << memory_after.page_fault_count << '\n'
               << "system RAM total/available: "
               << human_bytes(system_memory.total_physical_bytes) << " / "
               << human_bytes(system_memory.available_physical_bytes) << '\n'
@@ -1111,6 +1213,10 @@ int run(int argc, char** argv)
                 }
             }
             return runtime_selftest(threads);
+        }
+        if (subcommand == "memory") {
+            print_process_memory();
+            return 0;
         }
     }
 

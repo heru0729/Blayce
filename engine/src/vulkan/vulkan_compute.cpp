@@ -101,6 +101,7 @@ struct Buffer {
     VkBuffer buffer = VK_NULL_HANDLE;
     VkDeviceMemory memory = VK_NULL_HANDLE;
     VkDeviceSize size = 0;
+    VkDeviceSize allocation_bytes = 0;
     void* mapped = nullptr;
 };
 
@@ -407,10 +408,11 @@ struct VulkanCompute::Impl {
         if (buffer.memory != VK_NULL_HANDLE) {
             vkFreeMemory(device, buffer.memory, nullptr);
         }
-        if (buffer.size != 0 && info.allocated_bytes >= buffer.size) {
-            info.allocated_bytes -= buffer.size;
+        if (buffer.allocation_bytes != 0 &&
+            info.allocated_bytes >= buffer.allocation_bytes) {
+            info.allocated_bytes -= buffer.allocation_bytes;
         }
-        if (buffer.size != 0 && info.allocation_count != 0) {
+        if (buffer.allocation_bytes != 0 && info.allocation_count != 0) {
             --info.allocation_count;
         }
         buffer = Buffer{};
@@ -469,6 +471,7 @@ struct VulkanCompute::Impl {
             return false;
         }
         target.size = size;
+        target.allocation_bytes = requirements.size;
         info.allocated_bytes += requirements.size;
         ++info.allocation_count;
         return true;

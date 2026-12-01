@@ -94,6 +94,17 @@ std::string vendor_name(std::uint32_t vendor)
     }
 }
 
+std::string device_type_name(VkPhysicalDeviceType type)
+{
+    switch (type) {
+    case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU: return "discrete";
+    case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU: return "integrated";
+    case VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU: return "virtual";
+    case VK_PHYSICAL_DEVICE_TYPE_CPU: return "cpu";
+    default: return "other";
+    }
+}
+
 struct InstanceHandle {
     VkInstance instance = VK_NULL_HANDLE;
     PFN_vkDestroyInstance destroy = nullptr;
@@ -176,11 +187,24 @@ VulkanDeviceInfo query_device(const VkPhysicalDevice device,
     result.available = true;
     result.name = properties.deviceName;
     result.api_version = properties.apiVersion;
+    result.vendor_id = properties.vendorID;
+    result.device_id = properties.deviceID;
+    result.driver_version = properties.driverVersion;
+    result.device_type = device_type_name(properties.deviceType);
+    result.max_storage_buffer_range_bytes =
+        properties.limits.maxStorageBufferRange;
+    result.max_compute_shared_memory_bytes =
+        properties.limits.maxComputeSharedMemorySize;
+    result.max_compute_workgroup_invocations =
+        properties.limits.maxComputeWorkGroupInvocations;
+    result.memory_heap_count = 0;
+    result.queue_family_count = 0;
     result.driver = vendor_name(properties.vendorID) + " device 0x" +
                     std::to_string(properties.deviceID);
 
     VkPhysicalDeviceMemoryProperties memory{};
     handle.get_memory(device, &memory);
+    result.memory_heap_count = memory.memoryHeapCount;
     for (std::uint32_t i = 0; i < memory.memoryHeapCount; ++i) {
         if ((memory.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0) {
             result.device_local_memory_bytes += memory.memoryHeaps[i].size;
@@ -189,6 +213,7 @@ VulkanDeviceInfo query_device(const VkPhysicalDevice device,
 
     std::uint32_t queue_count = 0;
     handle.get_queues(device, &queue_count, nullptr);
+    result.queue_family_count = queue_count;
     std::vector<VkQueueFamilyProperties> queues(queue_count);
     if (queue_count != 0) {
         handle.get_queues(device, &queue_count, queues.data());

@@ -22,10 +22,17 @@ add_executable(nexus_runtime_tests
     test_benchmark.cpp
     test_chat_template.cpp
     test_prefill.cpp
+    test_multi_gpu.cpp
+    test_fuzz_smoke.cpp
 )
 
 if(TARGET nexus_volk)
     target_sources(nexus_runtime_tests PRIVATE test_gpu_sampling.cpp)
+endif()
+
+if(TARGET nexus_api)
+    target_sources(nexus_runtime_tests PRIVATE test_api_server.cpp)
+    target_link_libraries(nexus_runtime_tests PRIVATE nexus_api ws2_32)
 endif()
 
 target_link_libraries(nexus_runtime_tests

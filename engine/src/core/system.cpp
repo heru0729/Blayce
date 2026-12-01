@@ -62,6 +62,9 @@ ProcessMemoryInfo query_process_memory() noexcept
                              sizeof(counters))) {
         info.working_set_bytes = counters.WorkingSetSize;
         info.peak_working_set_bytes = counters.PeakWorkingSetSize;
+        info.private_bytes = counters.PrivateUsage;
+        info.commit_bytes = counters.PagefileUsage;
+        info.page_fault_count = counters.PageFaultCount;
     }
 #endif
     return info;
