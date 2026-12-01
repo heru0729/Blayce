@@ -110,7 +110,7 @@ int print_usage()
         << "                               Open every tensor read-only and validate storage\n"
         << "  generate <file.gguf> --prompt TEXT [options]\n"
         << "                               Generate text (--chat/--system/--chat-template)\n"
-        << "                               --prefill-batch N (0=sequential, default 128)\n"
+        << "                               --prefill-batch N (0=sequential, default 32)\n"
         << "  benchmark <file.gguf> [options]\n"
         << "                               Measure load, TTFT, prompt/generation speed, RAM, CPU\n"
         << "  hardware                     Show real CPU and memory information\n"

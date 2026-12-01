@@ -179,3 +179,44 @@ TEST(TinyLlamaGpuTest, AutomaticBackendUsesVulkanWhenAvailable)
     EXPECT_GT(engine->info().gpu_layers, 0U);
     EXPECT_NE(engine->info().backend_name.find("Vulkan"), std::string::npos);
 }
+
+TEST(TinyLlamaGpuTest, BatchedPrefillMatchesSequentialOnVulkan)
+{
+    if (!vulkan_available()) {
+        GTEST_SKIP() << "Vulkan device unavailable";
+        return;
+    }
+    const auto dir = tinyllama_dir();
+    if (dir.empty()) {
+        GTEST_SKIP() << "NEXUS_TEST_TINYLLAMA_DIR is not set";
+    }
+    const auto model = dir / "tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf";
+    if (!std::filesystem::exists(model)) {
+        GTEST_SKIP() << "Q4_K_M TinyLlama test model is unavailable";
+    }
+
+    const std::string prompt =
+        "The quick brown fox jumps over the lazy dog. "
+        "The quick brown fox jumps over the lazy dog. "
+        "Once upon a time there was a small robot.";
+
+    EngineOptions sequential_options;
+    sequential_options.threads = 8;
+    sequential_options.context_length = 512;
+    sequential_options.backend = BackendPreference::vulkan;
+    sequential_options.prefill_batch_size = 0;
+
+    EngineOptions batched_options = sequential_options;
+    batched_options.prefill_batch_size = 32;
+
+    auto sequential = Engine::load(model, sequential_options);
+    auto batched = Engine::load(model, batched_options);
+    EXPECT_EQ(sequential->info().prefill_batch_size, 0U);
+    EXPECT_EQ(batched->info().prefill_batch_size, 32U);
+
+    GenerationConfig config = greedy_twelve();
+    const auto expected = sequential->generate(prompt, config);
+    const auto actual = batched->generate(prompt, config);
+    EXPECT_EQ(actual.token_ids, expected.token_ids);
+    EXPECT_EQ(actual.text, expected.text);
+}

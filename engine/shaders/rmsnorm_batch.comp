@@ -1,0 +1,45 @@
+#version 450
+
+// RMSNorm over rows: one workgroup per row. X/Y are [rows, n], W is [n].
+layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0) readonly buffer X { float x[]; };
+layout(binding = 1) readonly buffer W { float w[]; };
+layout(binding = 2) writeonly buffer Y { float y[]; };
+
+layout(push_constant) uniform Push {
+    uint n;
+    float eps;
+} pc;
+
+shared float reduce_buf[256];
+
+float block_sum(float value)
+{
+    const uint tid = gl_LocalInvocationID.x;
+    reduce_buf[tid] = value;
+    barrier();
+    for (uint stride = 128u; stride > 0u; stride >>= 1u) {
+        if (tid < stride) {
+            reduce_buf[tid] += reduce_buf[tid + stride];
+        }
+        barrier();
+    }
+    return reduce_buf[0];
+}
+
+void main()
+{
+    const uint tid = gl_LocalInvocationID.x;
+    const uint row = gl_WorkGroupID.x;
+    const uint base = row * pc.n;
+    float squares = 0.0;
+    for (uint i = tid; i < pc.n; i += 256u) {
+        const float value = x[base + i];
+        squares += value * value;
+    }
+    const float scale = 1.0 / sqrt(block_sum(squares) / float(pc.n) + pc.eps);
+    for (uint i = tid; i < pc.n; i += 256u) {
+        y[base + i] = x[base + i] * scale * w[i];
+    }
+}

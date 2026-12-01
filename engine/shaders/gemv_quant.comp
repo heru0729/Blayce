@@ -65,6 +65,9 @@ void main()
 {
     const uint tid = gl_LocalInvocationID.x;
     const uint output_index = gl_WorkGroupID.x;
+    const uint token = gl_WorkGroupID.y;
+    const uint a_base = token * pc.k;
+    const uint c_base = token * pc.n;
     const uint units = pc.k >> 5U;
     const uint row_offset = output_index * pc.row_bytes;
     float sum = 0.0;
@@ -78,8 +81,8 @@ void main()
                 const uint byte = load_u8(base + 2U + i);
                 const float low = float(int(byte & 15U) - 8);
                 const float high = float(int(byte >> 4U) - 8);
-                sum += d * (low * a[k_base + i] +
-                            high * a[k_base + 16U + i]);
+                sum += d * (low * a[a_base + k_base + i] +
+                            high * a[a_base + k_base + 16U + i]);
             }
         } else if (pc.format == 4U) { // q4_1
             const uint base = row_offset + unit * 20U;
@@ -90,8 +93,8 @@ void main()
                 const uint byte = load_u8(base + 4U + i);
                 const float low = float(byte & 15U);
                 const float high = float(byte >> 4U);
-                const float x0 = a[k_base + i];
-                const float x1 = a[k_base + 16U + i];
+                const float x0 = a[a_base + k_base + i];
+                const float x1 = a[a_base + k_base + 16U + i];
                 sum += d * (low * x0 + high * x1);
                 x_sum += x0 + x1;
             }
@@ -106,8 +109,8 @@ void main()
                                 (int((qh >> i) & 1U) << 4U);
                 const int high = int(byte >> 4U) |
                                  (int((qh >> (i + 16U)) & 1U) << 4U);
-                sum += d * (float(low - 16) * a[k_base + i] +
-                            float(high - 16) * a[k_base + 16U + i]);
+                sum += d * (float(low - 16) * a[a_base + k_base + i] +
+                            float(high - 16) * a[a_base + k_base + 16U + i]);
             }
         } else if (pc.format == 6U) { // q5_1
             const uint base = row_offset + unit * 24U;
@@ -121,8 +124,8 @@ void main()
                                 (int((qh >> i) & 1U) << 4U);
                 const int high = int(byte >> 4U) |
                                  (int((qh >> (i + 16U)) & 1U) << 4U);
-                const float x0 = a[k_base + i];
-                const float x1 = a[k_base + 16U + i];
+                const float x0 = a[a_base + k_base + i];
+                const float x1 = a[a_base + k_base + 16U + i];
                 sum += d * (float(low) * x0 + float(high) * x1);
                 x_sum += x0 + x1;
             }
@@ -132,7 +135,7 @@ void main()
             const float d = load_half(base);
             for (uint i = 0U; i < 32U; ++i) {
                 sum += d * float(load_i8(base + 2U + i)) *
-                       a[k_base + i];
+                       a[a_base + k_base + i];
             }
         } else if (pc.format == 9U) { // q4_k
             const uint super_block = unit / 8U;
@@ -149,7 +152,7 @@ void main()
                 const uint byte = load_u8(qs + i);
                 const uint q = high ? (byte >> 4U) : (byte & 15U);
                 sum += (d * float(scale) * float(q) -
-                        dmin * float(minimum)) * a[k_base + i];
+                        dmin * float(minimum)) * a[a_base + k_base + i];
             }
         } else if (pc.format == 10U) { // q5_k
             const uint super_block = unit / 8U;
@@ -171,7 +174,7 @@ void main()
                 uint q = high ? (byte >> 4U) : (byte & 15U);
                 q += (qh & (high ? u2 : u1)) != 0U ? 16U : 0U;
                 sum += (d * float(scale) * float(q) -
-                        dmin * float(minimum)) * a[k_base + i];
+                        dmin * float(minimum)) * a[a_base + k_base + i];
             }
         } else if (pc.format == 11U) { // q6_k
             const uint super_block = unit / 8U;
@@ -200,7 +203,7 @@ void main()
                 const int scale =
                     load_i8(base + 192U + n_offset / 16U + is);
                 sum += d * float(scale) * float(int(q) - 32) *
-                       a[k_base + i];
+                       a[a_base + k_base + i];
             }
         }
     }
@@ -214,6 +217,6 @@ void main()
         barrier();
     }
     if (tid == 0U) {
-        c[output_index] = partial[0];
+        c[c_base + output_index] = partial[0];
     }
 }

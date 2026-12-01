@@ -1,0 +1,40 @@
+#version 450
+
+// RoPE for a batch of rows. Dispatch (pairs/64, rows). Each row is one token.
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0) buffer Data { float data[]; };
+
+layout(push_constant) uniform Push {
+    uint head_count;
+    uint head_dim;
+    uint rope_dim;
+    uint position_base;
+    float freq_base;
+} pc;
+
+void main()
+{
+    const uint pairs_per_head = pc.rope_dim / 2u;
+    const uint total = pc.head_count * pairs_per_head;
+    const uint id = gl_GlobalInvocationID.x;
+    const uint token = gl_WorkGroupID.y;
+    if (id >= total) {
+        return;
+    }
+    const uint head = id / pairs_per_head;
+    const uint pair = id % pairs_per_head;
+    const float theta_scale = pow(pc.freq_base, -2.0 / float(pc.rope_dim));
+    float theta = float(pc.position_base + token);
+    for (uint i = 0u; i < pair; ++i) {
+        theta *= theta_scale;
+    }
+    const float cosine = cos(theta);
+    const float sine = sin(theta);
+    const uint token_base = token * pc.head_count * pc.head_dim;
+    const uint base = token_base + head * pc.head_dim + pair * 2u;
+    const float x0 = data[base];
+    const float x1 = data[base + 1u];
+    data[base] = x0 * cosine - x1 * sine;
+    data[base + 1u] = x0 * sine + x1 * cosine;
+}

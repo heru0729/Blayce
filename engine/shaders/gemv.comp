@@ -20,12 +20,15 @@ void main()
     const uint tid = gl_LocalInvocationID.x;
     const uint out_local = tid & 15u;
     const uint slice = tid >> 4u;
+    const uint token = gl_WorkGroupID.y;
+    const uint a_base = token * pc.k;
+    const uint c_base = token * pc.n;
     const uint out_index = gl_WorkGroupID.x * 16u + out_local;
 
     float sum = 0.0;
     if (out_index < pc.n) {
         for (uint i = slice; i < pc.k; i += 8u) {
-            sum += a[i] * b[i * pc.n + out_index];
+            sum += a[a_base + i] * b[i * pc.n + out_index];
         }
     }
     partial[tid] = sum;
@@ -36,6 +39,6 @@ void main()
         for (uint s = 0u; s < 8u; ++s) {
             total += partial[s * 16u + out_local];
         }
-        c[out_index] = total;
+        c[c_base + out_index] = total;
     }
 }

@@ -198,6 +198,7 @@ struct Engine::Impl {
     bool gpu_has_head = false;
     std::vector<float> gpu_hidden;
     std::vector<float> gpu_logits;
+    std::vector<float> gpu_prefill_hidden;
 
     MemoryPool workspace_pool{64};
     detail::LlamaWorkspace workspace;
@@ -389,7 +390,7 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
                 std::string gpu_error;
                 impl.gpu = detail::GpuLlama::create(
                     *impl.model, selected_layers, context, include_head,
-                    gpu_error);
+                    include_head ? impl.prefill_batch_size : 0, gpu_error);
                 if (!impl.gpu) {
                     if (explicit_vulkan) {
                         fail(ErrorCode::backend_unavailable,
@@ -475,7 +476,9 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
     impl.info.kv_cache_bytes =
         impl.cache->memory_bytes() + impl.info.gpu_kv_cache_bytes;
     impl.info.prefill_batch_size =
-        impl.gpu_layers == 0 ? impl.prefill_batch_size : 0;
+        (impl.gpu_layers == 0 || impl.gpu_has_head)
+            ? impl.prefill_batch_size
+            : 0;
     impl.info.add_bos = impl.add_bos;
     impl.info.load_time_ms = elapsed_ms(load_start, Clock::now());
 
@@ -534,6 +537,58 @@ GenerationResult Engine::generate(std::string_view prompt,
     impl_->cache->reset();
     const auto prefill_start = Clock::now();
     const Tensor* logits = nullptr;
+#if defined(NEXUS_HAS_VULKAN)
+    if (impl_->gpu && impl_->gpu_has_head &&
+        impl_->gpu_layers == impl_->model->config().layer_count &&
+        impl_->prefill_batch_size > 1 && prompt_tokens.size() > 1) {
+        const auto& model_config = impl_->model->config();
+        const std::size_t hidden = model_config.embedding_length;
+        const std::size_t batch_limit = std::min<std::size_t>(
+            impl_->prefill_batch_size, prompt_tokens.size());
+        impl_->gpu_prefill_hidden.resize(batch_limit * hidden);
+        std::size_t offset = 0;
+        while (offset < prompt_tokens.size()) {
+            const std::size_t count = std::min<std::size_t>(
+                batch_limit, prompt_tokens.size() - offset);
+            for (std::size_t i = 0; i < count; ++i) {
+                impl_->model->embedding_token(
+                    prompt_tokens[offset + i], impl_->workspace.x,
+                    impl_->backend->context());
+                std::memcpy(impl_->gpu_prefill_hidden.data() + i * hidden,
+                            impl_->workspace.x.f32_data(),
+                            hidden * sizeof(float));
+            }
+            std::string gpu_error;
+            if (!impl_->gpu->forward_prefill_layers(
+                    impl_->gpu_prefill_hidden.data(),
+                    static_cast<std::uint32_t>(count),
+                    static_cast<std::uint32_t>(offset),
+                    impl_->gpu_prefill_hidden.data(), gpu_error)) {
+                fail(ErrorCode::internal,
+                     "Vulkan batched prefill failed: " + gpu_error);
+            }
+            offset += count;
+            if (offset == prompt_tokens.size()) {
+                std::memcpy(impl_->gpu_hidden.data(),
+                            impl_->gpu_prefill_hidden.data() +
+                                (count - 1) * hidden,
+                            hidden * sizeof(float));
+                if (!impl_->gpu->forward_head(impl_->gpu_hidden.data(),
+                                              impl_->gpu_logits.data(),
+                                              gpu_error)) {
+                    fail(ErrorCode::internal,
+                         "Vulkan output head failed: " + gpu_error);
+                }
+                std::memcpy(impl_->workspace.logits.f32_data(),
+                            impl_->gpu_logits.data(),
+                            impl_->gpu_logits.size() * sizeof(float));
+                impl_->cache->set_length(
+                    static_cast<std::uint32_t>(prompt_tokens.size()));
+                logits = &impl_->workspace.logits;
+            }
+        }
+    } else
+#endif
     if (impl_->prefill_batch_size > 1 && impl_->gpu_layers == 0 &&
         prompt_tokens.size() > 1) {
         std::size_t offset = 0;

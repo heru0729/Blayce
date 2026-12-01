@@ -46,7 +46,7 @@ struct EngineOptions {
     std::uint32_t gpu_layers = 0;
     // Number of prompt tokens processed per CPU prefill chunk. 0 disables
     // batching and uses the original single-token loop.
-    std::uint32_t prefill_batch_size = 128;
+    std::uint32_t prefill_batch_size = 32;
 };
 
 struct EngineInfo {

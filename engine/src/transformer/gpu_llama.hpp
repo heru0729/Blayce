@@ -30,6 +30,7 @@ public:
                                             std::uint32_t layer_count,
                                             std::uint32_t context_length,
                                             bool include_output_head,
+                                            std::uint32_t prefill_batch_size,
                                             std::string& error);
 
     ~GpuLlama();
@@ -48,6 +49,12 @@ public:
 
     // Final RMSNorm + output projection, writing [vocabulary_size] logits.
     bool forward_head(const float* input, float* logits, std::string& error);
+
+    // Batched prefill for all GPU layers. input/output are
+    // [token_count, embedding_length] F32 host buffers.
+    bool forward_prefill_layers(const float* input, std::uint32_t token_count,
+                                std::uint32_t start_position, float* output,
+                                std::string& error);
 
     static std::uint64_t estimate_layer_bytes(const LlamaModel& model,
                                               std::uint32_t layer_begin,
