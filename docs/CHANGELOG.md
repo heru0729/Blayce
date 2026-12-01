@@ -61,8 +61,10 @@
 - ASAN/UBSAN/Valgrind local execution and CI execution evidence.
 
 ### Development artifacts
-- `NEXUS-1.1.0-dev-Setup.exe` (includes `nexus-server.exe`)
-- `NEXUS-1.1.0-dev-SDK.zip`
+- `NEXUS-1.1.0-dev-Setup.exe` (includes `nexus-server.exe`):
+  SHA-256 `6bbcb7de6433c0496e46df337606e832a644588ef87fc275973382a4fd7290cc`
+- `NEXUS-1.1.0-dev-SDK.zip`:
+  SHA-256 `190d4aaef20df26256f616118617224536c1d9c34d1ce5e9b376ca719339c7f3`
 - Hashes in `release/dev/SHA256SUMS-dev.txt`.
 
 ## 1.0.0-rc.4

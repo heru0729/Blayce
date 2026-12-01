@@ -34,9 +34,13 @@ New components:
 - Hub dark theme/sidebar in `hub/src/main.cpp`.
 
 Actual gtest counts on this branch:
-- Windows Vulkan + Hub + Server: 193/193 passed, 0 skipped.
-- Windows CPU-only + Hub + Server: 178/190 passed, 12 expected Vulkan skips.
-- Hub core: 4/4 passed.
+- Windows Vulkan + Hub + Server: 188 passed, 12 skipped (200 total).
+- Windows CPU-only + Hub + Server: 172 passed, 25 skipped (197 total).
+- Hub core: 4/4 passed with `NEXUS_TEST_MODEL` set.
+
+Reference-model tests are skipped in the full runs because the fixtures target a
+Mistral v0.2 checkpoint; only v0.3 is available. API/server (5/5) and GGUF fuzz
+smoke were run separately with TinyLlama Q4_K_M and passed.
 
 ## RC.1 quality verification
 
