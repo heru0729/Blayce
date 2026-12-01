@@ -112,11 +112,14 @@ One Engine, paged KV, trim after generation, greedy 16 tokens per iteration:
 
 | Model | Iterations | KV pages | Alloc/Reuse | GPU KV | GPU total | RSS first/last |
 |---|---:|---:|---|---:|---:|---:|
-| TinyLlama | 50 | 1/4 | 4 / 49 | 22.00 MiB | ~677 MiB | 805.7 / 796.0 MiB |
-| Mistral 7B | 20 | 1/4 | 4 / 19 | 128.00 MiB | ~4.25 GiB | 4553 / 4463 MiB |
+| TinyLlama | 200 | 1/4 | 4 / 199 | 22.00 MiB | ~677 MiB | 763.5 / 753.7 MiB |
+| Mistral 7B | 50 | 1/4 | 4 / 49 | 128.00 MiB | ~4.24 GiB | 4553 / 4503 MiB |
 
 No monotonic growth was observed; RSS decreased slightly after mmap/allocator
-warm-up. This is a short soak (50/20 generations), not a multi-hour leak proof.
+warm-up. A repeated long-prompt run (Mistral, 1025 prompt tokens, 3 iterations)
+kept 9/9 pages, 288 MiB GPU KV, 16 allocations and 18 reuses total, with stable
+RSS and GPU allocation. These are ten-minute-scale soaks, not multi-hour leak
+proofs.
 
 ## GPU and RAM budgets
 

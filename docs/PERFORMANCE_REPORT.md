@@ -71,9 +71,10 @@ Mistral context 4096, flat vs paged:
 | 5-token prompt + 4 gen | 1.00 GiB | 128 MiB | 4 / 1 |
 | ~1025-token prompt, after trim | 1.00 GiB | 288 MiB | 9 / 9 |
 
-Repeated generation (TinyLlama 50 iterations, Mistral 20) kept KV at 1/4 pages
-and stable GPU totals (TinyLlama ~677 MiB total, Mistral ~4.25 GiB total);
-RSS did not grow monotonically.
+Repeated generation (TinyLlama 200 iterations, Mistral 50) kept KV at 1/4 pages
+and stable GPU totals (TinyLlama ~677 MiB total, Mistral ~4.24 GiB total);
+RSS did not grow monotonically. Three 1025-token Mistral runs kept 9/9 KV pages
+(288 MiB) after trimming, with stable RSS.
 
 Decode (64 tokens, context 4096): TinyLlama flat 140.37 → paged 138.83 tok/s;
 Mistral flat 24.67 → paged 24.60 tok/s. 338-token prefill: TinyLlama 200.01 →
