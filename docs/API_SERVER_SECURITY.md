@@ -9,7 +9,8 @@ TLS reverse proxy and a network access policy.
 - Bind address: `127.0.0.1`.
 - Port: `8080`.
 - `/health` is open; all other routes require a bearer key when configured.
-- LAN bind without a key is refused unless `--allow-insecure-lan` is passed.
+- LAN bind without a key is always refused. `--allow-insecure-lan` is
+  deprecated and does not bypass authentication.
 - Request body limit: 1 MiB. Header limit: 64 KiB.
 - Bounded client worker pool (`--workers`, `--max-queue`), HTTP 503 when full,
   and a global token-bucket rate limit (`--rate-limit`, HTTP 429).

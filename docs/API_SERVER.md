@@ -26,8 +26,8 @@ The executable is `build/server/nexus-server.exe`.
 - Default host is `127.0.0.1`.
 - Prefer `--api-key-file PATH` or `NEXUS_API_KEY` over `--api-key` so the secret
   does not appear in shell history or process listings.
-- LAN bind is refused without a key unless `--allow-insecure-lan` is
-  explicitly passed. That flag is intended only for trusted test networks.
+- LAN bind always requires an API key; `--allow-insecure-lan` is deprecated
+  and does not bypass authentication.
 - The server loads one model at startup. There is no model hot-swap yet.
 
 ## Endpoints
@@ -36,7 +36,7 @@ The executable is `build/server/nexus-server.exe`.
 |---|---|---|
 | GET | `/health` | open even when an API key is configured |
 | GET | `/v1/models` | one loaded model |
-| GET | `/v1/node` | runtime/model/GPU/RAM descriptor |
+| GET | `/v1/node` | runtime/model/GPU/RAM descriptor plus worker/rate/timeout settings |
 | POST | `/v1/completions` | OpenAI-like text completion |
 | POST | `/v1/chat/completions` | one user message plus optional system message |
 

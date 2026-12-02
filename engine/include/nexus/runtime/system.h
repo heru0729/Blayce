@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 namespace nexus::runtime {
 
@@ -34,5 +35,20 @@ struct ProcessCpuTime {
 // return zeros rather than estimates.
 ProcessMemoryInfo query_process_memory() noexcept;
 ProcessCpuTime query_process_cpu_time() noexcept;
+
+// Windows DXGI memory budget. Local is device-local VRAM; non-local is the
+// OS-managed shared GPU memory budget. Usage fields are process-local. On
+// unsupported platforms or when DXGI is unavailable, available=false and all
+// fields remain zero.
+struct GpuMemoryBudgetInfo {
+    bool available = false;
+    std::string adapter_name;
+    std::uint64_t local_budget_bytes = 0;
+    std::uint64_t local_usage_bytes = 0;
+    std::uint64_t non_local_budget_bytes = 0;
+    std::uint64_t non_local_usage_bytes = 0;
+};
+
+GpuMemoryBudgetInfo query_gpu_memory_budget() noexcept;
 
 } // namespace nexus::runtime

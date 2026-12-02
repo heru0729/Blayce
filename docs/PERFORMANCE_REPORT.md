@@ -23,16 +23,16 @@ Measurement conditions: `Once upon a time` prompt, 8 threads, context 512
 (TinyLlama) / 4096 (Mistral), 3-run medians, no concurrent GPU workload.
 The RC.2 CLI has no `--prefill-batch`, so its prefill is sequential.
 
-## RC.5 measured (2026-12-02, current session)
+## RC.6 measured (2026-12-02, current session)
 
-| Workload | RC.5 measured | RC.4 reference |
+| Workload | RC.6 measured | RC.4 reference |
 |---|---:|---:|
-| TinyLlama Q4_K_M 64 tok, Vulkan | 139.18 tok/s | 135.61 |
-| Mistral 7B Q4_K_M 64 tok, Vulkan | 24.54 tok/s | 24.07 |
-| TinyLlama 338-token prefill, Vulkan | 201.04 tok/s | 200.63 |
-| Mistral 338-token prefill, Vulkan | 26.67 tok/s | 25.81 |
-| TinyLlama 64 tok, CPU | 21.37 tok/s | 19.22 |
-| Mistral 64 tok, CPU | 3.57 tok/s | 3.18 |
+| TinyLlama Q4_K_M 64 tok, Vulkan | 139.60 tok/s | 135.61 |
+| Mistral 7B Q4_K_M 64 tok, Vulkan | 24.49 tok/s | 24.07 |
+| TinyLlama 338-token prefill, Vulkan | 200.42 tok/s | 200.63 |
+| Mistral 338-token prefill, Vulkan | 26.69 tok/s | 25.81 |
+| TinyLlama 64 tok, CPU | 21.32 tok/s | 19.22 |
+| Mistral 64 tok, CPU | 3.39 tok/s | 3.18 |
 
 Conditions: `Once upon a time` for decode, `prompt-338.txt` for prefill,
 8 threads, context 512/4096, 3-run medians, no concurrent GPU workload.
@@ -90,9 +90,9 @@ Mistral context 4096, flat vs paged:
 Repeated generation (TinyLlama 200 iterations, Mistral 50) kept KV at 1/4 pages
 and stable GPU totals (TinyLlama ~677 MiB total, Mistral ~4.24 GiB total);
 RSS did not grow monotonically. Three 1025-token Mistral runs kept 9/9 KV pages
-(288 MiB) after trimming, with stable RSS. A 30-minute mixed Vulkan soak
-(3856 TinyLlama + 1113 Mistral generations, 0 errors) kept KV at 1/4 pages and
-stable RSS.
+(288 MiB) after trimming, with stable RSS. A 60-minute mixed Vulkan soak
+(7741 TinyLlama + 2243 Mistral generations, 0 errors, 49 cancellations) kept KV
+at 1/4 pages and stable RSS.
 
 Decode (64 tokens, context 4096): TinyLlama flat 140.37 → paged 138.83 tok/s;
 Mistral flat 24.67 → paged 24.60 tok/s. 338-token prefill: TinyLlama 200.01 →

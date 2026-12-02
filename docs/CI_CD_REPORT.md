@@ -5,28 +5,32 @@ Date: 2026-12-02
 ## Added
 
 - `.github/workflows/ci.yml` with:
-  - Windows MSYS2 CPU-only build and gtest.
-  - Windows MSYS2 Vulkan build and gtest (GPU tests may skip without a device).
+  - Windows MSYS2 CPU-only build, server, and gtest.
+  - Windows MSYS2 Vulkan build, server, and gtest (GPU tests may skip without a device).
   - Ubuntu CPU-only build and gtest.
-  - Ubuntu Clang ASAN/UBSAN build and gtest.
-  - gtest logs uploaded as artifacts.
+  - Ubuntu Clang ASAN/UBSAN build and gtest (with `allocator_may_return_null`).
+  - Linux Clang libFuzzer smoke jobs for JSON and GGUF.
+  - `pipefail` so a failing gtest cannot be hidden by `tee`.
+  - gtest/fuzz logs uploaded as artifacts.
 - Local build/test procedure remains `cmake -G Ninja`, `cmake --build`, direct
   gtest execution.
 - `GgufFuzzSmokeTest` runs in the normal suite when a test model is available.
+- HubUiTest is registered in CTest for the Windows Hub build.
 
 ## Local verification (this environment)
 
 | Build | gtest tests | Passed | Skipped |
 |---|---:|---:|---:|
-| Windows Vulkan + Hub + Server | 206 | 203 | 3 |
-| Windows CPU-only + Hub + Server | 203 | 175 | 28 |
-| Linux CPU (GCC, no Windows server tests) | 187 | 163 | 24 |
+| Windows Vulkan + Hub + Server | 211 | 208 | 3 |
+| Windows CPU-only + Hub + Server | 208 | 190 | 18 |
+| Linux CPU (GCC, no Windows server tests) | 189 | 164 | 25 |
 | Hub core tests (TinyLlama env) | 4 | 4 | 0 |
+| Hub UI automation | 1 | 1 | 0 |
 
 The full runs left `NEXUS_TEST_MODEL` unset because the reference fixtures are
 pinned to a Mistral v0.2 checkpoint only v0.3 is available. API/server tests
-(7/7), prefill/benchmark tests (5/5), UTF-8 path tests, the queue backpressure
-test, and the GGUF fuzz smoke ran separately with TinyLlama Q4_K_M and passed.
+(10/10), prefill/benchmark tests (5/5), UTF-8 path tests, queue/rate tests, and
+the GGUF fuzz smoke ran separately with TinyLlama Q4_K_M and passed.
 CTest totals include hub tests and count skipped tests as passed; the table
 above is from direct gtest output and is the authoritative count.
 

@@ -1,4 +1,4 @@
-# Known Limitations (1.0.0-rc.5)
+# Known Limitations (1.0.0-rc.6)
 
 This list is intentionally blunt. A missing item must not be presented as
 working in UI, CLI output, documentation, or release notes.
@@ -66,6 +66,9 @@ working in UI, CLI output, documentation, or release notes.
   still not tracked.
 - `--ram-budget-mib` enforces an estimate of weights + CPU KV + workspaces. It
   does not shrink the workspace or account for shared GPU memory.
+- Windows `nexus gpu info` and Hub Hardware display the DXGI local VRAM budget
+  and non-local shared GPU budget (process usage). These are OS budgets, not
+  Vulkan allocations, and `shared_gpu_bytes` remains informational.
 - There is no model sharding, paging, dynamic weight streaming or Multi-GPU.
   ADR 0003 scopes 1.0.0 to a single PC; multi-GPU execution and P2P are 1.x
   extension candidates, not 1.0.0 features.

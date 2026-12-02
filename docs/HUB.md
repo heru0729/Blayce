@@ -1,6 +1,6 @@
 # NEXUS Hub
 
-NEXUS Hub is the native Windows desktop application for NEXUS 1.0.0-rc.5. It links
+NEXUS Hub is the native Windows desktop application for NEXUS 1.0.0-rc.6. It links
 `nexus_runtime` directly. No localhost inference server and no external GUI
 toolkit are required.
 
@@ -24,12 +24,14 @@ toolkit are required.
   contents of fenced code blocks from the last reply.
 - Keyboard: `Ctrl+Enter` sends from the prompt editor, `Escape` requests stop,
   and standard Tab focus navigation remains available.
+- System-DPI-aware manifest and layout scaling; per-monitor DPI transitions and
+  visual acceptance remain a manual check.
 - Basic Markdown styling is applied when generation completes: headings, bold
   spans, inline code, and fenced code blocks use RichEdit character formats.
   Raw Markdown markers remain in the saved transcript; this is not a full HTML
   renderer.
 - The `History` tab lists saved conversations, supports Open, Delete, and New
-  Chat, and automates basic navigation/control checks (`HubUiTest`).
+  Chat, and automates navigation/open/delete checks (`HubUiTest`).
 - The latest conversation is also written atomically to `last-chat.txt`.
 
 ### Models
@@ -67,6 +69,7 @@ Read-only, real values only:
 - system RAM total/available
 - process working set and peak
 - Vulkan device name, API version, driver, device-local VRAM, compute queue
+- Windows DXGI local VRAM and non-local shared GPU budgets (process usage)
 - loaded model backend, GPU layers, weight bytes and KV cache
 - CPU temperature is shown as unavailable (no supported sensor API is wired)
 

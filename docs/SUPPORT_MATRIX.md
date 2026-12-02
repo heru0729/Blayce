@@ -1,4 +1,4 @@
-# NEXUS Support Matrix (1.0.0-rc.5)
+# NEXUS Support Matrix (1.0.0-rc.6)
 
 This matrix reflects code paths that exist and are tested. Anything not listed
 is unsupported, even if a future build might enable it.
@@ -165,11 +165,13 @@ Not implemented in the CLI:
 
 ## NEXUS Hub (separate GUI)
 
-Implemented in 1.0.0-rc.5:
+Implemented in 1.0.0-rc.6:
 
 - native Win32 app linking Runtime directly, no localhost server
 - Chat: model/backend/GPU-layer/thread/context/sampling controls, async
-  streaming, stop/cancel, transcript save
+  streaming, stop/cancel, copy/regenerate/edit-last/code-copy, basic Markdown
+  styling, transcript save
+- History: saved conversation list, open, delete, new chat
 - Models: list, readiness details, import, delete, use in Chat, open folder
 - Downloads: direct HTTP(S) URL, progress, pause/resume via Range, cancel,
   optional SHA-256, license notice
@@ -180,8 +182,8 @@ Implemented in 1.0.0-rc.5:
 
 Hub limitations:
 
-- no chat template/system-prompt editor; raw completion
-- one active conversation; no conversation browser
+- full Markdown/HTML rendering, DPI rework, and virtualized long-chat transcript
+  remain incomplete
 - direct-URL downloads only; no model catalog/search
 - no theme switcher, localization or auto-update
 - Hub does not expose batched-prefill tuning or GPU sampler diagnostics

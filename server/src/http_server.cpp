@@ -337,10 +337,9 @@ bool ApiServer::Impl::start(std::string& error)
         error = "server is already running";
         return false;
     }
-    if (!is_loopback_host(settings.host) && settings.api_key.empty() &&
-        !settings.allow_insecure_lan) {
-        error = "refusing LAN bind without --api-key; pass "
-                "--allow-insecure-lan only for trusted networks";
+    if (!is_loopback_host(settings.host) && settings.api_key.empty()) {
+        error = "refusing LAN bind without an API key; use --api-key or "
+                "--api-key-file (--allow-insecure-lan is deprecated)";
         return false;
     }
     WSADATA wsa{};
@@ -812,6 +811,16 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
             JsonValue::make_number(static_cast<double>(memory.total_physical_bytes));
         root.object["ram_available_bytes"] =
             JsonValue::make_number(static_cast<double>(memory.available_physical_bytes));
+        root.object["api_worker_threads"] =
+            JsonValue::make_number(static_cast<double>(settings.worker_threads));
+        root.object["api_max_queue"] =
+            JsonValue::make_number(static_cast<double>(settings.max_queue));
+        root.object["api_rate_limit_per_second"] =
+            JsonValue::make_number(
+                static_cast<double>(settings.max_requests_per_second));
+        root.object["api_request_timeout_ms"] =
+            JsonValue::make_number(
+                static_cast<double>(settings.request_timeout_ms));
         JsonValue gpus = JsonValue::make_array();
         for (const auto& device : nexus::runtime::enumerate_vulkan_devices()) {
             JsonValue gpu = JsonValue::make_object();
@@ -936,11 +945,13 @@ bool ApiServer::Impl::handle_streaming(const HttpRequest& request,
         "HTTP/1.1 200 OK\r\n"
         "Content-Type: text/event-stream; charset=utf-8\r\n"
         "Cache-Control: no-store\r\n"
+        "X-Accel-Buffering: no\r\n"
         "Connection: close\r\n"
         "\r\n";
     if (!sink(headers)) {
         return true;
     }
+    (void)sink(": connected\n\n");
 
     const std::uint64_t counter = ++request_counter;
     const std::string id =

@@ -2,12 +2,14 @@
 
 ## Runtime
 
-NEXUS Runtime 1.0.0-rc.5 has no third-party inference runtime library
+NEXUS Runtime 1.0.0-rc.6 has no third-party inference runtime library
 dependency. It uses the C++ standard library, the Windows API / POSIX APIs, and
 compiler intrinsics.
 
 The optional Vulkan backend uses:
 
+- **DXGI / OLE32** — Windows system libraries used only for GPU memory budget
+  reporting (`query_gpu_memory_budget`). Not distributed separately.
 - **Vulkan-Headers** — Apache License 2.0, vendored in
   `third_party/vulkan-headers`. Development/build-time headers only.
 - **volk** — MIT License, vendored in `third_party/volk`. Dynamic Vulkan loader,

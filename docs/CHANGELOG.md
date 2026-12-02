@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0-rc.5 — development branch (after RC.4)
+## 1.0.0-rc.6 — development branch (after RC.5)
 
 ### Added
 - `multi_gpu.h/.cpp`: pipeline, tensor, and hybrid placement planning with
@@ -12,11 +12,12 @@
 - `nexus-server` local HTTP API:
   - `/health`, `/v1/models`, `/v1/node`,
   - `/v1/completions`, `/v1/chat/completions`,
-  - loopback default, optional API key, LAN opt-in guard, request limits.
+  - loopback default, mandatory API key for LAN, request limits, SSE.
 - Hub dark theme, sidebar navigation, owner-draw active state, dark title bar,
   themed list views/progress, minimum window size, copy/regenerate/edit-last,
-  code-block copy, Ctrl+Enter/Escape, basic RichEdit Markdown styling, and a
-  History tab with open/delete/new plus HubUiTest navigation automation.
+  code-block copy, Ctrl+Enter/Escape, system-DPI layout scaling, basic RichEdit
+  Markdown styling, and a History tab with open/delete/new plus HubUiTest
+  automation.
 - API global rate limiting (`--rate-limit`), configurable socket timeouts,
   bounded client pool, and CLI `nexus server ...` launcher.
 - CI workflow for Windows/Linux, GGUF fuzz smoke test, API server tests,
@@ -36,12 +37,16 @@
 - SSE streaming for `/v1/completions` and `/v1/chat/completions`
   (`stream=true`), with final `[DONE]`, usage frame, and client-disconnect
   cancellation. Direct in-process `handle_request()` remains non-streaming.
+- LAN binds now always require an API key; `--allow-insecure-lan` is deprecated
+  and cannot bypass authentication.
 - Bounded API client pool (`--workers`, `--max-queue`) with HTTP 503
   backpressure, token-bucket rate limiting (`--rate-limit`, HTTP 429), and a
   configurable socket timeout; generation remains serialized by the Engine.
 - ADR 0003 fixes the 1.0.0 scope as a single-PC local runner; P2P and real
   multi-GPU execution are 1.x extension candidates, and unsupported vendors are
   documented rather than claimed.
+- Automation: `scripts/verify-cli.ps1`, `verify-installer.ps1`,
+  `verify-sdk.ps1`, HubUiTest, Linux ASAN/UBSAN/Valgrind, and libFuzzer.
 - `nexus server ...` forwards to the sibling `nexus-server.exe`, so the CLI can
   start the API Server without a separate shell.
 - UTF-8/wide-argv path handling for CLI and API Server, including Japanese and
@@ -49,6 +54,9 @@
 - Clang/libFuzzer harnesses for the JSON and GGUF parsers
   (`NEXUS_BUILD_FUZZERS`), with ASAN/UBSAN.
 - Linux CPU process-memory metrics (`/proc/self/statm`, `/proc/self/status`).
+- Windows DXGI local/non-local GPU budget query (`query_gpu_memory_budget`);
+  displayed by `nexus gpu info` and Hub Hardware. Enforcement remains
+  Vulkan/placement based; shared memory is informational.
 - VRAM budget cap (`MemoryBudgetOptions::vram_bytes`, `--vram-budget-mib`),
   process-wide GPU reservation ledger shared by all Engines, and automatic
   CPU fallback when a reservation or Vulkan allocation fails.
@@ -80,9 +88,9 @@
   ASAN/UBSAN/Valgrind runs are recorded in the readiness report. CI not run.
 
 ### Release candidate artifacts
-- `release/rc5/NEXUS-1.0.0-rc.5-Setup.exe` (includes `nexus-server.exe`)
-- `release/rc5/NEXUS-1.0.0-rc.5-SDK.zip`
-- SHA-256 values and file sizes are in `release/rc5/SHA256SUMS.txt`.
+- `release/rc6/NEXUS-1.0.0-rc.6-Setup.exe` (includes `nexus-server.exe`)
+- `release/rc6/NEXUS-1.0.0-rc.6-SDK.zip`
+- SHA-256 values and file sizes are in `release/rc6/SHA256SUMS.txt`.
 - RC.4 and older artifacts remain unchanged under `release/rc4/`, etc.
 
 ## 1.0.0-rc.4

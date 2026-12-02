@@ -6,6 +6,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <thread>
 
@@ -37,11 +38,15 @@ struct ChildSearch {
     std::wstring text;
     std::wstring class_name;
     HWND result = nullptr;
+    bool visible_only = false;
 };
 
 BOOL CALLBACK find_child(HWND window, LPARAM parameter)
 {
     auto* search = reinterpret_cast<ChildSearch*>(parameter);
+    if (search->visible_only && !IsWindowVisible(window)) {
+        return TRUE;
+    }
     wchar_t class_name[128]{};
     GetClassNameW(window, class_name, 128);
     if (!search->class_name.empty() &&
@@ -67,6 +72,55 @@ HWND find_child_window(HWND parent, const std::wstring& class_name,
     search.text = text;
     EnumChildWindows(parent, find_child, reinterpret_cast<LPARAM>(&search));
     return search.result;
+}
+
+HWND find_visible_child_window(HWND parent, const std::wstring& class_name,
+                               const std::wstring& text = {})
+{
+    ChildSearch search;
+    search.class_name = class_name;
+    search.text = text;
+    search.visible_only = true;
+    EnumChildWindows(parent, find_child, reinterpret_cast<LPARAM>(&search));
+    return search.result;
+}
+
+struct DialogSearch {
+    DWORD process_id = 0;
+    HWND result = nullptr;
+};
+
+BOOL CALLBACK find_dialog(HWND window, LPARAM parameter)
+{
+    auto* search = reinterpret_cast<DialogSearch*>(parameter);
+    DWORD process_id = 0;
+    GetWindowThreadProcessId(window, &process_id);
+    if (process_id != search->process_id) {
+        return TRUE;
+    }
+    wchar_t class_name[128]{};
+    GetClassNameW(window, class_name, 128);
+    if (std::wstring(class_name) == L"#32770") {
+        search->result = window;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+HWND wait_for_dialog(DWORD process_id, int timeout_ms)
+{
+    const auto deadline =
+        GetTickCount64() + static_cast<ULONGLONG>(timeout_ms);
+    while (GetTickCount64() < deadline) {
+        DialogSearch search;
+        search.process_id = process_id;
+        EnumWindows(find_dialog, reinterpret_cast<LPARAM>(&search));
+        if (search.result != nullptr) {
+            return search.result;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    return nullptr;
 }
 
 struct ListViewCounter {
@@ -125,6 +179,21 @@ TEST(HubUiTest, NavigationAndTranscriptControls)
     if (!std::filesystem::exists(hub)) {
         GTEST_SKIP() << "NEXUSHub.exe is not next to the UI test binary";
     }
+    const std::filesystem::path data =
+        std::filesystem::temp_directory_path() /
+        (L"nexus-hub-ui-" + std::to_wstring(GetCurrentProcessId()));
+    std::error_code cleanup_error;
+    std::filesystem::remove_all(data, cleanup_error);
+    std::filesystem::create_directories(data / L"conversations");
+    {
+        std::ofstream seed(data / L"conversations" / L"seed.txt",
+                           std::ios::binary);
+        seed << "User: hello\nNEXUS: world\n";
+    }
+    wchar_t previous_data[32768]{};
+    const DWORD previous_length = GetEnvironmentVariableW(
+        L"NEXUS_HUB_DATA_DIR", previous_data, 32768);
+    SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", data.wstring().c_str());
     SetEnvironmentVariableW(L"NEXUS_HUB_SKIP_WELCOME", L"1");
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
@@ -157,6 +226,31 @@ TEST(HubUiTest, NavigationAndTranscriptControls)
     EXPECT_GT(visible_list_views(window), 0)
         << "History tab did not show its list";
 
+    HWND open = find_child_window(window, L"BUTTON", L"Open");
+    ASSERT_NE(open, nullptr);
+    SendMessageW(open, BM_CLICK, 0, 0);
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    EXPECT_EQ(visible_list_views(window), 0)
+        << "Open did not switch to the Chat tab";
+
+    HWND history_again = find_child_window(window, L"BUTTON", L"History");
+    ASSERT_NE(history_again, nullptr);
+    SendMessageW(history_again, BM_CLICK, 0, 0);
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    HWND delete_button = find_visible_child_window(window, L"BUTTON", L"Delete");
+    ASSERT_NE(delete_button, nullptr);
+    PostMessageW(delete_button, BM_CLICK, 0, 0);
+    HWND dialog = wait_for_dialog(process.dwProcessId, 3000);
+    if (dialog != nullptr) {
+        SendMessageW(dialog, WM_COMMAND, IDYES, 0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+    HWND history_list = find_visible_child_window(window, WC_LISTVIEWW);
+    if (history_list != nullptr) {
+        EXPECT_EQ(SendMessageW(history_list, LVM_GETITEMCOUNT, 0, 0), 0)
+            << "Deleted conversation is still listed";
+    }
+
     HWND chat = find_child_window(window, L"BUTTON", L"Chat");
     ASSERT_NE(chat, nullptr);
     SendMessageW(chat, BM_CLICK, 0, 0);
@@ -174,4 +268,11 @@ TEST(HubUiTest, NavigationAndTranscriptControls)
         TerminateProcess(process.hProcess, 1);
     }
     CloseHandle(process.hProcess);
+    if (previous_length == 0) {
+        SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", nullptr);
+    } else {
+        std::wstring previous(previous_data, previous_length);
+        SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", previous.c_str());
+    }
+    std::filesystem::remove_all(data, cleanup_error);
 }

@@ -60,6 +60,19 @@ constexpr COLORREF kColorMuted = RGB(148, 156, 168);
 constexpr COLORREF kColorAccent = RGB(86, 156, 255);
 constexpr COLORREF kColorAccentDim = RGB(37, 65, 105);
 constexpr COLORREF kColorDanger = RGB(240, 100, 100);
+
+int g_ui_percent = 100;
+
+int ui_px(int value)
+{
+    return MulDiv(value, g_ui_percent, 100);
+}
+
+// Layout code is written in 96-DPI logical pixels. This maps every control
+// placement to the system DPI after g_ui_percent is set at startup.
+#define MoveWindow(hwnd, x, y, width, height, repaint) \
+    ::MoveWindow((hwnd), ui_px(x), ui_px(y), ui_px(width), ui_px(height), \
+                 (repaint))
 enum TabIndex : int {
     tab_chat = 0,
     tab_models = 1,
@@ -629,6 +642,17 @@ public:
     {
         startup_log(L"create: begin");
         background_brush_ = CreateSolidBrush(kColorBackground);
+        {
+            HDC screen = GetDC(nullptr);
+            if (screen != nullptr) {
+                g_ui_percent = MulDiv(GetDeviceCaps(screen, LOGPIXELSX), 100,
+                                      96);
+                ReleaseDC(nullptr, screen);
+            }
+            if (g_ui_percent < 100) {
+                g_ui_percent = 100;
+            }
+        }
 
         WNDCLASSEXW window_class{};
         window_class.cbSize = sizeof(window_class);
@@ -655,8 +679,8 @@ public:
             L"NEXUS Hub " + widen(std::string(runtime::kVersionString));
         hwnd_ = CreateWindowExW(
             0, L"NEXUSHubWindow", window_title.c_str(), WS_OVERLAPPEDWINDOW,
-            CW_USEDEFAULT, CW_USEDEFAULT, 1180, 820, nullptr, nullptr,
-            instance_, this);
+            CW_USEDEFAULT, CW_USEDEFAULT, ui_px(1180), ui_px(820),
+            nullptr, nullptr, instance_, this);
         if (hwnd_ == nullptr) {
             startup_log(L"CreateWindowExW failed: " +
                         std::to_wstring(GetLastError()));
@@ -1198,6 +1222,8 @@ private:
         }
         RECT client{};
         GetClientRect(hwnd_, &client);
+        const int client_width = MulDiv(client.right, 100, g_ui_percent);
+        const int client_height = MulDiv(client.bottom, 100, g_ui_percent);
         const int sidebar = sidebar_collapsed_ ? kSidebarCollapsedWidth
                                                : kSidebarWidth;
         ShowWindow(sidebar_brand_, sidebar_collapsed_ ? SW_HIDE : SW_SHOW);
@@ -1213,8 +1239,8 @@ private:
                            sidebar_collapsed_ ? short_labels[i] : labels[i]);
         }
         RECT page{sidebar + 16, 16,
-                  std::max<LONG>(sidebar + 220, client.right - 16),
-                  std::max<LONG>(240, client.bottom - 16)};
+                  std::max<LONG>(sidebar + 220, client_width - 16),
+                  std::max<LONG>(240, client_height - 16)};
         const int width = page.right - page.left;
         const int height = page.bottom - page.top;
         layout_chat(page.left, page.top, width, height);
@@ -2070,6 +2096,8 @@ private:
             runtime::query_process_memory();
         const runtime::VulkanDeviceInfo gpu =
             runtime::query_preferred_vulkan_device();
+        const runtime::GpuMemoryBudgetInfo gpu_budget =
+            runtime::query_gpu_memory_budget();
         std::wostringstream text;
         text << L"NEXUS " << widen(std::string(runtime::kVersionString))
              << L"\r\n\r\nCPU: " << widen(cpu.brand) << L"\r\n"
@@ -2092,6 +2120,16 @@ private:
                  << format_bytes(gpu.device_local_memory_bytes) << L"\r\n"
                  << L"  Compute queue: "
                  << (gpu.compute_queue ? L"yes" : L"no") << L"\r\n";
+            if (gpu_budget.available) {
+                text << L"  OS VRAM budget: "
+                     << format_bytes(gpu_budget.local_budget_bytes)
+                     << L" (process " << format_bytes(gpu_budget.local_usage_bytes)
+                     << L")\r\n  Shared GPU budget: "
+                     << format_bytes(gpu_budget.non_local_budget_bytes)
+                     << L" (process "
+                     << format_bytes(gpu_budget.non_local_usage_bytes)
+                     << L")\r\n";
+            }
         } else {
             text << L"GPU: unavailable (" << widen(gpu.error) << L")\r\n";
         }
@@ -2214,7 +2252,8 @@ private:
             LVITEMW item{};
             item.mask = LVIF_TEXT;
             item.iItem = row;
-            item.pszText = const_cast<wchar_t*>(widen(fields[0]).c_str());
+            const std::wstring first = widen(fields[0]);
+            item.pszText = const_cast<wchar_t*>(first.c_str());
             const int inserted = ListView_InsertItem(bench_history_, &item);
             const int columns[] = {1, 2, 3, 5, 6, 8};
             for (int i = 0; i < 6; ++i) {
@@ -2413,8 +2452,8 @@ private:
         }
         case WM_GETMINMAXINFO: {
             auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
-            info->ptMinTrackSize.x = 1100;
-            info->ptMinTrackSize.y = 720;
+            info->ptMinTrackSize.x = ui_px(1100);
+            info->ptMinTrackSize.y = ui_px(720);
             return 0;
         }
         case WM_DRAWITEM: {

@@ -287,11 +287,23 @@ void print_process_memory()
 void print_gpu_info()
 {
     const VulkanDeviceInfo device = query_preferred_vulkan_device();
+    const GpuMemoryBudgetInfo budget = query_gpu_memory_budget();
     VulkanCompute compute;
     if (!compute.available()) {
         std::cout << "Vulkan compute: unavailable\n"
                   << "  Reason: " << compute.info().error << '\n'
                   << "  CPU fallback: active\n";
+        if (budget.available) {
+            std::cout << "  DXGI adapter: " << budget.adapter_name << '\n'
+                      << "  OS VRAM budget: "
+                      << human_bytes(budget.local_budget_bytes)
+                      << " (process usage "
+                      << human_bytes(budget.local_usage_bytes) << ")\n"
+                      << "  Shared GPU budget: "
+                      << human_bytes(budget.non_local_budget_bytes)
+                      << " (process usage "
+                      << human_bytes(budget.non_local_usage_bytes) << ")\n";
+        }
         return;
     }
     const VulkanComputeInfo& info = compute.info();
@@ -309,6 +321,17 @@ void print_gpu_info()
               << "  GPU inference: full/hybrid through Engine (--backend vulkan)\n";
     if (device.available) {
         std::cout << "  Enumerated device: " << device.name << '\n';
+    }
+    if (budget.available) {
+        std::cout << "  DXGI adapter: " << budget.adapter_name << '\n'
+                  << "  OS VRAM budget: "
+                  << human_bytes(budget.local_budget_bytes)
+                  << " (process usage "
+                  << human_bytes(budget.local_usage_bytes) << ")\n"
+                  << "  Shared GPU budget: "
+                  << human_bytes(budget.non_local_budget_bytes)
+                  << " (process usage "
+                  << human_bytes(budget.non_local_usage_bytes) << ")\n";
     }
     const std::vector<VulkanDeviceInfo> devices = enumerate_vulkan_devices();
     std::cout << "  Vulkan devices: " << devices.size() << '\n';

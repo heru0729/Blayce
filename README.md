@@ -3,19 +3,20 @@
 完全ローカルで動作する LLM プラットフォーム。**NEXUS Hub**（管理・操作
 アプリケーション）と **NEXUS Runtime**（独自推論エンジン）を分離して開発します。
 
-> **現在の状態: NEXUS 1.0.0-rc.5（AMD実機検証済み / NVIDIA・Intel・Multi-GPU未検証）**
+> **現在の状態: NEXUS 1.0.0-rc.6（AMD実機検証済み / NVIDIA・Intel・Multi-GPU未検証）**
 >
 > CPU では F32 と **Q8_0 / Q4_0 / Q4_1 / Q5_0 / Q5_1 / Q4_K / Q5_K / Q6_K**
 > を直接量子化推論できます。Vulkan では同じ量子化GGUFを**F32展開せず直接**読み、
 > フルGPU / Hybrid推論を行います。7B Mistral Q4_K_MもGPUで実機検証済みです。
-> 1.0.0-rc.5 では Vulkan KV のページング/トリム、プロセス全体のGPU予約、
-> VRAM/RAM予算、SSEストリーミング、UTF-8パス、APIクライアントプール、
-> Linux CPUビルド（ASAN/UBSAN/Valgrind）を追加しました。
+> 1.0.0-rc.6 では Vulkan KV のページング/トリム、プロセス全体のGPU予約、
+> VRAM/RAM予算、SSEストリーミング、API rate limit/timeout、UTF-8パス、
+> APIクライアントプール、HubのHistory/基本Markdown表示、CLI API Server起動、
+> Linux CPUビルド（ASAN/UBSAN/Valgrind）を提供します。
 >
 > **NEXUS Hub**（Win32 GUI）は Runtime を直接リンクし、Chat、Model Manager、
 > 直接URLダウンロード、Hardware Monitor、Benchmark Center、設定・会話永続化、
-> System Prompt / Chat Template、コピー/再生成を提供します。NSIS per-user
-> インストーラーも作成済みです。
+> System Prompt / Chat Template、コピー/再生成/コードコピー、History、
+> 基本Markdown表示を提供します。NSIS per-userインストーラーも作成済みです。
 >
 > **未検証/未実装（RC理由）:** NVIDIA GPU / Intel GPU / ARM64、CUDA / HIP /
 > Intel GPU Backend、Multi-GPU実行、GPT-2 BPE系Tokenizer、Qwen2グラフ、
@@ -104,7 +105,7 @@
   Copy/Regenerate/Edit Last/Copy Code、基本Markdownスタイル
 - **History**: 保存済み会話の一覧・Open・Delete・New Chat
 - **Models**: GGUF 一覧・検査・Import・Delete・Chat で使用、直接URL DL
-- **Hardware**: CPU/RAM/プロセス、Vulkan デバイス/VRAM、Backend一覧、
+- **Hardware**: CPU/RAM/プロセス、Vulkan デバイス/VRAM、DXGIのローカル/Shared GPU予算、Backend一覧、
   ロード中モデル/選択理由
 - **Benchmarks**: Runtime API による実測、per-run/平均、履歴永続化
 - **Settings**: models/download ディレクトリ、既定バックエンド、threads、
@@ -115,7 +116,7 @@
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
-# dist\NEXUS-1.0.0-rc.5-Setup.exe
+# dist\NEXUS-1.0.0-rc.6-Setup.exe
 ```
 
 per-user インストール（管理者不要）、Start Menu/Desktop ショートカット、
@@ -181,16 +182,16 @@ Mistral-7B-Instruct-v0.3 Q4_K_M、context 4096、prompt 38、64 tokens、greedy�
 | CPU AVX2 | 10758 | 3.53 | 3.59 | RAM 5.02 GiB peak |
 | Vulkan full GPU（直接量子化） | 1575 | 24.13 | 24.37 | 4.00 GiB / 1.00 GiB |
 
-RC.5 再測定（2026-12-02、3-run median、context 512/4096、8 threads、GPU競合なし）:
+RC.6 再測定（2026-12-02、3-run median、context 512/4096、8 threads、GPU競合なし）:
 
-| Workload | RC.5 measured |
+| Workload | RC.6 measured |
 |---|---:|
-| TinyLlama Q4_K_M 64 tok Vulkan | 139.18 tok/s (TTFT 38.4 ms) |
-| Mistral 7B Q4_K_M 64 tok Vulkan | 24.54 tok/s (TTFT 190.4 ms) |
-| TinyLlama 338-token prefill Vulkan | 201.04 tok/s |
-| Mistral 338-token prefill Vulkan | 26.67 tok/s |
-| TinyLlama 64 tok CPU | 21.37 tok/s |
-| Mistral 64 tok CPU | 3.57 tok/s |
+| TinyLlama Q4_K_M 64 tok Vulkan | 139.60 tok/s (TTFT 39.8 ms) |
+| Mistral 7B Q4_K_M 64 tok Vulkan | 24.49 tok/s (TTFT 191.2 ms) |
+| TinyLlama 338-token prefill Vulkan | 200.42 tok/s |
+| Mistral 338-token prefill Vulkan | 26.69 tok/s |
+| TinyLlama 64 tok CPU | 21.32 tok/s |
+| Mistral 64 tok CPU | 3.39 tok/s |
 
 GPUのセッション間変動があるため、RC.4との差分は同一セッション比較として
 主張しません。詳細は [`docs/PERFORMANCE_REPORT.md`](docs/PERFORMANCE_REPORT.md)。
@@ -241,12 +242,13 @@ $env:NEXUS_TEST_TINYLLAMA_DIR = "D:\models\tinyllama"
 ctest --test-dir build --output-on-failure
 ```
 
-- Vulkan ビルド: **206 tests / 203 PASS / 3 SKIP**（実機。11件の
-  model-dependent skipはTinyLlamaで別途再実行）
-- CPU-only ビルド: **203 tests / 175 PASS / 28 SKIP**
-- Linux CPU: 187 tests / 163 PASS / 24 SKIP（ASAN/UBSAN/Valgrind も実行）
+- Vulkan ビルド: **211 tests / 208 PASS / 3 SKIP**（実機。15件の
+  model-dependent skipをTinyLlamaで別途再実行し、残り3件のみ参照fixture skip）
+- CPU-only ビルド: **208 tests / 190 PASS / 18 SKIP**
+- Linux CPU: 189 tests / 164 PASS / 25 SKIP（ASAN/UBSAN/Valgrind も実行）
+- Hub: core 4件 + UI automation 1件 PASS
 - 内訳: CPU・量子化・K-quant・エンジン、Vulkan デバイス/Compute、GPU Llama、
-  paged/trim KV、GPU sampling、API Server/SSE/キュー、UTF-8 パス、Hub 4 件
+  paged/trim KV、GPU sampling、API Server/SSE/キュー、UTF-8 パス、Hub 4件+UI automation 1件
 - 残り 3 SKIP は Mistral v0.2 参照 fixture が手元にないため。SKIP は PASS に
   含めていません。
 
@@ -256,7 +258,7 @@ ctest --test-dir build --output-on-failure
 - [`docs/RC1_QUALITY_REPORT.md`](docs/RC1_QUALITY_REPORT.md) — RC.1品質検証とRC.2判定
 - [`docs/RC1_TEST_RESULTS.md`](docs/RC1_TEST_RESULTS.md) — テスト結果一覧
 - [`docs/FINAL_QUALITY_REPORT.md`](docs/FINAL_QUALITY_REPORT.md) — 1.0.0最終品質/達成マトリクス
-- [`docs/RELEASE_NOTES_1.0.0_RC5.md`](docs/RELEASE_NOTES_1.0.0_RC5.md) — 1.0.0-rc.5 リリースノート
+- [`docs/RELEASE_NOTES_1.0.0_RC6.md`](docs/RELEASE_NOTES_1.0.0_RC6.md) — 1.0.0-rc.6 リリースノート
 - [`docs/PHASE_14_REPORT.md`](docs/PHASE_14_REPORT.md) — RC.4 推論高速化
 - [`docs/RC3_TEST_RESULTS.md`](docs/RC3_TEST_RESULTS.md) — RC.4 テスト・実測結果
 - [`docs/PHASE_11_REPORT.md`](docs/PHASE_11_REPORT.md) — GPU量子化
@@ -277,6 +279,7 @@ ctest --test-dir build --output-on-failure
 - [`docs/QUICKSTART.md`](docs/QUICKSTART.md) — クイックスタート
 - [`docs/TESTING.md`](docs/TESTING.md) — テスト / ASAN / Valgrind / Fuzz
 - [`docs/MANUAL_VERIFICATION_QUEUE.md`](docs/MANUAL_VERIFICATION_QUEUE.md) — 手動検証キュー
+- [`scripts/verify-cli.ps1`](scripts/verify-cli.ps1), [`scripts/verify-installer.ps1`](scripts/verify-installer.ps1), [`scripts/verify-sdk.ps1`](scripts/verify-sdk.ps1) — 自動検証スクリプト
 - [`docs/INSTALL.md`](docs/INSTALL.md) — インストーラー / アンインストール
 - [`docs/PHASE_4_REPORT.md`](docs/PHASE_4_REPORT.md) — Vulkan / GPU Transformer
 - [`docs/VULKAN_BACKEND.md`](docs/VULKAN_BACKEND.md) — GPU バックエンド設計

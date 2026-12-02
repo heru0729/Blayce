@@ -100,8 +100,11 @@ nexus gpu selftest
 nexus gpu benchmark --size 1024 --runs 5
 ```
 
-`gpu plan` is a placement simulation; multi-GPU execution is not implemented.
-`gpu selftest` compares a Vulkan matmul against the CPU.
+GPU diagnostics include the Windows DXGI local VRAM and non-local shared GPU
+budgets, in addition to Vulkan device memory. Shared memory is informational and
+not enforced as a hard budget. `gpu plan` is a placement simulation; multi-GPU
+execution is not implemented. `gpu selftest` compares a Vulkan matmul against
+the CPU.
 
 ## API Server
 
@@ -112,6 +115,13 @@ nexus server --model .\models\tinyllama.gguf --port 8080 --backend auto
 This locates `nexus-server.exe` next to `nexus.exe` (or in the sibling `server/`
 build directory) and forwards all following arguments. It is equivalent to
 running `nexus-server.exe` directly. See `docs/API_SERVER.md`.
+
+Automated CLI smoke:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\verify-cli.ps1 `
+  -Nexus build\cli\nexus.exe -ModelPath C:\models\tinyllama.gguf
+```
 
 ## Paths and environment
 

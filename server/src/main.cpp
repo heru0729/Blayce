@@ -76,7 +76,7 @@ int server_main(int argc, char** argv)
         std::uint16_t port = 8080;
         std::string api_key;
         std::string api_key_file;
-        bool allow_insecure_lan = false;
+        bool allow_insecure_lan = false; // deprecated; retained for source compatibility
         std::size_t config_workers = 4;
         std::size_t config_max_queue = 16;
         std::size_t config_rate_limit = 100;
@@ -101,6 +101,8 @@ int server_main(int argc, char** argv)
                 api_key_file = require_value(argc, argv, i, option);
             } else if (option == "--allow-insecure-lan") {
                 allow_insecure_lan = true;
+                std::cerr << "warning: --allow-insecure-lan is deprecated; "
+                             "LAN binds always require an API key\n";
             } else if (option == "--context") {
                 options.context_length = static_cast<std::uint32_t>(
                     std::stoul(require_value(argc, argv, i, option)));
@@ -151,7 +153,7 @@ int server_main(int argc, char** argv)
                     << "  --port N                 default 8080 (0 = ephemeral)\n"
                     << "  --api-key TOKEN          require Authorization: Bearer\n"
                     << "  --api-key-file PATH      read the API key from a file\n"
-                    << "  --allow-insecure-lan     allow LAN bind without a key\n"
+                    << "  --allow-insecure-lan     deprecated; LAN still requires a key\n"
                     << "  --context N              context length\n"
                     << "  --threads N              CPU threads\n"
                     << "  --gpu-layers N           0=auto\n"

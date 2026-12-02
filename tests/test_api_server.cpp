@@ -215,6 +215,55 @@ TEST(ServerApiTest, CompletionValidationAndGeneration)
     EXPECT_NE(response.body.find("assistant"), std::string::npos);
 }
 
+TEST(ServerApiTest, NodeReportsApiLimits)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 32;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    ApiServer::Config config;
+    config.worker_threads = 3;
+    config.max_queue = 7;
+    config.max_requests_per_second = 42;
+    config.request_timeout_ms = 1234;
+    ApiServer server(*engine, model.string(), config);
+    const auto response = server.handle_request(request("GET", "/v1/node"));
+    ASSERT_EQ(response.status, 200) << response.body;
+    std::string error;
+    const JsonValue body = JsonValue::parse(response.body, error);
+    ASSERT_TRUE(error.empty()) << error;
+    EXPECT_EQ(body.find("api_worker_threads")->as_int(), 3);
+    EXPECT_EQ(body.find("api_max_queue")->as_int(), 7);
+    EXPECT_EQ(body.find("api_rate_limit_per_second")->as_int(), 42);
+    EXPECT_EQ(body.find("api_request_timeout_ms")->as_int(), 1234);
+}
+
+TEST(ServerApiTest, LanBindRequiresApiKey)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 32;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    ApiServer::Config config;
+    config.host = "0.0.0.0";
+    config.port = 0;
+    config.allow_insecure_lan = true;
+    ApiServer server(*engine, model.string(), config);
+    std::string error;
+    EXPECT_FALSE(server.start(error));
+    EXPECT_NE(error.find("API key"), std::string::npos) << error;
+}
+
 TEST(ServerApiTest, StreamsSseCompletionChunks)
 {
     const auto model = test_model();

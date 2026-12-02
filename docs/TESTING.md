@@ -73,14 +73,28 @@ The UI test launches `NEXUSHub.exe`, verifies RichEdit/History navigation, and
 closes it. Visual/DPI/accessibility checks are manual; see
 [`MANUAL_VERIFICATION_QUEUE.md`](MANUAL_VERIFICATION_QUEUE.md).
 
+## SDK link test
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\verify-sdk.ps1 `
+  -SdkZip release\rc6\NEXUS-1.0.0-rc.6-SDK.zip
+```
+
+The script extracts the SDK, compiles a UTF-8 path/version probe against the
+static library, runs it, and verifies the non-zero exit path.
+
 ## Installer/SDK
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -BuildDirectory build
+powershell -ExecutionPolicy Bypass -File scripts\verify-installer.ps1 `
+  -Setup release\rc6\NEXUS-1.0.0-rc.6-Setup.exe `
+  -ModelPath C:\models\tinyllama.gguf
 ```
 
-Install silently to a temporary path, run `verify-offline.ps1`, then run
-`Uninstall.exe /S`. SDK link verification is in [`SDK.md`](SDK.md).
+The verification installs silently, checks binaries/runtime DLLs/docs, runs the
+installed CLI and server versions, runs `verify-offline.ps1`, checks a
+Unicode/space model path, uninstalls, and verifies the directory is removed.
 
 ## Reporting
 

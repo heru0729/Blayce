@@ -18,34 +18,35 @@ Date: 2026-12-02
   - `VulkanDeviceInfo` fields.
   - new `multi_gpu.h`.
 - Tests added:
-  - `test_multi_gpu.cpp` (10 planner tests),
-  - `test_api_server.cpp` (JSON/HTTP/API/socket tests),
-  - `test_fuzz_smoke.cpp`.
+  - `test_multi_gpu.cpp` (planner tests),
+  - `test_api_server.cpp` (JSON/HTTP/API/socket/queue/rate/LAN tests),
+  - `test_path.cpp` (UTF-8 round-trip),
+  - `test_memory_budget.cpp` (GPU reservation ledger),
+  - `fuzz/` libFuzzer harnesses and `hub/tests/test_hub_ui.cpp`.
 - Build remains warning-clean under `-Werror`.
 
 ## Current debt
 
 | Item | Priority | Impact |
 |---|---|---|
-| Hub `main.cpp` is still ~2,200 lines with all UI/layout/orchestration | High | Hard to review and test |
-| Hub transcript is an unbounded read-only EDIT with per-token messages | High | UI latency/memory on long chats |
+| Hub `main.cpp` is still large with UI/layout/orchestration | High | Hard to review and test |
+| RichEdit transcript is unbounded; formatting re-parses the whole text after each generation | High | UI latency/memory on long chats |
 | Three independent Vulkan device selectors | High | Budget/device mismatch on multi-GPU hosts |
 | No cross-process GPU budget | Medium | Another process can still consume VRAM |
 | API server generation serialized | Medium | One generation blocks other generations (health remains concurrent) |
 | No tokenizer/model architecture expansion | Medium | GPT-2/Qwen/Gemma unsupported |
 | Download manager `busy` race window | Medium | Rapid start/close can join unexpectedly |
 | Settings rename not fully atomic | Low-Medium | Failure after removal can lose settings |
-| No ASAN/Valgrind/fuzz coverage harness | High | Memory safety unproven |
+| Windows ASAN/UBSAN unavailable | High | Windows-specific memory safety not sanitizer-covered |
 | No CI execution evidence | Medium | Workflow exists but not run |
-| Unicode CLI paths | Medium | Non-ASCII paths fail |
-| UI fixed-pixel layout/DPI | Medium | Clipping at scaling/small widths |
+| Per-monitor DPI transitions untested | Medium | Layout may need manual adjustment when moving monitors |
 
 ## API/ABI compatibility
 
 - Existing Engine/SDK functions and fields are preserved.
 - New struct fields are additive; source builds continue.
 - API server is a new executable; it does not change existing CLI behavior.
-- Version is `1.0.0-rc.5` in this development branch; no v1.0.0 release tag was
+- Version is `1.0.0-rc.6` in this development branch; no v1.0.0 release tag was
   created for these changes.
 
 ## Documentation

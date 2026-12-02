@@ -84,7 +84,7 @@ target_link_libraries(nexus_runtime
 )
 
 if(WIN32)
-    target_link_libraries(nexus_runtime PRIVATE psapi)
+    target_link_libraries(nexus_runtime PRIVATE psapi dxgi ole32)
 endif()
 
 if(MSVC)

@@ -208,13 +208,13 @@ Acceptance: benchmark results survive restart and match the Runtime API values.
 
 | Phase | Status | Notes |
 |---|---|---|
-| 15 Multi-GPU | PARTIAL | detection + planning simulation; no multi-device execution/hardware |
-| 16 Performance/Memory | PARTIAL | paged/trimmed Vulkan KV, accounting, process-wide GPU reservation, VRAM/RAM budgets; no multi-hour soak |
-| 17 Cross-platform/Model | PARTIAL | Windows x64 only; no GPT-2/Qwen/Gemma/Linux/ARM validation |
-| 18 Security/QA | PARTIAL | API server hardening, fuzz smoke, CI workflow; no ASAN/Valgrind, CI not run |
-| 19 Hub UI/UX | PARTIAL | dark theme/sidebar, copy/regenerate; Markdown and UI automation missing |
-| 20 Distributed | PARTIAL | local API server + SSE; no P2P discovery/auth/scheduler |
-| 21 Integration | PARTIAL | server built/tested; dev Setup/SDK built and smoke-tested |
+| 15 Multi-GPU | PARTIAL (1.x) | detection + planning simulation; no multi-device execution/hardware |
+| 16 Performance/Memory | PARTIAL | paged/trimmed Vulkan KV, process-wide reservation, VRAM/RAM budgets, DXGI shared display; no multi-hour soak |
+| 17 Cross-platform/Model | PARTIAL | Windows x64 GPU/CPU + Linux CPU; no GPT-2/Qwen/Gemma/ARM/Linux GPU |
+| 18 Security/QA | PARTIAL | ASAN/UBSAN/Valgrind (Linux), Cppcheck, fuzz, CI workflow; Windows sanitizer/CI execution missing |
+| 19 Hub UI/UX | PARTIAL | dark theme/sidebar, copy/regenerate, History, basic Markdown, HubUiTest, system DPI; per-monitor/visual automation open |
+| 20 Distributed | PARTIAL (1.x) | local API server + SSE + rate limit; P2P is 1.x |
+| 21 Integration | PARTIAL | RC.6 Setup/SDK built/tested; final 1.0.0 gated by manual queue |
 
 ## Cross-cutting constraints
 

@@ -1,53 +1,57 @@
 # Release Readiness Report (Post-RC.4 Development)
 
 Date: 2026-12-02
-Baseline: NEXUS 1.0.0-rc.4, commit `7774b3f`, tag `v1.0.0-rc.4`
-Development branch: `development` (version `1.0.0-rc.5`)
+Baseline: NEXUS 1.0.0-rc.5, commit `2f6a0d3`, tag `v1.0.0-rc.5`
+Development branch: `development` (version `1.0.0-rc.6`)
 RC.4 artifacts: **unchanged** (`release/rc4/`, SHA-256 previously recorded)
 
 ## Decision
 
-**Not ready for official 1.0.0. RC.5 candidate is prepared and tagged
-`v1.0.0-rc.5`.** The development branch has passed additional memory-safety,
-fuzzing, Linux CPU, API concurrency, Unicode-path, and installer checks, but
-Windows-specific sanitizers, a clean-VM install, Hub Markdown/history
-completion, built-in TLS/P2P, and real multi-GPU remain open. No `v1.0.0` tag is
+**Not ready for official 1.0.0. RC.6 candidate is tagged `v1.0.0-rc.6` for
+manual verification.** The development branch has passed additional
+memory-safety, fuzzing, Linux CPU, API concurrency, Hub UI automation,
+Unicode-path, installer, SDK, and 60-minute soak checks, but Windows-specific
+sanitizers, a clean-VM install, Hub DPI/visual acceptance, and TLS reverse-proxy
+verification remain open. P2P and real multi-GPU are outside the 1.0.0 scope
+under ADR 0003 and do not block the single-PC release. No `v1.0.0` tag is
 created.
 
 ## Phase status
 
 | Phase | Status | Evidence / gap |
 |---|---|---|
-| 15 Multi-GPU | PARTIAL | detection + planning + 10 unit tests; no multi-device execution; one GPU |
-| 16 Performance/Memory | PARTIAL | paged/trimmed Vulkan KV, process-wide GPU reservation, VRAM/RAM budgets, mixed soak; cross-process accounting and multi-hour soak missing |
+| 15 Multi-GPU | PARTIAL (out of 1.0 scope) | detection + planning + unit tests; no multi-device execution; 1.x candidate |
+| 16 Performance/Memory | PARTIAL | paged/trimmed Vulkan KV, process-wide GPU reservation, VRAM/RAM budgets, DXGI shared budget display, 60-minute mixed soak; cross-process accounting and multi-hour soak missing |
 | 17 Cross-platform/compat | PARTIAL | Windows x64 GPU/CPU + Linux x64 CPU validated; no Linux GPU, ARM64, NVIDIA/Intel, GPT-2/Qwen/Gemma |
-| 18 Security/QA | PARTIAL | Linux ASAN+UBSAN/Valgrind pass, 60 s JSON/GGUF libFuzzer runs, CI hardened; Windows sanitizers and CI execution unavailable |
-| 19 Hub UI/UX | PARTIAL | dark theme + sidebar + generation + copy/regenerate/edit-last/code-copy + basic RichEdit Markdown styling + History tab + HubUiTest; no full Markdown/HTML renderer, DPI rework, or exhaustive UI automation |
-| 20 Distributed | PARTIAL | local API server + SSE + bounded client pool/node info; no P2P discovery/auth/scheduler/execution |
-| 21 Product integration | PARTIAL | RC.5 Setup/SDK built, tagged, installed, and smoke-tested; installer includes server; docs updated |
+| 18 Security/QA | PARTIAL | Linux ASAN+UBSAN/Valgrind pass, Cppcheck, 60 s JSON/GGUF libFuzzer runs, CI hardened; Windows sanitizers and CI execution unavailable |
+| 19 Hub UI/UX | PARTIAL | dark theme + sidebar + generation + copy/regenerate/edit-last/code-copy + basic RichEdit Markdown styling + History tab + HubUiTest + system-DPI scaling; per-monitor DPI/exhaustive automation open |
+| 20 Distributed | PARTIAL (out of 1.0 scope) | local API server + SSE + rate limit + bounded client pool/node info; P2P is a 1.x candidate |
+| 21 Product integration | PARTIAL | RC.6 Setup/SDK built, tagged, installed, and smoke-tested; installer includes server; docs updated |
 
 ## Test counts
 
 | Build | Passed | Skipped |
 |---|---:|---:|
-| Windows Vulkan + Hub + Server | 203 | 3 |
-| Windows CPU-only + Hub + Server | 175 | 28 |
-| Linux CPU (GCC, no Windows server tests) | 163 | 24 |
+| Windows Vulkan + Hub + Server | 208 | 3 |
+| Windows CPU-only + Hub + Server | 190 | 18 |
+| Linux CPU (GCC, no Windows server tests) | 164 | 25 |
 | Hub core tests (TinyLlama env) | 4 | 0 |
+| Hub UI automation | 1 | 0 |
 
 Actual gtest counts; CTest's "passed" summary counts skips as passed. The full
 runs left `NEXUS_TEST_MODEL` unset because the reference fixtures are pinned to
-a Mistral v0.2 checkpoint; only v0.3 is available locally. The seven API/server
-tests, prefill/benchmark tests, UTF-8 path tests, queue backpressure test, and
-the GGUF fuzz smoke were run separately with TinyLlama Q4_K_M and passed. See
+a Mistral v0.2 checkpoint; only v0.3 is available locally. The ten API/server
+tests, prefill/benchmark tests, UTF-8 path tests, queue/rate tests, and the GGUF
+fuzz smoke were run separately with TinyLlama Q4_K_M and passed. The remaining
+three reference fixtures are SKIP, not PASS. See
 `docs/MEMORY_OPTIMIZATION_REPORT.md` for Mistral measurements.
 
 ## Memory safety and fuzzing
 
 | Check | Result |
 |---|---|
-| Linux CPU GCC 15.2 build | 187 tests / 163 PASS / 24 SKIP |
-| Linux CPU Clang 21 ASAN+UBSAN | 163 PASS / 24 SKIP; no report |
+| Linux CPU GCC 15.2 build | 189 tests / 164 PASS / 25 SKIP |
+| Linux CPU Clang 21 ASAN+UBSAN | 164 PASS / 25 SKIP; no report |
 | ASAN real quantized models (TinyLlama K-quants, stories15M) | PASS |
 | Valgrind (engine/KV/quant + stories15M) | 0 errors, no definite/indirect leaks |
 | libFuzzer JSON, 60 s | 3,348,308 executions, no crash |
@@ -70,22 +74,22 @@ installer smoke test, but not by a Windows sanitizer.
 | Major leaks verified | **Linux CPU: PASS** (ASAN/UBSAN + Valgrind, no leak); Windows-specific paths not sanitized |
 | Hub UI major functions work | Chat/settings/nav/copy/regenerate/edit-last/code-copy verified by build and manual paths; import/delete dialogs not automated |
 | CPU/Vulkan inference | Yes on Windows AMD hardware; CPU inference also built and tested on Linux |
-| SDK usable | Yes (RC.4 and RC.5 SDK link probes; static ABI) |
+| SDK usable | Yes (RC.4/RC.5/RC.6 SDK link probes; static ABI) |
 | CLI usable | Yes, including UTF-8/Japanese/space paths |
-| Installer/uninstaller | RC.4 verified; RC.5 installer built and smoke-tested |
+| Installer/uninstaller | RC.4/RC.5 verified; RC.6 installer built and smoke-tested |
 | Security critical issues | API server hardened for local use, bounded pool, key file/env; no built-in TLS/external audit |
-| License accuracy | `LICENSES.md` updated for RC.5; models are not redistributed |
+| License accuracy | `LICENSES.md` updated for RC.6; models are not redistributed |
 | Supported/unsupported environments documented | Yes (`SUPPORT_MATRIX.md`, `LIMITATIONS.md`) |
 | Known issues documented | Yes, across reports |
-| Artifact SHA-256 recorded | Yes for RC.4 and RC.5 (`release/rc5/SHA256SUMS.txt`) |
+| Artifact SHA-256 recorded | Yes for RC.4, RC.5, and RC.6 (`release/rc6/SHA256SUMS.txt`) |
 
 ## Release artifacts
 
-RC.5 artifacts are stored under `release/rc5/` with SHA-256 values in
-`release/rc5/SHA256SUMS.txt`:
+RC.6 artifacts are stored under `release/rc6/` with SHA-256 values in
+`release/rc6/SHA256SUMS.txt`:
 
-- `NEXUS-1.0.0-rc.5-Setup.exe`
-- `NEXUS-1.0.0-rc.5-SDK.zip`
+- `NEXUS-1.0.0-rc.6-Setup.exe`
+- `NEXUS-1.0.0-rc.6-SDK.zip`
 
 Silent install to a Japanese/space-containing path, restricted-PATH CLI and
 server checks, offline verification, installed-server key-file/Unicode model
@@ -105,15 +109,11 @@ Everything else is unsupported/unvalidated.
 
 ## Next gates
 
-1. Run a multi-hour KV/GPU soak and add cross-process GPU budget telemetry.
-2. Add real multi-GPU execution only with hardware; keep planning labeled
-   simulation until then.
-3. Add GPT-2 BPE/Qwen/Gemma support with model-level validation.
-4. Complete Hub UI (Markdown, conversation browser, accessible dialogs, DPI,
-   UI automation).
-5. Implement P2P discovery/authentication/scheduler before claiming distributed
-   inference.
-6. Run a clean Windows VM install/uninstall and Windows sanitizer build where
+1. Complete the 60-minute+ KV/GPU soak and retain the report.
+2. Run a clean Windows VM install/uninstall and Windows sanitizer build where
    available; run GitHub Actions on a real runner.
-7. Decide whether built-in TLS is required for 1.0.0 or document the supported
-   TLS reverse-proxy deployment as the release boundary.
+3. Complete Hub visual/DPI/accessibility and Markdown/history acceptance.
+4. Verify the documented TLS reverse-proxy deployment and LAN key enforcement.
+5. Add CI execution evidence and resolve any runner-only failures.
+6. 1.x candidates: real multi-GPU execution, P2P discovery/auth/scheduler, and
+   additional model families. These are not 1.0.0 release gates.

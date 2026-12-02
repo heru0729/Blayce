@@ -1,7 +1,7 @@
 # NEXUS 1.0.0-rc.4 Release Notes
 
 > Historical RC.4 release notes. The current development candidate is
-> `1.0.0-rc.5`; see `docs/RELEASE_NOTES_1.0.0_RC5.md`.
+> `1.0.0-rc.6`; see `docs/RELEASE_NOTES_1.0.0_RC6.md`.
 
 Release date: 2026-12-01
 Status: Release Candidate RC.4. Not official 1.0.0.

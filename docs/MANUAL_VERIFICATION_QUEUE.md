@@ -4,6 +4,16 @@ This queue is for checks that cannot be completed by the automated test suite in
 the current environment. Automated work continues independently; these items are
 presented together at release time to minimize manual effort.
 
+Automated support scripts: `scripts/verify-cli.ps1`,
+`scripts/verify-installer.ps1`, `scripts/verify-sdk.ps1`, plus `HubUiTest`,
+ASAN/UBSAN/Valgrind and libFuzzer harnesses.
+
+Automated evidence completed for RC.6: Windows Vulkan/CPU gtests, Linux CPU
+gtests, Hub core/UI tests, CLI smoke, installer install/offline/uninstall,
+SDK link probe, ASAN/UBSAN, Valgrind, Cppcheck, JSON/GGUF fuzzing, and a
+60-minute mixed TinyLlama/Mistral Vulkan soak (7741 + 2243 generations, 0
+errors). Manual items below remain.
+
 Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
 
 | ID | Verification | Priority | Environment | Estimated | Release required | Status |
@@ -16,6 +26,7 @@ Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
 | MVQ-06 | Subjective output quality/Japanese generation on TinyLlama/Mistral, CPU and GPU, long prompt | P2 | Validated AMD machine + models | 15 min | Recommended | READY |
 | MVQ-07 | CI execution on a real runner (GitHub Actions or self-hosted) with artifacts and failed-test propagation | P1 | Remote repository/runner and push approval | 20–30 min | Yes | BLOCKED |
 | MVQ-08 | NVIDIA/Intel/ARM64/Linux GPU, real multi-GPU, P2P multi-PC | P3 | Unavailable hardware/network | — | No (1.x scope) | CANCELLED |
+| MVQ-09 | Final release approval: confirm manual results, authorize `v1.0.0` tag and any push/publication | P0 | User decision | Review report and approve | 5 min | Yes | PENDING |
 
 ## Details and fallback evidence
 
@@ -24,10 +35,11 @@ Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
 - **Why not automated:** The current machine has MinGW, Vulkan drivers, cached
   models, and existing user settings. A clean VM detects missing redistributables,
   first-run issues, SmartScreen, and user-data/update behavior.
-- **Automatic fallback already done:** RC.5 Setup silently installed to a
+- **Automatic fallback already done:** RC.6 Setup silently installed to a
   Japanese/space-containing path, ran with restricted PATH, passed
   `verify-offline.ps1`, loaded a Japanese-named model through the installed CLI
   and server, linked the SDK, and uninstalled completely.
+  `verify-installer.ps1` automates this sequence.
 - **Impact if skipped:** Unknown clean-machine deployment failure.
 - **Checklist:** install both default and custom Unicode path; launch Hub; import
   a model; generate once on CPU and once on Vulkan; run `nexus --version`,
@@ -48,9 +60,9 @@ Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
 
 ### MVQ-03 — Hub visual/DPI/accessibility
 
-- **Why not automated:** `HubUiTest` verifies window/control presence and
-  History/Chat navigation only; it cannot judge clipping, contrast, focus order,
-  or Markdown readability.
+- **Why not automated:** `HubUiTest` verifies window/control presence,
+  History/Chat navigation, conversation open, and delete confirmation, but it
+  cannot judge clipping, contrast, focus order, or Markdown readability.
 - **Automatic fallback already done:** Hub build, startup, RichEdit availability,
   History tab navigation, control presence, model import/delete paths, and
   headless API tests.

@@ -2,7 +2,7 @@
 
 ## 1. Install
 
-Run `NEXUS-1.0.0-rc.5-Setup.exe`. It is per-user and installs to
+Run `NEXUS-1.0.0-rc.6-Setup.exe`. It is per-user and installs to
 `%LOCALAPPDATA%\Programs\NEXUS` by default. The installer includes the Hub, CLI,
 API Server, Runtime DLLs, and documentation.
 

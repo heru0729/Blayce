@@ -41,6 +41,8 @@ public:
         std::string host = "127.0.0.1";
         std::uint16_t port = 8080;
         std::string api_key;
+        // Deprecated: LAN binds always require an API key. Kept for source
+        // compatibility with earlier SDK builds.
         bool allow_insecure_lan = false;
         std::size_t max_body_bytes = 1024 * 1024;
         std::uint32_t request_timeout_ms = 120000;

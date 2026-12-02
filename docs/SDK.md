@@ -17,11 +17,14 @@ Windows MinGW link:
 
 ```powershell
 g++ -std=c++20 -I sdk\include app.cpp `
-  sdk\lib\libnexus_runtime.a sdk\lib\libnexus_volk.a -lpsapi
+  sdk\lib\libnexus_runtime.a sdk\lib\libnexus_volk.a `
+  -lpsapi -ldxgi -lole32
 ```
 
 CPU-only builds omit `libnexus_volk.a`; build the Runtime with
-`-DNEXUS_ENABLE_VULKAN=OFF`.
+`-DNEXUS_ENABLE_VULKAN=OFF`. `dxgi`/`ole32` are Windows system libraries used
+by `query_gpu_memory_budget`; CMake consumers inherit them from the static
+target.
 
 ## Minimal generation
 

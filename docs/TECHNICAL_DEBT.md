@@ -6,7 +6,7 @@ Priority: P0 release-blocking, P1 important, P2 planned, P3 low.
 | ID | Priority | Item | Impact | Plan |
 |---|---|---|---|---|
 | TD-01 | P1 | Windows ASAN/UBSAN unavailable | MinGW compiler-rt lacks runtimes; Linux CPU ASAN/UBSAN/Valgrind pass | Use MSVC/Clang-cl or Linux CI for Windows-specific paths |
-| TD-02 | P2 | No multi-hour KV soak | 30-minute mixed TinyLlama/Mistral Vulkan soak passed; multi-hour/fragmentation stress missing | Add longer soak and fragmentation tests |
+| TD-02 | P3 | No multi-hour KV soak | 60-minute mixed TinyLlama/Mistral Vulkan soak passed (0 errors); multi-hour/fragmentation stress missing | Add longer soak and fragmentation tests |
 | TD-03 | P0 | No multi-GPU execution | Phase 15 only planning | Requires 2+ GPUs and device selection refactor |
 | TD-04 | P0 | No distributed P2P | Phase 20 foundation only | Pairing, TLS, discovery, scheduler |
 | TD-05 | P1 | Hub `main.cpp` monolith | Review/test difficulty | Extract theme/layout/controllers |
@@ -16,11 +16,11 @@ Priority: P0 release-blocking, P1 important, P2 planned, P3 low.
 | TD-09 | P1 | API Server is single-threaded | Concurrent health requests and bounded SSE/generation are supported, but Engine serializes generation |
 | TD-10 | P2 | No TLS | LAN API traffic is plaintext | Add TLS or a documented reverse proxy |
 | TD-11 | P1 | No GPT-2/Qwen/Gemma tokenizer/graph | Model compatibility limited | Tokenizer + architecture tests per model |
-| TD-12 | P1 | Unicode CLI paths fail | Non-ASCII paths unusable | wmain/wide path refactor |
+| TD-12 | P3 | CLI/server paths fixed for UTF-8 | Non-ASCII paths use wide argv + path helper; legacy ANSI-only callers still need conversion | Keep path conversion in new entry points |
 | TD-13 | P2 | Settings rename not fully atomic | Rare settings loss | temp + ReplaceFile/rename retry |
 | TD-14 | P2 | Download manager busy race | Rapid start/close | Set busy before thread launch |
-| TD-15 | P2 | Hub UI fixed pixels/no DPI awareness | Clipping at scaling | DPI-aware layout or manifest |
-| TD-16 | P2 | No Hub UI automation | Regression risk | Win32 UI test harness |
+| TD-15 | P2 | System-DPI scaling only | Per-monitor transitions/visual acceptance not automated | Manual high-DPI matrix + WM_DPICHANGED handling |
+| TD-16 | P2 | Hub UI automation partial | HubUiTest covers launch/nav/history open/delete; visual/DPI/dialog interactions not covered | Expand UI automation and add manual visual checklist |
 | TD-17 | P2 | CI workflow not executed | No independent gate | Configure remote runner |
 | TD-18 | P2 | `docs/LICENSES.md` stale Runtime version | Documentation accuracy | Update at release |
 | TD-19 | P3 | Multi-GPU planner first-fit heuristic | Suboptimal placement | Backtracking/bin packing |

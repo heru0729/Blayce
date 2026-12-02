@@ -2,7 +2,7 @@
 !include "LogicLib.nsh"
 
 !define APPNAME "NEXUS"
-!define VERSION "1.0.0-rc.5"
+!define VERSION "1.0.0-rc.6"
 !define PUBLISHER "NEXUS Project"
 !define STAGE "..\dist\stage"
 
@@ -14,7 +14,7 @@ RequestExecutionLevel user
 Unicode True
 SetCompressor /SOLID lzma
 
-VIProductVersion "1.0.0.5"
+VIProductVersion "1.0.0.6"
 VIAddVersionKey "ProductName" "NEXUS"
 VIAddVersionKey "CompanyName" "${PUBLISHER}"
 VIAddVersionKey "FileDescription" "NEXUS local LLM platform installer"

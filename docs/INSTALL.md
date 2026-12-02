@@ -14,7 +14,15 @@ powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 Output:
 
 ```text
-dist\NEXUS-1.0.0-rc.5-Setup.exe
+dist\NEXUS-1.0.0-rc.6-Setup.exe
+```
+
+Automated install/offline/uninstall check:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\verify-installer.ps1 `
+  -Setup release\rc6\NEXUS-1.0.0-rc.6-Setup.exe `
+  -ModelPath C:\models\tinyllama.gguf
 ```
 
 The installer is per-user and does not require administrator rights:
@@ -96,7 +104,7 @@ Models still come from the configured models directory.
 ## Silent install for testing
 
 ```powershell
-& .\dist\NEXUS-1.0.0-rc.5-Setup.exe /S /D=C:\Temp\NEXUS-test
+& .\dist\NEXUS-1.0.0-rc.6-Setup.exe /S /D=C:\Temp\NEXUS-test
 ```
 
 `/D=` must be the last argument. The silent installer still creates Start Menu

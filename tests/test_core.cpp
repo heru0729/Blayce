@@ -97,6 +97,20 @@ TEST(SystemInfoTest, ReportsProcessMetrics)
     EXPECT_GE(cpu.kernel_seconds, 0.0);
 }
 
+TEST(SystemInfoTest, ReportsGpuMemoryBudgetHonestly)
+{
+    const GpuMemoryBudgetInfo budget = query_gpu_memory_budget();
+    if (!budget.available) {
+        EXPECT_TRUE(budget.adapter_name.empty());
+        EXPECT_EQ(budget.local_budget_bytes, 0U);
+        EXPECT_EQ(budget.non_local_budget_bytes, 0U);
+        return;
+    }
+    EXPECT_FALSE(budget.adapter_name.empty());
+    EXPECT_GT(budget.local_budget_bytes, 0U);
+    EXPECT_GT(budget.non_local_budget_bytes, 0U);
+}
+
 TEST(LoggerTest, WritesToLocalFile)
 {
     TempPath file(".log");
