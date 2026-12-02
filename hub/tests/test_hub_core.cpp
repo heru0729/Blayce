@@ -44,6 +44,7 @@ TEST(HubSettingsTest, RoundTripPreservesValues)
     original.default_backend = nexus::runtime::BackendPreference::vulkan;
     original.threads = 6;
     original.context_length = 1024;
+    original.dark_theme = false;
     original.first_run_complete = true;
 
     std::string error;
@@ -55,6 +56,7 @@ TEST(HubSettingsTest, RoundTripPreservesValues)
     EXPECT_EQ(loaded.default_backend, original.default_backend);
     EXPECT_EQ(loaded.threads, 6);
     EXPECT_EQ(loaded.context_length, 1024);
+    EXPECT_FALSE(loaded.dark_theme);
     EXPECT_TRUE(loaded.first_run_complete);
 
     std::error_code ec;
@@ -68,6 +70,25 @@ TEST(HubSettingsTest, MissingFileUsesDefaults)
     EXPECT_FALSE(settings.models_directory.empty());
     EXPECT_FALSE(settings.download_directory.empty());
     EXPECT_FALSE(settings.first_run_complete);
+    std::error_code ec;
+    fs::remove_all(directory, ec);
+}
+
+TEST(HubSettingsTest, UnicodeDataDirectoryEnvironment)
+{
+    const fs::path directory = unique_temp_directory(L"nexus-hub-データ-");
+    wchar_t previous[32768]{};
+    const DWORD previous_length =
+        GetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", previous, 32768);
+    ASSERT_NE(SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR",
+                                      directory.wstring().c_str()),
+              0);
+    EXPECT_EQ(app_data_directory(), directory);
+    if (previous_length == 0) {
+        SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", nullptr);
+    } else {
+        SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", previous);
+    }
     std::error_code ec;
     fs::remove_all(directory, ec);
 }

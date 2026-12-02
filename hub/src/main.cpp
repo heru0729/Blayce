@@ -1,3 +1,7 @@
+#if !defined(_WIN32_WINNT)
+#define _WIN32_WINNT 0x0601
+#endif
+
 #include "download_manager.h"
 #include "hub_messages.h"
 #include "hub_settings.h"
@@ -16,6 +20,7 @@
 #include <windows.h>
 #include <commctrl.h>
 #include <commdlg.h>
+#include <objbase.h>
 #include <richedit.h>
 #include <shlobj.h>
 #include <shellapi.h>
@@ -38,7 +43,10 @@
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -48,24 +56,125 @@ using namespace nexus::hub;
 using namespace nexus::runtime;
 namespace fs = std::filesystem;
 
-constexpr int kTabCount = 6;
-constexpr int kSidebarWidth = 184;
-constexpr int kSidebarCollapsedWidth = 56;
-constexpr COLORREF kColorBackground = RGB(17, 19, 24);
-constexpr COLORREF kColorSurface = RGB(25, 28, 35);
-constexpr COLORREF kColorSurfaceRaised = RGB(34, 38, 46);
-constexpr COLORREF kColorBorder = RGB(55, 61, 72);
-constexpr COLORREF kColorText = RGB(232, 235, 240);
-constexpr COLORREF kColorMuted = RGB(148, 156, 168);
-constexpr COLORREF kColorAccent = RGB(86, 156, 255);
-constexpr COLORREF kColorAccentDim = RGB(37, 65, 105);
-constexpr COLORREF kColorDanger = RGB(240, 100, 100);
+constexpr int kTabCount = 7;
+constexpr int kSidebarWidth = 224;
+constexpr int kSidebarCollapsedWidth = 68;
+constexpr int kContentMargin = 24;
+
+struct Palette {
+    COLORREF background;
+    COLORREF sidebar;
+    COLORREF surface;
+    COLORREF surface_raised;
+    COLORREF surface_hover;
+    COLORREF border;
+    COLORREF text;
+    COLORREF muted;
+    COLORREF accent;
+    COLORREF accent_hover;
+    COLORREF accent_dim;
+    COLORREF danger;
+    COLORREF success;
+    COLORREF warning;
+};
+
+Palette dark_palette()
+{
+    return {RGB(15, 17, 21),       RGB(21, 25, 34),
+            RGB(26, 31, 41),       RGB(35, 42, 54),
+            RGB(44, 53, 67),       RGB(49, 58, 73),
+            RGB(242, 245, 250),    RGB(154, 164, 178),
+            RGB(76, 141, 255),     RGB(106, 162, 255),
+            RGB(31, 63, 109),      RGB(240, 106, 106),
+            RGB(76, 195, 138),     RGB(230, 180, 80)};
+}
+
+Palette light_palette()
+{
+    return {RGB(245, 247, 251),    RGB(237, 241, 247),
+            RGB(255, 255, 255),    RGB(238, 242, 248),
+            RGB(228, 234, 243),    RGB(215, 222, 233),
+            RGB(26, 34, 48),       RGB(102, 112, 133),
+            RGB(37, 99, 235),      RGB(29, 78, 216),
+            RGB(219, 234, 254),    RGB(194, 65, 59),
+            RGB(22, 128, 92),      RGB(161, 98, 7)};
+}
+
+Palette g_palette = dark_palette();
+bool g_dark_theme = true;
 
 int g_ui_percent = 100;
 
 int ui_px(int value)
 {
     return MulDiv(value, g_ui_percent, 100);
+}
+
+void set_dark_theme(bool dark)
+{
+    g_dark_theme = dark;
+    g_palette = dark ? dark_palette() : light_palette();
+}
+
+using SetPreferredAppModeFn = int(WINAPI*)(int);
+using AllowDarkModeForWindowFn = BOOL(WINAPI*)(HWND, BOOL);
+
+template <typename Function>
+Function load_proc(HMODULE module, LPCSTR name)
+{
+    const FARPROC proc = GetProcAddress(module, name);
+    Function function = nullptr;
+    static_assert(sizeof(function) == sizeof(proc));
+    std::memcpy(&function, &proc, sizeof(function));
+    return function;
+}
+
+SetPreferredAppModeFn preferred_app_mode()
+{
+    static auto function = load_proc<SetPreferredAppModeFn>(
+        GetModuleHandleW(L"uxtheme.dll"), MAKEINTRESOURCEA(135));
+    return function;
+}
+
+AllowDarkModeForWindowFn allow_dark_mode()
+{
+    static auto function = load_proc<AllowDarkModeForWindowFn>(
+        GetModuleHandleW(L"uxtheme.dll"), MAKEINTRESOURCEA(133));
+    return function;
+}
+
+void apply_app_theme_mode(bool dark)
+{
+    if (auto set_mode = preferred_app_mode(); set_mode != nullptr) {
+        set_mode(dark ? 2 : 3);
+    }
+}
+
+void apply_control_theme(HWND control, bool dark)
+{
+    if (control == nullptr) {
+        return;
+    }
+    if (auto allow = allow_dark_mode(); allow != nullptr) {
+        allow(control, dark ? TRUE : FALSE);
+    }
+    SetWindowTheme(control, dark ? L"DarkMode_Explorer" : nullptr,
+                   dark ? L"Explorer" : nullptr);
+}
+
+void draw_rounded_card(HDC dc, const RECT& rect, COLORREF fill,
+                       COLORREF border, int radius)
+{
+    HBRUSH brush = CreateSolidBrush(fill);
+    HPEN pen = CreatePen(PS_SOLID, 1, border);
+    const HGDIOBJ old_brush = SelectObject(dc, brush);
+    const HGDIOBJ old_pen = SelectObject(dc, pen);
+    RoundRect(dc, rect.left, rect.top, rect.right, rect.bottom, radius,
+              radius);
+    SelectObject(dc, old_pen);
+    SelectObject(dc, old_brush);
+    DeleteObject(pen);
+    DeleteObject(brush);
 }
 
 // Layout code is written in 96-DPI logical pixels. This maps every control
@@ -80,6 +189,7 @@ enum TabIndex : int {
     tab_benchmarks = 3,
     tab_settings = 4,
     tab_history = 5,
+    tab_api = 6,
 };
 
 enum ControlId : int {
@@ -164,7 +274,78 @@ enum ControlId : int {
     id_history_new = 172,
     id_history_status = 173,
     id_history_export = 174,
+    id_set_theme = 175,
+    id_models_header = 176,
+    id_bench_header = 177,
+    id_history_header = 178,
+    id_chat_empty_title = 179,
+    id_chat_empty_text = 180,
+    id_nav_api = 181,
+    id_api_model = 182,
+    id_api_host = 183,
+    id_api_port = 184,
+    id_api_key = 185,
+    id_api_backend = 186,
+    id_api_generate = 187,
+    id_api_copy_key = 188,
+    id_api_start = 189,
+    id_api_stop = 190,
+    id_api_status = 191,
+    id_api_info = 192,
 };
+
+enum class ButtonKind { secondary, primary, danger, ghost };
+
+bool button_on_background(int id)
+{
+    switch (id) {
+    case id_models_refresh:
+    case id_models_import:
+    case id_models_delete:
+    case id_models_use:
+    case id_models_folder:
+    case id_history_refresh:
+    case id_history_open:
+    case id_history_delete:
+    case id_history_new:
+    case id_history_export:
+    case id_hardware_refresh:
+        return true;
+    default:
+        return false;
+    }
+}
+
+ButtonKind button_kind(int id)
+{
+    switch (id) {
+    case id_chat_send:
+    case id_chat_save:
+    case id_models_import:
+    case id_models_use:
+    case id_download_start:
+    case id_bench_run:
+    case id_set_save:
+    case id_history_new:
+    case id_history_export:
+    case id_api_start:
+        return ButtonKind::primary;
+    case id_chat_stop:
+    case id_models_delete:
+    case id_history_delete:
+    case id_download_cancel:
+    case id_api_stop:
+        return ButtonKind::danger;
+    case id_nav_toggle:
+    case id_chat_copy:
+    case id_chat_regenerate:
+    case id_chat_edit:
+    case id_chat_copy_code:
+        return ButtonKind::ghost;
+    default:
+        return ButtonKind::secondary;
+    }
+}
 
 std::wstring widen(const std::string& value)
 {
@@ -279,7 +460,7 @@ void set_transcript_base_format(HWND control)
     CHARFORMAT2W format{};
     format.cbSize = sizeof(format);
     format.dwMask = CFM_COLOR | CFM_FACE | CFM_SIZE;
-    format.crTextColor = kColorText;
+    format.crTextColor = g_palette.text;
     format.yHeight = ui_px(210);
     wcsncpy(format.szFaceName, L"Segoe UI",
             std::size(format.szFaceName) - 1);
@@ -293,7 +474,9 @@ void configure_transcript(HWND control)
         return;
     }
     SendMessageW(control, EM_SETBKGNDCOLOR, 0,
-                 static_cast<LPARAM>(kColorSurface));
+                 static_cast<LPARAM>(g_palette.surface));
+    SendMessageW(control, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN,
+                 MAKELPARAM(ui_px(14), ui_px(14)));
     SendMessageW(control, EM_EXLIMITTEXT, 0, 4 * 1024 * 1024);
     set_transcript_base_format(control);
 }
@@ -314,11 +497,31 @@ void format_markdown(HWND control)
     SendMessageW(control, WM_SETREDRAW, FALSE, 0);
     set_transcript_base_format(control);
 
+    CHARFORMAT2W speaker{};
+    speaker.cbSize = sizeof(speaker);
+    speaker.dwMask = CFM_COLOR | CFM_BOLD | CFM_WEIGHT;
+    speaker.dwEffects = CFE_BOLD;
+    speaker.wWeight = FW_BOLD;
+    for (const auto& marker : {std::pair<std::wstring, COLORREF>{
+                                   L"You:", g_palette.accent},
+                               std::pair<std::wstring, COLORREF>{
+                                   L"NEXUS:", g_palette.success}}) {
+        std::size_t at = 0;
+        while ((at = text.find(marker.first, at)) != std::wstring::npos) {
+            if (at == 0 || text[at - 1] == L'\n') {
+                CHARFORMAT2W label = speaker;
+                label.crTextColor = marker.second;
+                set_range_format(control, at, at + marker.first.size(), label);
+            }
+            at += marker.first.size();
+        }
+    }
+
     CHARFORMAT2W code{};
     code.cbSize = sizeof(code);
     code.dwMask = CFM_COLOR | CFM_FACE | CFM_SIZE | CFM_BACKCOLOR;
     code.crTextColor = RGB(214, 222, 235);
-    code.crBackColor = kColorSurfaceRaised;
+    code.crBackColor = g_palette.surface_raised;
     code.yHeight = ui_px(190);
     wcsncpy(code.szFaceName, L"Consolas", std::size(code.szFaceName) - 1);
 
@@ -358,7 +561,7 @@ void format_markdown(HWND control)
             CHARFORMAT2W heading{};
             heading.cbSize = sizeof(heading);
             heading.dwMask = CFM_COLOR | CFM_SIZE | CFM_BOLD | CFM_WEIGHT;
-            heading.crTextColor = kColorAccent;
+            heading.crTextColor = g_palette.accent;
             heading.yHeight = static_cast<LONG>(ui_px(
                 level == 1 ? 300 : level == 2 ? 260 : 230));
             heading.dwEffects = CFE_BOLD;
@@ -446,7 +649,7 @@ void format_markdown(HWND control)
     link.cbSize = sizeof(link);
     link.dwMask = CFM_COLOR | CFM_UNDERLINE;
     link.dwEffects = CFE_UNDERLINE;
-    link.crTextColor = kColorAccent;
+    link.crTextColor = g_palette.accent;
     position = 0;
     while (true) {
         const std::size_t open = text.find(L'[', position);
@@ -477,7 +680,7 @@ void format_markdown(HWND control)
     CHARFORMAT2W base{};
     base.cbSize = sizeof(base);
     base.dwMask = CFM_COLOR | CFM_FACE | CFM_SIZE;
-    base.crTextColor = kColorText;
+    base.crTextColor = g_palette.text;
     base.yHeight = ui_px(210);
     wcsncpy(base.szFaceName, L"Segoe UI",
             std::size(base.szFaceName) - 1);
@@ -679,6 +882,12 @@ public:
         cancel_.store(true);
         join_worker();
         download_.cancel();
+        if (api_process_ != nullptr) {
+            TerminateProcess(api_process_, 0);
+            WaitForSingleObject(api_process_, 2000);
+            CloseHandle(api_process_);
+            api_process_ = nullptr;
+        }
         engine_.reset();
         if (font_ != nullptr) {
             DeleteObject(font_);
@@ -689,8 +898,19 @@ public:
         if (mono_font_ != nullptr) {
             DeleteObject(mono_font_);
         }
+        for (HFONT font : {small_font_, title_font_, section_font_, icon_font_}) {
+            if (font != nullptr) {
+                DeleteObject(font);
+            }
+        }
+        if (row_height_images_ != nullptr) {
+            ImageList_Destroy(row_height_images_);
+        }
         if (background_brush_ != nullptr) {
             DeleteObject(background_brush_);
+        }
+        if (sidebar_brush_ != nullptr) {
+            DeleteObject(sidebar_brush_);
         }
         if (surface_brush_ != nullptr) {
             DeleteObject(surface_brush_);
@@ -700,7 +920,10 @@ public:
     bool create()
     {
         startup_log(L"create: begin");
-        background_brush_ = CreateSolidBrush(kColorBackground);
+        set_dark_theme(settings_.dark_theme);
+        apply_app_theme_mode(g_dark_theme);
+        background_brush_ = CreateSolidBrush(g_palette.background);
+        sidebar_brush_ = CreateSolidBrush(g_palette.sidebar);
         {
             HDC screen = GetDC(nullptr);
             if (screen != nullptr) {
@@ -737,22 +960,22 @@ public:
         const std::wstring window_title =
             L"NEXUS Hub " + widen(std::string(runtime::kVersionString));
         hwnd_ = CreateWindowExW(
-            0, L"NEXUSHubWindow", window_title.c_str(), WS_OVERLAPPEDWINDOW,
-            CW_USEDEFAULT, CW_USEDEFAULT, ui_px(1180), ui_px(820),
-            nullptr, nullptr, instance_, this);
+            0, L"NEXUSHubWindow", window_title.c_str(),
+            WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT,
+            CW_USEDEFAULT, ui_px(1320), ui_px(860), nullptr, nullptr,
+            instance_, this);
         if (hwnd_ == nullptr) {
             startup_log(L"CreateWindowExW failed: " +
                         std::to_wstring(GetLastError()));
             return false;
         }
         startup_log(L"window: ok");
-        BOOL dark_mode = TRUE;
-        if (FAILED(DwmSetWindowAttribute(hwnd_, 20, &dark_mode,
-                                         sizeof(dark_mode)))) {
-            DwmSetWindowAttribute(hwnd_, 19, &dark_mode, sizeof(dark_mode));
-        }
+        apply_window_theme();
         create_controls();
         create_sidebar();
+        if (api_key_ != nullptr) {
+            SetWindowTextW(api_key_, make_api_key().c_str());
+        }
         load_last_chat();
         refresh_history();
         startup_log(L"controls: ok");
@@ -769,18 +992,7 @@ public:
         SetTimer(hwnd_, 1, 2000, nullptr);
         if (!settings_.first_run_complete &&
             std::getenv("NEXUS_HUB_SKIP_WELCOME") == nullptr) {
-            MessageBoxW(
-                hwnd_,
-                L"Welcome to NEXUS Hub.\n\n"
-                L"1. Set a models directory in Settings.\n"
-                L"2. Import or download a GGUF model.\n"
-                L"3. Load it in Chat and start generating.\n\n"
-                L"Vulkan is used automatically when the GPU can hold the "
-                L"model; otherwise NEXUS uses CPU or a hybrid split.\n\n"
-                L"No model files are included with NEXUS.",
-                (window_title + L" first run").c_str(),
-                MB_OK | MB_ICONINFORMATION);
-            show_tab(tab_settings);
+            show_welcome();
         }
         return true;
     }
@@ -796,6 +1008,54 @@ public:
     }
 
 private:
+    void show_welcome()
+    {
+        TASKDIALOG_BUTTON buttons[] = {
+            {1001, L"Start chatting\nLoad a GGUF model and begin a local "
+                   L"conversation."},
+            {1002, L"Choose model folders\nSet where NEXUS stores models and "
+                   L"downloads first."},
+        };
+        TASKDIALOGCONFIG config{};
+        config.cbSize = sizeof(config);
+        config.hwndParent = hwnd_;
+        config.hInstance = instance_;
+        config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION |
+                         TDF_USE_COMMAND_LINKS | TDF_SIZE_TO_CONTENT;
+        config.pszWindowTitle = L"NEXUS Hub";
+        config.pszMainIcon = TD_INFORMATION_ICON;
+        config.pszMainInstruction = L"Run language models on this PC";
+        config.pszContent =
+            L"NEXUS keeps prompts, conversations, and model files local.\n\n"
+            L"Vulkan is used automatically when the GPU can hold the model; "
+            L"otherwise NEXUS uses CPU or a hybrid split.\n\n"
+            L"Model files are not included.";
+        config.pszFooter = L"You can change folders and appearance in "
+                           L"Settings at any time.";
+        config.pButtons = buttons;
+        config.cButtons = static_cast<UINT>(std::size(buttons));
+        config.nDefaultButton = 1001;
+        int pressed = 0;
+        const HRESULT result =
+            TaskDialogIndirect(&config, &pressed, nullptr, nullptr);
+        settings_.first_run_complete = true;
+        std::string error;
+        (void)hub::save_settings(settings_, error);
+        if (FAILED(result)) {
+            MessageBoxW(hwnd_,
+                        L"Model files are not included. Import or download a "
+                        L"GGUF model, then load it from Chat.",
+                        L"Welcome to NEXUS Hub",
+                        MB_OK | MB_ICONINFORMATION);
+        }
+        if (pressed == 1002) {
+            show_tab(tab_settings);
+        } else {
+            show_tab(tab_chat);
+            SetFocus(chat_prompt_);
+        }
+    }
+
     static LRESULT CALLBACK window_proc(HWND window, UINT message,
                                         WPARAM wparam, LPARAM lparam)
     {
@@ -831,6 +1091,9 @@ private:
         if (control != nullptr) {
             SendMessageW(control, WM_SETFONT,
                          reinterpret_cast<WPARAM>(font_), TRUE);
+            if (_wcsicmp(class_name, L"STATIC") == 0) {
+                label_surfaces_[control] = 0;
+            }
             pages_[static_cast<std::size_t>(page)].push_back(control);
         }
         return control;
@@ -843,6 +1106,22 @@ private:
                                      width, 20, hwnd_, nullptr, instance_,
                                      nullptr);
         SendMessageW(label, WM_SETFONT, reinterpret_cast<WPARAM>(font_), TRUE);
+        label_surfaces_[label] = 0;
+        pages_[static_cast<std::size_t>(page)].push_back(label);
+        return label;
+    }
+
+    HWND make_section_label(int page, const wchar_t* text, int x, int y,
+                            int width)
+    {
+        HWND label = CreateWindowExW(0, L"STATIC", text,
+                                     WS_CHILD | WS_VISIBLE | SS_LEFT, x, y,
+                                     width, 18, hwnd_, nullptr, instance_,
+                                     nullptr);
+        SendMessageW(label, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(section_font_), TRUE);
+        muted_labels_.push_back(label);
+        label_surfaces_[label] = 1;
         pages_[static_cast<std::size_t>(page)].push_back(label);
         return label;
     }
@@ -850,25 +1129,50 @@ private:
     void create_font()
     {
         HDC dc = GetDC(hwnd_);
-        const int height = -MulDiv(9, GetDeviceCaps(dc, LOGPIXELSY), 72);
+        const int height = -MulDiv(10, GetDeviceCaps(dc, LOGPIXELSY), 72);
+        const int small_height =
+            -MulDiv(8, GetDeviceCaps(dc, LOGPIXELSY), 72);
         const int heading_height =
-            -MulDiv(12, GetDeviceCaps(dc, LOGPIXELSY), 72);
+            -MulDiv(13, GetDeviceCaps(dc, LOGPIXELSY), 72);
+        const int title_height =
+            -MulDiv(20, GetDeviceCaps(dc, LOGPIXELSY), 72);
+        const int section_height =
+            -MulDiv(10, GetDeviceCaps(dc, LOGPIXELSY), 72);
         const int mono_height =
             -MulDiv(9, GetDeviceCaps(dc, LOGPIXELSY), 72);
+        const int icon_height =
+            -MulDiv(12, GetDeviceCaps(dc, LOGPIXELSY), 72);
         ReleaseDC(hwnd_, dc);
         font_ = CreateFontW(height, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
                             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
                             CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                             DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+        small_font_ = CreateFontW(
+            small_height, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+            CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
         heading_font_ = CreateFontW(
             heading_height, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+            CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+        title_font_ = CreateFontW(
+            title_height, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+            CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+        section_font_ = CreateFontW(
+            section_height, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
             CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
         mono_font_ = CreateFontW(
             mono_height, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
             CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas");
-        surface_brush_ = CreateSolidBrush(kColorSurface);
+        icon_font_ = CreateFontW(
+            icon_height, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+            CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE,
+            L"Segoe MDL2 Assets");
+        surface_brush_ = CreateSolidBrush(g_palette.surface);
     }
 
     void recreate_fonts()
@@ -885,6 +1189,13 @@ private:
             DeleteObject(mono_font_);
             mono_font_ = nullptr;
         }
+        for (HFONT* font : {&small_font_, &title_font_, &section_font_,
+                            &icon_font_}) {
+            if (*font != nullptr) {
+                DeleteObject(*font);
+                *font = nullptr;
+            }
+        }
         if (surface_brush_ != nullptr) {
             DeleteObject(surface_brush_);
             surface_brush_ = nullptr;
@@ -896,8 +1207,13 @@ private:
         }
         for (auto& page : pages_) {
             for (HWND control : page) {
+                const HFONT control_font =
+                    (control == api_info_ || control == models_details_ ||
+                     control == hardware_text_ || control == bench_output_)
+                        ? mono_font_
+                        : font_;
                 SendMessageW(control, WM_SETFONT,
-                             reinterpret_cast<WPARAM>(font_), TRUE);
+                             reinterpret_cast<WPARAM>(control_font), TRUE);
                 wchar_t class_name[64]{};
                 GetClassNameW(control, class_name, 64);
                 if (_wcsicmp(class_name, WC_LISTVIEWW) == 0) {
@@ -915,10 +1231,223 @@ private:
         }
         SendMessageW(sidebar_brand_, WM_SETFONT,
                      reinterpret_cast<WPARAM>(heading_font_), TRUE);
+        SendMessageW(sidebar_subtitle_, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(small_font_), TRUE);
+        SendMessageW(sidebar_section_, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(small_font_), TRUE);
+        SendMessageW(sidebar_footer_, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(small_font_), TRUE);
+        SendMessageW(sidebar_version_, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(small_font_), TRUE);
         SendMessageW(sidebar_toggle_, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(icon_font_), TRUE);
+        SendMessageW(page_title_, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(title_font_), TRUE);
+        SendMessageW(page_subtitle_, WM_SETFONT,
                      reinterpret_cast<WPARAM>(font_), TRUE);
+        create_row_height_images();
+        apply_theme_to_controls();
         format_markdown(chat_transcript_);
         layout();
+        RedrawWindow(hwnd_, nullptr, nullptr,
+                     RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+    }
+
+    LRESULT draw_list_row(NMLVCUSTOMDRAW* draw)
+    {
+        if (draw->nmcd.dwDrawStage == CDDS_PREPAINT) {
+            return CDRF_NOTIFYITEMDRAW;
+        }
+        if (draw->nmcd.dwDrawStage != CDDS_ITEMPREPAINT) {
+            return CDRF_DODEFAULT;
+        }
+        HWND list = draw->nmcd.hdr.hwndFrom;
+        const int row = static_cast<int>(draw->nmcd.dwItemSpec);
+        const bool selected =
+            (draw->nmcd.uItemState & CDIS_SELECTED) != 0;
+        RECT row_rect = draw->nmcd.rc;
+        RECT client{};
+        GetClientRect(list, &client);
+        row_rect.right = client.right;
+        HBRUSH fill = CreateSolidBrush(selected ? g_palette.accent_dim
+                                                : g_palette.surface);
+        FillRect(draw->nmcd.hdc, &row_rect, fill);
+        DeleteObject(fill);
+        SetBkMode(draw->nmcd.hdc, TRANSPARENT);
+        SetTextColor(draw->nmcd.hdc, g_palette.text);
+        const HGDIOBJ old_font = SelectObject(draw->nmcd.hdc, font_);
+        HWND header = ListView_GetHeader(list);
+        const int count =
+            header == nullptr ? 0 : Header_GetItemCount(header);
+        int left = 0;
+        for (int column = 0; column < count; ++column) {
+            wchar_t text[512]{};
+            LVITEMW item{};
+            item.iSubItem = column;
+            item.pszText = text;
+            item.cchTextMax = static_cast<int>(std::size(text));
+            SendMessageW(list, LVM_GETITEMTEXTW,
+                         static_cast<WPARAM>(row),
+                         reinterpret_cast<LPARAM>(&item));
+            const int width = ListView_GetColumnWidth(list, column);
+            RECT text_rect{left + ui_px(10), row_rect.top,
+                           left + width - ui_px(6), row_rect.bottom};
+            DrawTextW(draw->nmcd.hdc, text, -1, &text_rect,
+                      DT_LEFT | DT_VCENTER | DT_SINGLELINE |
+                          DT_END_ELLIPSIS);
+            left += width;
+        }
+        SelectObject(draw->nmcd.hdc, old_font);
+        return CDRF_SKIPDEFAULT;
+    }
+
+    void draw_list_header(DRAWITEMSTRUCT* item)
+    {
+        HWND list = reinterpret_cast<HWND>(
+            GetWindowLongPtrW(item->hwndItem, GWLP_USERDATA));
+        if (list == nullptr) {
+            return;
+        }
+        HBRUSH background = CreateSolidBrush(g_palette.surface_raised);
+        FillRect(item->hDC, &item->rcItem, background);
+        DeleteObject(background);
+        HWND header = ListView_GetHeader(list);
+        const int count =
+            header == nullptr ? 0 : Header_GetItemCount(header);
+        int left = item->rcItem.left;
+        SetBkMode(item->hDC, TRANSPARENT);
+        SetTextColor(item->hDC, g_palette.muted);
+        const HGDIOBJ old_font = SelectObject(item->hDC, font_);
+        for (int index = 0; index < count; ++index) {
+            wchar_t text[256]{};
+            HDITEMW column{};
+            column.mask = HDI_TEXT;
+            column.pszText = text;
+            column.cchTextMax = static_cast<int>(std::size(text));
+            SendMessageW(header, HDM_GETITEMW, static_cast<WPARAM>(index),
+                         reinterpret_cast<LPARAM>(&column));
+            const int width = ListView_GetColumnWidth(list, index);
+            RECT cell{left, item->rcItem.top, left + width,
+                      item->rcItem.bottom};
+            RECT text_rect = cell;
+            text_rect.left += ui_px(10);
+            text_rect.right -= ui_px(6);
+            DrawTextW(item->hDC, text, -1, &text_rect,
+                      DT_LEFT | DT_VCENTER | DT_SINGLELINE |
+                          DT_END_ELLIPSIS);
+            RECT separator = cell;
+            separator.left = separator.right - 1;
+            HBRUSH border = CreateSolidBrush(g_palette.border);
+            FillRect(item->hDC, &separator, border);
+            DeleteObject(border);
+            left += width;
+        }
+        SelectObject(item->hDC, old_font);
+    }
+
+    void create_row_height_images()
+    {
+        if (row_height_images_ != nullptr) {
+            ImageList_Destroy(row_height_images_);
+        }
+        row_height_images_ =
+            ImageList_Create(1, std::max(1, ui_px(30)), ILC_COLOR32, 1, 1);
+        if (row_height_images_ == nullptr) {
+            return;
+        }
+        for (HWND list : {models_list_, bench_history_, history_list_}) {
+            if (list != nullptr) {
+                ListView_SetImageList(list, row_height_images_, LVSIL_SMALL);
+            }
+        }
+    }
+
+    void apply_window_theme()
+    {
+        BOOL dark = g_dark_theme ? TRUE : FALSE;
+        if (FAILED(DwmSetWindowAttribute(hwnd_, 20, &dark, sizeof(dark)))) {
+            DwmSetWindowAttribute(hwnd_, 19, &dark, sizeof(dark));
+        }
+        DWORD corner = 2;
+        DwmSetWindowAttribute(hwnd_, 33, &corner, sizeof(corner));
+    }
+
+    void apply_theme_to_controls()
+    {
+        if (auto allow = allow_dark_mode(); allow != nullptr) {
+            allow(hwnd_, g_dark_theme ? TRUE : FALSE);
+        }
+        for (auto& page : pages_) {
+            for (HWND control : page) {
+                wchar_t class_name[64]{};
+                GetClassNameW(control, class_name, 64);
+                if (_wcsicmp(class_name, L"BUTTON") == 0) {
+                    SetWindowTheme(control, L"", L"");
+                } else if (_wcsicmp(class_name, WC_LISTVIEWW) == 0 ||
+                           _wcsicmp(class_name, PROGRESS_CLASSW) == 0 ||
+                           _wcsicmp(class_name, L"COMBOBOX") == 0) {
+                    apply_control_theme(control, g_dark_theme);
+                }
+            }
+        }
+        for (HWND navigation : nav_) {
+            SetWindowTheme(navigation, L"", L"");
+        }
+        SetWindowTheme(sidebar_toggle_, L"", L"");
+        if (row_height_images_ != nullptr) {
+            ListView_SetImageList(models_list_, row_height_images_, LVSIL_SMALL);
+            ListView_SetImageList(bench_history_, row_height_images_, LVSIL_SMALL);
+            ListView_SetImageList(history_list_, row_height_images_, LVSIL_SMALL);
+        }
+        const COLORREF surface = g_palette.surface;
+        const COLORREF text = g_palette.text;
+        for (HWND list : {models_list_, bench_history_, history_list_}) {
+            if (list != nullptr) {
+                ListView_SetBkColor(list, surface);
+                ListView_SetTextBkColor(list, surface);
+                ListView_SetTextColor(list, text);
+                HWND header = ListView_GetHeader(list);
+                if (header != nullptr) {
+                    apply_control_theme(header, g_dark_theme);
+                    SendMessageW(header, WM_SETFONT,
+                                 reinterpret_cast<WPARAM>(font_), TRUE);
+                }
+            }
+        }
+        if (download_progress_ != nullptr) {
+            SendMessageW(download_progress_, PBM_SETBKCOLOR, 0,
+                         static_cast<LPARAM>(g_palette.surface_raised));
+            SendMessageW(download_progress_, PBM_SETBARCOLOR, 0,
+                         static_cast<LPARAM>(g_palette.accent));
+        }
+    }
+
+    void apply_theme(bool dark, bool persist)
+    {
+        set_dark_theme(dark);
+        apply_app_theme_mode(g_dark_theme);
+        if (background_brush_ != nullptr) {
+            DeleteObject(background_brush_);
+        }
+        if (surface_brush_ != nullptr) {
+            DeleteObject(surface_brush_);
+        }
+        if (sidebar_brush_ != nullptr) {
+            DeleteObject(sidebar_brush_);
+        }
+        background_brush_ = CreateSolidBrush(g_palette.background);
+        surface_brush_ = CreateSolidBrush(g_palette.surface);
+        sidebar_brush_ = CreateSolidBrush(g_palette.sidebar);
+        SetClassLongPtrW(hwnd_, GCLP_HBRBACKGROUND,
+                         reinterpret_cast<LONG_PTR>(background_brush_));
+        apply_window_theme();
+        apply_theme_to_controls();
+        configure_transcript(chat_transcript_);
+        format_markdown(chat_transcript_);
+        if (persist) {
+            settings_.dark_theme = dark;
+        }
+        InvalidateRect(hwnd_, nullptr, TRUE);
         RedrawWindow(hwnd_, nullptr, nullptr,
                      RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
     }
@@ -926,47 +1455,91 @@ private:
     void create_sidebar()
     {
         sidebar_brand_ = CreateWindowExW(
-            0, L"STATIC", L"NEXUS", WS_CHILD | WS_VISIBLE | SS_LEFT, 42, 18,
-            kSidebarWidth - 58, 30, hwnd_, nullptr, instance_, nullptr);
+            0, L"STATIC", L"NEXUS", WS_CHILD | WS_VISIBLE | SS_LEFT, 64, 20,
+            kSidebarWidth - 88, 30, hwnd_, nullptr, instance_, nullptr);
         SendMessageW(sidebar_brand_, WM_SETFONT,
                      reinterpret_cast<WPARAM>(heading_font_), TRUE);
+        sidebar_subtitle_ = CreateWindowExW(
+            0, L"STATIC", L"Local AI runtime", WS_CHILD | WS_VISIBLE | SS_LEFT,
+            24, 48, kSidebarWidth - 48, 20, hwnd_, nullptr, instance_,
+            nullptr);
+        SendMessageW(sidebar_subtitle_, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(small_font_), TRUE);
+        sidebar_section_ = CreateWindowExW(
+            0, L"STATIC", L"WORKSPACE", WS_CHILD | WS_VISIBLE | SS_LEFT, 24,
+            88, kSidebarWidth - 48, 18, hwnd_, nullptr, instance_, nullptr);
+        SendMessageW(sidebar_section_, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(small_font_), TRUE);
         sidebar_toggle_ = CreateWindowExW(
-            0, L"BUTTON", L"<<", WS_CHILD | WS_VISIBLE | WS_TABSTOP |
-                                     BS_PUSHBUTTON,
-            8, 18, 28, 24, hwnd_,
+            0, L"BUTTON", L"\x2039", WS_CHILD | WS_VISIBLE | WS_TABSTOP |
+                                     BS_OWNERDRAW,
+            kSidebarWidth - 46, 20, 28, 28, hwnd_,
             reinterpret_cast<HMENU>(static_cast<INT_PTR>(id_nav_toggle)),
             instance_, nullptr);
         SendMessageW(sidebar_toggle_, WM_SETFONT,
-                     reinterpret_cast<WPARAM>(font_), TRUE);
+                     reinterpret_cast<WPARAM>(icon_font_), TRUE);
 
-        const wchar_t* labels[kTabCount] = {L"Chat", L"Models", L"Hardware",
-                                            L"Benchmarks", L"Settings", L"History"};
-        const int ids[kTabCount] = {id_nav_chat, id_nav_models, id_nav_hardware,
-                                    id_nav_benchmarks, id_nav_settings,
-                                    id_nav_history};
+        const wchar_t* labels[kTabCount] = {
+            L"Chat", L"Models", L"Hardware", L"Benchmarks",
+            L"Settings", L"History", L"API Server"};
+        const int ids[kTabCount] = {
+            id_nav_chat, id_nav_models, id_nav_hardware, id_nav_benchmarks,
+            id_nav_settings, id_nav_history, id_nav_api};
         for (int i = 0; i < kTabCount; ++i) {
             nav_[i] = CreateWindowExW(
                 0, L"BUTTON", labels[i],
-                WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW, 8,
-                72 + i * 46, kSidebarWidth - 16, 38, hwnd_,
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW, 12,
+                112 + i * 46, kSidebarWidth - 24, 40, hwnd_,
                 reinterpret_cast<HMENU>(static_cast<INT_PTR>(ids[i])),
                 instance_, nullptr);
             SendMessageW(nav_[i], WM_SETFONT,
                          reinterpret_cast<WPARAM>(font_), TRUE);
         }
 
-        SetWindowTheme(models_list_, L"DarkMode_Explorer", nullptr);
-        SetWindowTheme(bench_history_, L"DarkMode_Explorer", nullptr);
-        ListView_SetBkColor(models_list_, kColorSurface);
-        ListView_SetTextBkColor(models_list_, kColorSurface);
-        ListView_SetTextColor(models_list_, kColorText);
-        ListView_SetBkColor(bench_history_, kColorSurface);
-        ListView_SetTextBkColor(bench_history_, kColorSurface);
-        ListView_SetTextColor(bench_history_, kColorText);
-        SendMessageW(download_progress_, PBM_SETBKCOLOR, 0,
-                     static_cast<LPARAM>(kColorSurfaceRaised));
-        SendMessageW(download_progress_, PBM_SETBARCOLOR, 0,
-                     static_cast<LPARAM>(kColorAccent));
+        sidebar_footer_ = CreateWindowExW(
+            0, L"STATIC", L"LOCAL RUNTIME", WS_CHILD | WS_VISIBLE | SS_LEFT,
+            24, 0, kSidebarWidth - 48, 18, hwnd_, nullptr, instance_,
+            nullptr);
+        SendMessageW(sidebar_footer_, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(small_font_), TRUE);
+        sidebar_version_ = CreateWindowExW(
+            0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT, 24, 0,
+            kSidebarWidth - 48, 18, hwnd_, nullptr, instance_, nullptr);
+        SendMessageW(sidebar_version_, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(small_font_), TRUE);
+        SetWindowTextW(
+            sidebar_version_,
+            (L"v" + widen(std::string(runtime::kVersionString)) + L"  •  CPU/GPU")
+                .c_str());
+
+        page_title_ = CreateWindowExW(
+            0, L"STATIC", L"Chat", WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 0,
+            400, 34, hwnd_, nullptr, instance_, nullptr);
+        SendMessageW(page_title_, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(title_font_), TRUE);
+        page_subtitle_ = CreateWindowExW(
+            0, L"STATIC", L"Run a model locally and keep the conversation on "
+                          L"this PC.",
+            WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 0, 720, 22, hwnd_, nullptr,
+            instance_, nullptr);
+        SendMessageW(page_subtitle_, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(font_), TRUE);
+        for (HWND label : {sidebar_brand_, sidebar_subtitle_, sidebar_section_,
+                           sidebar_footer_, sidebar_version_}) {
+            label_surfaces_[label] = 2;
+        }
+        label_surfaces_[page_title_] = 1;
+        label_surfaces_[page_subtitle_] = 1;
+        label_surfaces_[models_status_] = 1;
+        label_surfaces_[history_status_] = 1;
+
+        for (HWND control :
+             {models_details_, hardware_text_, bench_output_, api_info_}) {
+            SendMessageW(control, WM_SETFONT,
+                         reinterpret_cast<WPARAM>(mono_font_), TRUE);
+        }
+        create_row_height_images();
+        apply_theme_to_controls();
         ShowWindow(tab_, SW_HIDE);
     }
 
@@ -978,8 +1551,9 @@ private:
             WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | TCS_HOTTRACK, 0, 0, 10,
             10, hwnd_, reinterpret_cast<HMENU>(id_tab), instance_, nullptr);
         SendMessageW(tab_, WM_SETFONT, reinterpret_cast<WPARAM>(font_), TRUE);
-        const wchar_t* titles[kTabCount] = {L"Chat", L"Models", L"Hardware",
-                                            L"Benchmarks", L"Settings", L"History"};
+        const wchar_t* titles[kTabCount] = {
+            L"Chat", L"Models", L"Hardware", L"Benchmarks",
+            L"Settings", L"History", L"API Server"};
         for (int index = 0; index < kTabCount; ++index) {
             TCITEMW item{};
             item.mask = TCIF_TEXT;
@@ -993,6 +1567,7 @@ private:
         create_benchmark_controls();
         create_settings_controls();
         create_history_controls();
+        create_api_controls();
     }
 
     static LRESULT CALLBACK prompt_subclass(HWND window, UINT message,
@@ -1021,14 +1596,17 @@ private:
     void create_chat_controls()
     {
         constexpr int page = tab_chat;
+        chat_section_model_ =
+            make_section_label(page, L"MODEL & RUNTIME", 0, 0, 300);
+        label_surfaces_[chat_section_model_] = 0;
         chat_label_model_ = make_label(page, L"Model", 0, 0, 100);
         chat_model_ = make_control(page, L"COMBOBOX", L"",
                                    CBS_DROPDOWNLIST | WS_VSCROLL,
                                    id_chat_model);
         chat_browse_ = make_control(page, L"BUTTON", L"Browse...",
-                                    BS_PUSHBUTTON, id_chat_browse);
+                                    BS_OWNERDRAW, id_chat_browse);
         chat_load_ = make_control(page, L"BUTTON", L"Load",
-                                  BS_PUSHBUTTON, id_chat_load);
+                                  BS_OWNERDRAW, id_chat_load);
         chat_label_backend_ = make_label(page, L"Backend", 0, 0, 100);
         chat_backend_ = make_control(page, L"COMBOBOX", L"",
                                      CBS_DROPDOWNLIST | WS_VSCROLL,
@@ -1083,37 +1661,58 @@ private:
         SendMessageW(chat_template_, CB_ADDSTRING, 0,
                      reinterpret_cast<LPARAM>(L"Gemma"));
         SendMessageW(chat_template_, CB_SETCURSEL, 1, 0);
+        chat_section_generation_ =
+            make_section_label(page, L"GENERATION", 0, 0, 300);
+        label_surfaces_[chat_section_generation_] = 0;
         chat_label_system_ = make_label(page, L"System", 0, 0, 60);
-        chat_system_ = make_control(page, L"EDIT", L"", ES_AUTOHSCROLL,
-                                    id_chat_system, WS_EX_CLIENTEDGE);
+        chat_system_ = make_control(
+            page, L"EDIT", L"",
+            ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL,
+            id_chat_system, WS_EX_CLIENTEDGE);
 
+        chat_section_conversation_ =
+            make_section_label(page, L"CONVERSATION", 0, 0, 300);
         chat_transcript_ = make_control(
             page, g_rich_edit_loaded ? MSFTEDIT_CLASS : L"EDIT", L"",
-            ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL,
-            id_chat_transcript, WS_EX_CLIENTEDGE);
+            ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL |
+                ES_NOHIDESEL,
+            id_chat_transcript);
         configure_transcript(chat_transcript_);
+        chat_empty_title_ = make_control(
+            page, L"STATIC", L"Start a conversation", SS_CENTER,
+            id_chat_empty_title);
+        chat_empty_text_ = make_control(
+            page, L"STATIC", L"Load a model, then ask anything.",
+            SS_CENTER, id_chat_empty_text);
+        SendMessageW(chat_empty_title_, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(heading_font_), TRUE);
+        label_surfaces_[chat_empty_title_] = 0;
+        label_surfaces_[chat_empty_text_] = 0;
         chat_prompt_ = make_control(
             page, L"EDIT", L"Once upon a time",
             ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL,
             id_chat_prompt, WS_EX_CLIENTEDGE);
         SetWindowSubclass(chat_prompt_, prompt_subclass, 1,
                           reinterpret_cast<DWORD_PTR>(this));
+        SendMessageW(chat_prompt_, EM_SETCUEBANNER, TRUE,
+                     reinterpret_cast<LPARAM>(
+                         L"Message NEXUS  •  Ctrl+Enter to send"));
         chat_send_ = make_control(page, L"BUTTON", L"Send",
-                                  BS_DEFPUSHBUTTON, id_chat_send);
-        chat_stop_ = make_control(page, L"BUTTON", L"Stop", BS_PUSHBUTTON,
+                                  BS_OWNERDRAW, id_chat_send);
+        chat_stop_ = make_control(page, L"BUTTON", L"Stop", BS_OWNERDRAW,
                                   id_chat_stop);
-        chat_clear_ = make_control(page, L"BUTTON", L"Clear", BS_PUSHBUTTON,
+        chat_clear_ = make_control(page, L"BUTTON", L"Clear", BS_OWNERDRAW,
                                    id_chat_clear);
         chat_save_ = make_control(page, L"BUTTON", L"Save Chat",
-                                  BS_PUSHBUTTON, id_chat_save);
+                                  BS_OWNERDRAW, id_chat_save);
         chat_copy_ = make_control(page, L"BUTTON", L"Copy Reply",
-                                  BS_PUSHBUTTON, id_chat_copy);
+                                  BS_OWNERDRAW, id_chat_copy);
         chat_regenerate_ = make_control(page, L"BUTTON", L"Regenerate",
-                                        BS_PUSHBUTTON, id_chat_regenerate);
+                                        BS_OWNERDRAW, id_chat_regenerate);
         chat_edit_ = make_control(page, L"BUTTON", L"Edit Last",
-                                  BS_PUSHBUTTON, id_chat_edit);
+                                  BS_OWNERDRAW, id_chat_edit);
         chat_copy_code_ = make_control(page, L"BUTTON", L"Copy Code",
-                                       BS_PUSHBUTTON, id_chat_copy_code);
+                                       BS_OWNERDRAW, id_chat_copy_code);
         chat_status_ = make_control(page, L"STATIC", L"No model loaded",
                                     SS_LEFT, id_chat_status);
         EnableWindow(chat_send_, FALSE);
@@ -1127,12 +1726,19 @@ private:
     void create_model_controls()
     {
         constexpr int page = tab_models;
+        models_section_list_ =
+            make_section_label(page, L"INSTALLED MODELS", 0, 0, 300);
         models_list_ = make_control(
             page, WC_LISTVIEWW, L"",
-            LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS, id_models_list,
-            WS_EX_CLIENTEDGE);
+            LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS |
+                LVS_NOCOLUMNHEADER,
+            id_models_list, WS_EX_CLIENTEDGE);
+        models_header_ = make_control(page, L"STATIC", L"", SS_OWNERDRAW,
+                                      id_models_header);
+        SetWindowLongPtrW(models_header_, GWLP_USERDATA,
+                          reinterpret_cast<LONG_PTR>(models_list_));
         ListView_SetExtendedListViewStyle(
-            models_list_, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES);
+            models_list_, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
         const wchar_t* columns[] = {L"Name", L"Size", L"Architecture",
                                     L"Quantization", L"Ready"};
         const int widths[] = {380, 100, 110, 190, 80};
@@ -1145,33 +1751,38 @@ private:
             ListView_InsertColumn(models_list_, index, &column);
         }
         models_refresh_ = make_control(page, L"BUTTON", L"Refresh",
-                                       BS_PUSHBUTTON, id_models_refresh);
+                                       BS_OWNERDRAW, id_models_refresh);
         models_import_ = make_control(page, L"BUTTON", L"Import...",
-                                      BS_PUSHBUTTON, id_models_import);
+                                      BS_OWNERDRAW, id_models_import);
         models_delete_ = make_control(page, L"BUTTON", L"Delete",
-                                      BS_PUSHBUTTON, id_models_delete);
+                                      BS_OWNERDRAW, id_models_delete);
         models_use_ = make_control(page, L"BUTTON", L"Use in Chat",
-                                   BS_PUSHBUTTON, id_models_use);
+                                   BS_OWNERDRAW, id_models_use);
         models_folder_ = make_control(page, L"BUTTON", L"Open Folder",
-                                      BS_PUSHBUTTON, id_models_folder);
+                                      BS_OWNERDRAW, id_models_folder);
 
+        models_section_details_ =
+            make_section_label(page, L"MODEL DETAILS", 0, 0, 300);
         models_details_ = make_control(
             page, L"EDIT", L"",
             ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL,
-            id_models_details, WS_EX_CLIENTEDGE);
+            id_models_details);
+        models_section_download_ =
+            make_section_label(page, L"DOWNLOAD MODEL", 0, 0, 300);
+        label_surfaces_[models_section_download_] = 0;
 
-        download_url_label_ = make_label(page, L"Download direct GGUF URL", 0, 0, 300);
+        download_url_label_ = make_label(page, L"Direct GGUF URL", 0, 0, 300);
         download_url_ = make_control(page, L"EDIT", L"", ES_AUTOHSCROLL,
                                      id_download_url, WS_EX_CLIENTEDGE);
-        download_hash_label_ = make_label(page, L"Expected SHA-256 (optional)", 0, 0, 220);
+        download_hash_label_ = make_label(page, L"SHA-256 (optional)", 0, 0, 220);
         download_hash_ = make_control(page, L"EDIT", L"", ES_AUTOHSCROLL,
                                       id_download_hash, WS_EX_CLIENTEDGE);
         download_start_ = make_control(page, L"BUTTON", L"Start",
-                                       BS_PUSHBUTTON, id_download_start);
+                                       BS_OWNERDRAW, id_download_start);
         download_pause_ = make_control(page, L"BUTTON", L"Pause",
-                                       BS_PUSHBUTTON, id_download_pause);
+                                       BS_OWNERDRAW, id_download_pause);
         download_cancel_ = make_control(page, L"BUTTON", L"Cancel",
-                                        BS_PUSHBUTTON, id_download_cancel);
+                                        BS_OWNERDRAW, id_download_cancel);
         download_progress_ = make_control(page, PROGRESS_CLASSW, L"",
                                           PBS_SMOOTH, id_download_progress);
         SendMessageW(download_progress_, PBM_SETRANGE32, 0, 1000);
@@ -1193,12 +1804,15 @@ private:
             ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL,
             id_hardware_text, WS_EX_CLIENTEDGE);
         hardware_refresh_ = make_control(page, L"BUTTON", L"Refresh",
-                                         BS_PUSHBUTTON, id_hardware_refresh);
+                                         BS_OWNERDRAW, id_hardware_refresh);
     }
 
     void create_benchmark_controls()
     {
         constexpr int page = tab_benchmarks;
+        bench_section_form_ =
+            make_section_label(page, L"BENCHMARK SETTINGS", 0, 0, 300);
+        label_surfaces_[bench_section_form_] = 0;
         bench_label_model_ = make_label(page, L"Model", 0, 0, 80);
         bench_model_ = make_control(page, L"COMBOBOX", L"",
                                     CBS_DROPDOWNLIST | WS_VSCROLL,
@@ -1222,24 +1836,33 @@ private:
         bench_runs_ = make_control(page, L"EDIT", L"3", ES_AUTOHSCROLL,
                                    id_bench_runs, WS_EX_CLIENTEDGE);
         bench_run_ = make_control(page, L"BUTTON", L"Run Benchmark",
-                                  BS_PUSHBUTTON, id_bench_run);
+                                  BS_OWNERDRAW, id_bench_run);
         bench_cancel_ = make_control(page, L"BUTTON", L"Cancel",
-                                     BS_PUSHBUTTON, id_bench_cancel);
+                                     BS_OWNERDRAW, id_bench_cancel);
         EnableWindow(bench_cancel_, FALSE);
         bench_label_prompt_ = make_label(page, L"Prompt", 0, 0, 80);
         bench_prompt_ = make_control(page, L"EDIT",
                                      L"The quick brown fox jumps over the lazy dog.",
                                      ES_AUTOHSCROLL, id_bench_prompt,
                                      WS_EX_CLIENTEDGE);
+        bench_section_result_ =
+            make_section_label(page, L"RESULT", 0, 0, 300);
         bench_output_ = make_control(
             page, L"EDIT", L"",
             ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL,
-            id_bench_output, WS_EX_CLIENTEDGE);
+            id_bench_output);
+        bench_section_history_ =
+            make_section_label(page, L"RECENT RUNS", 0, 0, 300);
         bench_history_ = make_control(page, WC_LISTVIEWW, L"",
-                                      LVS_REPORT | LVS_SINGLESEL,
-                                      id_bench_history, WS_EX_CLIENTEDGE);
+                                      LVS_REPORT | LVS_SINGLESEL |
+                                          LVS_NOCOLUMNHEADER,
+                                      id_bench_history);
+        bench_header_ = make_control(page, L"STATIC", L"", SS_OWNERDRAW,
+                                     id_bench_header);
+        SetWindowLongPtrW(bench_header_, GWLP_USERDATA,
+                          reinterpret_cast<LONG_PTR>(bench_history_));
         ListView_SetExtendedListViewStyle(
-            bench_history_, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES);
+            bench_history_, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
         const wchar_t* columns[] = {L"Date", L"Model", L"Backend",
                                     L"GPU layers", L"TTFT", L"Prefill",
                                     L"Gen tok/s"};
@@ -1259,18 +1882,29 @@ private:
     void create_settings_controls()
     {
         constexpr int page = tab_settings;
+        settings_section_storage_ =
+            make_section_label(page, L"STORAGE", 0, 0, 300);
+        settings_section_runtime_ =
+            make_section_label(page, L"RUNTIME", 0, 0, 300);
+        settings_section_appearance_ =
+            make_section_label(page, L"APPEARANCE", 0, 0, 300);
+        for (HWND section : {settings_section_storage_,
+                             settings_section_runtime_,
+                             settings_section_appearance_}) {
+            label_surfaces_[section] = 0;
+        }
         settings_label_models_ = make_label(page, L"Models directory", 0, 0, 140);
         settings_models_ = make_control(page, L"EDIT", L"", ES_AUTOHSCROLL,
                                         id_set_models, WS_EX_CLIENTEDGE);
         settings_models_browse_ = make_control(page, L"BUTTON", L"Browse...",
-                                               BS_PUSHBUTTON,
+                                               BS_OWNERDRAW,
                                                id_set_models_browse);
         settings_label_download_ = make_label(page, L"Download directory", 0, 0, 160);
         settings_download_ = make_control(page, L"EDIT", L"", ES_AUTOHSCROLL,
                                           id_set_download,
                                           WS_EX_CLIENTEDGE);
         settings_download_browse_ = make_control(
-            page, L"BUTTON", L"Browse...", BS_PUSHBUTTON,
+            page, L"BUTTON", L"Browse...", BS_OWNERDRAW,
             id_set_download_browse);
         settings_label_backend_ = make_label(page, L"Default backend", 0, 0, 130);
         settings_backend_ = make_control(page, L"COMBOBOX", L"",
@@ -1289,8 +1923,17 @@ private:
         settings_label_context_ = make_label(page, L"Context (0=model)", 0, 0, 150);
         settings_context_ = make_control(page, L"EDIT", L"0", ES_AUTOHSCROLL,
                                          id_set_context, WS_EX_CLIENTEDGE);
+        settings_label_theme_ = make_label(page, L"Theme", 0, 0, 130);
+        settings_theme_ = make_control(page, L"COMBOBOX", L"",
+                                       CBS_DROPDOWNLIST | WS_VSCROLL,
+                                       id_set_theme);
+        SendMessageW(settings_theme_, CB_ADDSTRING, 0,
+                     reinterpret_cast<LPARAM>(L"Dark"));
+        SendMessageW(settings_theme_, CB_ADDSTRING, 0,
+                     reinterpret_cast<LPARAM>(L"Light"));
+        SendMessageW(settings_theme_, CB_SETCURSEL, 0, 0);
         settings_save_ = make_control(page, L"BUTTON", L"Save Settings",
-                                      BS_PUSHBUTTON, id_set_save);
+                                      BS_OWNERDRAW, id_set_save);
         settings_status_ = make_control(page, L"STATIC", L"", SS_LEFT,
                                         id_set_status);
     }
@@ -1298,12 +1941,19 @@ private:
     void create_history_controls()
     {
         constexpr int page = tab_history;
+        history_section_list_ =
+            make_section_label(page, L"SAVED CONVERSATIONS", 0, 0, 300);
         history_list_ = make_control(
             page, WC_LISTVIEWW, L"",
-            LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS, id_history_list,
-            WS_EX_CLIENTEDGE);
+            LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS |
+                LVS_NOCOLUMNHEADER,
+            id_history_list, WS_EX_CLIENTEDGE);
+        history_header_ = make_control(page, L"STATIC", L"", SS_OWNERDRAW,
+                                       id_history_header);
+        SetWindowLongPtrW(history_header_, GWLP_USERDATA,
+                          reinterpret_cast<LONG_PTR>(history_list_));
         ListView_SetExtendedListViewStyle(
-            history_list_, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES);
+            history_list_, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
         const wchar_t* columns[] = {L"File", L"Modified", L"Size"};
         const int widths[] = {520, 190, 120};
         for (int index = 0; index < 3; ++index) {
@@ -1315,17 +1965,242 @@ private:
             ListView_InsertColumn(history_list_, index, &column);
         }
         history_refresh_ = make_control(page, L"BUTTON", L"Refresh",
-                                        BS_PUSHBUTTON, id_history_refresh);
+                                        BS_OWNERDRAW, id_history_refresh);
         history_open_ = make_control(page, L"BUTTON", L"Open",
-                                     BS_PUSHBUTTON, id_history_open);
+                                     BS_OWNERDRAW, id_history_open);
         history_delete_ = make_control(page, L"BUTTON", L"Delete",
-                                       BS_PUSHBUTTON, id_history_delete);
+                                       BS_OWNERDRAW, id_history_delete);
         history_new_ = make_control(page, L"BUTTON", L"New Chat",
-                                    BS_PUSHBUTTON, id_history_new);
+                                    BS_OWNERDRAW, id_history_new);
         history_export_ = make_control(page, L"BUTTON", L"Export...",
-                                       BS_PUSHBUTTON, id_history_export);
+                                       BS_OWNERDRAW, id_history_export);
         history_status_ = make_control(page, L"STATIC", L"", SS_LEFT,
                                        id_history_status);
+    }
+
+    std::wstring make_api_key() const
+    {
+        GUID guid{};
+        if (FAILED(CoCreateGuid(&guid))) {
+            return {};
+        }
+        wchar_t text[64]{};
+        if (StringFromGUID2(guid, text, static_cast<int>(std::size(text))) <=
+            0) {
+            return {};
+        }
+        std::wstring key;
+        for (const wchar_t character : text) {
+            if ((character >= L'0' && character <= L'9') ||
+                (character >= L'a' && character <= L'f') ||
+                (character >= L'A' && character <= L'F')) {
+                key.push_back(character);
+            }
+        }
+        return key;
+    }
+
+    void create_api_controls()
+    {
+        constexpr int page = tab_api;
+        api_section_settings_ =
+            make_section_label(page, L"SERVER SETTINGS", 0, 0, 300);
+        label_surfaces_[api_section_settings_] = 0;
+        api_label_model_ = make_label(page, L"Model", 0, 0, 80);
+        api_model_ = make_control(page, L"COMBOBOX", L"",
+                                  CBS_DROPDOWNLIST | WS_VSCROLL,
+                                  id_api_model);
+        api_label_host_ = make_label(page, L"Bind", 0, 0, 80);
+        api_host_ = make_control(page, L"COMBOBOX", L"",
+                                 CBS_DROPDOWNLIST | WS_VSCROLL, id_api_host);
+        SendMessageW(api_host_, CB_ADDSTRING, 0,
+                     reinterpret_cast<LPARAM>(L"Loopback (safe)"));
+        SendMessageW(api_host_, CB_ADDSTRING, 0,
+                     reinterpret_cast<LPARAM>(L"LAN (key required)"));
+        SendMessageW(api_host_, CB_SETCURSEL, 0, 0);
+        api_label_port_ = make_label(page, L"Port", 0, 0, 80);
+        api_port_ = make_control(page, L"EDIT", L"8080", ES_AUTOHSCROLL,
+                                 id_api_port, WS_EX_CLIENTEDGE);
+        api_label_key_ = make_label(page, L"API key", 0, 0, 80);
+        api_key_ = make_control(page, L"EDIT", L"",
+                                ES_AUTOHSCROLL | ES_PASSWORD, id_api_key,
+                                WS_EX_CLIENTEDGE);
+        api_label_backend_ = make_label(page, L"Backend", 0, 0, 80);
+        api_backend_ = make_control(page, L"COMBOBOX", L"",
+                                    CBS_DROPDOWNLIST | WS_VSCROLL,
+                                    id_api_backend);
+        SendMessageW(api_backend_, CB_ADDSTRING, 0,
+                     reinterpret_cast<LPARAM>(L"Auto"));
+        SendMessageW(api_backend_, CB_ADDSTRING, 0,
+                     reinterpret_cast<LPARAM>(L"CPU only"));
+        SendMessageW(api_backend_, CB_ADDSTRING, 0,
+                     reinterpret_cast<LPARAM>(L"Vulkan"));
+        SendMessageW(api_backend_, CB_SETCURSEL, 0, 0);
+        api_generate_ = make_control(page, L"BUTTON", L"Generate Key",
+                                     BS_OWNERDRAW, id_api_generate);
+        api_copy_key_ = make_control(page, L"BUTTON", L"Copy Key",
+                                     BS_OWNERDRAW, id_api_copy_key);
+        api_start_ = make_control(page, L"BUTTON", L"Start Server",
+                                  BS_OWNERDRAW, id_api_start);
+        api_stop_ = make_control(page, L"BUTTON", L"Stop Server",
+                                 BS_OWNERDRAW, id_api_stop);
+        EnableWindow(api_stop_, FALSE);
+        api_status_ = make_control(page, L"STATIC", L"Server stopped",
+                                   SS_LEFT, id_api_status);
+        api_section_endpoints_ =
+            make_section_label(page, L"ENDPOINTS", 0, 0, 300);
+        api_info_ = make_control(
+            page, L"EDIT", L"",
+            ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL,
+            id_api_info);
+        SendMessageW(api_info_, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(mono_font_), TRUE);
+        set_window_text(
+            api_info_,
+            L"Start the local API server to expose the OpenAI-compatible "
+            L"endpoints.\r\n\r\n"
+            L"health:     GET  /health\r\n"
+            L"models:     GET  /v1/models\r\n"
+            L"completion: POST /v1/completions\r\n"
+            L"chat:       POST /v1/chat/completions");
+    }
+
+    void update_api_info(const std::wstring& base, bool lan)
+    {
+        std::wostringstream text;
+        text << L"Base URL: " << base << L"\r\n"
+             << L"health:     GET  " << base << L"/health\r\n"
+             << L"models:     GET  " << base << L"/v1/models\r\n"
+             << L"completion: POST " << base << L"/v1/completions\r\n"
+             << L"chat:       POST " << base << L"/v1/chat/completions\r\n\r\n"
+             << L"Authorization: Bearer <API key>\r\n";
+        if (lan) {
+            text << L"\r\nLAN exposure requires the key and a TLS-terminating "
+                    L"reverse proxy (ADR 0004). Do not forward the plain HTTP "
+                    L"port to the internet.\r\n";
+        } else {
+            text << L"\r\nThis server is bound to loopback only.";
+        }
+        set_window_text(api_info_, text.str());
+    }
+
+    void set_api_running(bool running)
+    {
+        EnableWindow(api_start_, !running);
+        EnableWindow(api_stop_, running);
+        for (HWND control : {api_model_, api_host_, api_port_, api_key_,
+                             api_backend_, api_generate_, api_copy_key_}) {
+            EnableWindow(control, !running);
+        }
+    }
+
+    void start_api_server()
+    {
+        if (api_process_ != nullptr) {
+            return;
+        }
+        const std::wstring model = model_path_for_combo(api_model_);
+        if (model.empty()) {
+            set_status(api_status_, L"Select a model first", g_palette.danger);
+            return;
+        }
+        const int host_index = static_cast<int>(
+            SendMessageW(api_host_, CB_GETCURSEL, 0, 0));
+        const bool lan = host_index == 1;
+        const std::wstring key = get_window_text(api_key_);
+        if (lan && key.empty()) {
+            set_status(api_status_, L"LAN requires an API key",
+                       g_palette.danger);
+            return;
+        }
+        const int port = std::clamp(
+            parse_int(get_window_text(api_port_), 8080), 1, 65535);
+        if (port < 1024) {
+            set_status(api_status_, L"Use a port of 1024 or higher",
+                       g_palette.danger);
+            return;
+        }
+        wchar_t module[MAX_PATH]{};
+        GetModuleFileNameW(nullptr, module, MAX_PATH);
+        fs::path server = fs::path(module).parent_path() / L"nexus-server.exe";
+        if (!fs::exists(server)) {
+            set_status(api_status_, L"nexus-server.exe is missing",
+                       g_palette.danger);
+            return;
+        }
+        const int backend_index = static_cast<int>(
+            SendMessageW(api_backend_, CB_GETCURSEL, 0, 0));
+        const wchar_t* backend = backend_index == 1
+                                     ? L"cpu"
+                                     : backend_index == 2 ? L"vulkan" : L"auto";
+        const std::wstring host = lan ? L"0.0.0.0" : L"127.0.0.1";
+        std::wostringstream command;
+        command << L"\"" << server.wstring() << L"\" --model \"" << model
+                << L"\" --host " << host << L" --port " << port
+                << L" --backend " << backend
+                << L" --threads " << std::max(settings_.threads, 0)
+                << L" --rate-limit 100 --request-timeout-ms 120000";
+        if (!key.empty()) {
+            command << L" --api-key \"" << key << L"\"";
+        }
+        std::wstring command_line = command.str();
+        STARTUPINFOW startup{};
+        startup.cb = sizeof(startup);
+        PROCESS_INFORMATION process{};
+        if (!CreateProcessW(server.c_str(), command_line.data(), nullptr,
+                            nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr,
+                            &startup, &process)) {
+            set_status(api_status_,
+                       L"Start failed (error " +
+                           std::to_wstring(GetLastError()) + L")",
+                       g_palette.danger);
+            return;
+        }
+        CloseHandle(process.hThread);
+        api_process_ = process.hProcess;
+        api_process_id_ = process.dwProcessId;
+        set_api_running(true);
+        const std::wstring base =
+            L"http://127.0.0.1:" + std::to_wstring(port);
+        set_status(api_status_,
+                   L"Starting on " + base +
+                       (lan ? L" (LAN bind)" : L" (loopback)"),
+                   g_palette.success);
+        update_api_info(base, lan);
+    }
+
+    void stop_api_server()
+    {
+        if (api_process_ == nullptr) {
+            return;
+        }
+        TerminateProcess(api_process_, 0);
+        WaitForSingleObject(api_process_, 2000);
+        CloseHandle(api_process_);
+        api_process_ = nullptr;
+        api_process_id_ = 0;
+        set_api_running(false);
+        set_status(api_status_, L"Server stopped", g_palette.muted);
+        update_api_info(L"http://127.0.0.1:8080", false);
+    }
+
+    void check_api_process()
+    {
+        if (api_process_ == nullptr) {
+            return;
+        }
+        if (WaitForSingleObject(api_process_, 0) != WAIT_OBJECT_0) {
+            return;
+        }
+        DWORD exit_code = 0;
+        GetExitCodeProcess(api_process_, &exit_code);
+        CloseHandle(api_process_);
+        api_process_ = nullptr;
+        api_process_id_ = 0;
+        set_api_running(false);
+        set_status(api_status_,
+                   L"Server exited (" + std::to_wstring(exit_code) + L")",
+                   exit_code == 0 ? g_palette.muted : g_palette.danger);
     }
 
     void layout()
@@ -1339,195 +2214,429 @@ private:
         const int client_height = MulDiv(client.bottom, 100, g_ui_percent);
         const int sidebar = sidebar_collapsed_ ? kSidebarCollapsedWidth
                                                : kSidebarWidth;
-        ShowWindow(sidebar_brand_, sidebar_collapsed_ ? SW_HIDE : SW_SHOW);
-        MoveWindow(sidebar_brand_, 42, 18, sidebar - 58, 30, TRUE);
-        SetWindowTextW(sidebar_toggle_, sidebar_collapsed_ ? L">>" : L"<<");
-        const wchar_t* labels[kTabCount] = {L"Chat", L"Models", L"Hardware",
-                                            L"Benchmarks", L"Settings", L"History"};
-        const wchar_t* short_labels[kTabCount] = {L"C", L"M", L"H", L"B", L"S",
-                                                  L"Y"};
+        const bool expanded = !sidebar_collapsed_;
+        ShowWindow(sidebar_brand_, expanded ? SW_SHOW : SW_HIDE);
+        ShowWindow(sidebar_subtitle_, expanded ? SW_SHOW : SW_HIDE);
+        ShowWindow(sidebar_section_, expanded ? SW_SHOW : SW_HIDE);
+        ShowWindow(sidebar_footer_, expanded ? SW_SHOW : SW_HIDE);
+        ShowWindow(sidebar_version_, expanded ? SW_SHOW : SW_HIDE);
+        MoveWindow(sidebar_brand_, 64, 20, std::max(80, sidebar - 88), 30,
+                   TRUE);
+        MoveWindow(sidebar_subtitle_, 24, 48, std::max(80, sidebar - 48), 20,
+                   TRUE);
+        MoveWindow(sidebar_section_, 24, 88, std::max(80, sidebar - 48), 18,
+                   TRUE);
+        MoveWindow(sidebar_toggle_, sidebar_collapsed_ ? 20 : sidebar - 46,
+                   sidebar_collapsed_ ? 60 : 20, 28, 28, TRUE);
+        SetWindowTextW(sidebar_toggle_, sidebar_collapsed_ ? L"\x203A"
+                                                           : L"\x2039");
         for (int i = 0; i < kTabCount; ++i) {
-            MoveWindow(nav_[i], 8, 72 + i * 46, sidebar - 16, 38, TRUE);
+            MoveWindow(nav_[i], 12, 112 + i * 46, sidebar - 24, 40, TRUE);
             SetWindowTextW(nav_[i],
-                           sidebar_collapsed_ ? short_labels[i] : labels[i]);
+                           (std::array<const wchar_t*, kTabCount>{
+                               L"Chat", L"Models", L"Hardware", L"Benchmarks",
+                               L"Settings", L"History", L"API Server"})[i]);
         }
-        RECT page{sidebar + 16, 16,
-                  std::max<LONG>(sidebar + 220, client_width - 16),
-                  std::max<LONG>(240, client_height - 16)};
-        const int width = page.right - page.left;
-        const int height = page.bottom - page.top;
-        layout_chat(page.left, page.top, width, height);
-        layout_models(page.left, page.top, width, height);
-        layout_hardware(page.left, page.top, width, height);
-        layout_benchmarks(page.left, page.top, width, height);
-        layout_settings(page.left, page.top, width, height);
-        layout_history(page.left, page.top, width, height);
+        MoveWindow(sidebar_footer_, 24, client_height - 66,
+                   std::max(80, sidebar - 48), 18, TRUE);
+        MoveWindow(sidebar_version_, 24, client_height - 47,
+                   std::max(80, sidebar - 48), 18, TRUE);
+
+        const int x = sidebar + kContentMargin;
+        const int y = 16;
+        const int width = std::max(320, client_width - x - kContentMargin);
+        const int height = std::max(480, client_height - y - 16);
+        MoveWindow(page_title_, x, y, width - 180, 34, TRUE);
+        MoveWindow(page_subtitle_, x, y + 36, width, 22, TRUE);
+        const int content_y = y + 80;
+        const int content_height = std::max(240, height - 80);
+        layout_chat(x, content_y, width, content_height);
+        layout_models(x, content_y, width, content_height);
+        layout_hardware(x, content_y, width, content_height);
+        layout_benchmarks(x, content_y, width, content_height);
+        layout_settings(x, content_y, width, content_height);
+        layout_history(x, content_y, width, content_height);
+        layout_api(x, content_y, width, content_height);
+        InvalidateRect(hwnd_, nullptr, TRUE);
     }
 
     void layout_chat(int x, int y, int width, int height)
     {
-        const int row = 26;
-        int top = y;
-        MoveWindow(chat_model_, x + 55, top, 300, 220, TRUE);
-        MoveWindow(chat_browse_, x + 360, top, 80, row, TRUE);
-        MoveWindow(chat_load_, x + 445, top, 65, row, TRUE);
-        MoveWindow(chat_backend_, x + 595, top, 170, 220, TRUE);
-        MoveWindow(chat_gpu_layers_, x + 900, top, 60, row, TRUE);
-        MoveWindow(chat_label_model_, x, top + 4, 55, 20, TRUE);
-        MoveWindow(chat_label_backend_, x + 520, top + 4, 70, 20, TRUE);
-        MoveWindow(chat_label_gpu_, x + 770, top + 4, 120, 20, TRUE);
-        top += row + 6;
-        MoveWindow(chat_label_threads_, x, top + 4, 55, 20, TRUE);
-        MoveWindow(chat_threads_, x + 55, top, 55, row, TRUE);
-        MoveWindow(chat_label_context_, x + 120, top + 4, 105, 20, TRUE);
-        MoveWindow(chat_context_, x + 230, top, 65, row, TRUE);
-        MoveWindow(chat_label_temperature_, x + 305, top + 4, 85, 20, TRUE);
-        MoveWindow(chat_temperature_, x + 395, top, 55, row, TRUE);
-        MoveWindow(chat_label_top_p_, x + 460, top + 4, 42, 20, TRUE);
-        MoveWindow(chat_top_p_, x + 505, top, 55, row, TRUE);
-        MoveWindow(chat_label_max_tokens_, x + 570, top + 4, 80, 20, TRUE);
-        MoveWindow(chat_max_tokens_, x + 655, top, 65, row, TRUE);
-        MoveWindow(chat_label_seed_, x + 730, top + 4, 40, 20, TRUE);
-        MoveWindow(chat_seed_, x + 775, top, 70, row, TRUE);
+        const int pad = 16;
+        const int model_card_height = 82;
+        chat_model_card_ = {x, y, x + width, y + model_card_height};
+        MoveWindow(chat_section_model_, x + pad, y + 10, 260, 18, TRUE);
+        const int label_y = y + 32;
+        const int control_y = y + 50;
+        const int model_width = std::clamp(width / 3, 220, 400);
+        int left = x + pad;
+        MoveWindow(chat_label_model_, left, label_y, model_width, 18, TRUE);
+        MoveWindow(chat_model_, left, control_y, model_width, 26, TRUE);
+        left += model_width + 8;
+        MoveWindow(chat_browse_, left, control_y, 76, 26, TRUE);
+        left += 76 + 8;
+        MoveWindow(chat_load_, left, control_y, 58, 26, TRUE);
+        left += 58 + 14;
+        MoveWindow(chat_label_backend_, left, label_y, 70, 18, TRUE);
+        MoveWindow(chat_backend_, left, control_y, 140, 26, TRUE);
+        const int gpu_edit_x = x + width - pad - 70;
+        left += 140 + 12;
+        MoveWindow(chat_label_gpu_, left, label_y,
+                   std::max(30, gpu_edit_x - left - 8), 18, TRUE);
+        MoveWindow(chat_gpu_layers_, gpu_edit_x, control_y, 70, 26, TRUE);
 
-        top += row + 6;
-        MoveWindow(chat_label_template_, x, top + 4, 70, 20, TRUE);
-        MoveWindow(chat_template_, x + 75, top, 190, 200, TRUE);
-        MoveWindow(chat_label_system_, x + 280, top + 4, 60, 20, TRUE);
-        MoveWindow(chat_system_, x + 345, top, std::max(120, width - 345),
-                   row, TRUE);
+        const int panel_width = std::clamp(width / 4, 250, 280);
+        const int main_width = width - panel_width - 14;
+        const int body_y = y + model_card_height + 14;
+        const int body_bottom = y + height;
 
-        top += row + 10;
-        const int prompt_height = 82;
+        chat_advanced_card_ = {x + main_width + 14, body_y, x + width,
+                               body_bottom};
+        MoveWindow(chat_section_generation_, x + main_width + 14 + pad,
+                   body_y + 10, 220, 18, TRUE);
+        const int field_label_width = 78;
+        const int field_x = x + main_width + 14 + pad;
+        const int field_control_x = field_x + field_label_width;
+        const int field_control_width = panel_width - pad * 2 -
+                                        field_label_width;
+        int field_y = body_y + 36;
+        HWND panel_labels[] = {
+            chat_label_threads_, chat_label_context_, chat_label_temperature_,
+            chat_label_top_p_, chat_label_max_tokens_, chat_label_seed_,
+            chat_label_template_};
+        HWND panel_fields[] = {
+            chat_threads_, chat_context_, chat_temperature_, chat_top_p_,
+            chat_max_tokens_, chat_seed_, chat_template_};
+        for (int i = 0; i < 7; ++i) {
+            MoveWindow(panel_labels[i], field_x, field_y + 4,
+                       field_label_width, 18, TRUE);
+            MoveWindow(panel_fields[i], field_control_x, field_y,
+                       field_control_width, 26, TRUE);
+            field_y += 34;
+        }
+        MoveWindow(chat_label_system_, field_x, field_y + 4, field_label_width,
+                   18, TRUE);
+        MoveWindow(chat_system_, field_x, field_y + 22,
+                   panel_width - pad * 2, 58, TRUE);
+
+        const int composer_height = 164;
+        MoveWindow(chat_section_conversation_, x, body_y, 260, 18, TRUE);
+        const int transcript_top = body_y + 22;
+        const int composer_top = body_bottom - composer_height;
         const int transcript_height =
-            std::max(80, height - (top - y) - prompt_height - 40);
-        MoveWindow(chat_transcript_, x, top, width, transcript_height, TRUE);
-        top += transcript_height + 8;
-        MoveWindow(chat_prompt_, x, top, std::max(200, width - 350),
+            std::max(90, composer_top - transcript_top - 12);
+        chat_conversation_card_ = {x, transcript_top, x + main_width,
+                                   transcript_top + transcript_height};
+        MoveWindow(chat_transcript_, x + 1, transcript_top + 1,
+                   main_width - 2, transcript_height - 2, TRUE);
+        const int empty_y =
+            transcript_top + std::max(20, transcript_height / 2 - 28);
+        MoveWindow(chat_empty_title_, x + 40, empty_y,
+                   std::max(100, main_width - 80), 26, TRUE);
+        MoveWindow(chat_empty_text_, x + 40, empty_y + 28,
+                   std::max(100, main_width - 80), 22, TRUE);
+
+        chat_composer_card_ = {x, composer_top, x + main_width,
+                               composer_top + composer_height};
+        const int toolbar_y = composer_top + 10;
+        MoveWindow(chat_copy_, x + pad, toolbar_y, 92, 26, TRUE);
+        MoveWindow(chat_regenerate_, x + pad + 98, toolbar_y, 88, 26, TRUE);
+        MoveWindow(chat_edit_, x + pad + 192, toolbar_y, 76, 26, TRUE);
+        MoveWindow(chat_copy_code_, x + pad + 274, toolbar_y, 84, 26, TRUE);
+        MoveWindow(chat_status_, x + pad + 366, toolbar_y + 3,
+                   std::max(60, main_width - pad * 2 - 366), 22, TRUE);
+
+        const int prompt_top = toolbar_y + 36;
+        const int prompt_height = 84;
+        const int action_width = 200;
+        MoveWindow(chat_prompt_, x + pad, prompt_top,
+                   std::max(140, main_width - pad * 2 - action_width - 12),
                    prompt_height, TRUE);
-        MoveWindow(chat_send_, x + width - 340, top, 80, 28, TRUE);
-        MoveWindow(chat_stop_, x + width - 255, top, 70, 28, TRUE);
-        MoveWindow(chat_clear_, x + width - 180, top, 80, 28, TRUE);
-        MoveWindow(chat_save_, x + width - 95, top, 90, 28, TRUE);
-        MoveWindow(chat_copy_, x + width - 410, top + 34, 70, 26, TRUE);
-        MoveWindow(chat_regenerate_, x + width - 335, top + 34, 85, 26, TRUE);
-        MoveWindow(chat_edit_, x + width - 245, top + 34, 70, 26, TRUE);
-        MoveWindow(chat_copy_code_, x + width - 170, top + 34, 75, 26, TRUE);
-        MoveWindow(chat_status_, x, top + 34, std::max(120, width - 420), 42,
+        const int actions_x = x + main_width - pad - action_width;
+        MoveWindow(chat_send_, actions_x, prompt_top, 96, 38, TRUE);
+        MoveWindow(chat_stop_, actions_x + 104, prompt_top, 96, 38, TRUE);
+        MoveWindow(chat_clear_, actions_x, prompt_top + 44, 96, 34, TRUE);
+        MoveWindow(chat_save_, actions_x + 104, prompt_top + 44, 96, 34,
                    TRUE);
     }
     void layout_models(int x, int y, int width, int height)
     {
-        const int button_row = 30;
-        const int list_height = std::max(140, height / 2 - 40);
-        MoveWindow(models_list_, x, y, width, list_height, TRUE);
-        int top = y + list_height + 8;
-        MoveWindow(models_refresh_, x, top, 80, 26, TRUE);
-        MoveWindow(models_import_, x + 90, top, 90, 26, TRUE);
-        MoveWindow(models_delete_, x + 190, top, 80, 26, TRUE);
-        MoveWindow(models_use_, x + 280, top, 100, 26, TRUE);
-        MoveWindow(models_folder_, x + 390, top, 100, 26, TRUE);
-        MoveWindow(models_status_, x + 510, top + 3, width - 510, 22, TRUE);
-        top += button_row + 4;
-        const int download_height = 130;
+        const int pad = 16;
+        const int download_height = 160;
+        const int download_top = y + height - download_height;
+        const int top_area_bottom = download_top - 14;
+        MoveWindow(models_section_list_, x, y, 300, 18, TRUE);
+        const int list_top = y + 22;
+        const int available = top_area_bottom - list_top;
+        const int list_height = std::max(150, (available * 48) / 100 - 34);
+        models_list_card_ = {x, list_top, x + width, list_top + list_height};
+        MoveWindow(models_header_, x + 1, list_top + 1, width - 2, 28, TRUE);
+        MoveWindow(models_list_, x + 1, list_top + 29, width - 2,
+                   std::max(60, list_height - 31), TRUE);
+        const int model_name_width = std::max(160, (width * 42) / 100);
+        ListView_SetColumnWidth(models_list_, 0, model_name_width);
+        ListView_SetColumnWidth(models_list_, 1, 86);
+        ListView_SetColumnWidth(models_list_, 2, 96);
+        ListView_SetColumnWidth(models_list_, 3,
+                                std::max(100, width - model_name_width - 86 -
+                                                  96 - 76 - 24));
+        ListView_SetColumnWidth(models_list_, 4, 70);
+        const int actions_y = list_top + list_height + 8;
+        MoveWindow(models_refresh_, x, actions_y, 82, 30, TRUE);
+        MoveWindow(models_import_, x + 90, actions_y, 92, 30, TRUE);
+        MoveWindow(models_delete_, x + 190, actions_y, 82, 30, TRUE);
+        MoveWindow(models_use_, x + 280, actions_y, 104, 30, TRUE);
+        MoveWindow(models_folder_, x + 392, actions_y, 104, 30, TRUE);
+        MoveWindow(models_status_, x + 506, actions_y + 5,
+                   std::max(80, width - 506), 22, TRUE);
+
+        const int details_label_y = actions_y + 42;
+        MoveWindow(models_section_details_, x, details_label_y, 300, 18, TRUE);
+        const int details_top = details_label_y + 22;
         const int details_height =
-            std::max(70, height - (top - y) - download_height - 10);
-        MoveWindow(models_details_, x, top, width, details_height, TRUE);
-        top += details_height + 8;
-        MoveWindow(download_url_label_, x, top + 4, 190, 20, TRUE);
-        MoveWindow(download_url_, x + 195, top, std::max(120, width - 590),
-                   26, TRUE);
-        MoveWindow(download_start_, x + width - 380, top, 80, 26, TRUE);
-        MoveWindow(download_pause_, x + width - 290, top, 80, 26, TRUE);
-        MoveWindow(download_cancel_, x + width - 200, top, 80, 26, TRUE);
-        top += 32;
-        MoveWindow(download_hash_label_, x, top + 4, 210, 20, TRUE);
-        MoveWindow(download_hash_, x + 215, top, std::max(120, width - 225),
-                   26, TRUE);
-        top += 32;
-        MoveWindow(download_progress_, x, top, width, 18, TRUE);
-        top += 22;
-        MoveWindow(download_status_, x, top, width, 24, TRUE);
+            std::max(80, top_area_bottom - details_top);
+        models_details_card_ = {x, details_top, x + width,
+                                details_top + details_height};
+        MoveWindow(models_details_, x + 12, details_top + 8, width - 24,
+                   details_height - 16, TRUE);
+
+        models_download_card_ = {x, download_top, x + width,
+                                 download_top + download_height};
+        MoveWindow(models_section_download_, x + pad, download_top + 10, 300,
+                   18, TRUE);
+        const int url_y = download_top + 34;
+        MoveWindow(download_url_label_, x + pad, url_y + 4, 121, 18, TRUE);
+        const int buttons_x = x + width - pad - 250;
+        MoveWindow(download_url_, x + pad + 127, url_y,
+                   std::max(140, buttons_x - (x + pad + 127) - 12), 26, TRUE);
+        MoveWindow(download_start_, buttons_x, url_y, 78, 26, TRUE);
+        MoveWindow(download_pause_, buttons_x + 84, url_y, 78, 26, TRUE);
+        MoveWindow(download_cancel_, buttons_x + 168, url_y, 78, 26, TRUE);
+        const int hash_y = url_y + 32;
+        MoveWindow(download_hash_label_, x + pad, hash_y + 4, 121, 18, TRUE);
+        MoveWindow(download_hash_, x + pad + 127, hash_y,
+                   std::max(140, width - pad * 2 - 127), 26, TRUE);
+        const int progress_y = hash_y + 32;
+        MoveWindow(download_progress_, x + pad, progress_y, width - pad * 2,
+                   14, TRUE);
+        MoveWindow(download_status_, x + pad, progress_y + 18,
+                   width - pad * 2, 22, TRUE);
     }
     void layout_hardware(int x, int y, int width, int height)
     {
-        MoveWindow(hardware_text_, x, y, width, height - 36, TRUE);
-        MoveWindow(hardware_refresh_, x, y + height - 30, 90, 26, TRUE);
+        hardware_card_ = {x, y, x + width, y + height - 40};
+        MoveWindow(hardware_text_, x + 12, y + 10, width - 24,
+                   std::max(80, height - 60), TRUE);
+        MoveWindow(hardware_refresh_, x, y + height - 30, 92, 30, TRUE);
     }
 
     void layout_benchmarks(int x, int y, int width, int height)
     {
-        const int row = 26;
-        int top = y;
-        MoveWindow(bench_label_model_, x, y + 4, 50, 20, TRUE);
-        MoveWindow(bench_model_, x + 55, top, 300, 200, TRUE);
-        MoveWindow(bench_label_backend_, x + 370, y + 4, 60, 20, TRUE);
-        MoveWindow(bench_backend_, x + 435, top, 110, 200, TRUE);
-        MoveWindow(bench_label_tokens_, x + 560, y + 4, 48, 20, TRUE);
-        MoveWindow(bench_tokens_, x + 610, top, 55, row, TRUE);
-        MoveWindow(bench_label_runs_, x + 680, y + 4, 40, 20, TRUE);
-        MoveWindow(bench_runs_, x + 720, top, 45, row, TRUE);
-        MoveWindow(bench_run_, x + 785, top, 110, row, TRUE);
-        MoveWindow(bench_cancel_, x + 905, top, 90, row, TRUE);
-        top += row + 6;
-        MoveWindow(bench_label_prompt_, x, top + 4, 50, 20, TRUE);
-        MoveWindow(bench_prompt_, x + 55, top, std::max(120, width - 65), row,
+        const int pad = 16;
+        const int form_height = 132;
+        bench_form_card_ = {x, y, x + width, y + form_height};
+        MoveWindow(bench_section_form_, x + pad, y + 10, 300, 18, TRUE);
+        const int label_y = y + 34;
+        const int control_y = y + 52;
+        int left = x + pad;
+        MoveWindow(bench_label_model_, left, label_y, 50, 18, TRUE);
+        MoveWindow(bench_model_, left, control_y, 260, 26, TRUE);
+        left += 268;
+        MoveWindow(bench_label_backend_, left, label_y, 60, 18, TRUE);
+        MoveWindow(bench_backend_, left, control_y, 120, 26, TRUE);
+        left += 132;
+        MoveWindow(bench_label_tokens_, left, label_y, 50, 18, TRUE);
+        MoveWindow(bench_tokens_, left, control_y, 62, 26, TRUE);
+        left += 74;
+        MoveWindow(bench_label_runs_, left, label_y, 42, 18, TRUE);
+        MoveWindow(bench_runs_, left, control_y, 52, 26, TRUE);
+        left += 64;
+        MoveWindow(bench_run_, left, control_y, 120, 30, TRUE);
+        MoveWindow(bench_cancel_, left + 128, control_y, 88, 30, TRUE);
+        MoveWindow(bench_status_, x + width - pad - 260, y + 12, 260, 20,
                    TRUE);
-        top += row + 8;
-        const int output_height = std::max(120, (height - (top - y)) / 2);
-        MoveWindow(bench_output_, x, top, width, output_height, TRUE);
-        top += output_height + 6;
-        MoveWindow(bench_history_, x, top, width,
-                   std::max(80, height - (top - y) - 28), TRUE);
-        MoveWindow(bench_status_, x, y + height - 24, width, 20, TRUE);
+        const int prompt_label_y = y + 84;
+        const int prompt_y = y + 100;
+        MoveWindow(bench_label_prompt_, x + pad, prompt_label_y, 60, 18, TRUE);
+        MoveWindow(bench_prompt_, x + pad + 64, prompt_y,
+                   width - pad * 2 - 64, 26, TRUE);
+
+        const int content_y = y + form_height + 14;
+        const int remaining = y + height - content_y;
+        const int output_height = std::max(110, (remaining * 44) / 100);
+        MoveWindow(bench_section_result_, x, content_y, 300, 18, TRUE);
+        bench_result_card_ = {x, content_y + 22, x + width,
+                              content_y + 22 + output_height};
+        MoveWindow(bench_output_, x + 12, content_y + 30, width - 24,
+                   std::max(60, output_height - 16), TRUE);
+        const int history_y = content_y + 22 + output_height + 22;
+        MoveWindow(bench_section_history_, x, history_y - 22, 300, 18, TRUE);
+        bench_history_card_ = {x, history_y, x + width,
+                               y + height};
+        MoveWindow(bench_header_, x + 1, history_y + 1, width - 2, 28, TRUE);
+        MoveWindow(bench_history_, x + 1, history_y + 29, width - 2,
+                   std::max(60, y + height - history_y - 31), TRUE);
+        ListView_SetColumnWidth(bench_history_, 0, 112);
+        ListView_SetColumnWidth(bench_history_, 1,
+                                std::max(120, (width * 30) / 100));
+        ListView_SetColumnWidth(bench_history_, 2, 120);
+        ListView_SetColumnWidth(bench_history_, 3, 76);
     }
 
     void layout_settings(int x, int y, int width, int height)
     {
         (void)height;
-        const int row = 30;
-        int top = y;
-        MoveWindow(settings_models_, x + 170, top, width - 280, 26, TRUE);
-        MoveWindow(settings_models_browse_, x + width - 100, top, 100, 26,
+        const int pad = 24;
+        const int card_width = std::min(920, width);
+        const int card_height = 430;
+        settings_card_ = {x, y, x + card_width, y + card_height};
+        const int label_width = 150;
+        int left = x + pad;
+        int top = y + 18;
+        MoveWindow(settings_section_storage_, left, top, 300, 18, TRUE);
+        top += 28;
+        MoveWindow(settings_label_models_, left, top + 4, label_width, 18,
                    TRUE);
-        top += row;
-        MoveWindow(settings_download_, x + 170, top, width - 280, 26, TRUE);
-        MoveWindow(settings_download_browse_, x + width - 100, top, 100, 26,
+        MoveWindow(settings_models_, left + label_width, top,
+                   card_width - pad * 2 - label_width - 112, 28, TRUE);
+        MoveWindow(settings_models_browse_, x + card_width - pad - 104, top,
+                   104, 28, TRUE);
+        top += 38;
+        MoveWindow(settings_label_download_, left, top + 4, label_width, 18,
                    TRUE);
-        top += row;
-        MoveWindow(settings_backend_, x + 170, top, 160, 200, TRUE);
-        top += row;
-        MoveWindow(settings_threads_, x + 170, top, 80, 26, TRUE);
-        top += row;
-        MoveWindow(settings_context_, x + 170, top, 80, 26, TRUE);
-        top += row + 10;
-        MoveWindow(settings_save_, x + 170, top, 130, 30, TRUE);
-        MoveWindow(settings_status_, x + 320, top + 5, width - 330, 24, TRUE);
-        MoveWindow(settings_label_models_, x, y + 4, 160, 20, TRUE);
-        MoveWindow(settings_label_download_, x, y + row + 4, 160, 20, TRUE);
-        MoveWindow(settings_label_backend_, x, y + row * 2 + 4, 160, 20, TRUE);
-        MoveWindow(settings_label_threads_, x, y + row * 3 + 4, 160, 20, TRUE);
-        MoveWindow(settings_label_context_, x, y + row * 4 + 4, 160, 20, TRUE);
+        MoveWindow(settings_download_, left + label_width, top,
+                   card_width - pad * 2 - label_width - 112, 28, TRUE);
+        MoveWindow(settings_download_browse_, x + card_width - pad - 104, top,
+                   104, 28, TRUE);
+
+        top += 52;
+        MoveWindow(settings_section_runtime_, left, top, 300, 18, TRUE);
+        top += 28;
+        MoveWindow(settings_label_backend_, left, top + 4, label_width, 18,
+                   TRUE);
+        MoveWindow(settings_backend_, left + label_width, top, 180, 26, TRUE);
+        top += 38;
+        MoveWindow(settings_label_threads_, left, top + 4, label_width, 18,
+                   TRUE);
+        MoveWindow(settings_threads_, left + label_width, top, 90, 28, TRUE);
+        top += 38;
+        MoveWindow(settings_label_context_, left, top + 4, label_width, 18,
+                   TRUE);
+        MoveWindow(settings_context_, left + label_width, top, 90, 28, TRUE);
+
+        top += 52;
+        MoveWindow(settings_section_appearance_, left, top, 300, 18, TRUE);
+        top += 28;
+        MoveWindow(settings_label_theme_, left, top + 4, label_width, 18,
+                   TRUE);
+        MoveWindow(settings_theme_, left + label_width, top, 180, 26, TRUE);
+
+        top += 48;
+        MoveWindow(settings_save_, left + label_width, top, 130, 32, TRUE);
+        MoveWindow(settings_status_, left + label_width + 142, top + 6,
+                   std::max(100, card_width - pad * 2 - label_width - 142),
+                   22, TRUE);
+    }
+
+    void layout_api(int x, int y, int width, int height)
+    {
+        const int pad = 16;
+        const int card_height = 194;
+        api_settings_card_ = {x, y, x + width, y + card_height};
+        MoveWindow(api_section_settings_, x + pad, y + 10, 260, 18, TRUE);
+        MoveWindow(api_status_, x + width - pad - 280, y + 10, 280, 20,
+                   TRUE);
+        const int label_y = y + 34;
+        const int control_y = y + 52;
+        int left = x + pad;
+        MoveWindow(api_label_model_, left, label_y, 300, 18, TRUE);
+        MoveWindow(api_model_, left, control_y, 300, 26, TRUE);
+        left += 308;
+        MoveWindow(api_label_host_, left, label_y, 160, 18, TRUE);
+        MoveWindow(api_host_, left, control_y, 170, 26, TRUE);
+        left += 178;
+        MoveWindow(api_label_port_, left, label_y, 80, 18, TRUE);
+        MoveWindow(api_port_, left, control_y, 80, 26, TRUE);
+        const int key_y = y + 88;
+        MoveWindow(api_label_key_, x + pad, key_y + 4, 70, 18, TRUE);
+        MoveWindow(api_key_, x + pad + 76, key_y,
+                   std::max(160, width - pad * 2 - 76 - 220), 26, TRUE);
+        MoveWindow(api_generate_, x + width - pad - 212, key_y, 100, 28,
+                   TRUE);
+        MoveWindow(api_copy_key_, x + width - pad - 104, key_y, 104, 28,
+                   TRUE);
+        const int runtime_y = y + 132;
+        MoveWindow(api_label_backend_, x + pad, runtime_y + 4, 70, 18, TRUE);
+        MoveWindow(api_backend_, x + pad + 76, runtime_y, 160, 26, TRUE);
+        MoveWindow(api_start_, x + width - pad - 250, runtime_y, 120, 30,
+                   TRUE);
+        MoveWindow(api_stop_, x + width - pad - 122, runtime_y, 122, 30,
+                   TRUE);
+
+        const int info_label_y = y + card_height + 14;
+        MoveWindow(api_section_endpoints_, x, info_label_y, 260, 18, TRUE);
+        const int info_top = info_label_y + 22;
+        api_info_card_ = {x, info_top, x + width,
+                          y + height};
+        MoveWindow(api_info_, x + 12, info_top + 10, width - 24,
+                   std::max(80, y + height - info_top - 20), TRUE);
     }
 
     void layout_history(int x, int y, int width, int height)
     {
-        const int list_height = std::max(160, height - 70);
-        MoveWindow(history_list_, x, y, width, list_height, TRUE);
-        int top = y + list_height + 8;
-        MoveWindow(history_refresh_, x, top, 80, 26, TRUE);
-        MoveWindow(history_open_, x + 90, top, 80, 26, TRUE);
-        MoveWindow(history_delete_, x + 180, top, 80, 26, TRUE);
-        MoveWindow(history_new_, x + 270, top, 90, 26, TRUE);
-        MoveWindow(history_export_, x + 370, top, 90, 26, TRUE);
-        MoveWindow(history_status_, x + 470, top + 3,
-                   std::max(100, width - 475), 24, TRUE);
+        MoveWindow(history_section_list_, x, y, 300, 18, TRUE);
+        const int list_top = y + 22;
+        const int list_height = std::max(160, height - 66);
+        history_list_card_ = {x, list_top, x + width,
+                              list_top + list_height};
+        MoveWindow(history_header_, x + 1, list_top + 1, width - 2, 28, TRUE);
+        MoveWindow(history_list_, x + 1, list_top + 29, width - 2,
+                   std::max(60, list_height - 31), TRUE);
+        ListView_SetColumnWidth(history_list_, 0,
+                                std::max(180, (width * 58) / 100));
+        ListView_SetColumnWidth(history_list_, 1, 170);
+        ListView_SetColumnWidth(history_list_, 2, 100);
+        const int top = list_top + list_height + 10;
+        MoveWindow(history_refresh_, x, top, 84, 30, TRUE);
+        MoveWindow(history_open_, x + 92, top, 84, 30, TRUE);
+        MoveWindow(history_delete_, x + 184, top, 84, 30, TRUE);
+        MoveWindow(history_new_, x + 276, top, 96, 30, TRUE);
+        MoveWindow(history_export_, x + 380, top, 96, 30, TRUE);
+        MoveWindow(history_status_, x + 488, top + 5,
+                   std::max(100, width - 488), 22, TRUE);
     }
 
     void show_tab(int tab)
     {
         current_tab_ = tab;
         TabCtrl_SetCurSel(tab_, tab);
+        apply_theme_to_controls();
+        if (tab == tab_api) {
+            for (HWND combo : {api_model_, api_host_, api_backend_}) {
+                if (auto allow = allow_dark_mode(); allow != nullptr) {
+                    allow(combo, g_dark_theme ? TRUE : FALSE);
+                }
+                SetWindowTheme(combo,
+                               g_dark_theme ? L"DarkMode_CFD" : nullptr,
+                               g_dark_theme ? L"CFD" : nullptr);
+                SetWindowPos(combo, nullptr, 0, 0, 0, 0,
+                             SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
+                                 SWP_FRAMECHANGED);
+            }
+        }
+        const wchar_t* titles[kTabCount] = {
+            L"Chat", L"Models", L"Hardware", L"Benchmarks",
+            L"Settings", L"History", L"API Server"};
+        const wchar_t* subtitles[kTabCount] = {
+            L"Run a model locally and keep the conversation on this PC.",
+            L"Browse, import, and download GGUF models.",
+            L"Inspect CPU, memory, Vulkan, and shared GPU budgets.",
+            L"Measure this machine with a reproducible local run.",
+            L"Configure storage, runtime defaults, and appearance.",
+            L"Open, export, or remove saved conversations.",
+            L"Expose the local OpenAI-compatible API with TLS guidance."};
+        SetWindowTextW(page_title_, titles[tab]);
+        SetWindowTextW(page_subtitle_, subtitles[tab]);
         for (int page = 0; page < kTabCount; ++page) {
             const int command = page == tab ? SW_SHOW : SW_HIDE;
             for (HWND control : pages_[static_cast<std::size_t>(page)]) {
@@ -1537,7 +2646,9 @@ private:
                 }
             }
         }
+        apply_theme_to_controls();
         layout();
+        update_chat_empty_state();
         for (HWND nav : nav_) {
             InvalidateRect(nav, nullptr, TRUE);
         }
@@ -1555,7 +2666,10 @@ private:
                         settings_.download_directory.wstring());
         SendMessageW(settings_backend_, CB_SETCURSEL,
                      combo_index_for_backend(settings_.default_backend), 0);
+        SendMessageW(settings_theme_, CB_SETCURSEL,
+                     settings_.dark_theme ? 0 : 1, 0);
         InvalidateRect(settings_backend_, nullptr, TRUE);
+        InvalidateRect(settings_theme_, nullptr, TRUE);
         set_window_text(settings_threads_,
                         std::to_wstring(settings_.threads));
         set_window_text(settings_context_,
@@ -1779,6 +2893,7 @@ private:
     {
         set_window_text(chat_transcript_, L"");
         set_window_text(chat_status_, L"New chat");
+        update_chat_empty_state();
         current_chat_file_.clear();
         last_prompt_.clear();
         last_reply_.clear();
@@ -1789,7 +2904,7 @@ private:
 
     void populate_model_combos()
     {
-        for (HWND combo : {chat_model_, bench_model_}) {
+        for (HWND combo : {chat_model_, bench_model_, api_model_}) {
             SendMessageW(combo, CB_RESETCONTENT, 0, 0);
             for (std::size_t index = 0; index < models_.size(); ++index) {
                 const std::wstring display = widen(models_[index].name);
@@ -1896,6 +3011,34 @@ private:
         return config;
     }
 
+    void update_chat_empty_state()
+    {
+        const bool empty = current_tab_ == tab_chat &&
+                           GetWindowTextLengthW(chat_transcript_) == 0;
+        ShowWindow(chat_empty_title_, empty ? SW_SHOW : SW_HIDE);
+        ShowWindow(chat_empty_text_, empty ? SW_SHOW : SW_HIDE);
+    }
+
+    void set_status(HWND control, const std::wstring& text, COLORREF color)
+    {
+        if (control == nullptr) {
+            return;
+        }
+        status_colors_[control] = color;
+        set_window_text(control, text);
+        InvalidateRect(control, nullptr, TRUE);
+    }
+
+    void set_neutral_status(HWND control, const std::wstring& text)
+    {
+        if (control == nullptr) {
+            return;
+        }
+        status_colors_.erase(control);
+        set_window_text(control, text);
+        InvalidateRect(control, nullptr, TRUE);
+    }
+
     void set_chat_busy(bool busy, bool generating = false)
     {
         chat_busy_ = busy;
@@ -1915,6 +3058,8 @@ private:
         EnableWindow(chat_prompt_, !busy);
         EnableWindow(chat_send_, !busy && engine_ != nullptr);
         EnableWindow(chat_stop_, busy && generating);
+        EnableWindow(chat_clear_, !busy);
+        EnableWindow(chat_save_, !busy);
         EnableWindow(chat_copy_, !busy && !last_reply_.empty());
         EnableWindow(chat_regenerate_,
                      !busy && engine_ != nullptr && !last_prompt_.empty());
@@ -2004,6 +3149,7 @@ private:
         const std::wstring system_prompt = get_window_text(chat_system_);
         append_text(chat_transcript_,
                     L"\r\nYou: " + prompt + L"\r\nNEXUS: ");
+        update_chat_empty_state();
         set_chat_busy(true, true);
         set_window_text(chat_status_, L"Generating...");
         cancel_.store(false);
@@ -2325,17 +3471,21 @@ private:
             parse_int(get_window_text(settings_threads_), 0), 0, 256);
         settings.context_length = std::clamp(
             parse_int(get_window_text(settings_context_), 0), 0, 1 << 20);
+        settings.dark_theme =
+            SendMessageW(settings_theme_, CB_GETCURSEL, 0, 0) != 1;
         settings.first_run_complete = true;
         std::error_code ec;
         fs::create_directories(settings.models_directory, ec);
         fs::create_directories(settings.download_directory, ec);
         std::string error;
         if (!hub::save_settings(settings, error)) {
-            set_window_text(settings_status_, L"Save failed: " + widen(error));
+            set_status(settings_status_, L"Save failed: " + widen(error),
+                       g_palette.danger);
             return;
         }
         settings_ = settings;
-        set_window_text(settings_status_, L"Settings saved.");
+        apply_theme(settings_.dark_theme, false);
+        set_status(settings_status_, L"Settings saved.", g_palette.success);
         update_settings_fields();
         refresh_models();
     }
@@ -2491,7 +3641,7 @@ private:
     void handle_load_done(std::wstring* text)
     {
         std::unique_ptr<std::wstring> payload(text);
-        set_window_text(chat_status_, *payload);
+        set_status(chat_status_, *payload, g_palette.success);
         append_text(chat_transcript_, L"\r\n" + *payload + L"\r\n");
         set_chat_busy(false);
     }
@@ -2499,7 +3649,7 @@ private:
     void handle_load_failed(std::wstring* text)
     {
         std::unique_ptr<std::wstring> payload(text);
-        set_window_text(chat_status_, L"Load failed");
+        set_status(chat_status_, L"Load failed", g_palette.danger);
         set_chat_busy(false);
         MessageBoxW(hwnd_, payload->c_str(), L"NEXUS Hub - load failed",
                     MB_OK | MB_ICONERROR);
@@ -2509,7 +3659,7 @@ private:
     {
         std::unique_ptr<std::wstring> payload(text);
         append_text(chat_transcript_, L"\r\n[error] " + *payload + L"\r\n");
-        set_window_text(chat_status_, L"Generation failed");
+        set_status(chat_status_, L"Generation failed", g_palette.danger);
         set_chat_busy(false);
     }
 
@@ -2517,7 +3667,7 @@ private:
     {
         std::unique_ptr<hub::BenchmarkPayload> value(payload);
         set_window_text(bench_output_, value->display);
-        set_window_text(bench_status_, L"Benchmark complete.");
+        set_status(bench_status_, L"Benchmark complete.", g_palette.success);
         append_benchmark_history(value->history_line);
         EnableWindow(bench_run_, TRUE);
         EnableWindow(bench_cancel_, FALSE);
@@ -2528,7 +3678,7 @@ private:
     {
         std::unique_ptr<std::wstring> payload(text);
         set_window_text(bench_output_, *payload);
-        set_window_text(bench_status_, L"Benchmark failed");
+        set_status(bench_status_, L"Benchmark failed", g_palette.danger);
         EnableWindow(bench_run_, TRUE);
         EnableWindow(bench_cancel_, FALSE);
         chat_busy_ = false;
@@ -2566,35 +3716,96 @@ private:
             RECT client{};
             GetClientRect(hwnd_, &client);
             FillRect(dc, &client, background_brush_);
-            const LONG sidebar_width = sidebar_collapsed_
-                                           ? kSidebarCollapsedWidth
-                                           : kSidebarWidth;
+            const LONG sidebar_width = ui_px(sidebar_collapsed_
+                                                 ? kSidebarCollapsedWidth
+                                                 : kSidebarWidth);
             RECT sidebar{0, 0, sidebar_width, client.bottom};
-            FillRect(dc, &sidebar, surface_brush_);
+            FillRect(dc, &sidebar, sidebar_brush_);
+            RECT logo{ui_px(sidebar_collapsed_ ? 20 : 24), ui_px(20),
+                      ui_px(sidebar_collapsed_ ? 48 : 52), ui_px(48)};
+            draw_rounded_card(dc, logo, g_palette.accent, g_palette.accent,
+                              ui_px(8));
+            SetBkMode(dc, TRANSPARENT);
+            SetTextColor(dc, RGB(255, 255, 255));
+            const HGDIOBJ old_font = SelectObject(dc, heading_font_);
+            RECT logo_text = logo;
+            DrawTextW(dc, L"N", -1, &logo_text,
+                      DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            SelectObject(dc, old_font);
+            HBRUSH border = CreateSolidBrush(g_palette.border);
             RECT divider{sidebar_width - 1, 0, sidebar_width, client.bottom};
-            HBRUSH border = CreateSolidBrush(kColorBorder);
             FillRect(dc, &divider, border);
+            RECT header_line{sidebar_width + ui_px(kContentMargin),
+                             ui_px(84), client.right, ui_px(85)};
+            FillRect(dc, &header_line, border);
             DeleteObject(border);
+
+            const auto card = [&](const RECT& logical) {
+                RECT physical{ui_px(logical.left), ui_px(logical.top),
+                              ui_px(logical.right), ui_px(logical.bottom)};
+                draw_rounded_card(dc, physical, g_palette.surface,
+                                  g_palette.border, ui_px(12));
+            };
+            if (current_tab_ == tab_chat) {
+                card(chat_model_card_);
+                card(chat_conversation_card_);
+                card(chat_composer_card_);
+                card(chat_advanced_card_);
+            } else if (current_tab_ == tab_models) {
+                card(models_list_card_);
+                card(models_details_card_);
+                card(models_download_card_);
+            } else if (current_tab_ == tab_hardware) {
+                card(hardware_card_);
+            } else if (current_tab_ == tab_benchmarks) {
+                card(bench_form_card_);
+                card(bench_result_card_);
+                card(bench_history_card_);
+            } else if (current_tab_ == tab_settings) {
+                card(settings_card_);
+            } else if (current_tab_ == tab_history) {
+                card(history_list_card_);
+            } else if (current_tab_ == tab_api) {
+                card(api_settings_card_);
+                card(api_info_card_);
+            }
             return 1;
         }
         case WM_CTLCOLORSTATIC: {
             HDC dc = reinterpret_cast<HDC>(wparam);
             HWND control = reinterpret_cast<HWND>(lparam);
             const LONG style = GetWindowLongW(control, GWL_STYLE);
-            SetTextColor(dc, kColorText);
+            const auto status = status_colors_.find(control);
+            if (status != status_colors_.end()) {
+                SetTextColor(dc, status->second);
+            } else if (std::find(muted_labels_.begin(), muted_labels_.end(),
+                                 control) != muted_labels_.end()) {
+                SetTextColor(dc, g_palette.muted);
+            } else {
+                SetTextColor(dc, g_palette.text);
+            }
             if ((style & ES_READONLY) != 0) {
-                SetBkColor(dc, kColorSurface);
+                SetBkColor(dc, g_palette.surface);
                 return reinterpret_cast<LRESULT>(surface_brush_);
             }
             SetBkMode(dc, TRANSPARENT);
-            SetBkColor(dc, kColorBackground);
+            const auto background = label_surfaces_.find(control);
+            if (background != label_surfaces_.end()) {
+                if (background->second == 1) {
+                    return reinterpret_cast<LRESULT>(background_brush_);
+                }
+                if (background->second == 2) {
+                    return reinterpret_cast<LRESULT>(sidebar_brush_);
+                }
+                return reinterpret_cast<LRESULT>(surface_brush_);
+            }
             return reinterpret_cast<LRESULT>(background_brush_);
         }
         case WM_CTLCOLOREDIT:
         case WM_CTLCOLORLISTBOX: {
             HDC dc = reinterpret_cast<HDC>(wparam);
-            SetTextColor(dc, kColorText);
-            SetBkColor(dc, kColorSurface);
+            SetTextColor(dc, g_palette.text);
+            SetBkColor(dc, g_palette.surface);
             return reinterpret_cast<LRESULT>(surface_brush_);
         }
         case WM_DPICHANGED: {
@@ -2620,34 +3831,119 @@ private:
         }
         case WM_DRAWITEM: {
             auto* item = reinterpret_cast<DRAWITEMSTRUCT*>(lparam);
-            if (item == nullptr || item->CtlID < id_nav_chat ||
-                item->CtlID > id_nav_history) {
+            if (item != nullptr &&
+                item->CtlType == ODT_STATIC &&
+                (item->CtlID == id_models_header ||
+                 item->CtlID == id_bench_header ||
+                 item->CtlID == id_history_header)) {
+                draw_list_header(item);
+                return TRUE;
+            }
+            if (item == nullptr || item->CtlType != ODT_BUTTON) {
                 break;
             }
-            const int index = item->CtlID - id_nav_chat;
-            const bool active = index == current_tab_;
-            HBRUSH fill = CreateSolidBrush(active ? kColorAccentDim
-                                                  : kColorSurface);
-            FillRect(item->hDC, &item->rcItem, fill);
-            DeleteObject(fill);
-            if (active) {
-                RECT accent = item->rcItem;
-                accent.right = accent.left + 3;
-                HBRUSH accent_brush = CreateSolidBrush(kColorAccent);
-                FillRect(item->hDC, &accent, accent_brush);
-                DeleteObject(accent_brush);
+            const bool disabled =
+                (item->itemState & ODS_DISABLED) != 0 ||
+                !IsWindowEnabled(item->hwndItem);
+            const bool pressed = (item->itemState & ODS_SELECTED) != 0;
+            const bool focused = (item->itemState & ODS_FOCUS) != 0;
+            wchar_t text[128]{};
+            GetWindowTextW(item->hwndItem, text, 128);
+
+            if ((item->CtlID >= id_nav_chat &&
+                 item->CtlID <= id_nav_history) ||
+                item->CtlID == id_nav_api) {
+                const int index = item->CtlID == id_nav_api
+                                      ? static_cast<int>(tab_api)
+                                      : item->CtlID - id_nav_chat;
+                const bool active = index == current_tab_;
+                const COLORREF fill = active
+                                          ? g_palette.accent_dim
+                                          : (pressed ? g_palette.surface_hover
+                                                     : g_palette.sidebar);
+                FillRect(item->hDC, &item->rcItem, sidebar_brush_);
+                RECT pill = item->rcItem;
+                InflateRect(&pill, -4, -2);
+                draw_rounded_card(item->hDC, pill, fill,
+                                  active ? g_palette.accent_dim : fill,
+                                  ui_px(8));
+                const wchar_t* glyphs[kTabCount] = {
+                    L"\xE8BD", L"\xE8F1", L"\xE950", L"\xE9D9",
+                    L"\xE713", L"\xE81C", L"\xE968"};
+                SetBkMode(item->hDC, TRANSPARENT);
+                SetTextColor(item->hDC,
+                             active ? g_palette.text : g_palette.muted);
+                RECT icon_rect = item->rcItem;
+                if (sidebar_collapsed_) {
+                    icon_rect.left = 0;
+                    icon_rect.right = item->rcItem.right - item->rcItem.left;
+                    DrawTextW(item->hDC, glyphs[index], -1, &icon_rect,
+                              DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                } else {
+                    icon_rect.left += 14;
+                    icon_rect.right = icon_rect.left + 28;
+                    const HGDIOBJ old_font =
+                        SelectObject(item->hDC, icon_font_);
+                    DrawTextW(item->hDC, glyphs[index], -1, &icon_rect,
+                              DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                    SelectObject(item->hDC, old_font);
+                    SetTextColor(item->hDC, active ? g_palette.text
+                                                   : g_palette.muted);
+                    RECT text_rect = item->rcItem;
+                    text_rect.left += 48;
+                    text_rect.right -= 12;
+                    DrawTextW(item->hDC, text, -1, &text_rect,
+                              DT_LEFT | DT_VCENTER | DT_SINGLELINE |
+                                  DT_END_ELLIPSIS);
+                }
+                (void)focused;
+                return TRUE;
             }
-            wchar_t text[64]{};
-            GetWindowTextW(item->hwndItem, text, 64);
+
+            COLORREF fill = g_palette.surface_raised;
+            COLORREF border = g_palette.border;
+            COLORREF text_color = g_palette.text;
+            const ButtonKind kind = button_kind(item->CtlID);
+            if (disabled) {
+                fill = g_palette.surface;
+                text_color = g_palette.muted;
+            } else if (kind == ButtonKind::primary) {
+                fill = pressed ? g_palette.accent_hover : g_palette.accent;
+                border = fill;
+                text_color = RGB(255, 255, 255);
+            } else if (kind == ButtonKind::danger) {
+                fill = pressed ? g_palette.surface_hover : g_palette.surface;
+                border = g_palette.danger;
+                text_color = g_palette.danger;
+            } else if (kind == ButtonKind::ghost) {
+                fill = pressed ? g_palette.surface_hover : g_palette.surface;
+                border = pressed ? g_palette.border : fill;
+                text_color = g_palette.accent;
+            } else if (pressed) {
+                fill = g_palette.surface_hover;
+                border = g_palette.accent;
+            }
+            if (focused && !disabled) {
+                border = g_palette.accent;
+            }
+            if (item->CtlID == id_nav_toggle) {
+                FillRect(item->hDC, &item->rcItem, sidebar_brush_);
+            } else {
+                FillRect(item->hDC, &item->rcItem,
+                         button_on_background(item->CtlID)
+                             ? background_brush_
+                             : surface_brush_);
+            }
+            draw_rounded_card(item->hDC, item->rcItem, fill, border,
+                              ui_px(8));
             SetBkMode(item->hDC, TRANSPARENT);
-            SetTextColor(item->hDC, active ? kColorText : kColorMuted);
+            SetTextColor(item->hDC, text_color);
             RECT text_rect = item->rcItem;
-            text_rect.left += 16;
+            text_rect.left += 8;
+            text_rect.right -= 8;
             DrawTextW(item->hDC, text, -1, &text_rect,
-                      DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-            if ((item->itemState & ODS_FOCUS) != 0) {
-                DrawFocusRect(item->hDC, &item->rcItem);
-            }
+                      DT_CENTER | DT_VCENTER | DT_SINGLELINE |
+                          DT_END_ELLIPSIS);
             return TRUE;
         }
         case WM_SIZE:
@@ -2656,12 +3952,22 @@ private:
             }
             return 0;
         case WM_TIMER:
-            if (wparam == 1 && current_tab_ == tab_hardware) {
-                update_hardware();
+            if (wparam == 1) {
+                check_api_process();
+                if (current_tab_ == tab_hardware) {
+                    update_hardware();
+                }
             }
             return 0;
         case WM_NOTIFY: {
             auto* header = reinterpret_cast<LPNMHDR>(lparam);
+            if (header->code == NM_CUSTOMDRAW &&
+                (header->hwndFrom == models_list_ ||
+                 header->hwndFrom == bench_history_ ||
+                 header->hwndFrom == history_list_)) {
+                return draw_list_row(
+                    reinterpret_cast<NMLVCUSTOMDRAW*>(lparam));
+            }
             if (header->idFrom == id_tab && header->code == TCN_SELCHANGE) {
                 show_tab(TabCtrl_GetCurSel(tab_));
                 return 0;
@@ -2681,6 +3987,14 @@ private:
         case WM_COMMAND: {
             const int id = LOWORD(wparam);
             const int code = HIWORD(wparam);
+            if (id == id_set_theme && code == CBN_SELCHANGE) {
+                const bool dark =
+                    SendMessageW(settings_theme_, CB_GETCURSEL, 0, 0) != 1;
+                apply_theme(dark, false);
+                set_window_text(settings_status_,
+                                L"Theme preview. Save Settings to keep it.");
+                return 0;
+            }
             if (code == BN_CLICKED) {
                 switch (id) {
                 case id_nav_toggle:
@@ -2708,6 +4022,28 @@ private:
                 case id_nav_history:
                     refresh_history();
                     show_tab(tab_history);
+                    return 0;
+                case id_nav_api:
+                    show_tab(tab_api);
+                    return 0;
+                case id_api_generate:
+                    SetWindowTextW(api_key_, make_api_key().c_str());
+                    return 0;
+                case id_api_copy_key:
+                    if (copy_text_to_clipboard(
+                            hwnd_, get_window_text(api_key_))) {
+                        set_status(api_status_, L"API key copied",
+                                   g_palette.success);
+                    } else {
+                        set_status(api_status_, L"Nothing to copy",
+                                   g_palette.warning);
+                    }
+                    return 0;
+                case id_api_start:
+                    start_api_server();
+                    return 0;
+                case id_api_stop:
+                    stop_api_server();
                     return 0;
                 case id_chat_browse:
                 case id_models_import:
@@ -2888,6 +4224,7 @@ private:
                 reinterpret_cast<std::wstring*>(lparam));
             last_reply_ += *text;
             append_text(chat_transcript_, *text);
+            update_chat_empty_state();
             return 0;
         }
         case WM_APP_GENERATION_DONE: {
@@ -2896,7 +4233,7 @@ private:
             append_text(chat_transcript_, *text);
             format_markdown(chat_transcript_);
             save_chat_transcript(true);
-            set_window_text(chat_status_, L"Ready");
+            set_status(chat_status_, L"Ready", g_palette.success);
             set_chat_busy(false);
             return 0;
         }
@@ -2938,6 +4275,7 @@ private:
             cancel_.store(true);
             join_worker();
             download_.cancel();
+            stop_api_server();
             DestroyWindow(hwnd_);
             return 0;
         case WM_DESTROY:
@@ -2954,18 +4292,40 @@ private:
     HWND hwnd_ = nullptr;
     HWND tab_ = nullptr;
     HFONT font_ = nullptr;
+    HFONT small_font_ = nullptr;
     HFONT heading_font_ = nullptr;
+    HFONT title_font_ = nullptr;
+    HFONT section_font_ = nullptr;
     HFONT mono_font_ = nullptr;
+    HFONT icon_font_ = nullptr;
     HBRUSH background_brush_ = nullptr;
     HBRUSH surface_brush_ = nullptr;
+    HBRUSH sidebar_brush_ = nullptr;
+    HIMAGELIST row_height_images_ = nullptr;
     HWND sidebar_brand_ = nullptr;
+    HWND sidebar_subtitle_ = nullptr;
+    HWND sidebar_section_ = nullptr;
+    HWND sidebar_footer_ = nullptr;
+    HWND sidebar_version_ = nullptr;
     HWND sidebar_toggle_ = nullptr;
+    HWND page_title_ = nullptr;
+    HWND page_subtitle_ = nullptr;
     bool sidebar_collapsed_ = false;
     std::array<HWND, kTabCount> nav_{};
     hub::Settings settings_;
     std::vector<hub::ModelEntry> models_;
     std::array<std::vector<HWND>, kTabCount> pages_{};
+    std::vector<HWND> muted_labels_;
+    std::unordered_map<HWND, int> label_surfaces_;
+    std::unordered_map<HWND, COLORREF> status_colors_;
 
+    HWND chat_section_model_ = nullptr;
+    HWND chat_section_conversation_ = nullptr;
+    HWND chat_section_generation_ = nullptr;
+    RECT chat_model_card_{};
+    RECT chat_conversation_card_{};
+    RECT chat_composer_card_{};
+    RECT chat_advanced_card_{};
     HWND chat_model_ = nullptr;
     HWND chat_browse_ = nullptr;
     HWND chat_load_ = nullptr;
@@ -2982,6 +4342,8 @@ private:
     HWND chat_label_system_ = nullptr;
     HWND chat_system_ = nullptr;
     HWND chat_transcript_ = nullptr;
+    HWND chat_empty_title_ = nullptr;
+    HWND chat_empty_text_ = nullptr;
     HWND chat_prompt_ = nullptr;
     HWND chat_send_ = nullptr;
     HWND chat_stop_ = nullptr;
@@ -3005,6 +4367,9 @@ private:
     HWND chat_label_max_tokens_ = nullptr;
     HWND chat_label_seed_ = nullptr;
 
+    HWND history_section_list_ = nullptr;
+    RECT history_list_card_{};
+    HWND history_header_ = nullptr;
     HWND history_list_ = nullptr;
     HWND history_refresh_ = nullptr;
     HWND history_open_ = nullptr;
@@ -3013,6 +4378,13 @@ private:
     HWND history_export_ = nullptr;
     HWND history_status_ = nullptr;
     std::vector<fs::path> history_files_;
+    HWND models_section_list_ = nullptr;
+    HWND models_section_details_ = nullptr;
+    HWND models_section_download_ = nullptr;
+    RECT models_list_card_{};
+    RECT models_details_card_{};
+    RECT models_download_card_{};
+    HWND models_header_ = nullptr;
     HWND models_list_ = nullptr;    HWND models_refresh_ = nullptr;
     HWND models_import_ = nullptr;
     HWND models_delete_ = nullptr;
@@ -3030,9 +4402,17 @@ private:
     HWND download_url_label_ = nullptr;
     HWND download_hash_label_ = nullptr;
 
+    RECT hardware_card_{};
     HWND hardware_text_ = nullptr;
     HWND hardware_refresh_ = nullptr;
 
+    HWND bench_section_form_ = nullptr;
+    HWND bench_section_result_ = nullptr;
+    HWND bench_section_history_ = nullptr;
+    RECT bench_form_card_{};
+    RECT bench_result_card_{};
+    RECT bench_history_card_{};
+    HWND bench_header_ = nullptr;
     HWND bench_label_model_ = nullptr;
     HWND bench_label_backend_ = nullptr;
     HWND bench_label_tokens_ = nullptr;
@@ -3049,6 +4429,10 @@ private:
     HWND bench_history_ = nullptr;
     HWND bench_status_ = nullptr;
 
+    RECT settings_card_{};
+    HWND settings_section_storage_ = nullptr;
+    HWND settings_section_runtime_ = nullptr;
+    HWND settings_section_appearance_ = nullptr;
     HWND settings_label_models_ = nullptr;
     HWND settings_label_download_ = nullptr;
     HWND settings_label_backend_ = nullptr;
@@ -3061,8 +4445,33 @@ private:
     HWND settings_backend_ = nullptr;
     HWND settings_threads_ = nullptr;
     HWND settings_context_ = nullptr;
+    HWND settings_label_theme_ = nullptr;
+    HWND settings_theme_ = nullptr;
     HWND settings_save_ = nullptr;
     HWND settings_status_ = nullptr;
+
+    HWND api_section_settings_ = nullptr;
+    HWND api_section_endpoints_ = nullptr;
+    RECT api_settings_card_{};
+    RECT api_info_card_{};
+    HWND api_label_model_ = nullptr;
+    HWND api_model_ = nullptr;
+    HWND api_label_host_ = nullptr;
+    HWND api_host_ = nullptr;
+    HWND api_label_port_ = nullptr;
+    HWND api_port_ = nullptr;
+    HWND api_label_key_ = nullptr;
+    HWND api_key_ = nullptr;
+    HWND api_label_backend_ = nullptr;
+    HWND api_backend_ = nullptr;
+    HWND api_generate_ = nullptr;
+    HWND api_copy_key_ = nullptr;
+    HWND api_start_ = nullptr;
+    HWND api_stop_ = nullptr;
+    HWND api_status_ = nullptr;
+    HWND api_info_ = nullptr;
+    HANDLE api_process_ = nullptr;
+    DWORD api_process_id_ = 0;
 
     std::unique_ptr<runtime::Engine> engine_;
     std::mutex engine_mutex_;

@@ -15,6 +15,7 @@ struct Settings {
         runtime::BackendPreference::automatic;
     int threads = 0;
     int context_length = 0;
+    bool dark_theme = true;
     bool first_run_complete = false;
 };
 

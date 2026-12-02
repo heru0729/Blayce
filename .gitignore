@@ -26,3 +26,6 @@ CMakeCache.txt
 *.user
 
 # Release artifacts are kept under release/rcN
+
+# Local third-party UI reference captures; not redistributed
+learning/

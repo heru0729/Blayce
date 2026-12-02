@@ -3,10 +3,22 @@ name: build-and-test
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CMAKE_BUILD_PARALLEL_LEVEL: 4
 
 jobs:
   windows-cpu:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: msys2/setup-msys2@v2
@@ -19,21 +31,49 @@ jobs:
             mingw-w64-x86_64-ninja
       - name: Configure CPU-only
         shell: msys2 {0}
-        run: cmake -S . -B build-ci-cpu -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_ENABLE_VULKAN=OFF -DNEXUS_BUILD_HUB=ON -DNEXUS_BUILD_SERVER=ON
+        run: >
+          cmake -S . -B build-ci-cpu -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DNEXUS_ENABLE_VULKAN=OFF
+          -DNEXUS_BUILD_HUB=ON
+          -DNEXUS_BUILD_SERVER=ON
       - name: Build CPU-only
         shell: msys2 {0}
         run: cmake --build build-ci-cpu
-      - name: Test CPU-only
+      - name: Test runtime (CPU)
         shell: msys2 {0}
-        run: set -o pipefail; ./build-ci-cpu/tests/nexus_runtime_tests.exe --gtest_brief=1 | tee gtest-cpu.txt
+        run: >
+          set -o pipefail;
+          ./build-ci-cpu/tests/nexus_runtime_tests.exe --gtest_brief=1
+          --gtest_output=xml:gtest-cpu.xml | tee gtest-cpu.txt
+      - name: Test Hub core
+        shell: msys2 {0}
+        run: >
+          set -o pipefail;
+          ./build-ci-cpu/hub/nexus_hub_tests.exe --gtest_brief=1
+          --gtest_output=xml:hub-core.xml | tee hub-core.txt
+      - name: Test Hub UI (skips without an interactive desktop)
+        shell: msys2 {0}
+        run: >
+          set -o pipefail;
+          ./build-ci-cpu/hub/nexus_hub_ui_tests.exe --gtest_brief=1
+          --gtest_output=xml:hub-ui.xml | tee hub-ui.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: gtest-cpu
-          path: gtest-cpu.txt
+          name: windows-cpu-results
+          if-no-files-found: warn
+          path: |
+            gtest-cpu.txt
+            gtest-cpu.xml
+            hub-core.txt
+            hub-core.xml
+            hub-ui.txt
+            hub-ui.xml
 
   windows-vulkan:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: msys2/setup-msys2@v2
@@ -46,31 +86,51 @@ jobs:
             mingw-w64-x86_64-ninja
       - name: Configure Vulkan build
         shell: msys2 {0}
-        run: cmake -S . -B build-ci-vulkan -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_ENABLE_VULKAN=ON -DNEXUS_BUILD_HUB=ON -DNEXUS_BUILD_SERVER=ON
+        run: >
+          cmake -S . -B build-ci-vulkan -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DNEXUS_ENABLE_VULKAN=ON
+          -DNEXUS_BUILD_HUB=ON
+          -DNEXUS_BUILD_SERVER=ON
       - name: Build Vulkan
         shell: msys2 {0}
         run: cmake --build build-ci-vulkan
-      - name: Test Vulkan (GPU tests may skip without a device)
+      - name: Test runtime (GPU tests may skip without a device)
         shell: msys2 {0}
-        run: set -o pipefail; ./build-ci-vulkan/tests/nexus_runtime_tests.exe --gtest_brief=1 | tee gtest-vulkan.txt
+        run: >
+          set -o pipefail;
+          ./build-ci-vulkan/tests/nexus_runtime_tests.exe --gtest_brief=1
+          --gtest_output=xml:gtest-vulkan.xml | tee gtest-vulkan.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: gtest-vulkan
-          path: gtest-vulkan.txt
+          name: windows-vulkan-results
+          if-no-files-found: warn
+          path: |
+            gtest-vulkan.txt
+            gtest-vulkan.xml
 
   linux-cpu:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++
       - name: Configure
-        run: cmake -S . -B build-ci-linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_ENABLE_VULKAN=OFF -DNEXUS_BUILD_HUB=OFF -DNEXUS_BUILD_SERVER=OFF
+        run: >
+          cmake -S . -B build-ci-linux -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DNEXUS_ENABLE_VULKAN=OFF
+          -DNEXUS_BUILD_HUB=OFF
+          -DNEXUS_BUILD_SERVER=OFF
       - name: Build
         run: cmake --build build-ci-linux
       - name: Test
-        run: set -o pipefail; ./build-ci-linux/tests/nexus_runtime_tests --gtest_brief=1 | tee gtest-linux.txt
+        run: >
+          set -o pipefail;
+          ./build-ci-linux/tests/nexus_runtime_tests --gtest_brief=1
+          --gtest_output=xml:gtest-linux.xml | tee gtest-linux.txt
       - name: CLI smoke
         run: |
           ./build-ci-linux/cli/nexus --version
@@ -78,11 +138,15 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: gtest-linux
-          path: gtest-linux.txt
+          name: linux-cpu-results
+          if-no-files-found: warn
+          path: |
+            gtest-linux.txt
+            gtest-linux.xml
 
   linux-asan:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Install Clang and build tools
@@ -104,15 +168,22 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=1:abort_on_error=1:allocator_may_return_null=1
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
-        run: set -o pipefail; ./build-ci-asan/tests/nexus_runtime_tests --gtest_brief=1 | tee gtest-asan.txt
+        run: >
+          set -o pipefail;
+          ./build-ci-asan/tests/nexus_runtime_tests --gtest_brief=1
+          --gtest_output=xml:gtest-asan.xml | tee gtest-asan.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: gtest-asan
-          path: gtest-asan.txt
+          name: linux-asan-results
+          if-no-files-found: warn
+          path: |
+            gtest-asan.txt
+            gtest-asan.xml
 
   linux-fuzz-smoke:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Install Clang and build tools

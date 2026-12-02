@@ -5,6 +5,10 @@
 #include <string_view>
 #include <system_error>
 
+#if defined(_WIN32)
+#include <windows.h>
+#endif
+
 namespace nexus::hub {
 namespace {
 
@@ -18,6 +22,26 @@ std::filesystem::path from_utf8(std::string_view value)
 {
     return std::filesystem::path(std::u8string(
         reinterpret_cast<const char8_t*>(value.data()), value.size()));
+}
+
+std::filesystem::path environment_path(const wchar_t* name)
+{
+#if defined(_WIN32)
+    const DWORD length = GetEnvironmentVariableW(name, nullptr, 0);
+    if (length == 0) {
+        return {};
+    }
+    std::wstring value(length, L'\0');
+    const DWORD written = GetEnvironmentVariableW(name, value.data(), length);
+    if (written == 0 || written >= length) {
+        return {};
+    }
+    value.resize(written);
+    return std::filesystem::path(value);
+#else
+    (void)name;
+    return {};
+#endif
 }
 
 std::string trim(std::string value)
@@ -39,11 +63,12 @@ std::string trim(std::string value)
 
 std::filesystem::path app_data_directory()
 {
-    if (const char* custom = std::getenv("NEXUS_HUB_DATA_DIR")) {
-        return std::filesystem::path(custom);
+    if (const auto custom = environment_path(L"NEXUS_HUB_DATA_DIR");
+        !custom.empty()) {
+        return custom;
     }
-    if (const char* local = std::getenv("LOCALAPPDATA")) {
-        return std::filesystem::path(local) / "NEXUS";
+    if (const auto local = environment_path(L"LOCALAPPDATA"); !local.empty()) {
+        return local / "NEXUS";
     }
     return std::filesystem::current_path() / "NEXUS";
 }
@@ -117,6 +142,8 @@ Settings load_settings_from(const std::filesystem::path& file)
             settings.threads = std::atoi(value.c_str());
         } else if (key == "context") {
             settings.context_length = std::atoi(value.c_str());
+        } else if (key == "theme") {
+            settings.dark_theme = value != "light";
         } else if (key == "first_run") {
             settings.first_run_complete = value == "1";
         }
@@ -154,6 +181,7 @@ bool save_settings_to(const std::filesystem::path& file,
                << '\n'
                << "threads=" << settings.threads << '\n'
                << "context=" << settings.context_length << '\n'
+               << "theme=" << (settings.dark_theme ? "dark" : "light") << '\n'
                << "first_run=" << (settings.first_run_complete ? 1 : 0) << '\n';
         output.flush();
         if (!output) {
