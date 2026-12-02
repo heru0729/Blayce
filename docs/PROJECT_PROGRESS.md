@@ -38,13 +38,15 @@ New components:
 - Linux CPU build and Clang/libFuzzer harnesses (`fuzz/`).
 
 Actual gtest counts on this branch:
-- Windows Vulkan + Hub + Server: 188 passed, 12 skipped (200 total).
-- Windows CPU-only + Hub + Server: 172 passed, 25 skipped (197 total).
-- Hub core: 4/4 passed with `NEXUS_TEST_MODEL` set.
+- Windows Vulkan + Hub + Server: 208 passed, 3 skipped (211 total).
+- Windows CPU-only + Hub + Server: 190 passed, 18 skipped (208 total).
+- Linux CPU: 164 passed, 25 skipped (189 total).
+- Hub core: 4/4; Hub UI automation: 1/1.
 
 Reference-model tests are skipped in the full runs because the fixtures target a
-Mistral v0.2 checkpoint; only v0.3 is available. API/server (5/5) and GGUF fuzz
-smoke were run separately with TinyLlama Q4_K_M and passed.
+Mistral v0.2 checkpoint; only v0.3 is available. API/server, prefill/benchmark,
+UTF-8 path, queue/rate, and GGUF fuzz tests were run separately with TinyLlama
+Q4_K_M and passed.
 
 ## RC.1 quality verification
 

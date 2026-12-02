@@ -49,7 +49,7 @@ above is from direct gtest output and is the authoritative count.
 
 | Check | Command | Result |
 |---|---|---|
-| ASAN+UBSAN | Clang 21, `-fsanitize=address,undefined` | 163 PASS / 24 SKIP, no report |
+| ASAN+UBSAN | Clang 21, `-fsanitize=address,undefined` | 164 PASS / 25 SKIP, no report |
 | ASAN models | TinyLlama K-quants + stories15M | PASS |
 | Valgrind | engine/KV/quant + stories15M | 0 errors, 0 definite/indirect leaks |
 | libFuzzer JSON | 60 s | 3,348,308 runs, no crash |
