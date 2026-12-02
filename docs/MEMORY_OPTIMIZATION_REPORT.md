@@ -194,11 +194,13 @@ remains informational.
 
 ## Not implemented
 
-- Driver-pressure telemetry and long-duration fragmented model switching.
+- Driver-pressure telemetry and several-hour fragmented model switching.
 - Model Memory Manager with explicit unload API (Engine destruction is unload).
 - Budget-limited workspace/model allocation.
-- ASAN/Valgrind leak verification (not available in this environment).
-- Multi-hour memory soak; only the short repeated-generation soak above was run.
+- Windows ASAN/Valgrind (unavailable); Linux ASAN/UBSAN and Valgrind were run
+  successfully.
+- Several-hour memory soak; 2-hour and 1-hour mixed soaks are recorded above,
+  but no multi-hour fragmentation proof exists.
 
 ## Conclusions
 
