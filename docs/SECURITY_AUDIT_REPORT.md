@@ -15,7 +15,7 @@ memory diagnostics, Hub theme/sidebar).
 | Valgrind (Linux/WSL) | **PASS** — 0 errors / no definite/indirect leaks on engine, KV, quant, and 15M model suites |
 | Compiler warnings | PASS — `-Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor -Werror` |
 | Coverage-guided fuzzing | **PASS (60 s each)** — JSON 3.35M runs, GGUF 449k runs, no crash |
-| API TLS/load smoke | **PASS** — self-signed HTTPS tunnel + 24 health/4 generation clients |
+| API TLS/load smoke | **PASS** — Python and Caddy TLS proxies + 24 health/4 generation clients |
 | Cppcheck (engine/server, warning/performance/portability) | **PASS** — no critical defect; only minor style/performance suggestions |
 | GitHub Actions | **NOT RUN** — workflow exists but no runner is configured |
 
@@ -68,20 +68,25 @@ Tests:
 
 ## Known security limitations
 
-- API server has no TLS; LAN use should be limited to trusted networks.
+- API server has no built-in TLS; LAN use requires a TLS-terminating reverse
+  proxy (ADR 0004). Python-proxy and Caddy 2.11.9 smoke tests passed locally.
 - API key is a pre-shared secret, not per-user authentication.
-- No rate limiting; a bounded worker pool and client queue provide
-  concurrency/backpressure, and generation is serialized by the Engine.
+- Global rate limiting, a bounded worker pool, and a client queue provide
+  concurrency/backpressure; generation is serialized by the Engine.
 - No CORS policy (local desktop use only).
-- No external audit, code signing, or Windows Defender/AppLocker validation.
+- No external audit or code signing. A Defender custom scan of `release/rc8`
+  completed without a reported threat; SmartScreen reputation is untested.
 - Unicode CLI and server model paths are handled through wide argv/UTF-8 path
-  conversion; Japanese/space path smoke tests passed.
-- Hub UI file-dialog import/delete paths are not automated.
+  conversion; Japanese/space path smoke tests passed. Hub data paths use the
+  Unicode environment API.
+- Hub file-dialog import is not automated; model delete, Hub inference,
+  onboarding, seven-page layout, and API key authentication are automated.
 
 ## Conclusion
 
 No crash was found in bounded tests, fuzzing, or Linux ASAN/Valgrind runs. The
-API server defaults to loopback, requires explicit opt-in for insecure LAN use,
-does not log keys, and supports `--api-key-file`/`NEXUS_API_KEY` to keep secrets
-out of shell history. Windows-specific sanitizer coverage, a clean-VM install,
-TLS, and an external audit remain open.
+API server defaults to loopback, refuses LAN bind without a key, does not log
+keys, and supports `--api-key-file`/`NEXUS_API_KEY` to keep secrets out of shell
+history. TLS termination was exercised with a local proxy and Caddy. Windows
+sanitizer coverage, a clean-VM install, public CA/production proxy deployment,
+code signing, and an external audit remain open.

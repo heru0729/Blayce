@@ -20,7 +20,9 @@ Date: 2026-12-03
 - HubUiTest is registered in CTest for the Windows Hub build.
 - The workflow passes `actionlint` 1.7.12 and PyYAML parsing locally.
 - CI-equivalent Windows CPU and Vulkan builds were run locally from the same
-  commands; no GitHub-hosted runner execution is claimed.
+  commands; no GitHub-hosted runner execution is claimed. The Windows CPU
+  runtime/Hub commands were also run through Bash with `--gtest_output=xml`
+  and `tee`, producing the expected XML/TXT artifact files.
 
 ## Local verification (this environment)
 
