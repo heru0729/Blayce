@@ -152,7 +152,12 @@ public:
 
     std::string flush()
     {
-        std::string text = std::move(pending_);
+        // A max-token cutoff can land in the middle of a multi-byte UTF-8
+        // sequence. Never emit a truncated sequence; clients would render it
+        // as a replacement character.
+        const std::size_t complete =
+            complete_utf8_prefix(pending_, pending_.size());
+        std::string text = pending_.substr(0, complete);
         pending_.clear();
         return text;
     }

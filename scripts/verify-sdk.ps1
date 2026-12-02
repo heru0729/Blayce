@@ -28,8 +28,12 @@ int main() {
 $library = Join-Path $WorkDirectory "lib\libnexus_runtime.a"
 $volk = Join-Path $WorkDirectory "lib\libnexus_volk.a"
 $exe = Join-Path $WorkDirectory "probe.exe"
+$linkInputs = @($library)
+if (Test-Path $volk) {
+    $linkInputs += $volk
+}
 & $Compiler -std=c++20 -I (Join-Path $WorkDirectory "include") $source `
-    $library $volk -lpsapi -ldxgi -lole32 -o $exe
+    @linkInputs -lpsapi -ldxgi -lole32 -o $exe
 if ($LASTEXITCODE -ne 0) {
     Write-Host "SDK LINK FAILED"
     exit 1

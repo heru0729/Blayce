@@ -8,13 +8,14 @@ Automated support scripts: `scripts/verify-cli.ps1`,
 `scripts/verify-installer.ps1`, `scripts/verify-sdk.ps1`, plus `HubUiTest`,
 ASAN/UBSAN/Valgrind and libFuzzer harnesses.
 
-Automated evidence completed for RC.8: Windows Vulkan/CPU gtests, Linux CPU
-gtests, Hub core/UI tests (including seven-page minimum layout, onboarding, and
+Automated evidence completed for RC.9: Windows Vulkan/CPU gtests, Linux CPU
+gtests, Hub core/UI tests (including seven-page minimum layout, synthetic 125/150/200% DPI, onboarding, long transcript/model names, and
 real Hub inference), CLI smoke, installer install/offline/Hub/API/uninstall,
 SDK link probe, ASAN/UBSAN, Valgrind, Cppcheck, JSON/GGUF fuzzing, Python and
-Caddy TLS reverse-proxy smoke, API load smoke, Japanese quality test set, and a
+Caddy TLS reverse-proxy smoke, API load smoke, Japanese quality test set, a
 2-hour four-phase TinyLlama/Mistral model-switch soak (12270 + 3247
-generations, 0 errors). Manual items below remain. The Hub API page start/stop
+generations, 0 errors), and a 1-hour mixed CPU/Vulkan/low-VRAM stress (6191
+iterations, 0 errors). Manual items below remain. The Hub API page start/stop
 path was exercised against the installed server; health 200, no-key 401, and
 key 200 were observed.
 
@@ -39,27 +40,30 @@ Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
 - **Why not automated:** The current machine has MinGW, Vulkan drivers, cached
   models, and existing user settings. A clean VM detects missing redistributables,
   first-run issues, SmartScreen, and user-data/update behavior.
-- **Automatic fallback already done:** RC.8 Setup silently installed to a
+- **Automatic fallback already done:** RC.9 Setup silently installed to a
   Japanese/space-containing path, launched/resized Hub with a Unicode data
   directory, ran with restricted PATH, passed `verify-offline.ps1`, started the
   installed API with a key and generated text, linked the SDK, and uninstalled
-  completely. `verify-installer.ps1` and `verify-hub-smoke.ps1` automate this
-  sequence. A fresh Windows VM remains required to catch OS/driver/installer
-  state not present on the build machine.
+  completely. `verify-installer.ps1`, `verify-upgrade.ps1`, and
+  `verify-hub-smoke.ps1` automate this sequence; RC.8→RC.9 in-place upgrade
+  passed with preserved settings/conversations. A fresh Windows VM remains
+  required to catch OS/driver/installer state not present on the build machine.
 - **Impact if skipped:** Unknown clean-machine deployment failure.
 - **Checklist:** install both default and custom Unicode path; launch Hub; import
   a model; generate once on CPU and once on Vulkan; run `nexus --version`,
   `nexus runtime selftest`, `nexus server --version`; start API server and call
-  `/health`; install over the previous version; uninstall; verify models and
-  settings under `%LOCALAPPDATA%\NEXUS` are retained unless intentionally deleted.
+  `/health`; reinstall after uninstall; verify external user data survives;
+  uninstall again. RC.9 automates this sequence; the clean-VM OS state and actual
+  `%LOCALAPPDATA%\NEXUS` retention still need manual confirmation.
 
 ### MVQ-02 — Windows sanitizers
 
 - **Why not automated:** MinGW compiler-rt in this environment lacks ASAN/UBSAN
   runtimes. Linux CPU ASAN/UBSAN and Valgrind pass, but Windows-specific Win32,
   Winsock, Hub, and installer paths are not covered.
-- **Automatic fallback already done:** Linux ASAN+UBSAN (163 PASS), Valgrind
-  (0 errors), libFuzzer JSON/GGUF, compiler warnings-as-errors, Cppcheck.
+- **Automatic fallback already done:** Linux ASAN+UBSAN (164 PASS / 26 SKIP),
+  Valgrind (0 errors), libFuzzer JSON/GGUF, compiler warnings-as-errors,
+  Cppcheck.
 - **Impact if skipped:** A Windows-only use-after-free/buffer error could remain.
 - **Checklist:** build engine/CLI/server with sanitizers, run the gtest suite and
   a short Hub/API smoke test; report exact PASS/SKIP and sanitizer output.
@@ -70,7 +74,7 @@ Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
   History/Chat navigation, conversation open, and delete confirmation, but it
   cannot judge clipping, contrast, focus order, or Markdown readability.
 - **Automatic fallback already done:** Hub build, startup, RichEdit availability,
-  History tab navigation, control presence, seven-page minimum-size bounds,
+  History tab navigation, control presence, seven-page minimum-size bounds, synthetic DPI changes,
   onboarding, model import/delete paths, real Hub inference, and headless API
   tests. Dark and light captures were inspected at 1440x900 and 1100x720.
   Physical per-monitor transitions and Narrator remain manual.
@@ -98,7 +102,7 @@ Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
 ### MVQ-05 / MVQ-06 / MVQ-07
 
 - Code signing/SmartScreen and subjective output quality are recommended release
-  checks; automated output-reference tests pass for supported models. RC.8
+  checks; automated output-reference tests pass for supported models. RC.9
   artifacts are NotSigned; Defender scanned them without a reported threat. The
   Japanese automated set is in `docs/JAPANESE_QUALITY_REPORT.md`; native-speaker
   scoring remains manual.

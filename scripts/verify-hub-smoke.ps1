@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory = $true)][string]$Hub,
     [string]$DataDirectory = "$env:TEMP\nexus-hub-smoke",
     [int]$Width = 1280,
-    [int]$Height = 800
+    [int]$Height = 800,
+    [switch]$KeepData
 )
 
 $ErrorActionPreference = "Stop"
@@ -16,7 +17,9 @@ if (-not (Test-Path $Hub)) {
     Write-Host "FAIL  Hub executable is missing: $Hub"
     exit 1
 }
-if (Test-Path $DataDirectory) { Remove-Item -Recurse -Force $DataDirectory }
+if (-not $KeepData -and (Test-Path $DataDirectory)) {
+    Remove-Item -Recurse -Force $DataDirectory
+}
 New-Item -ItemType Directory -Force $DataDirectory | Out-Null
 
 Add-Type @"
@@ -39,8 +42,12 @@ public static class NexusHubSmoke {
 
 $oldData = $env:NEXUS_HUB_DATA_DIR
 $oldSkip = $env:NEXUS_HUB_SKIP_WELCOME
+$oldDebug = $env:NEXUS_HUB_DEBUG
 $env:NEXUS_HUB_DATA_DIR = $DataDirectory
 $env:NEXUS_HUB_SKIP_WELCOME = "1"
+if ($KeepData) {
+    $env:NEXUS_HUB_DEBUG = "1"
+}
 $process = $null
 try {
     $process = Start-Process -FilePath $Hub -PassThru
@@ -103,7 +110,14 @@ try {
     } else {
         $env:NEXUS_HUB_SKIP_WELCOME = $oldSkip
     }
-    Remove-Item -Recurse -Force $DataDirectory -ErrorAction SilentlyContinue
+    if ($oldDebug -eq $null) {
+        Remove-Item Env:NEXUS_HUB_DEBUG -ErrorAction SilentlyContinue
+    } else {
+        $env:NEXUS_HUB_DEBUG = $oldDebug
+    }
+    if (-not $KeepData) {
+        Remove-Item -Recurse -Force $DataDirectory -ErrorAction SilentlyContinue
+    }
 }
 
 if ($failures -ne 0) {

@@ -214,7 +214,7 @@ Acceptance: benchmark results survive restart and match the Runtime API values.
 | 18 Security/QA | PARTIAL | ASAN/UBSAN/Valgrind (Linux), Cppcheck, fuzz, TLS/API load smoke, CI workflow; Windows sanitizer/CI execution missing |
 | 19 Hub UI/UX | PARTIAL | dark theme/sidebar, copy/regenerate, History/export, basic Markdown, HubUiTest, per-monitor DPI; visual/accessibility automation open |
 | 20 Distributed | PARTIAL (1.x) | local API server + SSE + rate limit; P2P is 1.x |
-| 21 Integration | PARTIAL | RC.7 Setup/SDK built/tested; final 1.0.0 gated by manual queue |
+| 21 Integration | PARTIAL | RC.9 Setup/SDK built/tested; final 1.0.0 gated by manual queue |
 
 ## Cross-cutting constraints
 

@@ -127,6 +127,25 @@ after each generation, a cancelled request every 200 iterations) completed with
 1/4 pages, and stable RSS (TinyLlama 752.0/699.7 MiB, Mistral 4232.3/4249.2 MiB
 across the two phases). These are not multi-hour leak proofs.
 
+### RC.9 mixed CPU/Vulkan/low-VRAM stress
+
+A separate 1-hour stress run used four 15-minute phases and reloaded the Engine
+between phases:
+
+| Phase | Backend / budget | Iterations | Errors | Cancel | RSS end | GPU reserved / alloc | KV pages |
+|---|---|---:|---:|---:|---:|---:|---:|
+| TinyLlama Vulkan, full GPU | 22/22 layers, no cap | 4480 | 0 | 22 | 756.2 MiB | 699.2 / 677.2 MiB | 1/4 |
+| TinyLlama CPU | CPU, no GPU | 615 | 0 | 3 | 641.8 MiB | 0 / 0 | 0/0 |
+| Mistral Vulkan, 2 GiB cap | Hybrid 13/32 layers | 204 | 0 | 1 | 4237.2 MiB | 1883.8 / 1727.8 MiB | 1/4 |
+| TinyLlama Vulkan, 256 MiB cap | Hybrid 7/22 layers | 892 | 0 | 4 | 725.3 MiB | 220.5 / 213.5 MiB | 1/4 |
+
+The run completed 6191 iterations with **0 errors** and 30 cancellations. The
+2 GiB and 256 MiB caps forced hybrid placement rather than failing or
+over-committing; the CPU phase exercised the CPU-only path. RSS stayed stable
+within each phase after warm-up. GPU values above are Vulkan
+reservation/allocation, not Shared GPU memory. The machine exposes no supported
+CPU/GPU temperature or power sensor, so thermal/power state was not recorded.
+
 ## GPU and RAM budgets
 
 ### VRAM budget and process-wide reservation

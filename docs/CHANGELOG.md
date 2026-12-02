@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.0.0-rc.9 — development branch (after RC.8)
+
+### Fixed
+- Max-token cuts inside a multi-byte UTF-8 sequence now drop the incomplete
+  trailing bytes instead of emitting U+FFFD. Reproduced with a Japanese Mistral
+  completion.
+- Hub settings and data directories use Unicode environment values.
+- RichEdit transcript line spacing no longer pushes text outside the view.
+
+### Added / verification
+- Synthetic `WM_DPICHANGED` Hub test at 125/150/200% with control-bounds checks.
+- Long transcript/code-fence and long Japanese model-filename UI coverage.
+- Installer E2E coverage for CPU/Vulkan CLI inference, reinstall, external
+  user-data preservation, and second uninstall.
+- Hub API Server passes its generated key through `NEXUS_API_KEY` rather than
+  the child command line, and reports Starting/Running/stopped states.
+- CI installer/SDK build and SDK verification steps; `scripts/build-sdk.ps1`.
+- Eight-prompt Japanese quality run including code, keigo, and 128-token
+  long-form output.
+- Additional 1-hour mixed CPU/Vulkan/reload/low-VRAM stress soak: 6191
+  iterations, 0 errors, 30 cancellations, hybrid placement under 2 GiB and
+  256 MiB caps.
+
+### Artifacts
+- `release/rc9/NEXUS-1.0.0-rc.9-Setup.exe`
+- `release/rc9/NEXUS-1.0.0-rc.9-SDK.zip`
+- `release/rc9/SHA256SUMS.txt`
+
+RC.4–RC.8 artifacts remain unchanged.
+
 ## 1.0.0-rc.8 — development branch (after RC.7)
 
 ### Added

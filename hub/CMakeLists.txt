@@ -54,6 +54,14 @@ set_target_properties(nexus_hub PROPERTIES
     OUTPUT_NAME "NEXUSHub"
 )
 
+if(TARGET nexus-server)
+    add_custom_command(TARGET nexus_hub POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:nexus-server> $<TARGET_FILE_DIR:nexus_hub>
+        COMMENT "Copy nexus-server next to NEXUSHub for API-page tests"
+    )
+endif()
+
 if(NEXUS_BUILD_TESTS AND TARGET GTest::gtest_main)
     add_executable(nexus_hub_tests
         tests/test_hub_core.cpp

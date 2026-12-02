@@ -1,6 +1,6 @@
 # NEXUS Hub
 
-NEXUS Hub is the native Windows desktop application for NEXUS 1.0.0-rc.8. It
+NEXUS Hub is the native Windows desktop application for NEXUS 1.0.0-rc.9. It
 links `nexus_runtime` directly. No localhost inference server and no external
 GUI toolkit are required for Chat. The separate API Server page can launch the
 installed `nexus-server.exe` when a managed endpoint is wanted.
@@ -115,9 +115,13 @@ The page refreshes every two seconds while visible.
 - Select a model, loopback or LAN bind, port, and backend.
 - LAN bind requires a non-empty API key; the server also enforces this.
 - Generate a 128-bit key from the OS GUID service and copy it to the clipboard.
+- Pass the key to the child process through `NEXUS_API_KEY`, not the command
+  line, so it does not appear in process listings.
 - Show the health, models, completions, and chat-completions endpoint paths.
 - The page repeats the ADR 0004 warning: LAN exposure needs a TLS-terminating
   reverse proxy; do not forward the plain HTTP port to the internet.
+- Status transitions through Starting / Running / Server stopped, and a
+  failed process start is shown as an error.
 - The process is stopped when the server is stopped or Hub exits.
 
 ## Backend behavior

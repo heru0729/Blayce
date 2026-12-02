@@ -70,8 +70,9 @@ build\hub\nexus_hub_ui_tests.exe
 ```
 
 The UI tests launch `NEXUSHub.exe` and cover RichEdit/History navigation,
-minimum-size bounds on all seven pages, first-run onboarding, real model
-loading/generation, and model deletion. Set `NEXUS_TEST_MODEL` for the two
+long transcripts, minimum-size bounds on all seven pages, synthetic
+125/150/200% DPI, first-run onboarding, real model loading/generation, API
+Server page start/stop, long Unicode model names, and model deletion. Set `NEXUS_TEST_MODEL` for the two
 model-dependent tests; they SKIP without it. Physical per-monitor visual,
 Narrator, and Japanese IME checks are manual; see
 [`MANUAL_VERIFICATION_QUEUE.md`](MANUAL_VERIFICATION_QUEUE.md).
@@ -92,8 +93,10 @@ current results and subjective/manual boundary.
 ## SDK link test
 
 ```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-sdk.ps1 `
+  -BuildDirectory build -OutputDirectory dist-sdk
 powershell -ExecutionPolicy Bypass -File scripts\verify-sdk.ps1 `
-  -SdkZip release\rc8\NEXUS-1.0.0-rc.8-SDK.zip
+  -SdkZip dist-sdk\NEXUS-1.0.0-rc.9-SDK.zip
 ```
 
 The script extracts the SDK, compiles a UTF-8 path/version probe against the
@@ -141,8 +144,14 @@ and a production LAN deployment remain manual.
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -BuildDirectory build
 powershell -ExecutionPolicy Bypass -File scripts\verify-installer.ps1 `
-  -Setup release\rc8\NEXUS-1.0.0-rc.8-Setup.exe `
+  -Setup release\rc9\NEXUS-1.0.0-rc.9-Setup.exe `
   -ModelPath C:\models\tinyllama.gguf
+
+# Upgrade from the frozen RC.8 setup to RC.9
+powershell -ExecutionPolicy Bypass -File scripts\verify-upgrade.ps1 `
+  -OldSetup release\rc8\NEXUS-1.0.0-rc.8-Setup.exe `
+  -NewSetup release\rc9\NEXUS-1.0.0-rc.9-Setup.exe `
+  -InstallDirectory "$env:TEMP\nexus-upgrade-test"
 ```
 
 The verification installs silently, checks binaries/runtime DLLs/docs, runs the

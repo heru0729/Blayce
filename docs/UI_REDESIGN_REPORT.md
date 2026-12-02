@@ -1,7 +1,7 @@
 # NEXUS Hub UI Redesign and UI Audit
 
 Date: 2026-12-03
-Scope: NEXUS Hub in the development branch after RC.7.
+Scope: NEXUS Hub in the development branch after RC.8; RC.9 adds synthetic DPI checks.
 
 ## Reference and direction
 
@@ -88,12 +88,15 @@ Automated, final development build:
 
 - `HubSettingsTest`: 5/5 PASS, including dark/light round-trip and Unicode
   `NEXUS_HUB_DATA_DIR`.
-- `HubUiTest`: 5/5 PASS:
+- `HubUiTest`: 7/7 PASS:
   - navigation/history open/delete and transcript control;
   - minimum-window bounds on all seven pages;
+  - synthetic 125/150/200% DPI changes;
+  - long transcript/code-fence and long Japanese model-filename coverage;
   - first-run onboarding dialog;
   - real model load and generation through the Hub Runtime;
-  - model-delete confirmation.
+  - API Server page start/stop with generated key and status transitions;
+  - long Japanese model filename and model-delete confirmation.
 - Visual inspection: dark and light captures at 1440x900; dark capture at
   1100x720. The API page start/stop path was exercised against the installed
   server process; health 200, no-key 401, key 200 were observed.

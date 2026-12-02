@@ -1,4 +1,4 @@
-# Known Limitations (1.0.0-rc.8)
+# Known Limitations (1.0.0-rc.9)
 
 This list is intentionally blunt. A missing item must not be presented as
 working in UI, CLI output, documentation, or release notes.
@@ -172,7 +172,7 @@ working in UI, CLI output, documentation, or release notes.
   machines without them.
 - Benchmark tests use the small stories model, not a 1.1B model every run.
 - No fuzzing of GGUF metadata or shader inputs.
-- Hub settings/model-store tests and five UI automation tests exist, including
+- Hub settings/model-store tests and seven UI automation tests exist, including
   minimum-size bounds, onboarding, and real model inference. Installer tests
   cover install, Hub launch/resize, installed API generation, offline
   verification, and uninstall, but not every dialog or a clean VM.

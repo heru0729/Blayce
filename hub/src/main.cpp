@@ -2140,19 +2140,32 @@ private:
                 << L" --backend " << backend
                 << L" --threads " << std::max(settings_.threads, 0)
                 << L" --rate-limit 100 --request-timeout-ms 120000";
-        if (!key.empty()) {
-            command << L" --api-key \"" << key << L"\"";
-        }
         std::wstring command_line = command.str();
+        wchar_t previous_key[32768]{};
+        const DWORD previous_length =
+            GetEnvironmentVariableW(L"NEXUS_API_KEY", previous_key, 32768);
+        if (!key.empty()) {
+            SetEnvironmentVariableW(L"NEXUS_API_KEY", key.c_str());
+        } else {
+            SetEnvironmentVariableW(L"NEXUS_API_KEY", nullptr);
+        }
         STARTUPINFOW startup{};
         startup.cb = sizeof(startup);
         PROCESS_INFORMATION process{};
-        if (!CreateProcessW(server.c_str(), command_line.data(), nullptr,
-                            nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr,
-                            &startup, &process)) {
+        const BOOL started =
+            CreateProcessW(server.c_str(), command_line.data(), nullptr,
+                           nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr,
+                           &startup, &process);
+        const DWORD create_error = started ? 0 : GetLastError();
+        if (previous_length == 0) {
+            SetEnvironmentVariableW(L"NEXUS_API_KEY", nullptr);
+        } else {
+            SetEnvironmentVariableW(L"NEXUS_API_KEY", previous_key);
+        }
+        if (!started) {
             set_status(api_status_,
                        L"Start failed (error " +
-                           std::to_wstring(GetLastError()) + L")",
+                           std::to_wstring(create_error) + L")",
                        g_palette.danger);
             return;
         }
@@ -2162,10 +2175,14 @@ private:
         set_api_running(true);
         const std::wstring base =
             L"http://127.0.0.1:" + std::to_wstring(port);
+        api_base_ = base;
+        api_lan_ = lan;
+        api_reported_running_ = false;
+        api_started_at_ = std::chrono::steady_clock::now();
         set_status(api_status_,
                    L"Starting on " + base +
                        (lan ? L" (LAN bind)" : L" (loopback)"),
-                   g_palette.success);
+                   g_palette.warning);
         update_api_info(base, lan);
     }
 
@@ -2179,6 +2196,7 @@ private:
         CloseHandle(api_process_);
         api_process_ = nullptr;
         api_process_id_ = 0;
+        api_reported_running_ = false;
         set_api_running(false);
         set_status(api_status_, L"Server stopped", g_palette.muted);
         update_api_info(L"http://127.0.0.1:8080", false);
@@ -2189,6 +2207,15 @@ private:
         if (api_process_ == nullptr) {
             return;
         }
+        if (!api_reported_running_ &&
+            std::chrono::steady_clock::now() - api_started_at_ >=
+                std::chrono::seconds(3)) {
+            api_reported_running_ = true;
+            set_status(api_status_,
+                       L"Running on " + api_base_ +
+                           (api_lan_ ? L" (LAN bind)" : L" (loopback)"),
+                       g_palette.success);
+        }
         if (WaitForSingleObject(api_process_, 0) != WAIT_OBJECT_0) {
             return;
         }
@@ -2197,6 +2224,7 @@ private:
         CloseHandle(api_process_);
         api_process_ = nullptr;
         api_process_id_ = 0;
+        api_reported_running_ = false;
         set_api_running(false);
         set_status(api_status_,
                    L"Server exited (" + std::to_wstring(exit_code) + L")",
@@ -4472,6 +4500,10 @@ private:
     HWND api_info_ = nullptr;
     HANDLE api_process_ = nullptr;
     DWORD api_process_id_ = 0;
+    std::wstring api_base_;
+    bool api_lan_ = false;
+    bool api_reported_running_ = false;
+    std::chrono::steady_clock::time_point api_started_at_{};
 
     std::unique_ptr<runtime::Engine> engine_;
     std::mutex engine_mutex_;

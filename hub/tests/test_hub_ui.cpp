@@ -262,6 +262,30 @@ bool visible_control_bounds_inside(HWND parent)
     return check.ok;
 }
 
+bool send_synthetic_dpi_change(HWND window, HANDLE process, int dpi,
+                               int logical_width, int logical_height)
+{
+    const int width = MulDiv(logical_width, dpi, 100);
+    const int height = MulDiv(logical_height, dpi, 100);
+    void* remote = VirtualAllocEx(process, nullptr, sizeof(RECT),
+                                  MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (remote == nullptr) {
+        return false;
+    }
+    RECT suggested{0, 0, width, height};
+    const bool written =
+        WriteProcessMemory(process, remote, &suggested, sizeof(suggested),
+                           nullptr) != FALSE;
+    if (written) {
+        SendMessageW(window, WM_DPICHANGED,
+                     MAKELPARAM(static_cast<WORD>(dpi),
+                                static_cast<WORD>(dpi)),
+                     reinterpret_cast<LPARAM>(remote));
+    }
+    VirtualFreeEx(process, remote, 0, MEM_RELEASE);
+    return written;
+}
+
 } // namespace
 
 TEST(HubUiTest, NavigationAndTranscriptControls)
@@ -336,6 +360,13 @@ TEST(HubUiTest, NavigationAndTranscriptControls)
     std::this_thread::sleep_for(std::chrono::milliseconds(150));
     EXPECT_EQ(visible_list_views(window), 0)
         << "Open did not switch to the Chat tab";
+    const std::wstring long_transcript = window_text(transcript);
+    EXPECT_NE(long_transcript.find(L"Section 399"), std::wstring::npos)
+        << "Long saved transcript was not opened";
+    EXPECT_NE(long_transcript.find(L"```cpp"), std::wstring::npos)
+        << "Code fence text was lost";
+    EXPECT_NE(long_transcript.find(L"<script>alert"), std::wstring::npos)
+        << "Raw text should remain text, not disappear";
 
     HWND history_again = find_child_window(window, L"BUTTON", L"History");
     ASSERT_NE(history_again, nullptr);
@@ -553,6 +584,172 @@ TEST(HubUiTest, LoadsModelAndGeneratesThroughRuntime)
     std::filesystem::remove_all(data, cleanup_error);
 }
 
+TEST(HubUiTest, HandlesSyntheticDpiChanges)
+{
+    const std::filesystem::path hub = executable_directory() / L"NEXUSHub.exe";
+    if (!std::filesystem::exists(hub)) {
+        GTEST_SKIP() << "NEXUSHub.exe is not next to the UI test binary";
+    }
+    const std::filesystem::path data =
+        std::filesystem::temp_directory_path() /
+        (L"nexus-hub-dpi-" + std::to_wstring(GetCurrentProcessId()));
+    std::error_code cleanup_error;
+    std::filesystem::remove_all(data, cleanup_error);
+    std::filesystem::create_directories(data);
+    wchar_t previous_data[32768]{};
+    const DWORD previous_length = GetEnvironmentVariableW(
+        L"NEXUS_HUB_DATA_DIR", previous_data, 32768);
+    SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", data.wstring().c_str());
+    SetEnvironmentVariableW(L"NEXUS_HUB_SKIP_WELCOME", L"1");
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    std::wstring command = L"\"" + hub.wstring() + L"\"";
+    ASSERT_TRUE(CreateProcessW(hub.c_str(), command.data(), nullptr, nullptr,
+                               FALSE, 0, nullptr, nullptr, &startup, &process))
+        << GetLastError();
+    CloseHandle(process.hThread);
+    HWND window = wait_for_window(process.dwProcessId, 10000);
+    if (window == nullptr) {
+        TerminateProcess(process.hProcess, 1);
+        CloseHandle(process.hProcess);
+        GTEST_SKIP() << "Hub window was not created in this session";
+    }
+    for (const int dpi : {120, 144, 192}) {
+        ASSERT_TRUE(send_synthetic_dpi_change(window, process.hProcess, dpi,
+                                              1100, 720))
+            << "failed to send WM_DPICHANGED for " << dpi << " DPI";
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        RECT client{};
+        GetClientRect(window, &client);
+        EXPECT_GT(client.right, 800) << "DPI " << dpi;
+        EXPECT_GT(client.bottom, 600) << "DPI " << dpi;
+        EXPECT_TRUE(visible_control_bounds_inside(window))
+            << "A visible control is outside the client at " << dpi
+            << " DPI";
+    }
+    PostMessageW(window, WM_CLOSE, 0, 0);
+    if (WaitForSingleObject(process.hProcess, 5000) != WAIT_OBJECT_0) {
+        TerminateProcess(process.hProcess, 1);
+    }
+    CloseHandle(process.hProcess);
+    if (previous_length == 0) {
+        SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", nullptr);
+    } else {
+        SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR",
+                                std::wstring(previous_data, previous_length)
+                                    .c_str());
+    }
+    std::filesystem::remove_all(data, cleanup_error);
+}
+
+TEST(HubUiTest, StartsAndStopsApiServerPage)
+{
+    const char* model_path = std::getenv("NEXUS_TEST_MODEL");
+    if (model_path == nullptr || !std::filesystem::exists(model_path)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    const std::filesystem::path hub = executable_directory() / L"NEXUSHub.exe";
+    const std::filesystem::path server =
+        executable_directory() / L"nexus-server.exe";
+    if (!std::filesystem::exists(hub) || !std::filesystem::exists(server)) {
+        GTEST_SKIP() << "Hub/server binaries are not next to the UI test";
+    }
+    const std::filesystem::path data =
+        std::filesystem::temp_directory_path() /
+        (L"nexus-hub-api-ui-" + std::to_wstring(GetCurrentProcessId()));
+    std::error_code cleanup_error;
+    std::filesystem::remove_all(data, cleanup_error);
+    std::filesystem::create_directories(data / L"models");
+    const std::filesystem::path model = data / L"models" / L"api-test.gguf";
+    std::filesystem::copy_file(model_path, model,
+                               std::filesystem::copy_options::overwrite_existing,
+                               cleanup_error);
+    ASSERT_FALSE(cleanup_error) << cleanup_error.message();
+    const std::u8string models = (data / L"models").u8string();
+    {
+        std::ofstream settings(data / L"settings.ini", std::ios::binary);
+        settings << "models_dir="
+                 << reinterpret_cast<const char*>(models.c_str()) << "\n"
+                 << "download_dir="
+                 << reinterpret_cast<const char*>(models.c_str()) << "\n"
+                 << "backend=cpu\n"
+                 << "first_run=1\n";
+    }
+    wchar_t previous_data[32768]{};
+    const DWORD previous_length = GetEnvironmentVariableW(
+        L"NEXUS_HUB_DATA_DIR", previous_data, 32768);
+    SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", data.wstring().c_str());
+    SetEnvironmentVariableW(L"NEXUS_HUB_SKIP_WELCOME", L"1");
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    std::wstring command = L"\"" + hub.wstring() + L"\"";
+    ASSERT_TRUE(CreateProcessW(hub.c_str(), command.data(), nullptr, nullptr,
+                               FALSE, 0, nullptr, nullptr, &startup, &process))
+        << GetLastError();
+    CloseHandle(process.hThread);
+    HWND window = wait_for_window(process.dwProcessId, 10000);
+    if (window == nullptr) {
+        TerminateProcess(process.hProcess, 1);
+        CloseHandle(process.hProcess);
+        GTEST_SKIP() << "Hub window was not created in this session";
+    }
+    HWND api_nav = nullptr;
+    for (int attempt = 0; attempt < 50 && api_nav == nullptr; ++attempt) {
+        api_nav = find_child_window(window, L"BUTTON", L"API Server");
+        if (api_nav == nullptr) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+    ASSERT_NE(api_nav, nullptr);
+    SendMessageW(api_nav, BM_CLICK, 0, 0);
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    HWND model_combo = find_control_by_id(window, 182);
+    ASSERT_NE(model_combo, nullptr);
+    int selected = -1;
+    for (int attempt = 0; attempt < 100 && selected < 0; ++attempt) {
+        selected = static_cast<int>(
+            SendMessageW(model_combo, CB_GETCURSEL, 0, 0));
+        if (selected < 0) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+    ASSERT_GE(selected, 0);
+    const int port = 19000 + static_cast<int>(GetCurrentProcessId() % 1000);
+    HWND port_edit = find_control_by_id(window, 184);
+    HWND start = find_control_by_id(window, 189);
+    HWND stop = find_control_by_id(window, 190);
+    HWND status = find_control_by_id(window, 191);
+    ASSERT_NE(port_edit, nullptr);
+    ASSERT_NE(start, nullptr);
+    ASSERT_NE(stop, nullptr);
+    ASSERT_NE(status, nullptr);
+    SetWindowTextW(port_edit, std::to_wstring(port).c_str());
+    SendMessageW(start, BM_CLICK, 0, 0);
+    ASSERT_TRUE(wait_for_text(status, L"Starting", 10000))
+        << window_text(status);
+    ASSERT_TRUE(wait_for_text(status, L"Running on", 8000))
+        << window_text(status);
+    SendMessageW(stop, BM_CLICK, 0, 0);
+    ASSERT_TRUE(wait_for_text(status, L"Server stopped", 5000))
+        << window_text(status);
+
+    PostMessageW(window, WM_CLOSE, 0, 0);
+    if (WaitForSingleObject(process.hProcess, 5000) != WAIT_OBJECT_0) {
+        TerminateProcess(process.hProcess, 1);
+    }
+    CloseHandle(process.hProcess);
+    if (previous_length == 0) {
+        SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", nullptr);
+    } else {
+        SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR",
+                                std::wstring(previous_data, previous_length)
+                                    .c_str());
+    }
+    std::filesystem::remove_all(data, cleanup_error);
+}
+
 TEST(HubUiTest, FirstRunShowsOnboarding)
 {
     const std::filesystem::path hub = executable_directory() / L"NEXUSHub.exe";
@@ -628,7 +825,9 @@ TEST(HubUiTest, ModelDeleteDialogRemovesFile)
     std::error_code cleanup_error;
     std::filesystem::remove_all(data, cleanup_error);
     std::filesystem::create_directories(data / L"models");
-    const std::filesystem::path model = data / L"models" / L"delete-me.gguf";
+    const std::wstring long_name =
+        L"very_long_モデル_" + std::wstring(40, L'あ') + L"_test.gguf";
+    const std::filesystem::path model = data / L"models" / long_name;
     std::filesystem::copy_file(model_path, model,
                                std::filesystem::copy_options::overwrite_existing,
                                cleanup_error);

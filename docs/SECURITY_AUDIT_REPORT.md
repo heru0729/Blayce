@@ -74,7 +74,7 @@ Tests:
 - Global rate limiting, a bounded worker pool, and a client queue provide
   concurrency/backpressure; generation is serialized by the Engine.
 - No CORS policy (local desktop use only).
-- No external audit or code signing. A Defender custom scan of `release/rc8`
+- No external audit or code signing. A Defender custom scan of `release/rc9`
   completed without a reported threat; SmartScreen reputation is untested.
 - Unicode CLI and server model paths are handled through wide argv/UTF-8 path
   conversion; Japanese/space path smoke tests passed. Hub data paths use the

@@ -31,6 +31,10 @@ nexus-server --model .\model.gguf --api-key-file "$env:LOCALAPPDATA\NEXUS\api-ke
 `--api-key TOKEN` is supported but appears in process listings and shell
 history. The server does not log the key or the Authorization header. Use a
 long random value. Rotate it if it is copied into logs, screenshots, or chat.
+Hub's API Server page passes its generated key through the `NEXUS_API_KEY`
+environment variable for the child process instead of the command line. A
+local UI run confirmed the key was absent from the child command line while
+`/v1/models` still required it.
 
 ```powershell
 $headers = @{ Authorization = "Bearer $env:NEXUS_API_KEY" }
@@ -107,6 +111,8 @@ nexus-server --model .\model.gguf --host 0.0.0.0 --api-key-file .\api-key.txt
 
 The server prints a plaintext-HTTP warning when bound beyond loopback. That
 warning means the API key is visible to anyone who can observe the network.
+RC.9 rechecked the refusal path: `--host 0.0.0.0` without a key exited 1 with
+“refusing LAN bind without an API key”. A key is mandatory for LAN binding.
 
 ## Known gaps
 

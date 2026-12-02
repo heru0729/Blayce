@@ -1,16 +1,17 @@
 # Release Readiness Report (Post-RC.4 Development)
 
 Date: 2026-12-03
-Baseline: NEXUS 1.0.0-rc.7, commit `ea09e36`, tag `v1.0.0-rc.7`
-Development branch: `development` (version `1.0.0-rc.8`)
-RC.4–RC.7 artifacts: **unchanged** (`release/rc4/`–`release/rc7/`)
+Baseline: NEXUS 1.0.0-rc.8, commit `5de3a02`, tag `v1.0.0-rc.8`
+Development branch: `development` (version `1.0.0-rc.9`)
+RC.4–RC.8 artifacts: **unchanged** (`release/rc4/`–`release/rc8/`)
 
 ## Decision
 
-**Not ready for official 1.0.0. RC.8 candidate is tagged `v1.0.0-rc.8` for
+**Not ready for official 1.0.0. RC.9 candidate is tagged `v1.0.0-rc.9` for
 manual verification.** The development branch has passed memory-safety, fuzzing, Linux
 CPU, API concurrency, Caddy TLS reverse-proxy smoke, Unicode/Japanese path,
-installer, SDK, Hub UI automation, and 2-hour soak checks. Windows-specific
+installer, SDK, Hub UI automation, 2-hour soak, and a 1-hour mixed
+CPU/Vulkan/low-VRAM stress (6191 iterations, 0 errors) checks. Windows-specific
 sanitizers, a clean-VM install/upgrade, physical per-monitor DPI/visual
 acceptance, a native-speaker Japanese review, and a real GitHub Actions run
 remain open. P2P and real multi-GPU are outside the 1.0.0 scope under ADR 0003
@@ -21,12 +22,12 @@ and do not block the single-PC release. No `v1.0.0` tag is created.
 | Phase | Status | Evidence / gap |
 |---|---|---|
 | 15 Multi-GPU | PARTIAL (out of 1.0 scope) | detection + planning + unit tests; no multi-device execution; 1.x candidate |
-| 16 Performance/Memory | PARTIAL | paged/trimmed Vulkan KV, process-wide GPU reservation, VRAM/RAM budgets, DXGI shared budget display, 2-hour model-switch soak; cross-process accounting and several-hour fragmentation stress missing |
+| 16 Performance/Memory | PARTIAL | paged/trimmed Vulkan KV, process-wide GPU reservation, VRAM/RAM budgets, DXGI shared budget display, 2-hour model-switch soak, and 1-hour CPU/Vulkan/low-VRAM stress; cross-process accounting and several-hour fragmentation stress missing |
 | 17 Cross-platform/compat | PARTIAL | Windows x64 GPU/CPU + Linux x64 CPU validated; no Linux GPU, ARM64, NVIDIA/Intel, GPT-2/Qwen/Gemma |
-| 18 Security/QA | PARTIAL | Linux ASAN+UBSAN/Valgrind pass, Cppcheck, 60 s JSON/GGUF libFuzzer runs, CI hardened; Windows sanitizers and CI execution unavailable |
+| 18 Security/QA | PARTIAL | Linux ASAN+UBSAN/Valgrind pass, Cppcheck, 60 s JSON/GGUF libFuzzer runs, Python/Caddy TLS smoke, CI hardened; Windows sanitizers and hosted CI execution unavailable |
 | 19 Hub UI/UX | PARTIAL | full native redesign: dark/light palette, seven pages, custom list headers/rows/buttons, responsive Chat inspector, empty state, TaskDialog onboarding, API Server management, themed History/Models; physical per-monitor DPI and Narrator acceptance open |
 | 20 Distributed | PARTIAL (out of 1.0 scope) | local API server + SSE + rate limit + bounded client pool + Hub start/stop page; P2P is a 1.x candidate |
-| 21 Product integration | PARTIAL | RC.8 Setup/SDK built and smoke-tested; installer includes server; API page starts installed server; docs updated |
+| 21 Product integration | PARTIAL | RC.9 Setup/SDK built and smoke-tested; installer includes server; API page starts installed server; docs updated |
 
 ## Test counts
 
@@ -37,7 +38,7 @@ and do not block the single-PC release. No `v1.0.0` tag is created.
 | Windows CPU-only runtime | 194 | 15 |
 | Linux CPU (GCC, no Windows server tests) | 164 | 26 |
 | Hub core tests (TinyLlama env) | 5 | 0 |
-| Hub UI automation (TinyLlama env) | 5 | 0 |
+| Hub UI automation (TinyLlama env) | 7 | 0 |
 
 Actual gtest counts; CTest's "passed" summary counts skips as passed. The
 all-fixture Windows run sets `NEXUS_TEST_MODEL=stories260K.gguf` plus the
@@ -45,6 +46,11 @@ TinyLlama and quant directories, so the three hard-coded reference fixtures run
 rather than skip. The CPU-only build skips the 15 Vulkan/GPU tests by design.
 The GGUF fuzz smoke was run separately and passed. See
 `docs/MEMORY_OPTIMIZATION_REPORT.md` for Mistral measurements.
+
+RC.9 also passed an RC.8→RC.9 in-place upgrade test with preserved settings and
+conversation files, plus the extended installer sequence: Japanese/space path,
+Hub launch/resize, CLI CPU/Vulkan generation, installed API key/auth/generation,
+external user-data retention, uninstall, reinstall, and second uninstall.
 
 ## Memory safety and fuzzing
 
@@ -74,27 +80,27 @@ installer smoke test, but not by a Windows sanitizer.
 | Major leaks verified | **Linux CPU: PASS** (ASAN/UBSAN + Valgrind, no leak); Windows-specific paths not sanitized |
 | Hub UI major functions work | Chat/settings/nav/copy/regenerate/edit-last/code-copy, History open/delete, model delete, onboarding, minimum-size layout, and real Hub inference automated; visual/per-monitor DPI/Narrator acceptance manual |
 | CPU/Vulkan inference | Yes on Windows AMD hardware; CPU inference also built and tested on Linux |
-| SDK usable | Yes (RC.4–RC.8 SDK link probes; static ABI) |
+| SDK usable | Yes (RC.4–RC.9 SDK link probes; static ABI) |
 | CLI usable | Yes, including UTF-8/Japanese/space paths |
-| Installer/uninstaller | RC.8 Setup silently installed to a Japanese/space path, Hub first launch and resize passed, installed API key/generation passed, uninstall passed |
+| Installer/uninstaller | RC.9 Setup silently installed to a Japanese/space path, Hub first launch/resize, installed API key/generation, reinstall, data retention, and uninstall passed |
 | Security critical issues | API server hardened for local use, bounded pool, rate limit, mandatory LAN key, Python and Caddy TLS reverse-proxy smoke; no built-in TLS/external audit |
-| License accuracy | `LICENSES.md` updated for RC.8; models are not redistributed |
+| License accuracy | `LICENSES.md` updated for RC.9; models are not redistributed |
 | Supported/unsupported environments documented | Yes (`SUPPORT_MATRIX.md`, `LIMITATIONS.md`) |
 | Known issues documented | Yes, across reports including `docs/CODE_SIGNING.md` and `docs/JAPANESE_QUALITY_REPORT.md` |
-| Artifact SHA-256 recorded | Yes for RC.4–RC.8 (`release/rc8/SHA256SUMS.txt`) |
+| Artifact SHA-256 recorded | Yes for RC.4–RC.9 (`release/rc9/SHA256SUMS.txt`) |
 
 ## Release artifacts
 
-RC.8 artifacts are stored under `release/rc8/` with SHA-256 values in
-`release/rc8/SHA256SUMS.txt`:
+RC.9 artifacts are stored under `release/rc9/` with SHA-256 values in
+`release/rc9/SHA256SUMS.txt`:
 
-- `NEXUS-1.0.0-rc.8-Setup.exe`
-- `NEXUS-1.0.0-rc.8-SDK.zip`
+- `NEXUS-1.0.0-rc.9-Setup.exe`
+- `NEXUS-1.0.0-rc.9-SDK.zip`
 
-Silent install to a Japanese/space-containing path, restricted-PATH CLI and
-server checks, offline verification, Hub launch/resize, installed-server
-API-key/generation, SDK compile/link, and uninstall were re-run with these
-artifacts. RC.4–RC.7 artifacts are unchanged.
+Silent install to a Japanese/space-containing path, restricted-PATH CLI,
+offline verification, Hub launch/resize, installed-server
+API-key/generation, SDK compile/link, reinstall, and uninstall were re-run with
+these artifacts. RC.4–RC.8 artifacts are unchanged.
 
 ## Supported declaration (current, conservative)
 

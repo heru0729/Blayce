@@ -13,6 +13,9 @@ Date: 2026-12-03
   - `pipefail` so a failing gtest cannot be hidden by `tee`.
   - gtest/fuzz logs and XML output uploaded as artifacts.
   - Hub core and Hub UI automation steps on the Windows CPU job.
+  - NSIS installer build, SDK build (`scripts/build-sdk.ps1`), SDK link check,
+    and installer/SDK artifact upload on the Windows Vulkan job (the release
+    package flavor).
   - `concurrency`, read-only permissions, and per-job timeouts.
 - Local build/test procedure remains `cmake -G Ninja`, `cmake --build`, direct
   gtest execution.
@@ -22,7 +25,9 @@ Date: 2026-12-03
 - CI-equivalent Windows CPU and Vulkan builds were run locally from the same
   commands; no GitHub-hosted runner execution is claimed. The Windows CPU
   runtime/Hub commands were also run through Bash with `--gtest_output=xml`
-  and `tee`, producing the expected XML/TXT artifact files.
+  and `tee`, producing the expected XML/TXT artifact files. The Vulkan build
+  produced a local NSIS installer and SDK, and `verify-sdk.ps1` passed on the
+  packaged SDK.
 
 ## Local verification (this environment)
 
@@ -33,7 +38,7 @@ Date: 2026-12-03
 | Windows CPU-only runtime | 209 | 194 | 15 |
 | Linux CPU (GCC, no Windows server tests) | 190 | 164 | 26 |
 | Hub core tests (TinyLlama env) | 5 | 5 | 0 |
-| Hub UI automation (TinyLlama env) | 5 | 5 | 0 |
+| Hub UI automation (TinyLlama env) | 7 | 7 | 0 |
 
 The all-fixture Windows run sets `NEXUS_TEST_MODEL=stories260K.gguf` plus the
 TinyLlama and quant directories; the three hard-coded reference fixtures use

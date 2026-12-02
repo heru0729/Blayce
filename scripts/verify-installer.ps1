@@ -55,6 +55,22 @@ if ($ModelPath -ne "" -and (Test-Path $ModelPath)) {
     & $cli models info $ModelPath | Out-Null
     Check "Unicode/space model path" ($LASTEXITCODE -eq 0)
 
+    & $cli generate $ModelPath --prompt "Once upon a time" `
+        --max-new-tokens 2 --temperature 0 --threads 2 --context 128 `
+        --backend cpu | Out-Null
+    Check "CLI CPU inference" ($LASTEXITCODE -eq 0)
+
+    $gpuInfo = (& $cli gpu info 2>&1 | Out-String)
+    Check "GPU info runs" ($LASTEXITCODE -eq 0)
+    if ($gpuInfo -match "Compute queue: yes") {
+        & $cli generate $ModelPath --prompt "Once upon a time" `
+            --max-new-tokens 2 --temperature 0 --threads 2 --context 128 `
+            --backend vulkan | Out-Null
+        Check "CLI Vulkan inference" ($LASTEXITCODE -eq 0)
+    } else {
+        Write-Host "SKIP  CLI Vulkan inference (no compute device)"
+    }
+
     $port = 18126
     $apiLog = Join-Path $env:TEMP "nexus-installer-api.log"
     $apiArguments =
@@ -91,11 +107,44 @@ if ($ModelPath -ne "" -and (Test-Path $ModelPath)) {
     }
 }
 $env:PATH = $oldPath
+$retention = Join-Path $env:TEMP ("nexus-installer-retention-" +
+    [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Force "$retention\conversations" | Out-Null
+$retentionSettings = Join-Path $retention "settings.ini"
+$retentionMarker = Join-Path $retention "conversations\keep.txt"
+Set-Content -Path $retentionSettings -Encoding ASCII `
+    -Value "theme=light`nfirst_run=1`n"
+Set-Content -Path $retentionMarker -Value "preserved conversation" -Encoding ASCII
+& powershell.exe -ExecutionPolicy Bypass -File `
+    (Join-Path $PSScriptRoot "verify-hub-smoke.ps1") `
+    -Hub $hub -DataDirectory $retention -KeepData
+Check "Hub user-data startup" ($LASTEXITCODE -eq 0)
+Check "Hub wrote startup log" (Test-Path (Join-Path $retention "hub-startup.log"))
+
 $uninstall = Start-Process -FilePath (Join-Path $InstallDirectory "Uninstall.exe") `
     -ArgumentList @("/S") -Wait -PassThru
 Check "uninstaller exit 0" ($uninstall.ExitCode -eq 0)
 Start-Sleep -Seconds 1
 Check "install directory removed" (-not (Test-Path $InstallDirectory))
+Check "external user data preserved" `
+    ((Test-Path $retentionMarker) -and
+     ((Get-Content $retentionSettings -Raw) -match "theme=light"))
+Check "external conversation preserved" `
+    ((Get-Content $retentionMarker -Raw) -match "preserved conversation")
+
+# Reinstall over the cleaned location and verify it can be removed again.
+$reinstall = Start-Process -FilePath $Setup `
+    -ArgumentList @("/S", "/D=$InstallDirectory") -Wait -PassThru
+Check "reinstall exit 0" ($reinstall.ExitCode -eq 0)
+Check "reinstalled Hub" (Test-Path (Join-Path $InstallDirectory "NEXUSHub.exe"))
+$uninstall2 = Start-Process -FilePath (Join-Path $InstallDirectory "Uninstall.exe") `
+    -ArgumentList @("/S") -Wait -PassThru
+Check "second uninstaller exit 0" ($uninstall2.ExitCode -eq 0)
+Start-Sleep -Seconds 1
+Check "second install directory removed" (-not (Test-Path $InstallDirectory))
+Check "user data survives reinstall" (Test-Path $retentionMarker)
+Remove-Item -Recurse -Force $retention -ErrorAction SilentlyContinue
+
 if ($failures -ne 0) {
     Write-Host "INSTALLER VERIFICATION FAILED ($failures)"
     exit 1

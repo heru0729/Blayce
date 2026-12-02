@@ -46,7 +46,7 @@ Date: 2026-12-02
 - Existing Engine/SDK functions and fields are preserved.
 - New struct fields are additive; source builds continue.
 - API server is a new executable; it does not change existing CLI behavior.
-- Version is `1.0.0-rc.8` in this development branch; no v1.0.0 release tag was
+- Version is `1.0.0-rc.9` in this development branch; no v1.0.0 release tag was
   created for these changes.
 
 ## Documentation

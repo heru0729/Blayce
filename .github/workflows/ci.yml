@@ -73,7 +73,7 @@ jobs:
 
   windows-vulkan:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: msys2/setup-msys2@v2
@@ -84,6 +84,7 @@ jobs:
             mingw-w64-x86_64-gcc
             mingw-w64-x86_64-cmake
             mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-nsis
       - name: Configure Vulkan build
         shell: msys2 {0}
         run: >
@@ -101,6 +102,25 @@ jobs:
           set -o pipefail;
           ./build-ci-vulkan/tests/nexus_runtime_tests.exe --gtest_brief=1
           --gtest_output=xml:gtest-vulkan.xml | tee gtest-vulkan.txt
+      - name: Build installer
+        shell: msys2 {0}
+        run: >
+          powershell -ExecutionPolicy Bypass -File
+          scripts/build-installer.ps1 -BuildDirectory build-ci-vulkan
+      - name: Build SDK
+        shell: msys2 {0}
+        run: >
+          powershell -ExecutionPolicy Bypass -File
+          scripts/build-sdk.ps1 -BuildDirectory build-ci-vulkan
+          -OutputDirectory dist-sdk
+      - name: Verify SDK
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\msys64\mingw64\bin;$env:PATH"
+          $zip = (Get-ChildItem dist-sdk\NEXUS-*-SDK.zip |
+            Select-Object -First 1).FullName
+          powershell -ExecutionPolicy Bypass -File scripts/verify-sdk.ps1 `
+            -SdkZip $zip
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -109,6 +129,8 @@ jobs:
           path: |
             gtest-vulkan.txt
             gtest-vulkan.xml
+            dist/NEXUS-*-Setup.exe
+            dist-sdk/NEXUS-*-SDK.zip
 
   linux-cpu:
     runs-on: ubuntu-latest
