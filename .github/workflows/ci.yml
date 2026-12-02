@@ -19,7 +19,7 @@ jobs:
             mingw-w64-x86_64-ninja
       - name: Configure CPU-only
         shell: msys2 {0}
-        run: cmake -S . -B build-ci-cpu -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_ENABLE_VULKAN=OFF -DNEXUS_BUILD_HUB=OFF -DNEXUS_BUILD_SERVER=ON
+        run: cmake -S . -B build-ci-cpu -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_ENABLE_VULKAN=OFF -DNEXUS_BUILD_HUB=ON -DNEXUS_BUILD_SERVER=ON
       - name: Build CPU-only
         shell: msys2 {0}
         run: cmake --build build-ci-cpu
@@ -46,7 +46,7 @@ jobs:
             mingw-w64-x86_64-ninja
       - name: Configure Vulkan build
         shell: msys2 {0}
-        run: cmake -S . -B build-ci-vulkan -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_ENABLE_VULKAN=ON -DNEXUS_BUILD_HUB=OFF -DNEXUS_BUILD_SERVER=ON
+        run: cmake -S . -B build-ci-vulkan -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_ENABLE_VULKAN=ON -DNEXUS_BUILD_HUB=ON -DNEXUS_BUILD_SERVER=ON
       - name: Build Vulkan
         shell: msys2 {0}
         run: cmake --build build-ci-vulkan
@@ -71,6 +71,10 @@ jobs:
         run: cmake --build build-ci-linux
       - name: Test
         run: set -o pipefail; ./build-ci-linux/tests/nexus_runtime_tests --gtest_brief=1 | tee gtest-linux.txt
+      - name: CLI smoke
+        run: |
+          ./build-ci-linux/cli/nexus --version
+          ./build-ci-linux/cli/nexus runtime selftest --threads 4
       - uses: actions/upload-artifact@v4
         if: always()
         with:

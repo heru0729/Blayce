@@ -44,8 +44,8 @@ visibility, colors set by code, and interaction tests.
 
 - Full component library (cards, toasts, badges, dialogs, tables, tooltips).
 - Basic RichEdit Markdown styling (headings, bold, inline code, fenced code)
-  with code copy; Ctrl+Enter send, Escape stop, and system-DPI layout scaling.
-  Full Markdown/HTML rendering, per-monitor DPI, and message edit remain
+  with code copy; Ctrl+Enter send, Escape stop, per-monitor DPI handling, and
+  conversation export. Full Markdown/HTML rendering and message edit remain
   partial.
 - Streaming token coalescing/backpressure (still one Win32 message per token).
 - Persisted theme/nav state (sidebar collapse itself is implemented; state is not saved).

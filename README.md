@@ -103,7 +103,8 @@
 - **Chat**: モデル/バックエンド/GPU層/threads/context/サンプリング設定、
   System Prompt / Chat Template、非同期ストリーミング、Stop、会話保存、
   Copy/Regenerate/Edit Last/Copy Code、基本Markdownスタイル
-- **History**: 保存済み会話の一覧・Open・Delete・New Chat
+- **History**: 保存済み会話の一覧・Open・Delete・Export・New Chat
+- **DPI**: per-monitor対応（WM_DPICHANGEDでフォント/レイアウト再構築）
 - **Models**: GGUF 一覧・検査・Import・Delete・Chat で使用、直接URL DL
 - **Hardware**: CPU/RAM/プロセス、Vulkan デバイス/VRAM、DXGIのローカル/Shared GPU予算、Backend一覧、
   ロード中モデル/選択理由
@@ -246,7 +247,7 @@ ctest --test-dir build --output-on-failure
   model-dependent skipをTinyLlamaで別途再実行し、残り3件のみ参照fixture skip）
 - CPU-only ビルド: **208 tests / 190 PASS / 18 SKIP**
 - Linux CPU: 189 tests / 164 PASS / 25 SKIP（ASAN/UBSAN/Valgrind も実行）
-- Hub: core 4件 + UI automation 1件 PASS
+- Hub: core 4件 + UI automation 2件 PASS
 - 内訳: CPU・量子化・K-quant・エンジン、Vulkan デバイス/Compute、GPU Llama、
   paged/trim KV、GPU sampling、API Server/SSE/キュー、UTF-8 パス、Hub 4件+UI automation 1件
 - 残り 3 SKIP は Mistral v0.2 参照 fixture が手元にないため。SKIP は PASS に
@@ -279,7 +280,7 @@ ctest --test-dir build --output-on-failure
 - [`docs/QUICKSTART.md`](docs/QUICKSTART.md) — クイックスタート
 - [`docs/TESTING.md`](docs/TESTING.md) — テスト / ASAN / Valgrind / Fuzz
 - [`docs/MANUAL_VERIFICATION_QUEUE.md`](docs/MANUAL_VERIFICATION_QUEUE.md) — 手動検証キュー
-- [`scripts/verify-cli.ps1`](scripts/verify-cli.ps1), [`scripts/verify-installer.ps1`](scripts/verify-installer.ps1), [`scripts/verify-sdk.ps1`](scripts/verify-sdk.ps1) — 自動検証スクリプト
+- [`scripts/verify-cli.ps1`](scripts/verify-cli.ps1), [`scripts/verify-installer.ps1`](scripts/verify-installer.ps1), [`scripts/verify-sdk.ps1`](scripts/verify-sdk.ps1), [`scripts/verify-tls.ps1`](scripts/verify-tls.ps1), [`scripts/verify-api-load.ps1`](scripts/verify-api-load.ps1) — 自動検証スクリプト
 - [`docs/INSTALL.md`](docs/INSTALL.md) — インストーラー / アンインストール
 - [`docs/PHASE_4_REPORT.md`](docs/PHASE_4_REPORT.md) — Vulkan / GPU Transformer
 - [`docs/VULKAN_BACKEND.md`](docs/VULKAN_BACKEND.md) — GPU バックエンド設計

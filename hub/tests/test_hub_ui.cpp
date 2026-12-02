@@ -5,6 +5,7 @@
 #include <richedit.h>
 
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -188,7 +189,13 @@ TEST(HubUiTest, NavigationAndTranscriptControls)
     {
         std::ofstream seed(data / L"conversations" / L"seed.txt",
                            std::ios::binary);
-        seed << "User: hello\nNEXUS: world\n";
+        for (int i = 0; i < 400; ++i) {
+            seed << "## Section " << i << "\n"
+                 << "**bold text** and `inline code` *italic* "
+                    "[link](https://example.test)\n"
+                 << "<script>alert('not rendered')</script>\n"
+                 << "```cpp\nint value = " << i << ";\n```\n";
+        }
     }
     wchar_t previous_data[32768]{};
     const DWORD previous_length = GetEnvironmentVariableW(
@@ -261,6 +268,83 @@ TEST(HubUiTest, NavigationAndTranscriptControls)
     EXPECT_NE(find_child_window(window, L"BUTTON", L"Copy Reply"), nullptr);
     EXPECT_NE(find_child_window(window, L"BUTTON", L"Regenerate"), nullptr);
     EXPECT_NE(find_child_window(window, L"BUTTON", L"Copy Code"), nullptr);
+
+    PostMessageW(window, WM_CLOSE, 0, 0);
+    const DWORD wait = WaitForSingleObject(process.hProcess, 5000);
+    if (wait != WAIT_OBJECT_0) {
+        TerminateProcess(process.hProcess, 1);
+    }
+    CloseHandle(process.hProcess);
+    if (previous_length == 0) {
+        SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", nullptr);
+    } else {
+        std::wstring previous(previous_data, previous_length);
+        SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", previous.c_str());
+    }
+    std::filesystem::remove_all(data, cleanup_error);
+}
+
+TEST(HubUiTest, ModelDeleteDialogRemovesFile)
+{
+    const char* model_path = std::getenv("NEXUS_TEST_MODEL");
+    if (model_path == nullptr || !std::filesystem::exists(model_path)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    const std::filesystem::path hub = executable_directory() / L"NEXUSHub.exe";
+    if (!std::filesystem::exists(hub)) {
+        GTEST_SKIP() << "NEXUSHub.exe is not next to the UI test binary";
+    }
+    const std::filesystem::path data =
+        std::filesystem::temp_directory_path() /
+        (L"nexus-hub-model-ui-" + std::to_wstring(GetCurrentProcessId()));
+    std::error_code cleanup_error;
+    std::filesystem::remove_all(data, cleanup_error);
+    std::filesystem::create_directories(data / L"models");
+    const std::filesystem::path model = data / L"models" / L"delete-me.gguf";
+    std::filesystem::copy_file(model_path, model,
+                               std::filesystem::copy_options::overwrite_existing,
+                               cleanup_error);
+    ASSERT_FALSE(cleanup_error) << cleanup_error.message();
+
+    wchar_t previous_data[32768]{};
+    const DWORD previous_length = GetEnvironmentVariableW(
+        L"NEXUS_HUB_DATA_DIR", previous_data, 32768);
+    SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", data.wstring().c_str());
+    SetEnvironmentVariableW(L"NEXUS_HUB_SKIP_WELCOME", L"1");
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    std::wstring command = L"\"" + hub.wstring() + L"\"";
+    ASSERT_TRUE(CreateProcessW(hub.c_str(), command.data(), nullptr, nullptr,
+                               FALSE, 0, nullptr, nullptr, &startup, &process))
+        << GetLastError();
+    CloseHandle(process.hThread);
+    HWND window = wait_for_window(process.dwProcessId, 10000);
+    if (window == nullptr) {
+        TerminateProcess(process.hProcess, 1);
+        CloseHandle(process.hProcess);
+        GTEST_SKIP() << "Hub window was not created in this session";
+    }
+
+    HWND models = nullptr;
+    for (int attempt = 0; attempt < 50 && models == nullptr; ++attempt) {
+        models = find_child_window(window, L"BUTTON", L"Models");
+        if (models == nullptr) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+    ASSERT_NE(models, nullptr);
+    SendMessageW(models, BM_CLICK, 0, 0);
+    std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    HWND delete_button = find_visible_child_window(window, L"BUTTON", L"Delete");
+    ASSERT_NE(delete_button, nullptr);
+    PostMessageW(delete_button, BM_CLICK, 0, 0);
+    HWND dialog = wait_for_dialog(process.dwProcessId, 3000);
+    if (dialog != nullptr) {
+        SendMessageW(dialog, WM_COMMAND, IDYES, 0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    }
+    EXPECT_FALSE(std::filesystem::exists(model));
 
     PostMessageW(window, WM_CLOSE, 0, 0);
     const DWORD wait = WaitForSingleObject(process.hProcess, 5000);

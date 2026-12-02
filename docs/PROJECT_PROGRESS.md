@@ -22,7 +22,7 @@ cross-vendor claim is made.
 | 16 Performance/Memory | PARTIAL | paged/trimmed Vulkan KV + process-wide GPU reservation + VRAM/RAM budgets + DXGI shared budget display; no multi-hour soak |
 | 17 Cross-platform/Model | PARTIAL | richer Vulkan capabilities; Windows x64 only validated; no GPT-2/Qwen/Gemma |
 | 18 Security/QA/Maintainability | PARTIAL | API server hardening, fuzz smoke, CI workflow; **no ASAN/Valgrind, CI not run** |
-| 19 Hub UI/UX | PARTIAL | dark theme + sidebar + generation + copy/regenerate/edit-last/code-copy + basic RichEdit Markdown styling + History tab/HubUiTest + system-DPI scaling; per-monitor DPI/exhaustive automation open |
+| 19 Hub UI/UX | PARTIAL | dark theme + sidebar + generation + copy/regenerate/edit-last/code-copy + basic RichEdit Markdown + History open/delete/export/HubUiTest + Ctrl+Enter/Escape + per-monitor DPI; full Markdown/HTML/virtualized transcript/visual automation open |
 | 20 Distributed | PARTIAL | local API server + SSE streaming + `/v1/node`; **no P2P discovery/auth/scheduler** |
 | 21 Product Integration | PARTIAL | server built/tested; `NEXUS-1.0.0-rc.6` Setup/SDK produced and smoke-tested |
 
@@ -134,7 +134,7 @@ Mistral-7B-Instruct-v0.3 Q4_K_M (Apache-2.0, 4.37 GB):
   re-run separately with TinyLlama; 3 reference fixtures expect Mistral v0.2).
 - CPU-only build: **208 tests, 190 PASS, 18 SKIP**.
 - Linux CPU: 189 tests, 164 PASS, 25 SKIP.
-- Hub core: 4 tests; Hub UI automation: 1 test.
+- Hub core: 4 tests; Hub UI automation: 2 tests (one skips without NEXUS_TEST_MODEL).
 - Added: batched-prefill parity, Flash Attention, paged/trimmed KV,
   exception tests, process-wide reservation, SSE streaming, API queue
   backpressure, UTF-8 paths, GPU sampler parity, RC.4 regression coverage.

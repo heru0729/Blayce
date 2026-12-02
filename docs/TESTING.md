@@ -83,6 +83,31 @@ powershell -ExecutionPolicy Bypass -File scripts\verify-sdk.ps1 `
 The script extracts the SDK, compiles a UTF-8 path/version probe against the
 static library, runs it, and verifies the non-zero exit path.
 
+## API load smoke
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\verify-api-load.ps1 `
+  -Server build\server\nexus-server.exe -Model C:\models\tinyllama.gguf
+```
+
+Starts a CPU server with 4 workers and rate limiting disabled, then verifies 24
+concurrent health clients and 4 concurrent generation requests. Generation is
+serialized by the Engine; this checks accept/worker/queue behavior, not parallel
+decode.
+
+## TLS reverse proxy smoke
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\verify-tls.ps1 `
+  -Server build\server\nexus-server.exe `
+  -Model C:\models\tinyllama.gguf
+```
+
+This starts the HTTP server with a key, creates a self-signed certificate, runs
+a local TLS-terminating tunnel (`scripts/tls_tunnel.py`), and verifies HTTPS
+health, 401 without a key, 200 with a key, and SSE `data:`/`[DONE]`. Certificate
+trust/CA policy and a production Caddy/nginx deployment remain manual.
+
 ## Installer/SDK
 
 ```powershell

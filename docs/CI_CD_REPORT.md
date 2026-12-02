@@ -25,7 +25,7 @@ Date: 2026-12-02
 | Windows CPU-only + Hub + Server | 208 | 190 | 18 |
 | Linux CPU (GCC, no Windows server tests) | 189 | 164 | 25 |
 | Hub core tests (TinyLlama env) | 4 | 4 | 0 |
-| Hub UI automation | 1 | 1 | 0 |
+| Hub UI automation | 2 | 2 | 0 |
 
 The full runs left `NEXUS_TEST_MODEL` unset because the reference fixtures are
 pinned to a Mistral v0.2 checkpoint only v0.3 is available. API/server tests

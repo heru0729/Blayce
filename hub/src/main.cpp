@@ -163,6 +163,7 @@ enum ControlId : int {
     id_history_delete = 171,
     id_history_new = 172,
     id_history_status = 173,
+    id_history_export = 174,
 };
 
 std::wstring widen(const std::string& value)
@@ -279,7 +280,7 @@ void set_transcript_base_format(HWND control)
     format.cbSize = sizeof(format);
     format.dwMask = CFM_COLOR | CFM_FACE | CFM_SIZE;
     format.crTextColor = kColorText;
-    format.yHeight = 210;
+    format.yHeight = ui_px(210);
     wcsncpy(format.szFaceName, L"Segoe UI",
             std::size(format.szFaceName) - 1);
     SendMessageW(control, EM_SETCHARFORMAT, SCF_ALL,
@@ -318,7 +319,7 @@ void format_markdown(HWND control)
     code.dwMask = CFM_COLOR | CFM_FACE | CFM_SIZE | CFM_BACKCOLOR;
     code.crTextColor = RGB(214, 222, 235);
     code.crBackColor = kColorSurfaceRaised;
-    code.yHeight = 190;
+    code.yHeight = ui_px(190);
     wcsncpy(code.szFaceName, L"Consolas", std::size(code.szFaceName) - 1);
 
     std::size_t position = 0;
@@ -358,8 +359,8 @@ void format_markdown(HWND control)
             heading.cbSize = sizeof(heading);
             heading.dwMask = CFM_COLOR | CFM_SIZE | CFM_BOLD | CFM_WEIGHT;
             heading.crTextColor = kColorAccent;
-            heading.yHeight = static_cast<LONG>(
-                level == 1 ? 300 : level == 2 ? 260 : 230);
+            heading.yHeight = static_cast<LONG>(ui_px(
+                level == 1 ? 300 : level == 2 ? 260 : 230));
             heading.dwEffects = CFE_BOLD;
             heading.wWeight = FW_BOLD;
             set_range_format(control, line_begin, line_end, heading);
@@ -389,7 +390,7 @@ void format_markdown(HWND control)
     CHARFORMAT2W inline_code{};
     inline_code.cbSize = sizeof(inline_code);
     inline_code.dwMask = CFM_FACE | CFM_SIZE;
-    inline_code.yHeight = 190;
+    inline_code.yHeight = ui_px(190);
     wcsncpy(inline_code.szFaceName, L"Consolas",
             std::size(inline_code.szFaceName) - 1);
     position = 0;
@@ -410,6 +411,64 @@ void format_markdown(HWND control)
         position = close + 1;
     }
 
+    CHARFORMAT2W italic{};
+    italic.cbSize = sizeof(italic);
+    italic.dwMask = CFM_ITALIC | CFM_COLOR;
+    italic.dwEffects = CFE_ITALIC;
+    italic.crTextColor = RGB(200, 210, 225);
+    for (wchar_t marker : {L'*', L'_'}) {
+        position = 0;
+        while (true) {
+            const std::size_t open = text.find(marker, position);
+            if (open == std::wstring::npos) {
+                break;
+            }
+            if ((open > 0 && text[open - 1] == marker) ||
+                (open + 1 < text.size() && text[open + 1] == marker)) {
+                position = open + 2;
+                continue;
+            }
+            std::size_t close = text.find(marker, open + 1);
+            while (close != std::wstring::npos &&
+                   ((close > 0 && text[close - 1] == marker) ||
+                    (close + 1 < text.size() && text[close + 1] == marker))) {
+                close = text.find(marker, close + 1);
+            }
+            if (close == std::wstring::npos) {
+                break;
+            }
+            set_range_format(control, open + 1, close, italic);
+            position = close + 1;
+        }
+    }
+
+    CHARFORMAT2W link{};
+    link.cbSize = sizeof(link);
+    link.dwMask = CFM_COLOR | CFM_UNDERLINE;
+    link.dwEffects = CFE_UNDERLINE;
+    link.crTextColor = kColorAccent;
+    position = 0;
+    while (true) {
+        const std::size_t open = text.find(L'[', position);
+        if (open == std::wstring::npos) {
+            break;
+        }
+        const std::size_t text_end = text.find(L']', open + 1);
+        if (text_end == std::wstring::npos) {
+            break;
+        }
+        if (text.compare(text_end, 2, L"](") != 0) {
+            position = open + 1;
+            continue;
+        }
+        const std::size_t url_end = text.find(L')', text_end + 2);
+        if (url_end == std::wstring::npos) {
+            break;
+        }
+        set_range_format(control, open + 1, text_end, link);
+        position = url_end + 1;
+    }
+
     SendMessageW(control, EM_SETSEL, static_cast<WPARAM>(text.size()),
                  static_cast<LPARAM>(text.size()));
     SendMessageW(control, EM_SETCHARFORMAT, SCF_SELECTION,
@@ -419,7 +478,7 @@ void format_markdown(HWND control)
     base.cbSize = sizeof(base);
     base.dwMask = CFM_COLOR | CFM_FACE | CFM_SIZE;
     base.crTextColor = kColorText;
-    base.yHeight = 210;
+    base.yHeight = ui_px(210);
     wcsncpy(base.szFaceName, L"Segoe UI",
             std::size(base.szFaceName) - 1);
     SendMessageW(control, EM_SETSEL, static_cast<WPARAM>(text.size()),
@@ -810,6 +869,58 @@ private:
             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
             CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas");
         surface_brush_ = CreateSolidBrush(kColorSurface);
+    }
+
+    void recreate_fonts()
+    {
+        if (font_ != nullptr) {
+            DeleteObject(font_);
+            font_ = nullptr;
+        }
+        if (heading_font_ != nullptr) {
+            DeleteObject(heading_font_);
+            heading_font_ = nullptr;
+        }
+        if (mono_font_ != nullptr) {
+            DeleteObject(mono_font_);
+            mono_font_ = nullptr;
+        }
+        if (surface_brush_ != nullptr) {
+            DeleteObject(surface_brush_);
+            surface_brush_ = nullptr;
+        }
+        create_font();
+        if (tab_ != nullptr) {
+            SendMessageW(tab_, WM_SETFONT, reinterpret_cast<WPARAM>(font_),
+                         TRUE);
+        }
+        for (auto& page : pages_) {
+            for (HWND control : page) {
+                SendMessageW(control, WM_SETFONT,
+                             reinterpret_cast<WPARAM>(font_), TRUE);
+                wchar_t class_name[64]{};
+                GetClassNameW(control, class_name, 64);
+                if (_wcsicmp(class_name, WC_LISTVIEWW) == 0) {
+                    HWND header = ListView_GetHeader(control);
+                    if (header != nullptr) {
+                        SendMessageW(header, WM_SETFONT,
+                                     reinterpret_cast<WPARAM>(font_), TRUE);
+                    }
+                }
+            }
+        }
+        for (HWND navigation : nav_) {
+            SendMessageW(navigation, WM_SETFONT,
+                         reinterpret_cast<WPARAM>(font_), TRUE);
+        }
+        SendMessageW(sidebar_brand_, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(heading_font_), TRUE);
+        SendMessageW(sidebar_toggle_, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(font_), TRUE);
+        format_markdown(chat_transcript_);
+        layout();
+        RedrawWindow(hwnd_, nullptr, nullptr,
+                     RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
     }
 
     void create_sidebar()
@@ -1211,6 +1322,8 @@ private:
                                        BS_PUSHBUTTON, id_history_delete);
         history_new_ = make_control(page, L"BUTTON", L"New Chat",
                                     BS_PUSHBUTTON, id_history_new);
+        history_export_ = make_control(page, L"BUTTON", L"Export...",
+                                       BS_PUSHBUTTON, id_history_export);
         history_status_ = make_control(page, L"STATIC", L"", SS_LEFT,
                                        id_history_status);
     }
@@ -1406,8 +1519,9 @@ private:
         MoveWindow(history_open_, x + 90, top, 80, 26, TRUE);
         MoveWindow(history_delete_, x + 180, top, 80, 26, TRUE);
         MoveWindow(history_new_, x + 270, top, 90, 26, TRUE);
-        MoveWindow(history_status_, x + 375, top + 3,
-                   std::max(100, width - 380), 24, TRUE);
+        MoveWindow(history_export_, x + 370, top, 90, 26, TRUE);
+        MoveWindow(history_status_, x + 470, top + 3,
+                   std::max(100, width - 475), 24, TRUE);
     }
 
     void show_tab(int tab)
@@ -1626,6 +1740,39 @@ private:
             current_chat_file_.clear();
         }
         refresh_history();
+    }
+
+    void export_selected_history()
+    {
+        const int index = selected_index(history_list_);
+        if (index < 0 ||
+            static_cast<std::size_t>(index) >= history_files_.size()) {
+            set_window_text(history_status_, L"Select a conversation.");
+            return;
+        }
+        const fs::path source = history_files_[static_cast<std::size_t>(index)];
+        wchar_t path[MAX_PATH * 4]{};
+        const std::wstring name = source.filename().wstring();
+        wcsncpy(path, name.c_str(), std::size(path) - 1);
+        OPENFILENAMEW dialog{};
+        dialog.lStructSize = sizeof(dialog);
+        dialog.hwndOwner = hwnd_;
+        dialog.lpstrFilter =
+            L"Text files (*.txt)\0*.txt\0All files (*.*)\0*.*\0";
+        dialog.lpstrFile = path;
+        dialog.nMaxFile = static_cast<DWORD>(std::size(path));
+        dialog.lpstrDefExt = L"txt";
+        dialog.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST;
+        if (!GetSaveFileNameW(&dialog)) {
+            return;
+        }
+        std::error_code ec;
+        fs::copy_file(source, path, fs::copy_options::overwrite_existing, ec);
+        if (ec) {
+            set_window_text(history_status_, L"Export failed.");
+            return;
+        }
+        set_window_text(history_status_, L"Exported conversation.");
     }
 
     void start_new_chat()
@@ -2450,6 +2597,21 @@ private:
             SetBkColor(dc, kColorSurface);
             return reinterpret_cast<LRESULT>(surface_brush_);
         }
+        case WM_DPICHANGED: {
+            const int dpi = HIWORD(wparam);
+            if (dpi > 0) {
+                g_ui_percent = std::max(100, MulDiv(dpi, 100, 96));
+            }
+            const RECT* suggested = reinterpret_cast<const RECT*>(lparam);
+            if (suggested != nullptr) {
+                SetWindowPos(hwnd_, nullptr, suggested->left, suggested->top,
+                             suggested->right - suggested->left,
+                             suggested->bottom - suggested->top,
+                             SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+            recreate_fonts();
+            return 0;
+        }
         case WM_GETMINMAXINFO: {
             auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
             info->ptMinTrackSize.x = ui_px(1100);
@@ -2578,6 +2740,9 @@ private:
                     return 0;
                 case id_history_new:
                     start_new_chat();
+                    return 0;
+                case id_history_export:
+                    export_selected_history();
                     return 0;
                 case id_chat_save:
                     save_chat_transcript(false);
@@ -2845,6 +3010,7 @@ private:
     HWND history_open_ = nullptr;
     HWND history_delete_ = nullptr;
     HWND history_new_ = nullptr;
+    HWND history_export_ = nullptr;
     HWND history_status_ = nullptr;
     std::vector<fs::path> history_files_;
     HWND models_list_ = nullptr;    HWND models_refresh_ = nullptr;

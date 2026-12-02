@@ -15,8 +15,8 @@
   - loopback default, mandatory API key for LAN, request limits, SSE.
 - Hub dark theme, sidebar navigation, owner-draw active state, dark title bar,
   themed list views/progress, minimum window size, copy/regenerate/edit-last,
-  code-block copy, Ctrl+Enter/Escape, system-DPI layout scaling, basic RichEdit
-  Markdown styling, and a History tab with open/delete/new plus HubUiTest
+  code-block copy, Ctrl+Enter/Escape, per-monitor DPI handling, basic RichEdit
+  Markdown styling, and a History tab with open/delete/export/new plus HubUiTest
   automation.
 - API global rate limiting (`--rate-limit`), configurable socket timeouts,
   bounded client pool, and CLI `nexus server ...` launcher.
@@ -46,7 +46,8 @@
   multi-GPU execution are 1.x extension candidates, and unsupported vendors are
   documented rather than claimed.
 - Automation: `scripts/verify-cli.ps1`, `verify-installer.ps1`,
-  `verify-sdk.ps1`, HubUiTest, Linux ASAN/UBSAN/Valgrind, and libFuzzer.
+  `verify-sdk.ps1`, `verify-tls.ps1`, `verify-api-load.ps1`, HubUiTest, Linux
+  ASAN/UBSAN/Valgrind, and libFuzzer.
 - `nexus server ...` forwards to the sibling `nexus-server.exe`, so the CLI can
   start the API Server without a separate shell.
 - UTF-8/wide-argv path handling for CLI and API Server, including Japanese and

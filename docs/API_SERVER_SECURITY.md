@@ -39,9 +39,13 @@ Invoke-RestMethod http://127.0.0.1:8080/health
 
 ## TLS
 
-Built-in TLS is **not implemented**. Plain HTTP is only acceptable on loopback.
-For LAN or remote access, place NEXUS behind a TLS-terminating reverse proxy on
-the same machine and bind NEXUS to `127.0.0.1`.
+Built-in TLS is **not implemented** (ADR 0004). Plain HTTP is only acceptable
+on loopback. For LAN or remote access, place NEXUS behind a TLS-terminating
+reverse proxy on the same machine and bind NEXUS to `127.0.0.1`.
+
+Local automated smoke: `scripts/verify-tls.ps1` starts a self-signed TLS tunnel
+and verifies HTTPS health, API key rejection, and SSE. It does not validate a
+public CA or a production proxy configuration.
 
 Example Caddy configuration (not bundled with NEXUS):
 

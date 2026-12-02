@@ -30,8 +30,8 @@ toolkit are required.
   spans, inline code, and fenced code blocks use RichEdit character formats.
   Raw Markdown markers remain in the saved transcript; this is not a full HTML
   renderer.
-- The `History` tab lists saved conversations, supports Open, Delete, and New
-  Chat, and automates navigation/open/delete checks (`HubUiTest`).
+- The `History` tab lists saved conversations, supports Open, Delete, Export,
+  and New Chat, and automates navigation/open/delete checks (`HubUiTest`).
 - The latest conversation is also written atomically to `last-chat.txt`.
 
 ### Models
@@ -115,12 +115,11 @@ applied.
 
 ## Known Hub limitations
 
-- Full Markdown/HTML rendering is not implemented. The transcript applies
-  basic RichEdit styling to headings, bold spans, inline code, and fenced code
-  blocks; raw markers stay in saved text. Message edit is limited to loading
+- Export copies the selected conversation byte-for-byte to a user-chosen
+  `.txt` path; there is no PDF/HTML export.
+- Full Markdown/HTML rendering, per-monitor DPI transitions, and a virtualized
+  long-chat transcript remain incomplete. Message edit is limited to loading
   the last prompt.
-- No conversation export beyond plain-text save, and no virtualized transcript
-  for extremely long chats.
 - No theme switcher.
 - Download manager handles direct URLs only; no model search/catalog.
 - Pause/resume depends on server Range support; otherwise the download restarts.

@@ -24,7 +24,7 @@ created.
 | 16 Performance/Memory | PARTIAL | paged/trimmed Vulkan KV, process-wide GPU reservation, VRAM/RAM budgets, DXGI shared budget display, 60-minute mixed soak; cross-process accounting and multi-hour soak missing |
 | 17 Cross-platform/compat | PARTIAL | Windows x64 GPU/CPU + Linux x64 CPU validated; no Linux GPU, ARM64, NVIDIA/Intel, GPT-2/Qwen/Gemma |
 | 18 Security/QA | PARTIAL | Linux ASAN+UBSAN/Valgrind pass, Cppcheck, 60 s JSON/GGUF libFuzzer runs, CI hardened; Windows sanitizers and CI execution unavailable |
-| 19 Hub UI/UX | PARTIAL | dark theme + sidebar + generation + copy/regenerate/edit-last/code-copy + basic RichEdit Markdown styling + History tab + HubUiTest + system-DPI scaling; per-monitor DPI/exhaustive automation open |
+| 19 Hub UI/UX | PARTIAL | dark theme + sidebar + generation + copy/regenerate/edit-last/code-copy + basic RichEdit Markdown + History open/delete/export + Ctrl+Enter/Escape + per-monitor DPI + HubUiTest; full Markdown/HTML, virtualized transcript, exhaustive visual automation open |
 | 20 Distributed | PARTIAL (out of 1.0 scope) | local API server + SSE + rate limit + bounded client pool/node info; P2P is a 1.x candidate |
 | 21 Product integration | PARTIAL | RC.6 Setup/SDK built, tagged, installed, and smoke-tested; installer includes server; docs updated |
 
@@ -36,7 +36,7 @@ created.
 | Windows CPU-only + Hub + Server | 190 | 18 |
 | Linux CPU (GCC, no Windows server tests) | 164 | 25 |
 | Hub core tests (TinyLlama env) | 4 | 0 |
-| Hub UI automation | 1 | 0 |
+| Hub UI automation | 2 | 0 |
 
 Actual gtest counts; CTest's "passed" summary counts skips as passed. The full
 runs left `NEXUS_TEST_MODEL` unset because the reference fixtures are pinned to

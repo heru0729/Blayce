@@ -77,7 +77,10 @@ Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
 - **Why not automated:** Requires a second host/proxy/certificate trust chain and
   real network buffering behavior.
 - **Automatic fallback already done:** loopback HTTP tests, API-key tests, rate
-  limit (429), worker queue (503), SSE, disconnect cancellation, request limits.
+  limit (429), worker queue (503), SSE, disconnect cancellation, request limits,
+  a 24-health/4-generation concurrent load smoke, and a self-signed local TLS
+  tunnel test (`verify-tls.ps1`) covering HTTPS health, 401/200 auth, and SSE
+  `[DONE]`.
 - **Impact if skipped:** LAN deployment could fail TLS/SSE or expose plaintext.
 - **Checklist:** follow `docs/API_SERVER_SECURITY.md`; verify certificate chain,
   `Authorization`, SSE without proxy buffering, 429/503, disconnect cancellation,
