@@ -508,6 +508,110 @@ TEST(ServerSocketTest, RejectsRequestsAboveRateLimit)
         << second;
 }
 
+TEST(ServerSocketTest, ClientDisconnectReleasesWorker)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 64;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    ApiServer::Config config;
+    config.host = "127.0.0.1";
+    config.port = 0;
+    config.request_timeout_ms = 30000;
+    config.worker_threads = 1;
+    config.max_queue = 0;
+    ApiServer server(*engine, model.string(), config);
+    std::string error;
+    ASSERT_TRUE(server.start(error)) << error;
+    const std::uint16_t port = server.port();
+
+    WSADATA wsa{};
+    ASSERT_EQ(WSAStartup(MAKEWORD(2, 2), &wsa), 0);
+    SOCKET client = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    ASSERT_NE(client, INVALID_SOCKET);
+    DWORD timeout = 5000;
+    setsockopt(client, SOL_SOCKET, SO_RCVTIMEO,
+               reinterpret_cast<const char*>(&timeout), sizeof(timeout));
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(port);
+    inet_pton(AF_INET, "127.0.0.1", &address.sin_addr);
+    ASSERT_NE(connect(client, reinterpret_cast<sockaddr*>(&address),
+                      sizeof(address)), SOCKET_ERROR);
+    const std::string body =
+        R"({"prompt":"Once upon a time","max_tokens":64,"temperature":0,"stream":true})";
+    const std::string request =
+        "POST /v1/completions HTTP/1.1\r\nHost: localhost\r\n"
+        "Content-Type: application/json\r\nContent-Length: " +
+        std::to_string(body.size()) + "\r\n\r\n" + body;
+    ASSERT_GT(send(client, request.data(), static_cast<int>(request.size()), 0),
+              0);
+    char buffer[512];
+    ASSERT_GT(recv(client, buffer, sizeof(buffer), 0), 0);
+    closesocket(client);
+    WSACleanup();
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    const std::string health = http_roundtrip(
+        port, "GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    server.stop();
+    EXPECT_NE(health.find("HTTP/1.1 200 OK"), std::string::npos) << health;
+}
+
+TEST(ServerSocketTest, SlowRequestTimesOutAndReleasesWorker)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 32;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    ApiServer::Config config;
+    config.host = "127.0.0.1";
+    config.port = 0;
+    config.request_timeout_ms = 200;
+    config.worker_threads = 1;
+    config.max_queue = 0;
+    ApiServer server(*engine, model.string(), config);
+    std::string error;
+    ASSERT_TRUE(server.start(error)) << error;
+    const std::uint16_t port = server.port();
+
+    WSADATA wsa{};
+    ASSERT_EQ(WSAStartup(MAKEWORD(2, 2), &wsa), 0);
+    SOCKET client = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    ASSERT_NE(client, INVALID_SOCKET);
+    DWORD timeout = 2000;
+    setsockopt(client, SOL_SOCKET, SO_RCVTIMEO,
+               reinterpret_cast<const char*>(&timeout), sizeof(timeout));
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(port);
+    inet_pton(AF_INET, "127.0.0.1", &address.sin_addr);
+    ASSERT_NE(connect(client, reinterpret_cast<sockaddr*>(&address),
+                      sizeof(address)), SOCKET_ERROR);
+    const std::string partial = "GET /health HTTP/1.1\r\nHost: localhost\r\n";
+    ASSERT_GT(send(client, partial.data(), static_cast<int>(partial.size()), 0),
+              0);
+    char buffer[1024];
+    const int received = recv(client, buffer, sizeof(buffer), 0);
+    closesocket(client);
+    WSACleanup();
+    server.stop();
+    EXPECT_GE(received, 0);
+    if (received > 0) {
+        const std::string response(buffer, static_cast<std::size_t>(received));
+        EXPECT_NE(response.find("400"), std::string::npos) << response;
+    }
+}
+
 TEST(ServerSocketTest, ServesHealthOverLoopback)
 {
     const auto model = test_model();

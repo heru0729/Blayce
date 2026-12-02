@@ -6,7 +6,7 @@ Priority: P0 release-blocking, P1 important, P2 planned, P3 low.
 | ID | Priority | Item | Impact | Plan |
 |---|---|---|---|---|
 | TD-01 | P1 | Windows ASAN/UBSAN unavailable | MinGW compiler-rt lacks runtimes; Linux CPU ASAN/UBSAN/Valgrind pass | Use MSVC/Clang-cl or Linux CI for Windows-specific paths |
-| TD-02 | P3 | No multi-hour KV soak | 60-minute mixed TinyLlama/Mistral Vulkan soak passed (0 errors); multi-hour/fragmentation stress missing | Add longer soak and fragmentation tests |
+| TD-02 | P3 | No several-hour/fragmented KV soak | 2-hour four-phase model-switch soak passed (0 errors); several-hour/fragmentation stress missing | Add longer/fragmentation stress |
 | TD-03 | P0 | No multi-GPU execution | Phase 15 only planning | Requires 2+ GPUs and device selection refactor |
 | TD-04 | P0 | No distributed P2P | Phase 20 foundation only | Pairing, TLS, discovery, scheduler |
 | TD-05 | P1 | Hub `main.cpp` monolith | Review/test difficulty | Extract theme/layout/controllers |

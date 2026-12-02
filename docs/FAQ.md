@@ -84,4 +84,5 @@ models manually if desired. RC.4 and RC.5 artifacts are kept under `release/`.
 ## Why are some tests skipped?
 
 Missing GPU, missing model fixtures, or Windows-only APIs. SKIP is not counted
-as PASS. Reference tests pinned to Mistral v0.2 skip when only v0.3 is present.
+as PASS. The reference fixtures use the `stories260K.gguf` checkpoint; set
+`NEXUS_TEST_MODEL` to it for the complete Windows run.

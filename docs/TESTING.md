@@ -11,10 +11,10 @@ $env:NEXUS_TEST_QUANT_DIR = "D:\models\quant"
 ctest --test-dir build --output-on-failure
 ```
 
-`NEXUS_TEST_MODEL` is model-specific. The reference tests expect a Mistral v0.2
-checkpoint; with only v0.3 available they SKIP. SKIP is never counted as PASS.
-Use `--gtest_filter` to run API/server, paged KV, or reservation tests
-separately with TinyLlama.
+Set `NEXUS_TEST_MODEL` to the `stories260K.gguf` checkpoint for a complete
+Windows run. The three hard-coded reference fixtures use that model; if it is
+unset they SKIP. SKIP is never counted as PASS. With all fixtures configured the
+Vulkan suite is 212/212 PASS; the CPU-only build is 194 PASS / 15 GPU SKIP.
 
 ## Linux CPU
 

@@ -11,10 +11,11 @@ memory diagnostics, Hub theme/sidebar).
 | ASAN (Windows/MinGW) | **NOT AVAILABLE** — compiler-rt has no ASAN runtime |
 | UBSAN (Windows/MinGW) | **NOT AVAILABLE** — no UBSAN runtime |
 | Valgrind (Windows) | **NOT AVAILABLE** |
-| ASAN+UBSAN (Linux/WSL, Clang 21) | **PASS** — 163 synthetic tests + real quantized-model inference |
+| ASAN+UBSAN (Linux/WSL, Clang 21) | **PASS** — 164 synthetic tests + real quantized-model inference |
 | Valgrind (Linux/WSL) | **PASS** — 0 errors / no definite/indirect leaks on engine, KV, quant, and 15M model suites |
 | Compiler warnings | PASS — `-Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor -Werror` |
 | Coverage-guided fuzzing | **PASS (60 s each)** — JSON 3.35M runs, GGUF 449k runs, no crash |
+| API TLS/load smoke | **PASS** — self-signed HTTPS tunnel + 24 health/4 generation clients |
 | Cppcheck (engine/server, warning/performance/portability) | **PASS** — no critical defect; only minor style/performance suggestions |
 | GitHub Actions | **NOT RUN** — workflow exists but no runner is configured |
 

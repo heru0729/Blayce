@@ -21,18 +21,19 @@ Date: 2026-12-02
 
 | Build | gtest tests | Passed | Skipped |
 |---|---:|---:|---:|
-| Windows Vulkan + Hub + Server | 211 | 208 | 3 |
-| Windows CPU-only + Hub + Server | 208 | 190 | 18 |
+| Windows Vulkan + Hub + Server (all fixtures) | 212 | 212 | 0 |
+| Windows Vulkan + Hub + Server (no fixtures) | 212 | 193 | 19 |
+| Windows CPU-only + Hub + Server | 209 | 194 | 15 |
 | Linux CPU (GCC, no Windows server tests) | 189 | 164 | 25 |
 | Hub core tests (TinyLlama env) | 4 | 4 | 0 |
 | Hub UI automation | 2 | 2 | 0 |
 
-The full runs left `NEXUS_TEST_MODEL` unset because the reference fixtures are
-pinned to a Mistral v0.2 checkpoint only v0.3 is available. API/server tests
-(10/10), prefill/benchmark tests (5/5), UTF-8 path tests, queue/rate tests, and
-the GGUF fuzz smoke ran separately with TinyLlama Q4_K_M and passed.
-CTest totals include hub tests and count skipped tests as passed; the table
-above is from direct gtest output and is the authoritative count.
+The all-fixture Windows run sets `NEXUS_TEST_MODEL=stories260K.gguf` plus the
+TinyLlama and quant directories; the three hard-coded reference fixtures use
+stories260K. Without a model fixture, Vulkan reports 193 PASS / 19 SKIP. The
+CPU-only build skips the 15 Vulkan/GPU tests by design. The GGUF fuzz smoke
+passed separately. CTest totals include hub tests and count skipped tests as
+passed; the table above is from direct gtest output and is authoritative.
 
 ## Not done
 
@@ -54,6 +55,8 @@ above is from direct gtest output and is the authoritative count.
 | Valgrind | engine/KV/quant + stories15M | 0 errors, 0 definite/indirect leaks |
 | libFuzzer JSON | 60 s | 3,348,308 runs, no crash |
 | libFuzzer GGUF | 60 s | 449,046 runs, no crash |
+| API TLS tunnel | self-signed HTTPS, auth, SSE | PASS |
+| API load | 24 health + 4 generation clients | PASS |
 | Cppcheck | engine/server, warning/performance/portability | no critical findings |
 
 The ASAN run uses `allocator_may_return_null=1` because

@@ -8,11 +8,11 @@ Automated support scripts: `scripts/verify-cli.ps1`,
 `scripts/verify-installer.ps1`, `scripts/verify-sdk.ps1`, plus `HubUiTest`,
 ASAN/UBSAN/Valgrind and libFuzzer harnesses.
 
-Automated evidence completed for RC.6: Windows Vulkan/CPU gtests, Linux CPU
+Automated evidence completed for RC.7: Windows Vulkan/CPU gtests, Linux CPU
 gtests, Hub core/UI tests, CLI smoke, installer install/offline/uninstall,
-SDK link probe, ASAN/UBSAN, Valgrind, Cppcheck, JSON/GGUF fuzzing, and a
-60-minute mixed TinyLlama/Mistral Vulkan soak (7741 + 2243 generations, 0
-errors). Manual items below remain.
+SDK link probe, ASAN/UBSAN, Valgrind, Cppcheck, JSON/GGUF fuzzing, TLS proxy and
+API load smoke, and a 2-hour four-phase TinyLlama/Mistral model-switch soak
+(12270 + 3247 generations, 0 errors). Manual items below remain.
 
 Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
 
@@ -35,7 +35,7 @@ Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
 - **Why not automated:** The current machine has MinGW, Vulkan drivers, cached
   models, and existing user settings. A clean VM detects missing redistributables,
   first-run issues, SmartScreen, and user-data/update behavior.
-- **Automatic fallback already done:** RC.6 Setup silently installed to a
+- **Automatic fallback already done:** RC.7 Setup silently installed to a
   Japanese/space-containing path, ran with restricted PATH, passed
   `verify-offline.ps1`, loaded a Japanese-named model through the installed CLI
   and server, linked the SDK, and uninstalled completely.

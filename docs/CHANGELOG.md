@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0-rc.6 — development branch (after RC.5)
+## 1.0.0-rc.7 — development branch (after RC.6)
 
 ### Added
 - `multi_gpu.h/.cpp`: pipeline, tensor, and hybrid placement planning with
@@ -89,9 +89,9 @@
   ASAN/UBSAN/Valgrind runs are recorded in the readiness report. CI not run.
 
 ### Release candidate artifacts
-- `release/rc6/NEXUS-1.0.0-rc.6-Setup.exe` (includes `nexus-server.exe`)
-- `release/rc6/NEXUS-1.0.0-rc.6-SDK.zip`
-- SHA-256 values and file sizes are in `release/rc6/SHA256SUMS.txt`.
+- `release/rc7/NEXUS-1.0.0-rc.7-Setup.exe` (includes `nexus-server.exe`)
+- `release/rc7/NEXUS-1.0.0-rc.7-SDK.zip`
+- SHA-256 values and file sizes are in `release/rc7/SHA256SUMS.txt`.
 - RC.4 and older artifacts remain unchanged under `release/rc4/`, etc.
 
 ## 1.0.0-rc.4

@@ -1,6 +1,6 @@
 # NEXUS Hub
 
-NEXUS Hub is the native Windows desktop application for NEXUS 1.0.0-rc.6. It links
+NEXUS Hub is the native Windows desktop application for NEXUS 1.0.0-rc.7. It links
 `nexus_runtime` directly. No localhost inference server and no external GUI
 toolkit are required.
 

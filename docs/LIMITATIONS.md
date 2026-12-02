@@ -1,4 +1,4 @@
-# Known Limitations (1.0.0-rc.6)
+# Known Limitations (1.0.0-rc.7)
 
 This list is intentionally blunt. A missing item must not be presented as
 working in UI, CLI output, documentation, or release notes.
@@ -89,7 +89,8 @@ working in UI, CLI output, documentation, or release notes.
 - Full GPU runs all layers on one device. Hybrid is a simple first-N-layer
   split, not a tuned per-node placement or automatic profiling.
 - No GPU timestamp per-op profiler; timings are whole-token wall-clock.
-- No validation layers in release; no long-duration thermal/stability soak.
+- No validation layers in release; a 2-hour stability soak passed, but no
+  multi-hour/several-hour thermal or fragmentation soak.
 - AMD RX 9060 XT is the only validated GPU. NVIDIA/Intel GPUs, ARM64 and
   Multi-GPU are not validated; CUDA/HIP/Intel backends are not built.
 - Vulkan device enumeration can list other Vulkan devices, but inference
@@ -148,9 +149,11 @@ working in UI, CLI output, documentation, or release notes.
 - Download checksum verification is optional; HTTPS uses standard Windows
   certificate validation, with no certificate pinning.
 - Model files are not signed or sandboxed; verify sources and licenses.
-- No ASAN/Valgrind run in this environment.
-- No long-duration thermal soak. Mistral 7B completed 256 tokens on GPU; CPU
-  context 16384 was loaded/generated.
+- Windows ASAN/Valgrind is unavailable in this environment; Linux ASAN/UBSAN
+  and Valgrind were run.
+- A 2-hour four-phase TinyLlama/Mistral soak passed, but no several-hour
+  thermal/fragmentation soak was run. Mistral 7B completed 256 tokens on GPU;
+  CPU context 16384 was loaded/generated.
 - Vulkan KV is flat and fully preallocated; CPU KV is paged. GPU context 8192
   was validated; CPU long context works.
 - CPU temperature is not reported; no supported sensor API is wired.

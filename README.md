@@ -3,12 +3,12 @@
 完全ローカルで動作する LLM プラットフォーム。**NEXUS Hub**（管理・操作
 アプリケーション）と **NEXUS Runtime**（独自推論エンジン）を分離して開発します。
 
-> **現在の状態: NEXUS 1.0.0-rc.6（AMD実機検証済み / NVIDIA・Intel・Multi-GPU未検証）**
+> **現在の状態: NEXUS 1.0.0-rc.7（AMD実機検証済み / NVIDIA・Intel・Multi-GPU未検証）**
 >
 > CPU では F32 と **Q8_0 / Q4_0 / Q4_1 / Q5_0 / Q5_1 / Q4_K / Q5_K / Q6_K**
 > を直接量子化推論できます。Vulkan では同じ量子化GGUFを**F32展開せず直接**読み、
 > フルGPU / Hybrid推論を行います。7B Mistral Q4_K_MもGPUで実機検証済みです。
-> 1.0.0-rc.6 では Vulkan KV のページング/トリム、プロセス全体のGPU予約、
+> 1.0.0-rc.7 では Vulkan KV のページング/トリム、プロセス全体のGPU予約、
 > VRAM/RAM予算、SSEストリーミング、API rate limit/timeout、UTF-8パス、
 > APIクライアントプール、HubのHistory/基本Markdown表示、CLI API Server起動、
 > Linux CPUビルド（ASAN/UBSAN/Valgrind）を提供します。
@@ -47,7 +47,7 @@
 | Phase 13: Tokenizer/Template | 部分 | 4形式のTemplate、Mistral実機一致。GPT-2 BPE未実装 |
 | Phase 14: 高速化 | 部分 | 量子化GPU GEMV。Batched Prefill/Flash未実装 |
 | Phase 15: Multi-GPU | 未実装 | 実機1GPUのみ。ダミー実装なし |
-| Phase 16: 最適化/安定性 | 部分 | 7B 256トークン、VRAM/RAM実測。ASAN/soak未実施 |
+| Phase 16: 最適化/安定性 | 部分 | 7B 256トークン、VRAM/RAM実測。2時間Soak/Linux ASAN実施済み |
 | Phase 17: セキュリティ/ライセンス | 完了 (範囲内) | MIT、URL検証、設定クランプ、SHA-256 |
 | Phase 18: 1.0.0 RC | RC | RCインストーラー/ドキュメント/最終検証 |
 
@@ -117,7 +117,7 @@
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
-# dist\NEXUS-1.0.0-rc.6-Setup.exe
+# dist\NEXUS-1.0.0-rc.7-Setup.exe
 ```
 
 per-user インストール（管理者不要）、Start Menu/Desktop ショートカット、
@@ -183,9 +183,9 @@ Mistral-7B-Instruct-v0.3 Q4_K_M、context 4096、prompt 38、64 tokens、greedy�
 | CPU AVX2 | 10758 | 3.53 | 3.59 | RAM 5.02 GiB peak |
 | Vulkan full GPU（直接量子化） | 1575 | 24.13 | 24.37 | 4.00 GiB / 1.00 GiB |
 
-RC.6 再測定（2026-12-02、3-run median、context 512/4096、8 threads、GPU競合なし）:
+RC.7 再測定（2026-12-02、2時間Soak前、3-run median、context 512/4096、8 threads、GPU競合なし）:
 
-| Workload | RC.6 measured |
+| Workload | RC.7 measured |
 |---|---:|
 | TinyLlama Q4_K_M 64 tok Vulkan | 139.60 tok/s (TTFT 39.8 ms) |
 | Mistral 7B Q4_K_M 64 tok Vulkan | 24.49 tok/s (TTFT 191.2 ms) |
@@ -243,15 +243,16 @@ $env:NEXUS_TEST_TINYLLAMA_DIR = "D:\models\tinyllama"
 ctest --test-dir build --output-on-failure
 ```
 
-- Vulkan ビルド: **211 tests / 208 PASS / 3 SKIP**（実機。15件の
-  model-dependent skipをTinyLlamaで別途再実行し、残り3件のみ参照fixture skip）
-- CPU-only ビルド: **208 tests / 190 PASS / 18 SKIP**
+- Vulkan ビルド（全fixture設定）: **212 tests / 212 PASS / 0 SKIP**（実機。
+  `NEXUS_TEST_MODEL=stories260K.gguf`、TinyLlama/quantディレクトリを設定）
+- Vulkan ビルド（fixture未設定）: 212 tests / 193 PASS / 19 SKIP
+- CPU-only ビルド（非GPU fixture設定）: **209 tests / 194 PASS / 15 SKIP**
+  （15件はCPUビルドでは実行しないVulkan/GPUテスト）
 - Linux CPU: 189 tests / 164 PASS / 25 SKIP（ASAN/UBSAN/Valgrind も実行）
 - Hub: core 4件 + UI automation 2件 PASS
 - 内訳: CPU・量子化・K-quant・エンジン、Vulkan デバイス/Compute、GPU Llama、
-  paged/trim KV、GPU sampling、API Server/SSE/キュー、UTF-8 パス、Hub 4件+UI automation 1件
-- 残り 3 SKIP は Mistral v0.2 参照 fixture が手元にないため。SKIP は PASS に
-  含めていません。
+  paged/trim KV、GPU sampling、API Server/SSE/キュー、UTF-8 パス、Hub 4件+UI automation 2件
+- SKIP は PASS に含めていません。
 
 ## ドキュメント
 
@@ -259,7 +260,7 @@ ctest --test-dir build --output-on-failure
 - [`docs/RC1_QUALITY_REPORT.md`](docs/RC1_QUALITY_REPORT.md) — RC.1品質検証とRC.2判定
 - [`docs/RC1_TEST_RESULTS.md`](docs/RC1_TEST_RESULTS.md) — テスト結果一覧
 - [`docs/FINAL_QUALITY_REPORT.md`](docs/FINAL_QUALITY_REPORT.md) — 1.0.0最終品質/達成マトリクス
-- [`docs/RELEASE_NOTES_1.0.0_RC6.md`](docs/RELEASE_NOTES_1.0.0_RC6.md) — 1.0.0-rc.6 リリースノート
+- [`docs/RELEASE_NOTES_1.0.0_RC7.md`](docs/RELEASE_NOTES_1.0.0_RC7.md) — 1.0.0-rc.7 リリースノート
 - [`docs/PHASE_14_REPORT.md`](docs/PHASE_14_REPORT.md) — RC.4 推論高速化
 - [`docs/RC3_TEST_RESULTS.md`](docs/RC3_TEST_RESULTS.md) — RC.4 テスト・実測結果
 - [`docs/PHASE_11_REPORT.md`](docs/PHASE_11_REPORT.md) — GPU量子化
@@ -274,6 +275,7 @@ ctest --test-dir build --output-on-failure
 - [`docs/HUB.md`](docs/HUB.md) — Hub ユーザーガイド
 - [`docs/API_SERVER.md`](docs/API_SERVER.md) — HTTP API リファレンス
 - [`docs/API_SERVER_SECURITY.md`](docs/API_SERVER_SECURITY.md) — API セキュリティ / TLS ガイド
+- [`docs/adr/0004-api-tls-deployment.md`](docs/adr/0004-api-tls-deployment.md) — TLS reverse proxy方針
 - [`docs/CLI_REFERENCE.md`](docs/CLI_REFERENCE.md) — CLI コマンドリファレンス
 - [`docs/SDK.md`](docs/SDK.md) — Runtime SDK / リンク方法
 - [`docs/FAQ.md`](docs/FAQ.md) — FAQ / トラブルシューティング

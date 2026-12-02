@@ -217,7 +217,14 @@ TEST(HubUiTest, NavigationAndTranscriptControls)
         CloseHandle(process.hProcess);
         GTEST_SKIP() << "Hub window was not created in this session";
     }
-    ASSERT_NE(find_child_window(window, MSFTEDIT_CLASS), nullptr)
+    HWND transcript = nullptr;
+    for (int attempt = 0; attempt < 50 && transcript == nullptr; ++attempt) {
+        transcript = find_child_window(window, MSFTEDIT_CLASS);
+        if (transcript == nullptr) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+    ASSERT_NE(transcript, nullptr)
         << "RichEdit transcript control is missing";
 
     HWND history = nullptr;

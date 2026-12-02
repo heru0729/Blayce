@@ -120,11 +120,12 @@ warm-up. A repeated long-prompt run (Mistral, 1025 prompt tokens, 3 iterations)
 kept 9/9 pages, 288 MiB GPU KV, 16 allocations and 18 reuses total, with stable
 RSS and GPU allocation.
 
-A 60-minute mixed Vulkan soak (30 min TinyLlama context 512 + 30 min Mistral
-context 4096, 32/16 new tokens, trim after each generation, a cancelled request
-every 200 iterations) completed with 7741 + 2243 generations, 0 errors, 49
-cancellations, KV at 1/4 pages, and stable RSS (TinyLlama 759.4 MiB, Mistral
-4279.5 MiB). These are not multi-hour leak proofs.
+A 2-hour model-switch Vulkan soak (four 30-minute phases: TinyLlama → Mistral
+→ TinyLlama → Mistral, reloading the Engine each phase, 32/16 new tokens, trim
+after each generation, a cancelled request every 200 iterations) completed with
+12270 TinyLlama + 3247 Mistral generations, 0 errors, 76 cancellations, KV at
+1/4 pages, and stable RSS (TinyLlama 752.0/699.7 MiB, Mistral 4232.3/4249.2 MiB
+across the two phases). These are not multi-hour leak proofs.
 
 ## GPU and RAM budgets
 

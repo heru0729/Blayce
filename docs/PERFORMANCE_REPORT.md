@@ -23,9 +23,9 @@ Measurement conditions: `Once upon a time` prompt, 8 threads, context 512
 (TinyLlama) / 4096 (Mistral), 3-run medians, no concurrent GPU workload.
 The RC.2 CLI has no `--prefill-batch`, so its prefill is sequential.
 
-## RC.6 measured (2026-12-02, current session)
+## RC.7 measured (2026-12-02, pre-soak session)
 
-| Workload | RC.6 measured | RC.4 reference |
+| Workload | RC.7 measured | RC.4 reference |
 |---|---:|---:|
 | TinyLlama Q4_K_M 64 tok, Vulkan | 139.60 tok/s | 135.61 |
 | Mistral 7B Q4_K_M 64 tok, Vulkan | 24.49 tok/s | 24.07 |
@@ -37,7 +37,15 @@ The RC.2 CLI has no `--prefill-batch`, so its prefill is sequential.
 Conditions: `Once upon a time` for decode, `prompt-338.txt` for prefill,
 8 threads, context 512/4096, 3-run medians, no concurrent GPU workload.
 The RC.4 column is a prior-session reference; GPU clock/thermal variance means
-these are not claimed as a controlled RC.4-to-RC.5 speedup.
+these are not claimed as a controlled RC.4-to-RC.7 speedup.
+
+### Post-soak thermal-state reference
+
+An immediate RC.7 rerun after the 2-hour GPU soak produced lower values
+(TinyLlama Vulkan 93.42 tok/s, Mistral Vulkan 18.30 tok/s, TinyLlama CPU 15.84
+tok/s, Mistral CPU 2.67 tok/s, TinyLlama prefill 147.89 tok/s, Mistral prefill
+25.14 tok/s) with the same inference code. These are reported as thermal/system
+state, not as a code regression or a controlled comparison.
 
 ## Development branch impact
 
@@ -90,9 +98,9 @@ Mistral context 4096, flat vs paged:
 Repeated generation (TinyLlama 200 iterations, Mistral 50) kept KV at 1/4 pages
 and stable GPU totals (TinyLlama ~677 MiB total, Mistral ~4.24 GiB total);
 RSS did not grow monotonically. Three 1025-token Mistral runs kept 9/9 KV pages
-(288 MiB) after trimming, with stable RSS. A 60-minute mixed Vulkan soak
-(7741 TinyLlama + 2243 Mistral generations, 0 errors, 49 cancellations) kept KV
-at 1/4 pages and stable RSS.
+(288 MiB) after trimming, with stable RSS. A 2-hour four-phase model-switch soak
+(12270 TinyLlama + 3247 Mistral generations, 0 errors, 76 cancellations) kept KV
+at 1/4 pages and stable RSS with Engine reloads between phases.
 
 Decode (64 tokens, context 4096): TinyLlama flat 140.37 → paged 138.83 tok/s;
 Mistral flat 24.67 → paged 24.60 tok/s. 338-token prefill: TinyLlama 200.01 →

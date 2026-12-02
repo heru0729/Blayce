@@ -187,9 +187,9 @@ Acceptance: benchmark results survive restart and match the Runtime API values.
 
 - 7B 256-token GPU run, memory/VRAM measurements, Hub model unload before
   benchmark.
-- No ASAN/Valgrind and no long-duration thermal soak.
-- Post-RC.4 update: paged/trimmed Vulkan KV, process-wide GPU reservation, and
-  VRAM/RAM budgets were added.
+- Post-RC.4 update: Linux ASAN/UBSAN/Valgrind, a 2-hour model-switch soak,
+  paged/trimmed Vulkan KV, process-wide GPU reservation, and VRAM/RAM budgets
+  were added. Several-hour fragmentation stress remains open.
 
 ## Phase 17 — Security/license/QA: COMPLETE for available scope
 
@@ -209,12 +209,12 @@ Acceptance: benchmark results survive restart and match the Runtime API values.
 | Phase | Status | Notes |
 |---|---|---|
 | 15 Multi-GPU | PARTIAL (1.x) | detection + planning simulation; no multi-device execution/hardware |
-| 16 Performance/Memory | PARTIAL | paged/trimmed Vulkan KV, process-wide reservation, VRAM/RAM budgets, DXGI shared display; no multi-hour soak |
+| 16 Performance/Memory | PARTIAL | paged/trimmed Vulkan KV, process-wide reservation, VRAM/RAM budgets, DXGI shared display; 2-hour soak passed, several-hour/fragmentation stress open |
 | 17 Cross-platform/Model | PARTIAL | Windows x64 GPU/CPU + Linux CPU; no GPT-2/Qwen/Gemma/ARM/Linux GPU |
-| 18 Security/QA | PARTIAL | ASAN/UBSAN/Valgrind (Linux), Cppcheck, fuzz, CI workflow; Windows sanitizer/CI execution missing |
-| 19 Hub UI/UX | PARTIAL | dark theme/sidebar, copy/regenerate, History, basic Markdown, HubUiTest, system DPI; per-monitor/visual automation open |
+| 18 Security/QA | PARTIAL | ASAN/UBSAN/Valgrind (Linux), Cppcheck, fuzz, TLS/API load smoke, CI workflow; Windows sanitizer/CI execution missing |
+| 19 Hub UI/UX | PARTIAL | dark theme/sidebar, copy/regenerate, History/export, basic Markdown, HubUiTest, per-monitor DPI; visual/accessibility automation open |
 | 20 Distributed | PARTIAL (1.x) | local API server + SSE + rate limit; P2P is 1.x |
-| 21 Integration | PARTIAL | RC.6 Setup/SDK built/tested; final 1.0.0 gated by manual queue |
+| 21 Integration | PARTIAL | RC.7 Setup/SDK built/tested; final 1.0.0 gated by manual queue |
 
 ## Cross-cutting constraints
 
