@@ -15,8 +15,8 @@
   - loopback default, optional API key, LAN opt-in guard, request limits.
 - Hub dark theme, sidebar navigation, owner-draw active state, dark title bar,
   themed list views/progress, minimum window size, copy/regenerate/edit-last,
-  code-block copy, basic RichEdit Markdown styling, and a History tab with
-  open/delete/new plus HubUiTest navigation automation.
+  code-block copy, Ctrl+Enter/Escape, basic RichEdit Markdown styling, and a
+  History tab with open/delete/new plus HubUiTest navigation automation.
 - API global rate limiting (`--rate-limit`), configurable socket timeouts,
   bounded client pool, and CLI `nexus server ...` launcher.
 - CI workflow for Windows/Linux, GGUF fuzz smoke test, API server tests,

@@ -15,6 +15,7 @@ memory diagnostics, Hub theme/sidebar).
 | Valgrind (Linux/WSL) | **PASS** — 0 errors / no definite/indirect leaks on engine, KV, quant, and 15M model suites |
 | Compiler warnings | PASS — `-Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor -Werror` |
 | Coverage-guided fuzzing | **PASS (60 s each)** — JSON 3.35M runs, GGUF 449k runs, no crash |
+| Cppcheck (engine/server, warning/performance/portability) | **PASS** — no critical defect; only minor style/performance suggestions |
 | GitHub Actions | **NOT RUN** — workflow exists but no runner is configured |
 
 Windows sanitizer builds remain unavailable. Use WSL/Linux for memory-safety

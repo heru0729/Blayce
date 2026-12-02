@@ -1,0 +1,85 @@
+# Manual Verification Queue
+
+This queue is for checks that cannot be completed by the automated test suite in
+the current environment. Automated work continues independently; these items are
+presented together at release time to minimize manual effort.
+
+Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
+
+| ID | Verification | Priority | Environment | Estimated | Release required | Status |
+|---|---|---|---|---|---|---|
+| MVQ-01 | Clean Windows 11 VM end-to-end: install, Hub launch, model load/inference, CLI, API Server, update, uninstall, user-data retention, Japanese/space paths | P0 | Clean Windows 11 x64 VM, no MinGW/Vulkan SDK | 30–45 min | Yes | READY |
+| MVQ-02 | Windows-specific memory-safety run: ASAN/UBSAN with MSVC or Clang-cl covering Win32 paths not exercised by Linux | P1 | Windows with MSVC/Clang-cl sanitizer runtime | 30–60 min | Yes | BLOCKED |
+| MVQ-03 | Hub visual/DPI/accessibility acceptance: 100/125/150/200% scaling, resize, keyboard focus, Markdown/code styling, History open/delete/new, copy/regenerate/edit-last | P1 | Windows desktop, 1080p and high-DPI display | 20–30 min | Yes | READY |
+| MVQ-04 | TLS reverse-proxy/LAN security: certificate validation, API key, SSE unbuffered, 401/429/503, client disconnect/cancel, multiple clients | P1 | Second machine or LAN + Caddy/nginx + certificate | 20–30 min | Yes if LAN is supported | READY |
+| MVQ-05 | Code signing / SmartScreen / Defender scan of Setup and executables | P2 | Signing certificate and clean Windows VM | 15 min | Recommended | PENDING |
+| MVQ-06 | Subjective output quality/Japanese generation on TinyLlama/Mistral, CPU and GPU, long prompt | P2 | Validated AMD machine + models | 15 min | Recommended | READY |
+| MVQ-07 | CI execution on a real runner (GitHub Actions or self-hosted) with artifacts and failed-test propagation | P1 | Remote repository/runner and push approval | 20–30 min | Yes | BLOCKED |
+| MVQ-08 | NVIDIA/Intel/ARM64/Linux GPU, real multi-GPU, P2P multi-PC | P3 | Unavailable hardware/network | — | No (1.x scope) | CANCELLED |
+
+## Details and fallback evidence
+
+### MVQ-01 — Clean Windows VM
+
+- **Why not automated:** The current machine has MinGW, Vulkan drivers, cached
+  models, and existing user settings. A clean VM detects missing redistributables,
+  first-run issues, SmartScreen, and user-data/update behavior.
+- **Automatic fallback already done:** RC.5 Setup silently installed to a
+  Japanese/space-containing path, ran with restricted PATH, passed
+  `verify-offline.ps1`, loaded a Japanese-named model through the installed CLI
+  and server, linked the SDK, and uninstalled completely.
+- **Impact if skipped:** Unknown clean-machine deployment failure.
+- **Checklist:** install both default and custom Unicode path; launch Hub; import
+  a model; generate once on CPU and once on Vulkan; run `nexus --version`,
+  `nexus runtime selftest`, `nexus server --version`; start API server and call
+  `/health`; install over the previous version; uninstall; verify models and
+  settings under `%LOCALAPPDATA%\NEXUS` are retained unless intentionally deleted.
+
+### MVQ-02 — Windows sanitizers
+
+- **Why not automated:** MinGW compiler-rt in this environment lacks ASAN/UBSAN
+  runtimes. Linux CPU ASAN/UBSAN and Valgrind pass, but Windows-specific Win32,
+  Winsock, Hub, and installer paths are not covered.
+- **Automatic fallback already done:** Linux ASAN+UBSAN (163 PASS), Valgrind
+  (0 errors), libFuzzer JSON/GGUF, compiler warnings-as-errors, Cppcheck.
+- **Impact if skipped:** A Windows-only use-after-free/buffer error could remain.
+- **Checklist:** build engine/CLI/server with sanitizers, run the gtest suite and
+  a short Hub/API smoke test; report exact PASS/SKIP and sanitizer output.
+
+### MVQ-03 — Hub visual/DPI/accessibility
+
+- **Why not automated:** `HubUiTest` verifies window/control presence and
+  History/Chat navigation only; it cannot judge clipping, contrast, focus order,
+  or Markdown readability.
+- **Automatic fallback already done:** Hub build, startup, RichEdit availability,
+  History tab navigation, control presence, model import/delete paths, and
+  headless API tests.
+- **Impact if skipped:** Usability/DPI defects may remain despite functional
+  correctness.
+- **Checklist:** resize to minimum and maximized; switch tabs; open/delete a
+  conversation; generate Markdown with headings/bold/code; test copy/regenerate/
+  edit-last/code-copy; tab through controls; check 100/125/150/200% scaling.
+
+### MVQ-04 — TLS reverse proxy and LAN
+
+- **Why not automated:** Requires a second host/proxy/certificate trust chain and
+  real network buffering behavior.
+- **Automatic fallback already done:** loopback HTTP tests, API-key tests, rate
+  limit (429), worker queue (503), SSE, disconnect cancellation, request limits.
+- **Impact if skipped:** LAN deployment could fail TLS/SSE or expose plaintext.
+- **Checklist:** follow `docs/API_SERVER_SECURITY.md`; verify certificate chain,
+  `Authorization`, SSE without proxy buffering, 429/503, disconnect cancellation,
+  and that plaintext LAN without a key is refused.
+
+### MVQ-05 / MVQ-06 / MVQ-07
+
+- Code signing/SmartScreen and subjective output quality are recommended release
+  checks; automated output-reference tests already pass for supported models.
+- CI is implemented but not executed. Pushing the repository or configuring a
+  runner requires explicit user approval; no push has been performed.
+
+### MVQ-08 — Out of 1.0.0 scope
+
+ADR 0003 defines 1.0.0 as a single-PC local runner. NVIDIA/Intel/ARM64/Linux GPU,
+real multi-GPU execution, and P2P are 1.x extension candidates and must not be
+claimed as 1.0.0 features.

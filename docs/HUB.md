@@ -22,6 +22,8 @@ toolkit are required.
   prompt (it appends a new turn to the transcript).
 - `Edit Last` puts the last prompt back in the editor; `Copy Code` copies the
   contents of fenced code blocks from the last reply.
+- Keyboard: `Ctrl+Enter` sends from the prompt editor, `Escape` requests stop,
+  and standard Tab focus navigation remains available.
 - Basic Markdown styling is applied when generation completes: headings, bold
   spans, inline code, and fenced code blocks use RichEdit character formats.
   Raw Markdown markers remain in the saved transcript; this is not a full HTML
@@ -104,7 +106,9 @@ Hub passes the selected backend to `EngineOptions`:
   silently changing backend.
 
 Model files, conversations, benchmark history and settings are local. No
-telemetry is sent anywhere.
+telemetry is sent anywhere. The transcript does not render HTML or execute
+links; model output is treated as text and only basic RichEdit styling is
+applied.
 
 ## Known Hub limitations
 

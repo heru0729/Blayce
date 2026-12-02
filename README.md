@@ -19,7 +19,9 @@
 >
 > **未検証/未実装（RC理由）:** NVIDIA GPU / Intel GPU / ARM64、CUDA / HIP /
 > Intel GPU Backend、Multi-GPU実行、GPT-2 BPE系Tokenizer、Qwen2グラフ、
-> 3B/8B/14B実機検証、Markdownレンダリング、TLS、P2P分散推論。
+> 3B/8B/14B実機検証、TLS、P2P分散推論。
+> **1.0.0のスコープは単一PCローカルランナー**です（ADR 0003）。P2Pと実マルチGPUは
+> 1.xの拡張候補であり、1.0.0の機能として宣伝しません。
 > 詳細は [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) と
 > [`docs/RELEASE_READINESS_REPORT.md`](docs/RELEASE_READINESS_REPORT.md) を参照。
 
@@ -272,6 +274,9 @@ ctest --test-dir build --output-on-failure
 - [`docs/CLI_REFERENCE.md`](docs/CLI_REFERENCE.md) — CLI コマンドリファレンス
 - [`docs/SDK.md`](docs/SDK.md) — Runtime SDK / リンク方法
 - [`docs/FAQ.md`](docs/FAQ.md) — FAQ / トラブルシューティング
+- [`docs/QUICKSTART.md`](docs/QUICKSTART.md) — クイックスタート
+- [`docs/TESTING.md`](docs/TESTING.md) — テスト / ASAN / Valgrind / Fuzz
+- [`docs/MANUAL_VERIFICATION_QUEUE.md`](docs/MANUAL_VERIFICATION_QUEUE.md) — 手動検証キュー
 - [`docs/INSTALL.md`](docs/INSTALL.md) — インストーラー / アンインストール
 - [`docs/PHASE_4_REPORT.md`](docs/PHASE_4_REPORT.md) — Vulkan / GPU Transformer
 - [`docs/VULKAN_BACKEND.md`](docs/VULKAN_BACKEND.md) — GPU バックエンド設計

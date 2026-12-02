@@ -50,6 +50,7 @@ above is from direct gtest output and is the authoritative count.
 | Valgrind | engine/KV/quant + stories15M | 0 errors, 0 definite/indirect leaks |
 | libFuzzer JSON | 60 s | 3,348,308 runs, no crash |
 | libFuzzer GGUF | 60 s | 449,046 runs, no crash |
+| Cppcheck | engine/server, warning/performance/portability | no critical findings |
 
 The ASAN run uses `allocator_may_return_null=1` because
 `MemoryPoolTest.InvalidRequestsRejected` intentionally requests an invalid huge

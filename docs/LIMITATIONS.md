@@ -67,6 +67,8 @@ working in UI, CLI output, documentation, or release notes.
 - `--ram-budget-mib` enforces an estimate of weights + CPU KV + workspaces. It
   does not shrink the workspace or account for shared GPU memory.
 - There is no model sharding, paging, dynamic weight streaming or Multi-GPU.
+  ADR 0003 scopes 1.0.0 to a single PC; multi-GPU execution and P2P are 1.x
+  extension candidates, not 1.0.0 features.
 - Mistral-7B Q4_K_M is validated on CPU and full GPU. 3B/8B/14B and larger are
   not validated. A 7B F32 model still needs about 28 GB VRAM, so quantized
   weights or CPU/hybrid are required on 8 GB cards.

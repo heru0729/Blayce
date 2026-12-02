@@ -367,6 +367,41 @@ TEST(TinyLlamaGpuTest, PagedKvHandlesNearContextLimit)
     EXPECT_GT(engine->info().gpu_kv_page_reuses, 0U);
 }
 
+TEST(TinyLlamaGpuTest, VramBudgetFallsBackAndExplicitFails)
+{
+    if (!vulkan_available()) {
+        GTEST_SKIP() << "Vulkan device unavailable";
+        return;
+    }
+    const auto dir = tinyllama_dir();
+    if (dir.empty()) {
+        GTEST_SKIP() << "NEXUS_TEST_TINYLLAMA_DIR is not set";
+    }
+    const auto model = dir / "tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf";
+    if (!std::filesystem::exists(model)) {
+        GTEST_SKIP() << "Q4_K_M TinyLlama test model is unavailable";
+    }
+    EngineOptions options;
+    options.threads = 4;
+    options.context_length = 512;
+    options.backend = BackendPreference::automatic;
+    options.memory_budget.vram_bytes = 10ULL * 1024 * 1024;
+    auto automatic = Engine::load(model, options);
+    EXPECT_EQ(automatic->info().gpu_layers, 0U);
+    EXPECT_EQ(automatic->info().gpu_reserved_bytes, 0U);
+    EXPECT_NE(automatic->info().backend_name.find("CPU"), std::string::npos);
+
+    options.backend = BackendPreference::vulkan;
+    try {
+        (void)Engine::load(model, options);
+        FAIL() << "explicit Vulkan should fail with a 10 MiB budget";
+    } catch (const Error& error) {
+        EXPECT_EQ(error.code(), ErrorCode::out_of_range);
+        EXPECT_NE(std::string(error.what()).find("VRAM budget"),
+                  std::string::npos);
+    }
+}
+
 TEST(TinyLlamaGpuTest, GreedySamplingMatchesCpuTokenStream)
 {
     if (!vulkan_available()) {

@@ -402,6 +402,17 @@ void format_markdown(HWND control)
     SendMessageW(control, EM_SETCHARFORMAT, SCF_SELECTION,
                  reinterpret_cast<LPARAM>(&code));
     set_transcript_base_format(control);
+    CHARFORMAT2W base{};
+    base.cbSize = sizeof(base);
+    base.dwMask = CFM_COLOR | CFM_FACE | CFM_SIZE;
+    base.crTextColor = kColorText;
+    base.yHeight = 210;
+    wcsncpy(base.szFaceName, L"Segoe UI",
+            std::size(base.szFaceName) - 1);
+    SendMessageW(control, EM_SETSEL, static_cast<WPARAM>(text.size()),
+                 static_cast<LPARAM>(text.size()));
+    SendMessageW(control, EM_SETCHARFORMAT, SCF_SELECTION,
+                 reinterpret_cast<LPARAM>(&base));
     SendMessageW(control, WM_SETREDRAW, TRUE, 0);
     InvalidateRect(control, nullptr, TRUE);
     SendMessageW(control, EM_SETSEL, static_cast<WPARAM>(text.size()),
@@ -849,6 +860,29 @@ private:
         create_history_controls();
     }
 
+    static LRESULT CALLBACK prompt_subclass(HWND window, UINT message,
+                                             WPARAM wparam, LPARAM lparam,
+                                             UINT_PTR subclass_id,
+                                             DWORD_PTR reference)
+    {
+        (void)subclass_id;
+        auto* app = reinterpret_cast<HubApp*>(reference);
+        if (message == WM_KEYDOWN && app != nullptr) {
+            if (wparam == VK_RETURN &&
+                (GetKeyState(VK_CONTROL) & 0x8000) != 0) {
+                PostMessageW(app->hwnd_, WM_COMMAND,
+                             MAKEWPARAM(id_chat_send, BN_CLICKED), 0);
+                return 0;
+            }
+            if (wparam == VK_ESCAPE) {
+                PostMessageW(app->hwnd_, WM_COMMAND,
+                             MAKEWPARAM(id_chat_stop, BN_CLICKED), 0);
+                return 0;
+            }
+        }
+        return DefSubclassProc(window, message, wparam, lparam);
+    }
+
     void create_chat_controls()
     {
         constexpr int page = tab_chat;
@@ -927,6 +961,8 @@ private:
             page, L"EDIT", L"Once upon a time",
             ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL,
             id_chat_prompt, WS_EX_CLIENTEDGE);
+        SetWindowSubclass(chat_prompt_, prompt_subclass, 1,
+                          reinterpret_cast<DWORD_PTR>(this));
         chat_send_ = make_control(page, L"BUTTON", L"Send",
                                   BS_DEFPUSHBUTTON, id_chat_send);
         chat_stop_ = make_control(page, L"BUTTON", L"Stop", BS_PUSHBUTTON,
@@ -1500,6 +1536,11 @@ private:
         }
         SendMessageW(history_list_, WM_SETREDRAW, TRUE, 0);
         InvalidateRect(history_list_, nullptr, TRUE);
+        if (!history_files_.empty()) {
+            ListView_SetItemState(history_list_, 0,
+                                  LVIS_SELECTED | LVIS_FOCUSED,
+                                  LVIS_SELECTED | LVIS_FOCUSED);
+        }
         set_window_text(history_status_,
                         std::to_wstring(history_files_.size()) +
                             L" conversation(s)");

@@ -52,6 +52,7 @@ the GGUF fuzz smoke were run separately with TinyLlama Q4_K_M and passed. See
 | Valgrind (engine/KV/quant + stories15M) | 0 errors, no definite/indirect leaks |
 | libFuzzer JSON, 60 s | 3,348,308 executions, no crash |
 | libFuzzer GGUF, 60 s | 449,046 executions, no crash |
+| Cppcheck static analysis | No critical findings; minor style/performance suggestions |
 | Windows ASAN/UBSAN | BLOCKED — MinGW compiler-rt lacks runtimes |
 | GitHub Actions | NOT RUN — no runner configured |
 
