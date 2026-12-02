@@ -19,13 +19,13 @@ jobs:
             mingw-w64-x86_64-ninja
       - name: Configure CPU-only
         shell: msys2 {0}
-        run: cmake -S . -B build-ci-cpu -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_ENABLE_VULKAN=OFF -DNEXUS_BUILD_HUB=OFF -DNEXUS_BUILD_SERVER=OFF
+        run: cmake -S . -B build-ci-cpu -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_ENABLE_VULKAN=OFF -DNEXUS_BUILD_HUB=OFF -DNEXUS_BUILD_SERVER=ON
       - name: Build CPU-only
         shell: msys2 {0}
         run: cmake --build build-ci-cpu
       - name: Test CPU-only
         shell: msys2 {0}
-        run: ./build-ci-cpu/tests/nexus_runtime_tests.exe --gtest_brief=1 | tee gtest-cpu.txt
+        run: set -o pipefail; ./build-ci-cpu/tests/nexus_runtime_tests.exe --gtest_brief=1 | tee gtest-cpu.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -46,13 +46,13 @@ jobs:
             mingw-w64-x86_64-ninja
       - name: Configure Vulkan build
         shell: msys2 {0}
-        run: cmake -S . -B build-ci-vulkan -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_ENABLE_VULKAN=ON -DNEXUS_BUILD_HUB=OFF
+        run: cmake -S . -B build-ci-vulkan -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_ENABLE_VULKAN=ON -DNEXUS_BUILD_HUB=OFF -DNEXUS_BUILD_SERVER=ON
       - name: Build Vulkan
         shell: msys2 {0}
         run: cmake --build build-ci-vulkan
       - name: Test Vulkan (GPU tests may skip without a device)
         shell: msys2 {0}
-        run: ./build-ci-vulkan/tests/nexus_runtime_tests.exe --gtest_brief=1 | tee gtest-vulkan.txt
+        run: set -o pipefail; ./build-ci-vulkan/tests/nexus_runtime_tests.exe --gtest_brief=1 | tee gtest-vulkan.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -70,7 +70,7 @@ jobs:
       - name: Build
         run: cmake --build build-ci-linux
       - name: Test
-        run: ./build-ci-linux/tests/nexus_runtime_tests --gtest_brief=1 | tee gtest-linux.txt
+        run: set -o pipefail; ./build-ci-linux/tests/nexus_runtime_tests --gtest_brief=1 | tee gtest-linux.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -98,11 +98,40 @@ jobs:
         run: cmake --build build-ci-asan
       - name: Test with sanitizers
         env:
-          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1:allocator_may_return_null=1
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
-        run: ./build-ci-asan/tests/nexus_runtime_tests --gtest_brief=1 | tee gtest-asan.txt
+        run: set -o pipefail; ./build-ci-asan/tests/nexus_runtime_tests --gtest_brief=1 | tee gtest-asan.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: gtest-asan
           path: gtest-asan.txt
+
+  linux-fuzz-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Clang and build tools
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build
+      - name: Configure fuzzers
+        run: >
+          cmake -S . -B build-ci-fuzz -G Ninja
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DNEXUS_ENABLE_VULKAN=OFF
+          -DNEXUS_BUILD_HUB=OFF
+          -DNEXUS_BUILD_SERVER=OFF
+          -DNEXUS_BUILD_CLI=OFF
+          -DNEXUS_BUILD_TESTS=OFF
+          -DNEXUS_BUILD_FUZZERS=ON
+          -DCMAKE_C_COMPILER=clang
+          -DCMAKE_CXX_COMPILER=clang++
+      - name: Build fuzzers
+        run: cmake --build build-ci-fuzz
+      - name: Fuzz JSON
+        env:
+          ASAN_OPTIONS: detect_leaks=0:allocator_may_return_null=1
+        run: ./build-ci-fuzz/fuzz/nexus_fuzz_json -runs=20000
+      - name: Fuzz GGUF
+        env:
+          ASAN_OPTIONS: detect_leaks=0:allocator_may_return_null=1
+        run: ./build-ci-fuzz/fuzz/nexus_fuzz_gguf -runs=20000

@@ -1,8 +1,8 @@
 # NEXUS API Server
 
-The development branch adds `nexus-server`, a local HTTP API process that links
-the NEXUS Runtime directly. It does not use a central service and does not wrap
-an external inference engine.
+`nexus-server` is a local HTTP API process that links the NEXUS Runtime
+directly. It does not use a central service and does not wrap an external
+inference engine.
 
 ## Build
 
@@ -24,7 +24,9 @@ The executable is `build/server/nexus-server.exe`.
 ```
 
 - Default host is `127.0.0.1`.
-- LAN bind is refused without `--api-key` unless `--allow-insecure-lan` is
+- Prefer `--api-key-file PATH` or `NEXUS_API_KEY` over `--api-key` so the secret
+  does not appear in shell history or process listings.
+- LAN bind is refused without a key unless `--allow-insecure-lan` is
   explicitly passed. That flag is intended only for trusted test networks.
 - The server loads one model at startup. There is no model hot-swap yet.
 
@@ -73,6 +75,9 @@ curl.exe -N http://127.0.0.1:8080/v1/completions `
   (`--workers`, `--max-queue`). Excess connections receive HTTP 503.
 - Generation is serialized by the Engine; health/models/node requests can be
   served concurrently. No multi-generation parallelism or TLS.
+
+Security guidance, API-key file usage, and TLS reverse-proxy examples are in
+[`docs/API_SERVER_SECURITY.md`](API_SERVER_SECURITY.md).
 - No TLS, rate limiting, or per-user authentication.
 
 This is a local-first API foundation, not a production internet-facing service.

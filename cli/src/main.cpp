@@ -37,10 +37,6 @@
 #include <shellapi.h>
 #endif
 
-#ifndef NEXUS_VERSION_STRING
-#define NEXUS_VERSION_STRING "1.1.0-dev"
-#endif
-
 namespace fs = std::filesystem;
 using namespace nexus::runtime;
 
@@ -66,7 +62,7 @@ std::string narrow_utf8(std::wstring_view text)
 }
 #endif
 
-constexpr std::string_view kCliVersion = NEXUS_VERSION_STRING;
+constexpr std::string_view kCliVersion = nexus::runtime::kVersionString;
 
 std::string human_bytes(std::uint64_t bytes)
 {
@@ -122,7 +118,7 @@ fs::path default_models_directory()
 int print_usage()
 {
     std::cout
-        << "NEXUS " << kCliVersion << " - local LLM platform (foundation build)\n\n"
+        << "NEXUS " << kCliVersion << " - local LLM platform\n\n"
         << "Usage: nexus <command> [options]\n\n"
         << "Commands:\n"
         << "  info                         Alias for runtime info + backend list\n"
@@ -159,10 +155,10 @@ int print_usage()
         << "  --help                       Show this help\n\n"
         << "Implemented now: Runtime core, CPU tensor ops, GGUF inspection, F32 and\n"
         << "Q8_0/Q4_0/Q4_1/Q5_0/Q5_1/Q4_K/Q5_K/Q6_K Llama inference, streaming,\n"
-        << "tokenizer, sampling, KV cache, a single-run CLI benchmark and a Vulkan\n"
-        << "compute self-test and full-GPU/hybrid Llama inference. NEXUS Hub is\n"
-        << "built as a separate GUI target. Not implemented in the CLI: chat\n"
-        << "templates, model downloads, and the Benchmark Center UI.\n\n"
+        << "tokenizer, chat templates, sampling, paged KV cache, a single-run CLI\n"
+        << "benchmark, Vulkan compute self-test, and full-GPU/hybrid inference.\n"
+        << "API Server is the separate nexus-server executable. Not in the CLI:\n"
+        << "model downloads and the Hub Benchmark Center UI.\n\n"
         << "Models directory: " << default_models_directory().string() << '\n';
     return 0;
 }

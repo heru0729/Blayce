@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(NEXUS
-    VERSION 1.1.0
+    VERSION 1.0.0
     DESCRIPTION "NEXUS local LLM platform: Hub + independent Runtime"
     LANGUAGES C CXX)
 
@@ -15,6 +15,7 @@ option(NEXUS_BUILD_CLI "Build the nexus command line tool" ON)
 option(NEXUS_BUILD_HUB "Build the NEXUS Hub GUI (Windows only)" ON)
 option(NEXUS_BUILD_SERVER "Build the local HTTP API server (Windows only)" ON)
 option(NEXUS_ENABLE_VULKAN "Build the Vulkan backend when headers and volk are available" ON)
+option(NEXUS_BUILD_FUZZERS "Build Clang/libFuzzer harnesses" OFF)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
@@ -69,4 +70,8 @@ endif()
 
 if(NEXUS_BUILD_HUB AND WIN32)
     add_subdirectory(hub)
+endif()
+
+if(NEXUS_BUILD_FUZZERS)
+    add_subdirectory(fuzz)
 endif()

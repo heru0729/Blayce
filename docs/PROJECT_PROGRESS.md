@@ -1,7 +1,7 @@
 # NEXUS Project Progress
 
 Last updated: 2026-12-02
-Version: 1.1.0-dev (development branch; RC.4 baseline preserved)
+Version: 1.0.0-rc.5 (development branch; RC.4 baseline preserved)
 Release status: **Release Candidate** (not official 1.0.0; unvalidated vendors
 remain).
 
@@ -22,16 +22,20 @@ cross-vendor claim is made.
 | 16 Performance/Memory | PARTIAL | paged/trimmed Vulkan KV + accounting + process-wide GPU reservation + VRAM/RAM budgets; no multi-hour soak |
 | 17 Cross-platform/Model | PARTIAL | richer Vulkan capabilities; Windows x64 only validated; no GPT-2/Qwen/Gemma |
 | 18 Security/QA/Maintainability | PARTIAL | API server hardening, fuzz smoke, CI workflow; **no ASAN/Valgrind, CI not run** |
-| 19 Hub UI/UX | PARTIAL | dark theme + sidebar + generation + copy/regenerate; no Markdown/component library/edit automation |
+| 19 Hub UI/UX | PARTIAL | dark theme + sidebar + generation + copy/regenerate/edit-last/code-copy; no Markdown/component library/edit automation |
 | 20 Distributed | PARTIAL | local API server + SSE streaming + `/v1/node`; **no P2P discovery/auth/scheduler** |
-| 21 Product Integration | PARTIAL | server built/tested; `NEXUS-1.1.0-dev` Setup/SDK produced and smoke-tested |
+| 21 Product Integration | PARTIAL | server built/tested; `NEXUS-1.0.0-rc.5` Setup/SDK produced and smoke-tested |
 
 New components:
 - `nexus-server` (`server/`): loopback HTTP API, `/health`, `/v1/models`,
-  `/v1/node`, `/v1/completions`, `/v1/chat/completions`.
+  `/v1/node`, `/v1/completions`, `/v1/chat/completions`, SSE streaming, and a
+  bounded worker pool.
 - `multi_gpu.h/.cpp`: placement simulation, explicitly not executable.
 - `nexus gpu plan`, `runtime memory`, richer `gpu info`.
-- Hub dark theme/sidebar in `hub/src/main.cpp`.
+- Hub dark theme/sidebar, copy/regenerate/edit-last/code-copy in
+  `hub/src/main.cpp`.
+- `path_from_utf8` / `path_to_utf8` for Windows Unicode paths.
+- Linux CPU build and Clang/libFuzzer harnesses (`fuzz/`).
 
 Actual gtest counts on this branch:
 - Windows Vulkan + Hub + Server: 188 passed, 12 skipped (200 total).
@@ -124,23 +128,26 @@ Mistral-7B-Instruct-v0.3 Q4_K_M (Apache-2.0, 4.37 GB):
 
 ## Tests and builds
 
-- Vulkan build: **200 gtest tests, 188 passed, 12 skipped** (full run without
-  `NEXUS_TEST_MODEL`; API/server 5/5 and fuzz ran separately with TinyLlama).
-- CPU-only build: **197 tests, 172 passed, 25 skipped**.
+- Vulkan build: **206 tests, 203 PASS, 3 SKIP** (11 model-dependent skips were
+  re-run separately with TinyLlama Q4_K_M; the 3 remaining reference fixtures
+  expect Mistral v0.2).
+- CPU-only build: **203 tests, 175 PASS, 28 SKIP**.
+- Linux CPU: 187 tests, 163 PASS, 24 SKIP.
 - Added: batched-prefill parity, Flash Attention, paged/trimmed KV,
-  exception tests, process-wide reservation, SSE streaming, GPU sampler parity,
-  RC.4 regression coverage.
+  exception tests, process-wide reservation, SSE streaming, API queue
+  backpressure, UTF-8 paths, GPU sampler parity, RC.4 regression coverage.
 
 ## RC artifact
 
 ```text
-dist\NEXUS-1.0.0-rc.4-Setup.exe
-dist\NEXUS-1.0.0-rc.4-SDK.zip
-SHA-256: recorded in dist\SHA256SUMS.txt
-release\rc2\  (RC.2 Setup/SDK preserved unchanged)
+release\rc5\NEXUS-1.0.0-rc.5-Setup.exe
+release\rc5\NEXUS-1.0.0-rc.5-SDK.zip
+release\rc5\SHA256SUMS.txt
+release\rc4\  (RC.4 Setup/SDK preserved unchanged)
 ```
 
-Installer silently installed/uninstalled; offline verification passed.
+RC.5 installer/offline/uninstall verification results and hashes are recorded in
+`docs/RELEASE_READINESS_REPORT.md` and `release/rc5/SHA256SUMS.txt`.
 
 ## Backend status
 

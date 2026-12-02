@@ -6,6 +6,10 @@
 #else
 #include <sys/resource.h>
 #include <unistd.h>
+
+#include <fstream>
+#include <sstream>
+#include <string>
 #endif
 
 namespace nexus::runtime {
@@ -65,6 +69,37 @@ ProcessMemoryInfo query_process_memory() noexcept
         info.private_bytes = counters.PrivateUsage;
         info.commit_bytes = counters.PagefileUsage;
         info.page_fault_count = counters.PageFaultCount;
+    }
+#else
+    const long page_bytes = sysconf(_SC_PAGE_SIZE);
+    if (page_bytes > 0) {
+        std::ifstream statm("/proc/self/statm");
+        std::uint64_t total_pages = 0;
+        std::uint64_t resident_pages = 0;
+        if (statm >> total_pages >> resident_pages) {
+            info.working_set_bytes =
+                resident_pages * static_cast<std::uint64_t>(page_bytes);
+            info.private_bytes = info.working_set_bytes;
+        }
+    }
+    std::ifstream status("/proc/self/status");
+    std::string line;
+    while (std::getline(status, line)) {
+        std::istringstream stream(line);
+        std::string key;
+        std::uint64_t value = 0;
+        std::string unit;
+        stream >> key >> value >> unit;
+        if (key == "VmHWM:") {
+            info.peak_working_set_bytes = value * 1024;
+        } else if (key == "VmSize:") {
+            info.commit_bytes = value * 1024;
+        }
+    }
+    struct rusage usage{};
+    if (getrusage(RUSAGE_SELF, &usage) == 0) {
+        info.page_fault_count = static_cast<std::uint64_t>(usage.ru_minflt) +
+                                static_cast<std::uint64_t>(usage.ru_majflt);
     }
 #endif
     return info;

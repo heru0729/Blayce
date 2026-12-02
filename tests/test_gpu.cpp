@@ -316,6 +316,57 @@ TEST(TinyLlamaGpuTest, PagedKvGrowsAndMatchesFlatOnVulkan)
     EXPECT_GT(paged->info().gpu_kv_page_reuses, 0U);
 }
 
+TEST(TinyLlamaGpuTest, PagedKvHandlesNearContextLimit)
+{
+    if (!vulkan_available()) {
+        GTEST_SKIP() << "Vulkan device unavailable";
+        return;
+    }
+    const auto dir = tinyllama_dir();
+    if (dir.empty()) {
+        GTEST_SKIP() << "NEXUS_TEST_TINYLLAMA_DIR is not set";
+    }
+    const auto model = dir / "tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf";
+    if (!std::filesystem::exists(model)) {
+        GTEST_SKIP() << "Q4_K_M TinyLlama test model is unavailable";
+    }
+
+    EngineOptions options;
+    options.threads = 8;
+    options.context_length = 512;
+    options.backend = BackendPreference::vulkan;
+    options.gpu_kv_paging = true;
+    options.gpu_kv_page_size = 16;
+    options.gpu_kv_trim_after_generation = true;
+    auto engine = Engine::load(model, options);
+
+    std::string prompt;
+    for (int i = 0; i < 30; ++i) {
+        prompt += "The quick brown fox jumps over the lazy dog. ";
+    }
+    GenerationConfig config;
+    config.max_new_tokens = 2;
+    config.sampling.temperature = 0.0F;
+    config.sampling.top_k = 0;
+    config.sampling.top_p = 1.0F;
+    config.sampling.repetition_penalty = 1.0F;
+    config.sampling.repetition_last_n = 0;
+    const auto result = engine->generate(prompt, config);
+    ASSERT_GT(result.stats.prompt_tokens, 250U);
+    ASSERT_LE(result.stats.prompt_tokens + result.stats.generated_tokens,
+              512U);
+    const auto& info = engine->info();
+    EXPECT_EQ(info.gpu_kv_pages_allocated,
+              std::max<std::uint32_t>(4U, info.gpu_kv_pages_used));
+    EXPECT_GE(info.gpu_kv_pages_used, 16U);
+
+    const auto allocated = info.gpu_kv_pages_allocated;
+    const auto second = engine->generate(prompt, config);
+    EXPECT_EQ(second.token_ids, result.token_ids);
+    EXPECT_EQ(engine->info().gpu_kv_pages_allocated, allocated);
+    EXPECT_GT(engine->info().gpu_kv_page_reuses, 0U);
+}
+
 TEST(TinyLlamaGpuTest, GreedySamplingMatchesCpuTokenStream)
 {
     if (!vulkan_available()) {

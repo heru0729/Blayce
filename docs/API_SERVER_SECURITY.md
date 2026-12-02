@@ -1,0 +1,89 @@
+# NEXUS API Server Security Guide
+
+NEXUS API Server is a local-first HTTP service. It is **not** a hardened
+internet-facing gateway. Keep the default loopback bind unless you have added a
+TLS reverse proxy and a network access policy.
+
+## Defaults
+
+- Bind address: `127.0.0.1`.
+- Port: `8080`.
+- `/health` is open; all other routes require a bearer key when configured.
+- LAN bind without a key is refused unless `--allow-insecure-lan` is passed.
+- Request body limit: 1 MiB. Header limit: 64 KiB.
+- Bounded worker pool: `--workers` (default 4) and `--max-queue` (default 16),
+  plus `HTTP 503` when the pool is full.
+- Generation is serialized by the Engine. SSE clients can disconnect; a failed
+  send cancels the active generation.
+
+## API key
+
+Prefer a key file or the environment to putting the secret in shell history:
+
+```powershell
+# Key file: one line, no quotes
+Set-Content -Path "$env:LOCALAPPDATA\NEXUS\api-key.txt" -Value "change-me"
+nexus-server --model .\model.gguf --api-key-file "$env:LOCALAPPDATA\NEXUS\api-key.txt"
+```
+
+`--api-key TOKEN` is supported but appears in process listings and shell
+history. The server does not log the key or the Authorization header. Use a
+long random value. Rotate it if it is copied into logs, screenshots, or chat.
+
+```powershell
+$headers = @{ Authorization = "Bearer $env:NEXUS_API_KEY" }
+Invoke-RestMethod http://127.0.0.1:8080/health
+```
+
+## TLS
+
+Built-in TLS is **not implemented**. Plain HTTP is only acceptable on loopback.
+For LAN or remote access, place NEXUS behind a TLS-terminating reverse proxy on
+the same machine and bind NEXUS to `127.0.0.1`.
+
+Example Caddy configuration (not bundled with NEXUS):
+
+```caddyfile
+nexus.example.internal {
+    reverse_proxy 127.0.0.1:8080
+    tls internal
+}
+```
+
+Example nginx fragment:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name nexus.example.internal;
+    ssl_certificate     /etc/ssl/nexus/fullchain.pem;
+    ssl_certificate_key /etc/ssl/nexus/privkey.pem;
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_read_timeout 300s;
+        proxy_buffering off;   # required for SSE
+    }
+}
+```
+
+Validate the certificate chain, keep the private key outside the repository,
+and do not disable verification in clients. The reverse proxy must preserve
+`Authorization` and must not cache `/v1/*` responses.
+
+## LAN exposure
+
+```powershell
+# Only on a trusted network, with a key.
+nexus-server --model .\model.gguf --host 0.0.0.0 --api-key-file .\api-key.txt
+```
+
+The server prints a plaintext-HTTP warning when bound beyond loopback. That
+warning means the API key is visible to anyone who can observe the network.
+
+## Known gaps
+
+- No built-in TLS, rate limiting, per-user accounts, or CORS policy.
+- API key is a pre-shared secret.
+- No external security audit or code signing.
+- Windows sanitizer builds are unavailable; Linux CPU ASAN/UBSAN/Valgrind runs
+  are recorded in `docs/RELEASE_READINESS_REPORT.md`.

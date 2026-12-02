@@ -137,6 +137,8 @@ enum ControlId : int {
     id_nav_toggle = 162,
     id_chat_copy = 163,
     id_chat_regenerate = 164,
+    id_chat_edit = 165,
+    id_chat_copy_code = 166,
 };
 
 std::wstring widen(const std::string& value)
@@ -175,8 +177,7 @@ std::string narrow(const std::wstring& value)
 }
 
 bool copy_text_to_clipboard(HWND owner, const std::wstring& text)
-{
-    if (text.empty() || !OpenClipboard(owner)) {
+{    if (text.empty() || !OpenClipboard(owner)) {
         return false;
     }
     EmptyClipboard();
@@ -201,6 +202,34 @@ bool copy_text_to_clipboard(HWND owner, const std::wstring& text)
     }
     CloseClipboard();
     return true;
+}
+
+std::wstring extract_fenced_code(const std::wstring& text)
+{
+    std::wstring result;
+    std::size_t position = 0;
+    while (true) {
+        const std::size_t open = text.find(L"```", position);
+        if (open == std::wstring::npos) {
+            break;
+        }
+        std::size_t code = open + 3;
+        const std::size_t line_end = text.find(L'\n', code);
+        if (line_end == std::wstring::npos) {
+            break;
+        }
+        code = line_end + 1;
+        const std::size_t close = text.find(L"```", code);
+        if (close == std::wstring::npos) {
+            break;
+        }
+        if (!result.empty()) {
+            result += L"\r\n\r\n";
+        }
+        result.append(text, code, close - code);
+        position = close + 3;
+    }
+    return result;
 }
 
 std::wstring format_bytes(std::uint64_t bytes)
@@ -725,12 +754,18 @@ private:
                                   BS_PUSHBUTTON, id_chat_copy);
         chat_regenerate_ = make_control(page, L"BUTTON", L"Regenerate",
                                         BS_PUSHBUTTON, id_chat_regenerate);
+        chat_edit_ = make_control(page, L"BUTTON", L"Edit Last",
+                                  BS_PUSHBUTTON, id_chat_edit);
+        chat_copy_code_ = make_control(page, L"BUTTON", L"Copy Code",
+                                       BS_PUSHBUTTON, id_chat_copy_code);
         chat_status_ = make_control(page, L"STATIC", L"No model loaded",
                                     SS_LEFT, id_chat_status);
         EnableWindow(chat_send_, FALSE);
         EnableWindow(chat_stop_, FALSE);
         EnableWindow(chat_copy_, FALSE);
         EnableWindow(chat_regenerate_, FALSE);
+        EnableWindow(chat_edit_, FALSE);
+        EnableWindow(chat_copy_code_, FALSE);
     }
 
     void create_model_controls()
@@ -981,9 +1016,12 @@ private:
         MoveWindow(chat_stop_, x + width - 255, top, 70, 28, TRUE);
         MoveWindow(chat_clear_, x + width - 180, top, 80, 28, TRUE);
         MoveWindow(chat_save_, x + width - 95, top, 90, 28, TRUE);
-        MoveWindow(chat_copy_, x + width - 340, top + 34, 90, 26, TRUE);
-        MoveWindow(chat_regenerate_, x + width - 245, top + 34, 100, 26, TRUE);
-        MoveWindow(chat_status_, x + width - 140, top + 34, 130, 42, TRUE);
+        MoveWindow(chat_copy_, x + width - 410, top + 34, 70, 26, TRUE);
+        MoveWindow(chat_regenerate_, x + width - 335, top + 34, 85, 26, TRUE);
+        MoveWindow(chat_edit_, x + width - 245, top + 34, 70, 26, TRUE);
+        MoveWindow(chat_copy_code_, x + width - 170, top + 34, 75, 26, TRUE);
+        MoveWindow(chat_status_, x, top + 34, std::max(120, width - 420), 42,
+                   TRUE);
     }
     void layout_models(int x, int y, int width, int height)
     {
@@ -1299,6 +1337,9 @@ private:
         EnableWindow(chat_copy_, !busy && !last_reply_.empty());
         EnableWindow(chat_regenerate_,
                      !busy && engine_ != nullptr && !last_prompt_.empty());
+        EnableWindow(chat_edit_,
+                     !busy && engine_ != nullptr && !last_prompt_.empty());
+        EnableWindow(chat_copy_code_, !busy && !last_reply_.empty());
     }
 
     void join_worker()
@@ -2083,6 +2124,26 @@ private:
                     set_window_text(chat_prompt_, last_prompt_);
                     start_generation();
                     return 0;
+                case id_chat_edit:
+                    if (chat_busy_ || last_prompt_.empty()) {
+                        return 0;
+                    }
+                    set_window_text(chat_prompt_, last_prompt_);
+                    SetFocus(chat_prompt_);
+                    set_window_text(chat_status_, L"Editing last prompt");
+                    return 0;
+                case id_chat_copy_code: {
+                    const std::wstring code_text =
+                        extract_fenced_code(last_reply_);
+                    if (code_text.empty()) {
+                        set_window_text(chat_status_, L"No code block found");
+                    } else if (copy_text_to_clipboard(hwnd_, code_text)) {
+                        set_window_text(chat_status_, L"Code copied");
+                    } else {
+                        set_window_text(chat_status_, L"Copy failed");
+                    }
+                    return 0;
+                }
                 case id_models_refresh:
                     refresh_models();
                     return 0;
@@ -2291,6 +2352,8 @@ private:
     HWND chat_save_ = nullptr;
     HWND chat_copy_ = nullptr;
     HWND chat_regenerate_ = nullptr;
+    HWND chat_edit_ = nullptr;
+    HWND chat_copy_code_ = nullptr;
     std::wstring last_prompt_;
     std::wstring last_reply_;
     HWND chat_label_model_ = nullptr;

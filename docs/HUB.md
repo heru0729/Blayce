@@ -1,6 +1,6 @@
 # NEXUS Hub
 
-NEXUS Hub is the native Windows desktop application for NEXUS 1.1.0-dev. It links
+NEXUS Hub is the native Windows desktop application for NEXUS 1.0.0-rc.5. It links
 `nexus_runtime` directly. No localhost inference server and no external GUI
 toolkit are required.
 
@@ -20,6 +20,8 @@ toolkit are required.
   `%LOCALAPPDATA%\NEXUS\conversations\<timestamp>.txt`.
 - `Copy Reply` copies the last generated reply; `Regenerate` re-runs the last
   prompt (it appends a new turn to the transcript).
+- `Edit Last` puts the last prompt back in the editor; `Copy Code` copies the
+  contents of fenced code blocks from the last reply.
 - The latest conversation is also written atomically to `last-chat.txt`.
 
 ### Models
@@ -100,7 +102,8 @@ telemetry is sent anywhere.
 
 ## Known Hub limitations
 
-- No Markdown/code-block rendering or message edit yet.
+- No Markdown/code-block rendering yet; code can be copied from fenced blocks
+  with `Copy Code`. Message edit is limited to loading the last prompt.
 - One conversation at a time in the UI. Files from previous saves are kept.
 - No conversation browser/delete UI yet; use the conversations directory.
 - No theme switcher.

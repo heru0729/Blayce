@@ -8,7 +8,9 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <thread>
@@ -73,6 +75,7 @@ int server_main(int argc, char** argv)
         std::string host = "127.0.0.1";
         std::uint16_t port = 8080;
         std::string api_key;
+        std::string api_key_file;
         bool allow_insecure_lan = false;
         std::size_t config_workers = 4;
         std::size_t config_max_queue = 16;
@@ -92,6 +95,8 @@ int server_main(int argc, char** argv)
                     std::stoul(require_value(argc, argv, i, option)));
             } else if (option == "--api-key") {
                 api_key = require_value(argc, argv, i, option);
+            } else if (option == "--api-key-file") {
+                api_key_file = require_value(argc, argv, i, option);
             } else if (option == "--allow-insecure-lan") {
                 allow_insecure_lan = true;
             } else if (option == "--context") {
@@ -137,6 +142,7 @@ int server_main(int argc, char** argv)
                     << "  --host ADDR              default 127.0.0.1\n"
                     << "  --port N                 default 8080 (0 = ephemeral)\n"
                     << "  --api-key TOKEN          require Authorization: Bearer\n"
+                    << "  --api-key-file PATH      read the API key from a file\n"
                     << "  --allow-insecure-lan     allow LAN bind without a key\n"
                     << "  --context N              context length\n"
                     << "  --threads N              CPU threads\n"
@@ -156,6 +162,30 @@ int server_main(int argc, char** argv)
         if (model.empty()) {
             std::cerr << "nexus-server requires --model <file.gguf>\n";
             return 2;
+        }
+        if (!api_key_file.empty()) {
+            if (!api_key.empty()) {
+                throw std::runtime_error(
+                    "use either --api-key or --api-key-file, not both");
+            }
+            std::ifstream file(nexus::runtime::path_from_utf8(api_key_file));
+            if (!file) {
+                throw std::runtime_error("cannot open API key file");
+            }
+            std::getline(file, api_key);
+            while (!api_key.empty() &&
+                   (api_key.back() == '\r' || api_key.back() == '\n' ||
+                    api_key.back() == ' ' || api_key.back() == '\t')) {
+                api_key.pop_back();
+            }
+            if (api_key.empty()) {
+                throw std::runtime_error("API key file is empty");
+            }
+        } else if (api_key.empty()) {
+            const char* environment_key = std::getenv("NEXUS_API_KEY");
+            if (environment_key != nullptr) {
+                api_key = environment_key;
+            }
         }
 
         std::cout << "Loading model: " << model << '\n';
@@ -184,7 +214,8 @@ int server_main(int argc, char** argv)
         std::cout << "NEXUS API Server listening on http://" << host << ":"
                   << server.port() << '\n';
         if (host != "127.0.0.1" && host != "localhost") {
-            std::cout << "Warning: LAN bind active. "
+            std::cout << "Warning: plaintext HTTP is exposed beyond loopback. "
+                      << "Use a TLS reverse proxy for untrusted networks. "
                       << (api_key.empty() ? "No API key is configured."
                                           : "API key required.")
                       << '\n';

@@ -118,8 +118,13 @@ One Engine, paged KV, trim after generation, greedy 16 tokens per iteration:
 No monotonic growth was observed; RSS decreased slightly after mmap/allocator
 warm-up. A repeated long-prompt run (Mistral, 1025 prompt tokens, 3 iterations)
 kept 9/9 pages, 288 MiB GPU KV, 16 allocations and 18 reuses total, with stable
-RSS and GPU allocation. These are ten-minute-scale soaks, not multi-hour leak
-proofs.
+RSS and GPU allocation.
+
+A 30-minute mixed Vulkan soak (15 min TinyLlama context 512 + 15 min Mistral
+context 4096, 32/16 new tokens, trim after each generation, a cancelled request
+every 200 iterations) completed with 3856 + 1113 generations, 0 errors, 24
+cancellations, KV at 1/4 pages, and stable RSS (TinyLlama 752.0 MiB, Mistral
+4287.6 MiB). These are not multi-hour leak proofs.
 
 ## GPU and RAM budgets
 

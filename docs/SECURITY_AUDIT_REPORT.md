@@ -8,15 +8,18 @@ memory diagnostics, Hub theme/sidebar).
 
 | Tool | Status |
 |---|---|
-| ASAN | **NOT AVAILABLE** — MinGW-w64 GCC has no `libasan`; CMake link fails with `cannot find -lasan` |
-| UBSAN | **NOT AVAILABLE** — no `libubsan` |
-| Valgrind | **NOT AVAILABLE** — Windows environment |
+| ASAN (Windows/MinGW) | **NOT AVAILABLE** — compiler-rt has no ASAN runtime |
+| UBSAN (Windows/MinGW) | **NOT AVAILABLE** — no UBSAN runtime |
+| Valgrind (Windows) | **NOT AVAILABLE** |
+| ASAN+UBSAN (Linux/WSL, Clang 21) | **PASS** — 163 synthetic tests + real quantized-model inference |
+| Valgrind (Linux/WSL) | **PASS** — 0 errors / no definite/indirect leaks on engine, KV, quant, and 15M model suites |
 | Compiler warnings | PASS — `-Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor -Werror` |
-| ASAN alternative | Clang 21 installed, but MinGW compiler-rt has no ASAN runtime; CI adds an Ubuntu ASAN/UBSAN job (not executed locally) |
+| Coverage-guided fuzzing | **PASS (60 s each)** — JSON 3.35M runs, GGUF 449k runs, no crash |
+| GitHub Actions | **NOT RUN** — workflow exists but no runner is configured |
 
-No memory-safety guarantee is made. The new server/planner code has unit tests
-but has not been run under a local sanitizer. The CI workflow defines an Ubuntu
-ASAN/UBSAN job for future execution.
+Windows sanitizer builds remain unavailable. Use WSL/Linux for memory-safety
+runs. No leak was reported in the Linux runs, but this is not a proof for every
+Windows-specific path.
 
 ## API server security design
 
@@ -38,9 +41,10 @@ Implemented in `server/src/http_server.cpp`:
 Tests:
 - `ServerHttpTest` covers valid GET/POST, oversized body, malformed request,
   `Transfer-Encoding`, and method rejection.
-- `ServerApiTest` covers health, API-key enforcement, invalid JSON, stream
-  rejection, completion, and chat endpoints.
-- `ServerSocketTest` performs a real loopback HTTP request.
+- `ServerApiTest` covers health, API-key enforcement, invalid JSON, SSE
+  streaming, completion, and chat endpoints.
+- `ServerSocketTest` performs real loopback requests, SSE streaming, and
+  concurrent health clients through the bounded worker pool.
 
 ## Validated downloader behavior (RC.4, standalone harness)
 
@@ -52,11 +56,13 @@ Tests:
 
 ## Input fuzzing
 
-- New `GgufFuzzSmokeTest` writes truncations and 20 random mutations of a real
-  GGUF and inspects them; rejection is allowed, crashes are not. It runs in the
-  normal test suite when `NEXUS_TEST_MODEL` is available.
-- Previous verification ran 38 malformed files through `models info`/`verify`
-  with no crash. This is not coverage-guided fuzzing.
+- `GgufFuzzSmokeTest` writes truncations and 20 random mutations of a real
+  GGUF and inspects them; rejection is allowed, crashes are not.
+- `NEXUS_BUILD_FUZZERS=ON` builds Clang/libFuzzer harnesses for the strict JSON
+  parser and GGUF inspection under ASAN/UBSAN.
+- Measured 60-second runs: JSON 3,348,308 executions; GGUF 449,046 executions;
+  no crash or sanitizer report. Seeds and generated corpus files are local and
+  not committed.
 
 ## Known security limitations
 
@@ -72,6 +78,8 @@ Tests:
 
 ## Conclusion
 
-No crash was found in the bounded tests. The API server defaults to loopback and
-requires an explicit opt-in for insecure LAN use. ASAN/UBSAN/Valgrind and
-coverage-guided fuzzing remain **not performed**, so memory safety is unproven.
+No crash was found in bounded tests, fuzzing, or Linux ASAN/Valgrind runs. The
+API server defaults to loopback, requires explicit opt-in for insecure LAN use,
+does not log keys, and supports `--api-key-file`/`NEXUS_API_KEY` to keep secrets
+out of shell history. Windows-specific sanitizer coverage, a clean-VM install,
+TLS, and an external audit remain open.

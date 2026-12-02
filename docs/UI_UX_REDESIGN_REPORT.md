@@ -43,8 +43,9 @@ visibility, colors set by code, and interaction tests.
 ## Not implemented
 
 - Full component library (cards, toasts, badges, dialogs, tables, tooltips).
-- Markdown rendering and syntax-highlighted code blocks; message edit is not
-  implemented. Copy-last-reply and regenerate are implemented.
+- Markdown rendering and syntax-highlighted code blocks; message edit is
+  limited to reloading the last prompt. Copy-last-reply, fenced-code copy, and
+  regenerate are implemented.
 - Streaming token coalescing/backpressure (still one Win32 message per token).
 - Persisted theme/nav state (sidebar collapse itself is implemented; state is not saved).
 - High-contrast fallback (system high-contrast mode is not specially handled).

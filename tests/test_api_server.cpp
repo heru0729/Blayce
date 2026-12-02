@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdlib>
+#include <chrono>
 #include <filesystem>
 #include <random>
 #include <string>
@@ -378,6 +379,52 @@ TEST(ServerSocketTest, ServesConcurrentHealthClients)
         EXPECT_NE(response.find("HTTP/1.1 200 OK"), std::string::npos)
             << response;
     }
+}
+
+TEST(ServerSocketTest, RejectsWhenClientPoolIsFull)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 32;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    ApiServer::Config config;
+    config.host = "127.0.0.1";
+    config.port = 0;
+    config.request_timeout_ms = 5000;
+    config.worker_threads = 1;
+    config.max_queue = 0;
+    ApiServer server(*engine, model.string(), config);
+    std::string error;
+    ASSERT_TRUE(server.start(error)) << error;
+    const std::uint16_t port = server.port();
+
+    WSADATA wsa{};
+    ASSERT_EQ(WSAStartup(MAKEWORD(2, 2), &wsa), 0);
+    SOCKET client = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    ASSERT_NE(client, INVALID_SOCKET);
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(port);
+    inet_pton(AF_INET, "127.0.0.1", &address.sin_addr);
+    ASSERT_NE(connect(client, reinterpret_cast<sockaddr*>(&address),
+                      sizeof(address)), SOCKET_ERROR);
+    const std::string partial = "GET /health HTTP/1.1\r\nHost: localhost\r\n";
+    ASSERT_GT(send(client, partial.data(), static_cast<int>(partial.size()), 0),
+              0);
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    const std::string response = http_roundtrip(
+        port, "GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    closesocket(client);
+    server.stop();
+    WSACleanup();
+    EXPECT_NE(response.find("503 Service Unavailable"), std::string::npos)
+        << response;
+    EXPECT_NE(response.find("client limit"), std::string::npos) << response;
 }
 
 TEST(ServerSocketTest, ServesHealthOverLoopback)

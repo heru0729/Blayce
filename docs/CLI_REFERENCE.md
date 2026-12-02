@@ -1,0 +1,112 @@
+# NEXUS CLI Reference
+
+`nexus.exe` is the command-line interface to the NEXUS Runtime. It does not
+bundle models. Use `nexus-server.exe` for the HTTP API and `NEXUSHub.exe` for the
+GUI.
+
+## Global
+
+```powershell
+nexus --version
+nexus --help
+nexus info                 # runtime info + backend list
+nexus config               # models/data directories and defaults
+```
+
+## Runtime
+
+```powershell
+nexus runtime info
+nexus runtime memory
+nexus runtime selftest --threads 8
+nexus backend list
+nexus backend test --threads 8
+nexus hardware
+```
+
+`runtime memory` reports process working set, private bytes, commit, page
+faults, and system RAM. `runtime selftest` runs real tensor operations and
+prints measured GFLOP/s; it is not a model benchmark.
+
+## Models
+
+```powershell
+nexus models list [directory]
+nexus models import <file.gguf> [directory]
+nexus models info <file.gguf> [--tensors]
+nexus models verify <file.gguf> [--checksum]
+```
+
+`models verify --checksum` dequantizes every tensor and sums values; it is
+slower and mainly a storage sanity check. Paths are UTF-8/wide-argv aware on
+Windows, including Japanese characters and spaces.
+
+## Generation
+
+```powershell
+nexus generate <model.gguf> --prompt "Once upon a time" `
+  --max-new-tokens 64 --threads 8 --context 2048 --backend vulkan
+```
+
+Common options:
+
+| Option | Meaning |
+|---|---|
+| `--prompt TEXT` | prompt text |
+| `--chat` | apply the model chat template |
+| `--system TEXT` | system prompt for chat |
+| `--chat-template auto\|raw\|mistral\|chatml\|llama3\|gemma` | template override |
+| `--max-new-tokens N` | generation limit (default 128) |
+| `--temperature F` | sampling temperature (0 = greedy) |
+| `--top-p F`, `--top-k N` | nucleus/top-k sampling |
+| `--repeat-penalty F` | repetition penalty |
+| `--seed N` | deterministic sampling seed |
+| `--threads N` | CPU worker threads |
+| `--context N` | context length (0 = model metadata) |
+| `--backend auto\|cpu\|vulkan` | backend selection |
+| `--gpu-layers N` | 0 = automatic; positive = requested GPU layers |
+| `--prefill-batch N` | prompt chunk size (0 = token-by-token) |
+| `--kv-page-size N` | CPU KV positions per page |
+| `--gpu-kv-paging 0\|1` | Vulkan paged KV |
+| `--gpu-kv-page-size N` | Vulkan KV positions per page |
+| `--gpu-kv-trim 0\|1` | compact GPU KV after generation |
+| `--vram-budget-mib N` | cap Vulkan placement |
+| `--ram-budget-mib N` | reject loads above the estimated RAM budget |
+| `--no-stream` | disable token streaming output |
+| `--no-bos`, `--no-parse-special` | tokenizer controls |
+| `--stop TEXT` | stop sequence (repeatable) |
+
+Exit status is non-zero on load/generation errors. The CLI prints measured TTFT,
+prefill/decode time, token rates, KV bytes, and process memory; it does not print
+estimated performance values.
+
+## Benchmark
+
+```powershell
+nexus benchmark <model.gguf> --prompt "Once upon a time" `
+  --max-new-tokens 64 --threads 8 --context 4096 --backend vulkan
+```
+
+Reports model load, tokenization, prefill, TTFT, decode, total time, token
+rates, KV pages, memory, and CPU time. Use the same prompt/context/backend when
+comparing runs.
+
+## GPU diagnostics
+
+```powershell
+nexus gpu info
+nexus gpu plan --layers 32 --vram-mib 8192
+nexus gpu selftest
+nexus gpu benchmark --size 1024 --runs 5
+```
+
+`gpu plan` is a placement simulation; multi-GPU execution is not implemented.
+`gpu selftest` compares a Vulkan matmul against the CPU.
+
+## Paths and environment
+
+- Models default to `%LOCALAPPDATA%\NEXUS\models` on Windows and
+  `$XDG_DATA_HOME/nexus/models` or `~/.local/share/nexus/models` elsewhere.
+- Set `NEXUS_TEST_MODEL`, `NEXUS_TEST_TINYLLAMA_DIR`, and
+  `NEXUS_TEST_QUANT_DIR` only for tests. They are not runtime settings.
+- The CLI does not log model contents or API keys.

@@ -5,6 +5,7 @@ param(
 $ErrorActionPreference = "Stop"
 $hub = Join-Path $InstallDir "NEXUSHub.exe"
 $cli = Join-Path $InstallDir "nexus.exe"
+$server = Join-Path $InstallDir "nexus-server.exe"
 $docs = Join-Path $InstallDir "docs"
 $failures = 0
 
@@ -21,6 +22,7 @@ Write-Host "NEXUS offline verification"
 Write-Host "Install directory: $InstallDir"
 Check "NEXUSHub.exe" (Test-Path $hub)
 Check "nexus.exe" (Test-Path $cli)
+Check "nexus-server.exe" (Test-Path $server)
 Check "runtime DLLs" ((Test-Path (Join-Path $InstallDir 'libstdc++-6.dll')) -and
                       (Test-Path (Join-Path $InstallDir 'libgcc_s_seh-1.dll')) -and
                       (Test-Path (Join-Path $InstallDir 'libwinpthread-1.dll')))
@@ -37,6 +39,11 @@ if (Test-Path $cli) {
     Check "runtime selftest" ($LASTEXITCODE -eq 0)
     & $cli gpu info | Out-Host
     Write-Host "GPU info exit code: $LASTEXITCODE (CPU-only is valid)"
+}
+
+if (Test-Path $server) {
+    & $server --version | Out-Host
+    Check "API server version" ($LASTEXITCODE -eq 0)
 }
 
 if (Test-Path $hub) {

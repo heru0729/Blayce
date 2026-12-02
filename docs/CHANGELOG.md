@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0-dev — development branch (after RC.4)
+## 1.0.0-rc.5 — development branch (after RC.4)
 
 ### Added
 - `multi_gpu.h/.cpp`: pipeline, tensor, and hybrid placement planning with
@@ -21,7 +21,7 @@
   COMPATIBILITY, SECURITY_AUDIT, MAINTAINABILITY, CI_CD,
   DISTRIBUTED_INFERENCE, RELEASE_READINESS, TECHNICAL_DEBT; ADRs.
 
-### Added
+### Runtime and product additions
 - Paged Vulkan KV cache with page table, geometric growth, reuse, paged
   Flash Attention and batched Flash Attention shaders, and flat fallback.
   `EngineOptions::gpu_kv_paging` / `gpu_kv_page_size`; `--gpu-kv-paging` /
@@ -36,6 +36,9 @@
   backpressure; generation remains serialized by the Engine.
 - UTF-8/wide-argv path handling for CLI and API Server, including Japanese and
   space-containing model paths, plus a public `path_from_utf8` SDK helper.
+- Clang/libFuzzer harnesses for the JSON and GGUF parsers
+  (`NEXUS_BUILD_FUZZERS`), with ASAN/UBSAN.
+- Linux CPU process-memory metrics (`/proc/self/statm`, `/proc/self/status`).
 - VRAM budget cap (`MemoryBudgetOptions::vram_bytes`, `--vram-budget-mib`),
   process-wide GPU reservation ledger shared by all Engines, and automatic
   CPU fallback when a reservation or Vulkan allocation fails.
@@ -60,16 +63,16 @@
 - Multi-GPU execution.
 - P2P distributed inference.
 - GPT-2/Qwen/Gemma tokenizers/graphs.
-- Markdown/code-block chat UI and message edit; copy-last-reply and regenerate
-  are implemented.
-- ASAN/UBSAN/Valgrind local execution and CI execution evidence.
+- Markdown/code-block chat UI; message edit beyond reloading the last prompt.
+  Copy-last-reply, fenced-code copy, and regenerate are implemented.
+- ASAN/UBSAN/Valgrind on Windows (MinGW lacks sanitizer runtimes); Linux CPU
+  ASAN/UBSAN/Valgrind runs are recorded in the readiness report. CI not run.
 
-### Development artifacts
-- `NEXUS-1.1.0-dev-Setup.exe` (includes `nexus-server.exe`):
-  SHA-256 `6bbcb7de6433c0496e46df337606e832a644588ef87fc275973382a4fd7290cc`
-- `NEXUS-1.1.0-dev-SDK.zip`:
-  SHA-256 `190d4aaef20df26256f616118617224536c1d9c34d1ce5e9b376ca719339c7f3`
-- Hashes in `release/dev/SHA256SUMS-dev.txt`.
+### Release candidate artifacts
+- `release/rc5/NEXUS-1.0.0-rc.5-Setup.exe` (includes `nexus-server.exe`)
+- `release/rc5/NEXUS-1.0.0-rc.5-SDK.zip`
+- SHA-256 values and file sizes are in `release/rc5/SHA256SUMS.txt`.
+- RC.4 and older artifacts remain unchanged under `release/rc4/`, etc.
 
 ## 1.0.0-rc.4
 - Fixed GPU top-p sampling collapse for flat distributions.

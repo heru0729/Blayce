@@ -170,7 +170,22 @@ Self-contained installer packaging is implemented in Phase 9:
 powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 ```
 
-Output: `dist\NEXUS-1.1.0-dev-Setup.exe`. See `docs/INSTALL.md`.
+Output: `dist\NEXUS-1.0.0-rc.5-Setup.exe`. See `docs/INSTALL.md`.
+
+## Fuzzers and sanitizers (Clang/Linux)
+
+```bash
+cmake -S . -B build-fuzz -G Ninja \
+  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+  -DNEXUS_BUILD_FUZZERS=ON -DNEXUS_BUILD_TESTS=OFF \
+  -DNEXUS_BUILD_CLI=OFF -DNEXUS_ENABLE_VULKAN=OFF
+cmake --build build-fuzz
+./build-fuzz/fuzz/nexus_fuzz_json -max_total_time=60 corpus-json
+./build-fuzz/fuzz/nexus_fuzz_gguf -max_total_time=60 corpus-gguf
+```
+
+The harnesses link `-fsanitize=fuzzer,address,undefined`. On Windows MinGW the
+sanitizer runtimes are unavailable; use WSL/Linux or a CI runner.
 
 ## Hub
 
