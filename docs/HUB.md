@@ -1,8 +1,14 @@
 # NEXUS Hub
 
-NEXUS Hub is the native Windows desktop application for NEXUS 1.0.0-rc.7. It links
-`nexus_runtime` directly. No localhost inference server and no external GUI
-toolkit are required.
+NEXUS Hub is the native Windows desktop application for NEXUS 1.0.0-rc.8. It
+links `nexus_runtime` directly. No localhost inference server and no external
+GUI toolkit are required for Chat. The separate API Server page can launch the
+installed `nexus-server.exe` when a managed endpoint is wanted.
+
+The visual system follows the local `learning/` reference images: a persistent
+navigation rail, clear page hierarchy, flat bordered surfaces, a conversation
+inspector, custom list/header rendering, and dark/light palettes. See
+`docs/UI_REDESIGN_REPORT.md` for the audit and implementation record.
 
 ## Tabs
 
@@ -12,8 +18,10 @@ toolkit are required.
 - Load with backend `Auto`, `CPU only`, or `Vulkan (require GPU)`.
 - `GPU layers` 0 uses automatic placement; a positive value forces a hybrid
   split (reduced if it does not fit).
-- Threads, context, temperature, top-p, max tokens and seed are editable.
+- Threads, context, temperature, top-p, max tokens, seed, template and system
+  prompt are in the Generation inspector.
 - Generation streams tokens on a worker thread; the UI stays responsive.
+- The conversation card shows a real empty state when no transcript exists.
 - `Stop` cancels between tokens. The result reports finish reason, TTFT,
   prefill/decode time, throughput and KV bytes.
 - `Save Chat` writes the transcript to
@@ -94,9 +102,23 @@ The page refreshes every two seconds while visible.
 - Default backend (Auto / CPU / Vulkan)
 - Threads (0 = automatic)
 - Context length (0 = model metadata)
+- Dark or light appearance, persisted across launches
 - Settings are stored atomically at `%LOCALAPPDATA%\NEXUS\settings.ini`.
 - `NEXUS_HUB_DATA_DIR` can override the data directory for portable/testing use.
-- First launch shows a setup prompt and opens Settings.
+  The override accepts Unicode/space paths.
+- First launch shows a TaskDialog with “Start chatting” and “Choose model
+  folders” actions.
+
+### API Server
+
+- Start and stop the `nexus-server.exe` shipped beside Hub.
+- Select a model, loopback or LAN bind, port, and backend.
+- LAN bind requires a non-empty API key; the server also enforces this.
+- Generate a 128-bit key from the OS GUID service and copy it to the clipboard.
+- Show the health, models, completions, and chat-completions endpoint paths.
+- The page repeats the ADR 0004 warning: LAN exposure needs a TLS-terminating
+  reverse proxy; do not forward the plain HTTP port to the internet.
+- The process is stopped when the server is stopped or Hub exits.
 
 ## Backend behavior
 

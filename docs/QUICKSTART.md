@@ -2,7 +2,7 @@
 
 ## 1. Install
 
-Run `NEXUS-1.0.0-rc.7-Setup.exe`. It is per-user and installs to
+Run `NEXUS-1.0.0-rc.8-Setup.exe`. It is per-user and installs to
 `%LOCALAPPDATA%\Programs\NEXUS` by default. The installer includes the Hub, CLI,
 API Server, Runtime DLLs, and documentation.
 
@@ -47,6 +47,11 @@ nexus gpu selftest
 ```
 
 ## 5. Start the API Server
+
+Hub's **API Server** page can start the installed server with a selected model,
+bind address, port, backend, and a generated API key.
+
+Or start it from the CLI:
 
 ```powershell
 nexus server --model "C:\models\tinyllama.gguf" --port 8080 --backend auto

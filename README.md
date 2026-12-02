@@ -3,20 +3,22 @@
 完全ローカルで動作する LLM プラットフォーム。**NEXUS Hub**（管理・操作
 アプリケーション）と **NEXUS Runtime**（独自推論エンジン）を分離して開発します。
 
-> **現在の状態: NEXUS 1.0.0-rc.7（AMD実機検証済み / NVIDIA・Intel・Multi-GPU未検証）**
+> **現在の状態: NEXUS 1.0.0-rc.8（AMD実機検証済み / NVIDIA・Intel・Multi-GPU未検証）**
 >
 > CPU では F32 と **Q8_0 / Q4_0 / Q4_1 / Q5_0 / Q5_1 / Q4_K / Q5_K / Q6_K**
 > を直接量子化推論できます。Vulkan では同じ量子化GGUFを**F32展開せず直接**読み、
 > フルGPU / Hybrid推論を行います。7B Mistral Q4_K_MもGPUで実機検証済みです。
-> 1.0.0-rc.7 では Vulkan KV のページング/トリム、プロセス全体のGPU予約、
-> VRAM/RAM予算、SSEストリーミング、API rate limit/timeout、UTF-8パス、
-> APIクライアントプール、HubのHistory/基本Markdown表示、CLI API Server起動、
+> 1.0.0-rc.8 では Vulkan KV のページング/トリム、プロセス全体のGPU予約、
+> VRAM/RAM予算、SSEストリーミング、API rate limit/timeout、UTF-8/日本語パス、
+> APIクライアントプール、Hubの全面UI改修（ダーク/ライト、API Server管理画面、
+> 空状態・オンボーディング）、Caddy TLS終端プロキシ検証、
 > Linux CPUビルド（ASAN/UBSAN/Valgrind）を提供します。
 >
 > **NEXUS Hub**（Win32 GUI）は Runtime を直接リンクし、Chat、Model Manager、
 > 直接URLダウンロード、Hardware Monitor、Benchmark Center、設定・会話永続化、
 > System Prompt / Chat Template、コピー/再生成/コードコピー、History、
-> 基本Markdown表示を提供します。NSIS per-userインストーラーも作成済みです。
+> 基本Markdown表示、API Serverの開始/停止・キー生成を提供します。
+> NSIS per-userインストーラーも作成済みです。
 >
 > **未検証/未実装（RC理由）:** NVIDIA GPU / Intel GPU / ARM64、CUDA / HIP /
 > Intel GPU Backend、Multi-GPU実行、GPT-2 BPE系Tokenizer、Qwen2グラフ、
@@ -100,24 +102,27 @@
 `NEXUSHub.exe` は Runtime を直接リンクする Win32 GUI です。localhost の
 推論サーバーや外部 GUI ツールキットは不要です。
 
-- **Chat**: モデル/バックエンド/GPU層/threads/context/サンプリング設定、
-  System Prompt / Chat Template、非同期ストリーミング、Stop、会話保存、
-  Copy/Regenerate/Edit Last/Copy Code、基本Markdownスタイル
+- **Chat**: モデル/バックエンド/GPU層、右側のGeneration Inspector
+  （threads/context/サンプリング/System Prompt/Template）、非同期ストリーミング、
+  Stop、会話保存、Copy/Regenerate/Edit Last/Copy Code、空状態、基本Markdown
 - **History**: 保存済み会話の一覧・Open・Delete・Export・New Chat
-- **DPI**: per-monitor対応（WM_DPICHANGEDでフォント/レイアウト再構築）
+- **UI**: ダーク/ライトテーマ、カスタム描画のナビ・ボタン・ヘッダー・行、
+  空状態、TaskDialogオンボーディング、per-monitor DPI
 - **Models**: GGUF 一覧・検査・Import・Delete・Chat で使用、直接URL DL
 - **Hardware**: CPU/RAM/プロセス、Vulkan デバイス/VRAM、DXGIのローカル/Shared GPU予算、Backend一覧、
   ロード中モデル/選択理由
 - **Benchmarks**: Runtime API による実測、per-run/平均、履歴永続化
 - **Settings**: models/download ディレクトリ、既定バックエンド、threads、
-  context を `%LOCALAPPDATA%\NEXUS\settings.ini` に原子的保存
+  context、ダーク/ライトを `%LOCALAPPDATA%\NEXUS\settings.ini` に原子的保存
+- **API Server**: インストール済み `nexus-server.exe` の開始/停止、モデル・bind・
+  port・backend、APIキー生成/コピー、endpoint表示、LAN/TLS警告
 - **Downloads**: 進捗、Pause/Resume（HTTP Range）、Cancel、任意の SHA-256
 
 インストーラー:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
-# dist\NEXUS-1.0.0-rc.7-Setup.exe
+# dist\NEXUS-1.0.0-rc.8-Setup.exe
 ```
 
 per-user インストール（管理者不要）、Start Menu/Desktop ショートカット、
@@ -245,13 +250,13 @@ ctest --test-dir build --output-on-failure
 
 - Vulkan ビルド（全fixture設定）: **212 tests / 212 PASS / 0 SKIP**（実機。
   `NEXUS_TEST_MODEL=stories260K.gguf`、TinyLlama/quantディレクトリを設定）
-- Vulkan ビルド（fixture未設定）: 212 tests / 193 PASS / 19 SKIP
+- Vulkan ビルド（fixture未設定）: 212 tests / 179 PASS / 33 SKIP
 - CPU-only ビルド（非GPU fixture設定）: **209 tests / 194 PASS / 15 SKIP**
   （15件はCPUビルドでは実行しないVulkan/GPUテスト）
-- Linux CPU: 189 tests / 164 PASS / 25 SKIP（ASAN/UBSAN/Valgrind も実行）
-- Hub: core 4件 + UI automation 2件 PASS
+- Linux CPU: 190 tests / 164 PASS / 26 SKIP（ASAN/UBSAN/Valgrind も実行）
+- Hub: core 5件 + UI automation 5件 PASS
 - 内訳: CPU・量子化・K-quant・エンジン、Vulkan デバイス/Compute、GPU Llama、
-  paged/trim KV、GPU sampling、API Server/SSE/キュー、UTF-8 パス、Hub 4件+UI automation 2件
+  paged/trim KV、GPU sampling、API Server/SSE/キュー、UTF-8/日本語パス、Hub 5件+UI automation 5件
 - SKIP は PASS に含めていません。
 
 ## ドキュメント
@@ -260,7 +265,10 @@ ctest --test-dir build --output-on-failure
 - [`docs/RC1_QUALITY_REPORT.md`](docs/RC1_QUALITY_REPORT.md) — RC.1品質検証とRC.2判定
 - [`docs/RC1_TEST_RESULTS.md`](docs/RC1_TEST_RESULTS.md) — テスト結果一覧
 - [`docs/FINAL_QUALITY_REPORT.md`](docs/FINAL_QUALITY_REPORT.md) — 1.0.0最終品質/達成マトリクス
-- [`docs/RELEASE_NOTES_1.0.0_RC7.md`](docs/RELEASE_NOTES_1.0.0_RC7.md) — 1.0.0-rc.7 リリースノート
+- [`docs/RELEASE_NOTES_1.0.0_RC8.md`](docs/RELEASE_NOTES_1.0.0_RC8.md) — 1.0.0-rc.8 リリースノート
+- [`docs/UI_REDESIGN_REPORT.md`](docs/UI_REDESIGN_REPORT.md) — Hub UI監査・全面改修
+- [`docs/JAPANESE_QUALITY_REPORT.md`](docs/JAPANESE_QUALITY_REPORT.md) — 日本語生成品質
+- [`docs/CODE_SIGNING.md`](docs/CODE_SIGNING.md) — 署名/SmartScreen/Defender状況
 - [`docs/PHASE_14_REPORT.md`](docs/PHASE_14_REPORT.md) — RC.4 推論高速化
 - [`docs/RC3_TEST_RESULTS.md`](docs/RC3_TEST_RESULTS.md) — RC.4 テスト・実測結果
 - [`docs/PHASE_11_REPORT.md`](docs/PHASE_11_REPORT.md) — GPU量子化
@@ -282,7 +290,7 @@ ctest --test-dir build --output-on-failure
 - [`docs/QUICKSTART.md`](docs/QUICKSTART.md) — クイックスタート
 - [`docs/TESTING.md`](docs/TESTING.md) — テスト / ASAN / Valgrind / Fuzz
 - [`docs/MANUAL_VERIFICATION_QUEUE.md`](docs/MANUAL_VERIFICATION_QUEUE.md) — 手動検証キュー
-- [`scripts/verify-cli.ps1`](scripts/verify-cli.ps1), [`scripts/verify-installer.ps1`](scripts/verify-installer.ps1), [`scripts/verify-sdk.ps1`](scripts/verify-sdk.ps1), [`scripts/verify-tls.ps1`](scripts/verify-tls.ps1), [`scripts/verify-api-load.ps1`](scripts/verify-api-load.ps1) — 自動検証スクリプト
+- [`scripts/verify-cli.ps1`](scripts/verify-cli.ps1), [`scripts/verify-installer.ps1`](scripts/verify-installer.ps1), [`scripts/verify-hub-smoke.ps1`](scripts/verify-hub-smoke.ps1), [`scripts/verify-sdk.ps1`](scripts/verify-sdk.ps1), [`scripts/verify-tls.ps1`](scripts/verify-tls.ps1), [`scripts/verify-caddy.ps1`](scripts/verify-caddy.ps1), [`scripts/verify-api-load.ps1`](scripts/verify-api-load.ps1), [`scripts/verify-japanese.ps1`](scripts/verify-japanese.ps1) — 自動検証スクリプト
 - [`docs/INSTALL.md`](docs/INSTALL.md) — インストーラー / アンインストール
 - [`docs/PHASE_4_REPORT.md`](docs/PHASE_4_REPORT.md) — Vulkan / GPU Transformer
 - [`docs/VULKAN_BACKEND.md`](docs/VULKAN_BACKEND.md) — GPU バックエンド設計

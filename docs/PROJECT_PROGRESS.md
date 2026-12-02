@@ -1,7 +1,7 @@
 # NEXUS Project Progress
 
-Last updated: 2026-12-02
-Version: 1.0.0-rc.7 (development branch; RC.4 baseline preserved)
+Last updated: 2026-12-03
+Version: 1.0.0-rc.8 (development branch; RC.4 baseline preserved)
 Release status: **Release Candidate** (not official 1.0.0; unvalidated vendors
 remain).
 
@@ -22,9 +22,9 @@ cross-vendor claim is made.
 | 16 Performance/Memory | PARTIAL | paged/trimmed Vulkan KV + process-wide GPU reservation + VRAM/RAM budgets + DXGI shared budget display; 2-hour soak passed, several-hour/fragmentation stress open |
 | 17 Cross-platform/Model | PARTIAL | richer Vulkan capabilities; Windows x64 only validated; no GPT-2/Qwen/Gemma |
 | 18 Security/QA/Maintainability | PARTIAL | API server hardening, fuzz smoke, Linux ASAN/UBSAN/Valgrind, CI workflow; **Windows sanitizer/CI execution open** |
-| 19 Hub UI/UX | PARTIAL | dark theme + sidebar + generation + copy/regenerate/edit-last/code-copy + basic RichEdit Markdown + History open/delete/export/HubUiTest + Ctrl+Enter/Escape + per-monitor DPI; full Markdown/HTML/virtualized transcript/visual automation open |
-| 20 Distributed | PARTIAL | local API server + SSE streaming + `/v1/node`; **no P2P discovery/auth/scheduler** |
-| 21 Product Integration | PARTIAL | server built/tested; `NEXUS-1.0.0-rc.7` Setup/SDK produced and smoke-tested |
+| 19 Hub UI/UX | PARTIAL | native dark/light redesign, seven pages, responsive Chat inspector, custom list headers/rows/buttons, empty state, onboarding, History/Models, API Server management, HubUiTest; physical per-monitor DPI and Narrator acceptance open |
+| 20 Distributed | PARTIAL | local API server + SSE streaming + `/v1/node` + Hub start/stop page; **no P2P discovery/auth/scheduler** |
+| 21 Product Integration | PARTIAL | server built/tested; `NEXUS-1.0.0-rc.8` Setup/SDK produced and smoke-tested |
 
 New components:
 - `nexus-server` (`server/`): loopback HTTP API, `/health`, `/v1/models`,
@@ -38,11 +38,11 @@ New components:
 - Linux CPU build and Clang/libFuzzer harnesses (`fuzz/`).
 
 Actual gtest counts on this branch:
-- Windows Vulkan + Hub + Server, all fixtures: 212 passed, 0 skipped (212 total).
-- Windows Vulkan + Hub + Server, no model fixture: 193 passed, 19 skipped.
-- Windows CPU-only + Hub + Server: 194 passed, 15 skipped (209 total).
-- Linux CPU: 164 passed, 25 skipped (189 total).
-- Hub core: 4/4; Hub UI automation: 2/2 (the model-delete test needs NEXUS_TEST_MODEL).
+- Windows Vulkan runtime, all fixtures: 212 passed, 0 skipped (212 total).
+- Windows Vulkan runtime, no model fixture: 179 passed, 33 skipped.
+- Windows CPU-only runtime: 194 passed, 15 skipped (209 total).
+- Linux CPU: 164 passed, 26 skipped (190 total).
+- Hub core: 5/5; Hub UI automation: 5/5 (two invoke real model fixtures).
 
 The all-fixture run sets `NEXUS_TEST_MODEL=stories260K.gguf` together with the
 TinyLlama and quant directories. The CPU-only build skips the 15 Vulkan/GPU tests
@@ -131,10 +131,10 @@ Mistral-7B-Instruct-v0.3 Q4_K_M (Apache-2.0, 4.37 GB):
 ## Tests and builds
 
 - Vulkan build: **212 tests, 212 PASS, 0 SKIP** with all fixtures configured;
-  193 PASS / 19 SKIP without a model fixture.
+  179 PASS / 33 SKIP without a model fixture.
 - CPU-only build: **209 tests, 194 PASS, 15 SKIP** (GPU tests skipped by design).
-- Linux CPU: 189 tests, 164 PASS, 25 SKIP.
-- Hub core: 4 tests; Hub UI automation: 2 tests.
+- Linux CPU: 190 tests, 164 PASS, 26 SKIP.
+- Hub core: 5 tests; Hub UI automation: 5 tests.
 - Added: batched-prefill parity, Flash Attention, paged/trimmed KV,
   exception tests, process-wide reservation, SSE streaming, API queue
   backpressure, UTF-8 paths, GPU sampler parity, RC.4 regression coverage.
@@ -142,14 +142,15 @@ Mistral-7B-Instruct-v0.3 Q4_K_M (Apache-2.0, 4.37 GB):
 ## RC artifact
 
 ```text
-release\rc7\NEXUS-1.0.0-rc.7-Setup.exe
-release\rc7\NEXUS-1.0.0-rc.7-SDK.zip
-release\rc7\SHA256SUMS.txt
+release\rc8\NEXUS-1.0.0-rc.8-Setup.exe
+release\rc8\NEXUS-1.0.0-rc.8-SDK.zip
+release\rc8\SHA256SUMS.txt
 release\rc4\  (RC.4 Setup/SDK preserved unchanged)
 ```
 
-RC.6 installer/offline/uninstall verification results and hashes are recorded in
-`docs/RELEASE_READINESS_REPORT.md` and `release/rc7/SHA256SUMS.txt`.
+RC.8 installer/offline/Hub-API/uninstall verification results and hashes are
+recorded in `docs/RELEASE_READINESS_REPORT.md` and
+`release/rc8/SHA256SUMS.txt`.
 
 ## Backend status
 

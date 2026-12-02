@@ -69,15 +69,31 @@ cmake --build build-fuzz
 build\hub\nexus_hub_ui_tests.exe
 ```
 
-The UI test launches `NEXUSHub.exe`, verifies RichEdit/History navigation, and
-closes it. Visual/DPI/accessibility checks are manual; see
+The UI tests launch `NEXUSHub.exe` and cover RichEdit/History navigation,
+minimum-size bounds on all seven pages, first-run onboarding, real model
+loading/generation, and model deletion. Set `NEXUS_TEST_MODEL` for the two
+model-dependent tests; they SKIP without it. Physical per-monitor visual,
+Narrator, and Japanese IME checks are manual; see
 [`MANUAL_VERIFICATION_QUEUE.md`](MANUAL_VERIFICATION_QUEUE.md).
+
+## Japanese generation quality
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\verify-japanese.ps1 `
+  -Nexus build\cli\nexus.exe `
+  -TinyLlama C:\models\tinyllama.gguf `
+  -Mistral C:\models\mistral-7b-instruct.gguf
+```
+
+The script writes UTF-8 outputs and prints character/Japanese/replacement
+counts. See [`JAPANESE_QUALITY_REPORT.md`](JAPANESE_QUALITY_REPORT.md) for the
+current results and subjective/manual boundary.
 
 ## SDK link test
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\verify-sdk.ps1 `
-  -SdkZip release\rc6\NEXUS-1.0.0-rc.6-SDK.zip
+  -SdkZip release\rc8\NEXUS-1.0.0-rc.8-SDK.zip
 ```
 
 The script extracts the SDK, compiles a UTF-8 path/version probe against the
@@ -104,16 +120,28 @@ powershell -ExecutionPolicy Bypass -File scripts\verify-tls.ps1 `
 ```
 
 This starts the HTTP server with a key, creates a self-signed certificate, runs
-a local TLS-terminating tunnel (`scripts/tls_tunnel.py`), and verifies HTTPS
-health, 401 without a key, 200 with a key, and SSE `data:`/`[DONE]`. Certificate
-trust/CA policy and a production Caddy/nginx deployment remain manual.
+a local TLS-terminating reverse proxy (`scripts/tls_reverse_proxy.py`), and
+verifies HTTPS health, 401 without a key, 200 with a key, generation, SSE
+`data:`/`[DONE]`, and recovery after a client disconnect.
+
+The same checks can be run with an actual Caddy binary:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\verify-caddy.ps1 `
+  -Server build\server\nexus-server.exe `
+  -Model C:\models\tinyllama.gguf `
+  -Caddy C:\tools\caddy.exe
+```
+
+Caddy 2.11.9 passed locally. Certificate trust/CA policy, firewall behavior,
+and a production LAN deployment remain manual.
 
 ## Installer/SDK
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -BuildDirectory build
 powershell -ExecutionPolicy Bypass -File scripts\verify-installer.ps1 `
-  -Setup release\rc6\NEXUS-1.0.0-rc.6-Setup.exe `
+  -Setup release\rc8\NEXUS-1.0.0-rc.8-Setup.exe `
   -ModelPath C:\models\tinyllama.gguf
 ```
 

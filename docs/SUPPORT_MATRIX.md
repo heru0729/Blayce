@@ -1,4 +1,4 @@
-# NEXUS Support Matrix (1.0.0-rc.7)
+# NEXUS Support Matrix (1.0.0-rc.8)
 
 This matrix reflects code paths that exist and are tested. Anything not listed
 is unsupported, even if a future build might enable it.
@@ -165,7 +165,7 @@ Not implemented in the CLI:
 
 ## NEXUS Hub (separate GUI)
 
-Implemented in 1.0.0-rc.7:
+Implemented in 1.0.0-rc.8:
 
 - native Win32 app linking Runtime directly, no localhost server
 - Chat: model/backend/GPU-layer/thread/context/sampling controls, async
@@ -178,14 +178,18 @@ Implemented in 1.0.0-rc.7:
 - Hardware: CPU/RAM/process, Vulkan device/VRAM, loaded model/GPU placement,
   unavailable temperature shown honestly
 - Benchmarks: Runtime benchmark API, per-run/mean results, persistent history
-- Settings: atomic INI persistence, first-run guidance
+- Settings: atomic INI persistence, dark/light appearance, TaskDialog onboarding
+- API Server: start/stop installed server, model/bind/port/backend, key
+  generation/copy, endpoint reference, LAN/TLS warning
+- UI: seven pages, responsive Chat inspector, custom dark/light controls,
+  minimum 1100x720 layout, History/Models theming
 
 Hub limitations:
 
-- full Markdown/HTML rendering, DPI rework, and virtualized long-chat transcript
-  remain incomplete
+- basic RichEdit Markdown only; no HTML renderer or virtualized long-chat
+  transcript. Physical per-monitor visual/Narrator acceptance remains manual.
 - direct-URL downloads only; no model catalog/search
-- no theme switcher, localization or auto-update
+- no localization or auto-update
 - Hub does not expose batched-prefill tuning or GPU sampler diagnostics
 - Hub exposes no KV-page or GPU-transfer statistics controls
 

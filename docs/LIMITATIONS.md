@@ -1,4 +1,4 @@
-# Known Limitations (1.0.0-rc.7)
+# Known Limitations (1.0.0-rc.8)
 
 This list is intentionally blunt. A missing item must not be presented as
 working in UI, CLI output, documentation, or release notes.
@@ -123,13 +123,14 @@ working in UI, CLI output, documentation, or release notes.
 - NEXUS Hub is a native Win32 application and links Runtime directly.
 - Chat has a System Prompt field and Template selector; Mistral is validated,
   ChatML/Llama 3/Gemma formatters are unit-tested but not real-model validated.
-- One active conversation in the UI; saved transcripts exist but there is no
-  conversation browser.
+- One active conversation in the UI; the History tab lists and opens saved
+  transcripts, but there are no simultaneous chat tabs.
 - Download manager handles direct URLs only, not a model catalog or search.
 - Pause/resume requires server Range support; otherwise the partial download is
   restarted or must be deleted.
-- No theme switcher, localization or auto-update.
-- First-run setup is a guidance dialog plus the Settings tab, not a wizard.
+- Dark/light themes are available; localization, auto-update, and per-monitor
+  visual acceptance remain manual.
+- First-run setup is a TaskDialog plus the Settings tab, not a multi-page wizard.
 - The installer is per-user and does not install a Windows service or driver.
 
 ## CLI / benchmark
@@ -149,6 +150,12 @@ working in UI, CLI output, documentation, or release notes.
 - Download checksum verification is optional; HTTPS uses standard Windows
   certificate validation, with no certificate pinning.
 - Model files are not signed or sandboxed; verify sources and licenses.
+- Release executables and the installer are not Authenticode signed. Defender
+  custom scans completed without a reported threat; SmartScreen reputation is
+  untested. See `docs/CODE_SIGNING.md`.
+- Japanese output quality is model-dependent. Mistral 7B produced usable
+  Japanese in the automated set; TinyLlama did not answer in Japanese. See
+  `docs/JAPANESE_QUALITY_REPORT.md`; native-speaker review remains manual.
 - Windows ASAN/Valgrind is unavailable in this environment; Linux ASAN/UBSAN
   and Valgrind were run.
 - A 2-hour four-phase TinyLlama/Mistral soak passed, but no several-hour
@@ -165,6 +172,7 @@ working in UI, CLI output, documentation, or release notes.
   machines without them.
 - Benchmark tests use the small stories model, not a 1.1B model every run.
 - No fuzzing of GGUF metadata or shader inputs.
-- Hub settings/model-store tests exist; installer tests are smoke tests
-  (install, launch, offline verification, uninstall), not a full GUI automation
-  suite.
+- Hub settings/model-store tests and five UI automation tests exist, including
+  minimum-size bounds, onboarding, and real model inference. Installer tests
+  cover install, Hub launch/resize, installed API generation, offline
+  verification, and uninstall, but not every dialog or a clean VM.

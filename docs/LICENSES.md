@@ -2,7 +2,7 @@
 
 ## Runtime
 
-NEXUS Runtime 1.0.0-rc.7 has no third-party inference runtime library
+NEXUS Runtime 1.0.0-rc.8 has no third-party inference runtime library
 dependency. It uses the C++ standard library, the Windows API / POSIX APIs, and
 compiler intrinsics.
 

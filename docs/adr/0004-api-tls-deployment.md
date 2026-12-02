@@ -22,6 +22,17 @@ key, bounded workers, rate limiting, timeouts, and SSE.
 - Refuse LAN binds without a key. `--allow-insecure-lan` is deprecated and
   cannot bypass authentication.
 
+## Verification
+
+- `scripts/verify-tls.ps1` uses a dependency-free local TLS-terminating
+  reverse proxy and checks health, API-key rejection, generation, SSE, and
+  client disconnect recovery.
+- `scripts/verify-caddy.ps1` runs the same checks with a real Caddy 2.11.9
+  binary and `flush_interval -1`. Both passed locally. Public CA issuance,
+  certificate renewal, and a second-machine LAN test remain manual.
+- The Hub API Server page can launch `nexus-server.exe` with a generated key
+  and a loopback or LAN bind; LAN binds require the key.
+
 ## Consequences
 
 - No new TLS dependency in the Runtime/Server; smaller attack surface.

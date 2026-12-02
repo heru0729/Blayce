@@ -1,6 +1,6 @@
 # CI/CD Report (Phase 18)
 
-Date: 2026-12-02
+Date: 2026-12-03
 
 ## Added
 
@@ -11,34 +11,40 @@ Date: 2026-12-02
   - Ubuntu Clang ASAN/UBSAN build and gtest (with `allocator_may_return_null`).
   - Linux Clang libFuzzer smoke jobs for JSON and GGUF.
   - `pipefail` so a failing gtest cannot be hidden by `tee`.
-  - gtest/fuzz logs uploaded as artifacts.
+  - gtest/fuzz logs and XML output uploaded as artifacts.
+  - Hub core and Hub UI automation steps on the Windows CPU job.
+  - `concurrency`, read-only permissions, and per-job timeouts.
 - Local build/test procedure remains `cmake -G Ninja`, `cmake --build`, direct
   gtest execution.
 - `GgufFuzzSmokeTest` runs in the normal suite when a test model is available.
 - HubUiTest is registered in CTest for the Windows Hub build.
+- The workflow passes `actionlint` 1.7.12 and PyYAML parsing locally.
+- CI-equivalent Windows CPU and Vulkan builds were run locally from the same
+  commands; no GitHub-hosted runner execution is claimed.
 
 ## Local verification (this environment)
 
 | Build | gtest tests | Passed | Skipped |
 |---|---:|---:|---:|
-| Windows Vulkan + Hub + Server (all fixtures) | 212 | 212 | 0 |
-| Windows Vulkan + Hub + Server (no fixtures) | 212 | 193 | 19 |
-| Windows CPU-only + Hub + Server | 209 | 194 | 15 |
-| Linux CPU (GCC, no Windows server tests) | 189 | 164 | 25 |
-| Hub core tests (TinyLlama env) | 4 | 4 | 0 |
-| Hub UI automation | 2 | 2 | 0 |
+| Windows Vulkan runtime (all fixtures) | 212 | 212 | 0 |
+| Windows Vulkan runtime (no model fixture) | 212 | 179 | 33 |
+| Windows CPU-only runtime | 209 | 194 | 15 |
+| Linux CPU (GCC, no Windows server tests) | 190 | 164 | 26 |
+| Hub core tests (TinyLlama env) | 5 | 5 | 0 |
+| Hub UI automation (TinyLlama env) | 5 | 5 | 0 |
 
 The all-fixture Windows run sets `NEXUS_TEST_MODEL=stories260K.gguf` plus the
 TinyLlama and quant directories; the three hard-coded reference fixtures use
-stories260K. Without a model fixture, Vulkan reports 193 PASS / 19 SKIP. The
-CPU-only build skips the 15 Vulkan/GPU tests by design. The GGUF fuzz smoke
-passed separately. CTest totals include hub tests and count skipped tests as
-passed; the table above is from direct gtest output and is authoritative.
+stories260K. The GGUF fuzz smoke was run separately (1 additional test) and
+passed. The CPU-only build skips the 15 Vulkan/GPU tests by design. CTest totals
+include hub tests and count skipped tests as passed; the table above is from
+direct gtest output and is authoritative.
 
 ## Not done
 
-- GitHub Actions workflow has **not been executed** (no remote/runner in this
-  environment). CI success is not claimed.
+- GitHub Actions workflow has **not been executed on GitHub** (no remote/runner
+  in this environment). Local workflow lint and CI-equivalent builds passed,
+  but hosted CI success is not claimed.
 - Windows ASAN/UBSAN is unavailable with MinGW; Linux CPU ASAN/UBSAN/Valgrind
   and libFuzzer smoke were executed locally (see below).
 - No macOS/ARM build, no Linux GPU build, no clean Windows VM.
@@ -50,12 +56,13 @@ passed; the table above is from direct gtest output and is authoritative.
 
 | Check | Command | Result |
 |---|---|---|
-| ASAN+UBSAN | Clang 21, `-fsanitize=address,undefined` | 164 PASS / 25 SKIP, no report |
+| ASAN+UBSAN | Clang 21, `-fsanitize=address,undefined` | 164 PASS / 26 SKIP, no report |
 | ASAN models | TinyLlama K-quants + stories15M | PASS |
 | Valgrind | engine/KV/quant + stories15M | 0 errors, 0 definite/indirect leaks |
 | libFuzzer JSON | 60 s | 3,348,308 runs, no crash |
 | libFuzzer GGUF | 60 s | 449,046 runs, no crash |
-| API TLS tunnel | self-signed HTTPS, auth, SSE | PASS |
+| API TLS proxy | self-signed HTTPS, auth, generation, SSE, disconnect | PASS |
+| API TLS with Caddy 2.11.9 | HTTPS, auth, generation, SSE, disconnect | PASS |
 | API load | 24 health + 4 generation clients | PASS |
 | Cppcheck | engine/server, warning/performance/portability | no critical findings |
 

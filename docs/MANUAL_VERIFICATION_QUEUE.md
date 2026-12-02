@@ -8,11 +8,15 @@ Automated support scripts: `scripts/verify-cli.ps1`,
 `scripts/verify-installer.ps1`, `scripts/verify-sdk.ps1`, plus `HubUiTest`,
 ASAN/UBSAN/Valgrind and libFuzzer harnesses.
 
-Automated evidence completed for RC.7: Windows Vulkan/CPU gtests, Linux CPU
-gtests, Hub core/UI tests, CLI smoke, installer install/offline/uninstall,
-SDK link probe, ASAN/UBSAN, Valgrind, Cppcheck, JSON/GGUF fuzzing, TLS proxy and
-API load smoke, and a 2-hour four-phase TinyLlama/Mistral model-switch soak
-(12270 + 3247 generations, 0 errors). Manual items below remain.
+Automated evidence completed for RC.8: Windows Vulkan/CPU gtests, Linux CPU
+gtests, Hub core/UI tests (including seven-page minimum layout, onboarding, and
+real Hub inference), CLI smoke, installer install/offline/Hub/API/uninstall,
+SDK link probe, ASAN/UBSAN, Valgrind, Cppcheck, JSON/GGUF fuzzing, Python and
+Caddy TLS reverse-proxy smoke, API load smoke, Japanese quality test set, and a
+2-hour four-phase TinyLlama/Mistral model-switch soak (12270 + 3247
+generations, 0 errors). Manual items below remain. The Hub API page start/stop
+path was exercised against the installed server; health 200, no-key 401, and
+key 200 were observed.
 
 Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
 
@@ -35,11 +39,13 @@ Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
 - **Why not automated:** The current machine has MinGW, Vulkan drivers, cached
   models, and existing user settings. A clean VM detects missing redistributables,
   first-run issues, SmartScreen, and user-data/update behavior.
-- **Automatic fallback already done:** RC.7 Setup silently installed to a
-  Japanese/space-containing path, ran with restricted PATH, passed
-  `verify-offline.ps1`, loaded a Japanese-named model through the installed CLI
-  and server, linked the SDK, and uninstalled completely.
-  `verify-installer.ps1` automates this sequence.
+- **Automatic fallback already done:** RC.8 Setup silently installed to a
+  Japanese/space-containing path, launched/resized Hub with a Unicode data
+  directory, ran with restricted PATH, passed `verify-offline.ps1`, started the
+  installed API with a key and generated text, linked the SDK, and uninstalled
+  completely. `verify-installer.ps1` and `verify-hub-smoke.ps1` automate this
+  sequence. A fresh Windows VM remains required to catch OS/driver/installer
+  state not present on the build machine.
 - **Impact if skipped:** Unknown clean-machine deployment failure.
 - **Checklist:** install both default and custom Unicode path; launch Hub; import
   a model; generate once on CPU and once on Vulkan; run `nexus --version`,
@@ -64,8 +70,10 @@ Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
   History/Chat navigation, conversation open, and delete confirmation, but it
   cannot judge clipping, contrast, focus order, or Markdown readability.
 - **Automatic fallback already done:** Hub build, startup, RichEdit availability,
-  History tab navigation, control presence, model import/delete paths, and
-  headless API tests.
+  History tab navigation, control presence, seven-page minimum-size bounds,
+  onboarding, model import/delete paths, real Hub inference, and headless API
+  tests. Dark and light captures were inspected at 1440x900 and 1100x720.
+  Physical per-monitor transitions and Narrator remain manual.
 - **Impact if skipped:** Usability/DPI defects may remain despite functional
   correctness.
 - **Checklist:** resize to minimum and maximized; switch tabs; open/delete a
@@ -78,9 +86,10 @@ Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
   real network buffering behavior.
 - **Automatic fallback already done:** loopback HTTP tests, API-key tests, rate
   limit (429), worker queue (503), SSE, disconnect cancellation, request limits,
-  a 24-health/4-generation concurrent load smoke, and a self-signed local TLS
-  tunnel test (`verify-tls.ps1`) covering HTTPS health, 401/200 auth, and SSE
-  `[DONE]`.
+  a 24-health/4-generation concurrent load smoke, a self-signed local TLS
+  reverse-proxy test (`verify-tls.ps1`), and an actual Caddy 2.11.9 test
+  (`verify-caddy.ps1`) covering HTTPS health, 401/200 auth, generation, SSE
+  `[DONE]`, and disconnect recovery.
 - **Impact if skipped:** LAN deployment could fail TLS/SSE or expose plaintext.
 - **Checklist:** follow `docs/API_SERVER_SECURITY.md`; verify certificate chain,
   `Authorization`, SSE without proxy buffering, 429/503, disconnect cancellation,
@@ -89,9 +98,14 @@ Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
 ### MVQ-05 / MVQ-06 / MVQ-07
 
 - Code signing/SmartScreen and subjective output quality are recommended release
-  checks; automated output-reference tests already pass for supported models.
-- CI is implemented but not executed. Pushing the repository or configuring a
-  runner requires explicit user approval; no push has been performed.
+  checks; automated output-reference tests pass for supported models. RC.8
+  artifacts are NotSigned; Defender scanned them without a reported threat. The
+  Japanese automated set is in `docs/JAPANESE_QUALITY_REPORT.md`; native-speaker
+  scoring remains manual.
+- CI is implemented and passes `actionlint` plus local CI-equivalent builds.
+  GitHub-hosted execution is not performed. Pushing the repository or
+  configuring a runner requires explicit user approval; no push has been
+  performed.
 
 ### MVQ-08 — Out of 1.0.0 scope
 

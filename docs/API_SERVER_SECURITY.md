@@ -43,16 +43,38 @@ Built-in TLS is **not implemented** (ADR 0004). Plain HTTP is only acceptable
 on loopback. For LAN or remote access, place NEXUS behind a TLS-terminating
 reverse proxy on the same machine and bind NEXUS to `127.0.0.1`.
 
-Local automated smoke: `scripts/verify-tls.ps1` starts a self-signed TLS tunnel
-and verifies HTTPS health, API key rejection, and SSE. It does not validate a
-public CA or a production proxy configuration.
+Local automated smoke: `scripts/verify-tls.ps1` starts a self-signed
+TLS-terminating reverse proxy and verifies HTTPS health, API key rejection,
+generation, SSE `data:`/`[DONE]`, and client disconnect recovery. It does not
+validate a public CA or a production certificate lifecycle.
 
-Example Caddy configuration (not bundled with NEXUS):
+`scripts/verify-caddy.ps1` runs the same checks with a real Caddy binary when
+one is supplied:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\verify-caddy.ps1 `
+  -Server build\server\nexus-server.exe `
+  -Model C:\models\tinyllama.gguf `
+  -Caddy C:\tools\caddy.exe
+```
+
+The verification used Caddy 2.11.9 locally and passed health, 401/200 key
+checks, generation, SSE, and disconnect recovery. The Caddy process is a test
+aid; it is not bundled or installed by NEXUS.
+
+Example Caddy configuration with SSE flushing and a response marker:
 
 ```caddyfile
-nexus.example.internal {
-    reverse_proxy 127.0.0.1:8080
-    tls internal
+{
+    admin off
+    auto_https off
+}
+https://nexus.example.internal {
+    tls /etc/ssl/nexus/fullchain.pem /etc/ssl/nexus/privkey.pem
+    reverse_proxy 127.0.0.1:8080 {
+        flush_interval -1
+    }
+    header X-NEXUS-TLS-Proxy 1
 }
 ```
 

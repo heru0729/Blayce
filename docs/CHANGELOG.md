@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.0.0-rc.8 — development branch (after RC.7)
+
+### Added
+- Full native Hub UI redesign: dark/light palettes, 224 px navigation rail,
+  responsive Chat generation inspector, seven pages, custom-drawn buttons/list
+  headers/list rows, empty state, TaskDialog onboarding, and themed History,
+  Models, Benchmarks, Hardware, and Settings.
+- API Server page: start/stop installed `nexus-server.exe`, model/backend/bind/
+  port selection, generated/copyable API key, endpoint reference, and LAN/TLS
+  warning.
+- Actual Caddy 2.11.9 TLS reverse-proxy verification
+  (`scripts/verify-caddy.ps1`) covering health, key rejection, generation, SSE,
+  and disconnect recovery.
+- UI automation: minimum-size bounds on all seven pages, first-run onboarding,
+  real Hub model load/generation, model delete, and Unicode data paths.
+- Japanese quality test set/script and report; 2-hour soak retained.
+- `docs/UI_REDESIGN_REPORT.md`, `docs/JAPANESE_QUALITY_REPORT.md`,
+  `docs/CODE_SIGNING.md`, `docs/RELEASE_NOTES_1.0.0_RC8.md`.
+
+### Fixed
+- Hub settings now read `NEXUS_HUB_DATA_DIR` and `LOCALAPPDATA` as Unicode
+  environment strings rather than ANSI `getenv` values.
+- RichEdit transcript no longer uses an oversized paragraph line spacing that
+  pushed content out of view.
+- Native white list/header backgrounds no longer break the dark theme.
+- Chat copy toolbar no longer clips `Copy Reply` at the minimum width.
+
+### Artifacts
+- `release/rc8/NEXUS-1.0.0-rc.8-Setup.exe`
+- `release/rc8/NEXUS-1.0.0-rc.8-SDK.zip`
+- `release/rc8/SHA256SUMS.txt`
+
+RC.4–RC.7 artifacts remain unchanged.
+
 ## 1.0.0-rc.7 — development branch (after RC.6)
 
 ### Added
