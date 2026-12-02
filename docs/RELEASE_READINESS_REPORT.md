@@ -74,7 +74,7 @@ installer smoke test, but not by a Windows sanitizer.
 | Major leaks verified | **Linux CPU: PASS** (ASAN/UBSAN + Valgrind, no leak); Windows-specific paths not sanitized |
 | Hub UI major functions work | Chat/settings/nav/copy/regenerate/edit-last/code-copy, History open/delete, model delete, onboarding, minimum-size layout, and real Hub inference automated; visual/per-monitor DPI/Narrator acceptance manual |
 | CPU/Vulkan inference | Yes on Windows AMD hardware; CPU inference also built and tested on Linux |
-| SDK usable | Yes (RC.4/RC.5/RC.6/RC.7 SDK link probes; static ABI) |
+| SDK usable | Yes (RC.4–RC.8 SDK link probes; static ABI) |
 | CLI usable | Yes, including UTF-8/Japanese/space paths |
 | Installer/uninstaller | RC.8 Setup silently installed to a Japanese/space path, Hub first launch and resize passed, installed API key/generation passed, uninstall passed |
 | Security critical issues | API server hardened for local use, bounded pool, rate limit, mandatory LAN key, Python and Caddy TLS reverse-proxy smoke; no built-in TLS/external audit |
