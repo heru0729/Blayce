@@ -120,5 +120,6 @@ RC.9 rechecked the refusal path: `--host 0.0.0.0` without a key exited 1 with
   limiting, bounded worker queues, API keys, and timeouts are implemented.
 - API key is a pre-shared secret.
 - No external security audit or code signing.
-- Windows sanitizer builds are unavailable; Linux CPU ASAN/UBSAN/Valgrind runs
-  are recorded in `docs/RELEASE_READINESS_REPORT.md`.
+- Windows ASAN/UBSAN (Clang64) and Linux CPU ASAN/UBSAN/Valgrind runs are
+  recorded in `docs/RELEASE_READINESS_REPORT.md`. Windows LeakSanitizer is
+  unavailable; Linux ASAN/Valgrind cover leak detection.

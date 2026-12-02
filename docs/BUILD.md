@@ -184,8 +184,9 @@ cmake --build build-fuzz
 ./build-fuzz/fuzz/nexus_fuzz_gguf -max_total_time=60 corpus-gguf
 ```
 
-The harnesses link `-fsanitize=fuzzer,address,undefined`. On Windows MinGW the
-sanitizer runtimes are unavailable; use WSL/Linux or a CI runner.
+The harnesses link `-fsanitize=fuzzer,address,undefined` and are validated on
+Linux. The default Windows mingw64 GCC toolchain has no sanitizer runtime;
+Windows ASAN/UBSAN uses the MSYS2 Clang64 toolchain described below.
 
 ## Hub
 
@@ -241,6 +242,28 @@ Add `C:\msys64\mingw64\bin` to `PATH`.
 
 ## Sanitizers / leak tooling
 
-An ASAN build has not been validated with MinGW-w64. The current leak checks are
-allocator accounting tests. Do not claim sanitizer coverage until a validated
-run is recorded.
+Windows ASAN+UBSAN is supported with the MSYS2 Clang64 toolchain:
+
+```powershell
+$env:PATH = "C:\msys64\clang64\bin;C:\msys64\mingw64\bin;C:\msys64\usr\bin;$env:PATH"
+cmake -S . -B build-asan -G Ninja `
+  -DCMAKE_BUILD_TYPE=RelWithDebInfo `
+  -DNEXUS_ENABLE_VULKAN=ON -DNEXUS_BUILD_HUB=ON -DNEXUS_BUILD_SERVER=ON `
+  -DNEXUS_BUILD_TESTS=ON -DNEXUS_BUILD_CLI=ON `
+  -DCMAKE_C_COMPILER=C:/msys64/clang64/bin/clang.exe `
+  -DCMAKE_CXX_COMPILER=C:/msys64/clang64/bin/clang++.exe `
+  -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" `
+  -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+cmake --build build-asan
+$env:ASAN_OPTIONS = "detect_leaks=0:allocator_may_return_null=1"
+$env:UBSAN_OPTIONS = "halt_on_error=1:print_stacktrace=1"
+.\build-asan\tests\nexus_runtime_tests.exe --gtest_brief=1
+.\build-asan\hub\nexus_hub_tests.exe --gtest_brief=1
+.\build-asan\hub\nexus_hub_ui_tests.exe --gtest_brief=1
+```
+
+Verified result: 212/212 runtime tests including Vulkan, Hub core 5/5, Hub UI
+7/7, plus the separate GGUF fuzz smoke 1/1 (213 total); no ASAN/UBSAN report. Windows LeakSanitizer is
+unsupported, so Linux ASAN/Valgrind remain the leak-detection evidence. This is
+the LLVM MinGW-w64 Clang64 ABI, not MSVC/clang-cl; an MSVC-ABI run is still a
+separate gap.

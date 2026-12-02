@@ -197,8 +197,8 @@ remains informational.
 - Driver-pressure telemetry and several-hour fragmented model switching.
 - Model Memory Manager with explicit unload API (Engine destruction is unload).
 - Budget-limited workspace/model allocation.
-- Windows ASAN/Valgrind (unavailable); Linux ASAN/UBSAN and Valgrind were run
-  successfully.
+- Windows ASAN/UBSAN (Clang64) and Linux ASAN/UBSAN/Valgrind were run
+  successfully; Windows LeakSanitizer/Valgrind are unavailable.
 - Several-hour memory soak; 2-hour and 1-hour mixed soaks are recorded above,
   but no multi-hour fragmentation proof exists.
 

@@ -156,8 +156,9 @@ working in UI, CLI output, documentation, or release notes.
 - Japanese output quality is model-dependent. Mistral 7B produced usable
   Japanese in the automated set; TinyLlama did not answer in Japanese. See
   `docs/JAPANESE_QUALITY_REPORT.md`; native-speaker review remains manual.
-- Windows ASAN/Valgrind is unavailable in this environment; Linux ASAN/UBSAN
-  and Valgrind were run.
+- Windows ASAN/UBSAN passes with the MSYS2 Clang64 toolchain. Windows
+  LeakSanitizer and Valgrind are unavailable; Linux ASAN/UBSAN and Valgrind
+  were run for leak detection.
 - A 2-hour four-phase TinyLlama/Mistral soak passed, but no several-hour
   thermal/fragmentation soak was run. Mistral 7B completed 256 tokens on GPU;
   CPU context 16384 was loaded/generated.

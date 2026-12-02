@@ -214,7 +214,7 @@ GPU contextは8192まで実機確認、CPUは16K contextを実機確認済みで
 
 確認済み環境:
 
-- Windows 11（Hub / CLI / API Server / Vulkan）
+- Windows 11（Hub / CLI / API Server / Vulkan、Clang64 ASAN/UBSAN）
 - Linux x64 CPU（GCC 15.2 / Clang 21、ASAN/UBSAN/Valgrind 検証）
 - AMD Ryzen 7 5700X（8C/16T、AVX2/FMA）
 - AMD Radeon RX 9060 XT（Vulkan 1.4 ドライバ）
@@ -251,11 +251,14 @@ ctest --test-dir build --output-on-failure
 ```
 
 - Vulkan ビルド（全fixture設定）: **212 tests / 212 PASS / 0 SKIP**（実機。
-  `NEXUS_TEST_MODEL=stories260K.gguf`、TinyLlama/quantディレクトリを設定）
-- Vulkan ビルド（fixture未設定）: 212 tests / 179 PASS / 33 SKIP
+  `NEXUS_TEST_MODEL=stories260K.gguf`、TinyLlama/quantディレクトリを設定。
+  GGUF fuzz smoke 1件は別途PASS、合計213）
+- Vulkan ビルド（fixture未設定）: 212 tests / 179 PASS / 33 SKIP（fuzz別）
 - CPU-only ビルド（非GPU fixture設定）: **209 tests / 194 PASS / 15 SKIP**
   （15件はCPUビルドでは実行しないVulkan/GPUテスト）
 - Linux CPU: 190 tests / 164 PASS / 26 SKIP（ASAN/UBSAN/Valgrind も実行）
+- Windows Clang64 ASAN/UBSAN: 212 tests / 212 PASS（Vulkan含む、fuzz別1件PASS）、
+  Hub core 5/5、Hub UI 7/7（LeakSanitizerはWindows非対応）
 - Hub: core 5件 + UI automation 7件 PASS
 - 2時間Soak + 1時間CPU/Vulkan/低VRAMストレス: 0 errors（詳細は
   [`docs/MEMORY_OPTIMIZATION_REPORT.md`](docs/MEMORY_OPTIMIZATION_REPORT.md)）

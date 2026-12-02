@@ -15,6 +15,7 @@ Set `NEXUS_TEST_MODEL` to the `stories260K.gguf` checkpoint for a complete
 Windows run. The three hard-coded reference fixtures use that model; if it is
 unset they SKIP. SKIP is never counted as PASS. With all fixtures configured the
 Vulkan suite is 212/212 PASS; the CPU-only build is 194 PASS / 15 GPU SKIP.
+The separate GGUF fuzz smoke adds 1/1 PASS (213 total when included).
 
 ## Linux CPU
 
@@ -25,7 +26,7 @@ cmake --build build-linux
 ./build-linux/tests/nexus_runtime_tests --gtest_brief=1
 ```
 
-## ASAN/UBSAN
+## ASAN/UBSAN (Linux)
 
 ```bash
 cmake -S . -B build-asan -G Ninja \
@@ -42,6 +43,31 @@ UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
 
 `allocator_may_return_null=1` is required because one memory-pool test
 intentionally requests an impossible allocation.
+
+## ASAN/UBSAN (Windows, Clang64)
+
+```powershell
+$env:PATH = "C:\msys64\clang64\bin;C:\msys64\mingw64\bin;$env:PATH"
+cmake -S . -B build-asan -G Ninja `
+  -DCMAKE_BUILD_TYPE=RelWithDebInfo `
+  -DNEXUS_ENABLE_VULKAN=ON -DNEXUS_BUILD_HUB=ON -DNEXUS_BUILD_SERVER=ON `
+  -DNEXUS_BUILD_TESTS=ON -DNEXUS_BUILD_CLI=ON `
+  -DCMAKE_C_COMPILER=C:/msys64/clang64/bin/clang.exe `
+  -DCMAKE_CXX_COMPILER=C:/msys64/clang64/bin/clang++.exe `
+  -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" `
+  -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+cmake --build build-asan
+$env:ASAN_OPTIONS = "detect_leaks=0:allocator_may_return_null=1"
+$env:UBSAN_OPTIONS = "halt_on_error=1:print_stacktrace=1"
+.\build-asan\tests\nexus_runtime_tests.exe --gtest_brief=1
+.\build-asan\hub\nexus_hub_tests.exe --gtest_brief=1
+.\build-asan\hub\nexus_hub_ui_tests.exe --gtest_brief=1
+```
+
+Result: 212/212 runtime tests including Vulkan, Hub core 5/5, Hub UI 7/7, plus
+the separate GGUF fuzz smoke 1/1 (213 total), with no sanitizer report. LeakSanitizer is unavailable on
+Windows (`detect_leaks=0`); Linux ASAN and Valgrind provide leak detection.
+This is the Clang64 MinGW-w64 ABI, not an MSVC/clang-cl ABI run.
 
 ## Valgrind
 

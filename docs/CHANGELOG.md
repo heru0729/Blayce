@@ -1,5 +1,20 @@
 # Changelog
 
+## Post-RC.9 verification (development branch)
+
+### Added / verification
+- Windows MSYS2 Clang64 ASAN+UBSAN build: 212/212 runtime tests including
+  Vulkan, Hub core 5/5, Hub UI 7/7, and GGUF fuzz smoke 1/1; no sanitizer
+  report. Windows LeakSanitizer is unsupported; Linux ASAN/Valgrind remain the
+  leak-detection evidence.
+- `windows-asan` GitHub Actions job using the same Clang64 configuration.
+- Q6_K comparison tolerances account for Clang FMA contraction differences.
+
+### Documentation
+- Release readiness, security audit, CI, testing, build, limitations, roadmap,
+  technical debt, and manual verification queue updated for the Clang64
+  sanitizer result. RC.9 tag and artifacts are unchanged.
+
 ## 1.0.0-rc.9 — development branch (after RC.8)
 
 ### Fixed

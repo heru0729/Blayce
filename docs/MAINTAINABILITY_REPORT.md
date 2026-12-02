@@ -37,7 +37,7 @@ Date: 2026-12-02
 | No tokenizer/model architecture expansion | Medium | GPT-2/Qwen/Gemma unsupported |
 | Download manager `busy` race window | Medium | Rapid start/close can join unexpectedly |
 | Settings rename not fully atomic | Low-Medium | Failure after removal can lose settings |
-| Windows ASAN/UBSAN unavailable | High | Windows-specific memory safety not sanitizer-covered |
+| Windows MSVC-ABI sanitizer not run | Medium | Win32/Winsock/Hub paths are covered by Clang64 ASAN/UBSAN, but not the MSVC/clang-cl ABI |
 | No CI execution evidence | Medium | Workflow exists but not run |
 | Per-monitor DPI transitions untested | Medium | Layout may need manual adjustment when moving monitors |
 

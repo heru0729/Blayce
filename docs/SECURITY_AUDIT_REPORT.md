@@ -1,15 +1,15 @@
 # Security Audit Report (Phase 18 / development branch)
 
-Date: 2026-12-02
-Scope: RC.4 baseline plus development changes (API server, multi-GPU planner,
-memory diagnostics, Hub theme/sidebar).
+Date: 2026-12-03
+Scope: RC.4 baseline plus development changes (API server, Hub, runtime,
+installer, TLS, and verification tooling).
 
 ## Sanitizers and memory tools
 
 | Tool | Status |
 |---|---|
-| ASAN (Windows/MinGW) | **NOT AVAILABLE** — compiler-rt has no ASAN runtime |
-| UBSAN (Windows/MinGW) | **NOT AVAILABLE** — no UBSAN runtime |
+| ASAN+UBSAN (Windows, Clang64 21.1.8) | **PASS** — 212 runtime tests including Vulkan, Hub core 5/5, Hub UI 7/7, plus separate fuzz smoke 1/1; no sanitizer report |
+| ASAN leak detection (Windows) | **NOT AVAILABLE** — LeakSanitizer is unsupported on Windows |
 | Valgrind (Windows) | **NOT AVAILABLE** |
 | ASAN+UBSAN (Linux/WSL, Clang 21) | **PASS** — 164 synthetic tests + real quantized-model inference |
 | Valgrind (Linux/WSL) | **PASS** — 0 errors / no definite/indirect leaks on engine, KV, quant, and 15M model suites |
@@ -17,11 +17,12 @@ memory diagnostics, Hub theme/sidebar).
 | Coverage-guided fuzzing | **PASS (60 s each)** — JSON 3.35M runs, GGUF 449k runs, no crash |
 | API TLS/load smoke | **PASS** — Python and Caddy TLS proxies + 24 health/4 generation clients |
 | Cppcheck (engine/server, warning/performance/portability) | **PASS** — no critical defect; only minor style/performance suggestions |
-| GitHub Actions | **NOT RUN** — workflow exists but no runner is configured |
+| GitHub Actions | **NOT RUN** — workflow exists but no hosted runner execution |
 
-Windows sanitizer builds remain unavailable. Use WSL/Linux for memory-safety
-runs. No leak was reported in the Linux runs, but this is not a proof for every
-Windows-specific path.
+Windows ASAN/UBSAN was executed with the MSYS2 Clang64 toolchain. The
+sanitizer-instrumented binaries cover Win32, Winsock, Hub UI, Server/API, and
+Vulkan runtime tests. Windows LeakSanitizer is unsupported; Linux ASAN and
+Valgrind remain the leak-detection evidence.
 
 ## API server security design
 
@@ -84,9 +85,10 @@ Tests:
 
 ## Conclusion
 
-No crash was found in bounded tests, fuzzing, or Linux ASAN/Valgrind runs. The
-API server defaults to loopback, refuses LAN bind without a key, does not log
-keys, and supports `--api-key-file`/`NEXUS_API_KEY` to keep secrets out of shell
-history. TLS termination was exercised with a local proxy and Caddy. Windows
-sanitizer coverage, a clean-VM install, public CA/production proxy deployment,
-code signing, and an external audit remain open.
+No crash was found in bounded tests, fuzzing, Windows/Linux ASAN/UBSAN, or
+Linux Valgrind runs. The API server defaults to loopback, refuses LAN bind
+without a key, does not log keys, and supports
+`--api-key-file`/`NEXUS_API_KEY` to keep secrets out of shell history. TLS
+termination was exercised with a local proxy and Caddy. A clean-VM install,
+public CA/production proxy deployment, code signing, and an external audit
+remain open.

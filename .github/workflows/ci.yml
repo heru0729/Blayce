@@ -132,6 +132,77 @@ jobs:
             dist/NEXUS-*-Setup.exe
             dist-sdk/NEXUS-*-SDK.zip
 
+  windows-asan:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          update: true
+          install: >-
+            mingw-w64-clang-x86_64-clang
+            mingw-w64-clang-x86_64-compiler-rt
+            mingw-w64-clang-x86_64-cmake
+            mingw-w64-clang-x86_64-ninja
+      - name: Configure ASAN/UBSAN
+        shell: msys2 {0}
+        run: >
+          cmake -S . -B build-ci-asan-clang64 -G Ninja
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DNEXUS_ENABLE_VULKAN=ON
+          -DNEXUS_BUILD_HUB=ON
+          -DNEXUS_BUILD_SERVER=ON
+          -DNEXUS_BUILD_TESTS=ON
+          -DNEXUS_BUILD_CLI=ON
+          -DCMAKE_C_COMPILER=clang
+          -DCMAKE_CXX_COMPILER=clang++
+          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+      - name: Build ASAN/UBSAN
+        shell: msys2 {0}
+        run: cmake --build build-ci-asan-clang64
+      - name: Test runtime with ASAN/UBSAN
+        shell: msys2 {0}
+        env:
+          ASAN_OPTIONS: detect_leaks=0:allocator_may_return_null=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: >
+          set -o pipefail;
+          ./build-ci-asan-clang64/tests/nexus_runtime_tests.exe --gtest_brief=1
+          --gtest_output=xml:gtest-windows-asan.xml | tee gtest-windows-asan.txt
+      - name: Test Hub under ASAN/UBSAN
+        shell: msys2 {0}
+        env:
+          ASAN_OPTIONS: detect_leaks=0:allocator_may_return_null=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: >
+          set -o pipefail;
+          ./build-ci-asan-clang64/hub/nexus_hub_tests.exe --gtest_brief=1
+          --gtest_output=xml:hub-windows-asan.xml | tee hub-windows-asan.txt
+      - name: Test Hub UI under ASAN/UBSAN (skips without an interactive desktop)
+        shell: msys2 {0}
+        env:
+          ASAN_OPTIONS: detect_leaks=0:allocator_may_return_null=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: >
+          set -o pipefail;
+          ./build-ci-asan-clang64/hub/nexus_hub_ui_tests.exe --gtest_brief=1
+          --gtest_output=xml:hub-ui-windows-asan.xml | tee hub-ui-windows-asan.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-asan-results
+          if-no-files-found: warn
+          path: |
+            gtest-windows-asan.txt
+            gtest-windows-asan.xml
+            hub-windows-asan.txt
+            hub-windows-asan.xml
+            hub-ui-windows-asan.txt
+            hub-ui-windows-asan.xml
+
   linux-cpu:
     runs-on: ubuntu-latest
     timeout-minutes: 20

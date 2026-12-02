@@ -11,11 +11,12 @@ RC.4–RC.8 artifacts: **unchanged** (`release/rc4/`–`release/rc8/`)
 manual verification.** The development branch has passed memory-safety, fuzzing, Linux
 CPU, API concurrency, Caddy TLS reverse-proxy smoke, Unicode/Japanese path,
 installer, SDK, Hub UI automation, 2-hour soak, and a 1-hour mixed
-CPU/Vulkan/low-VRAM stress (6191 iterations, 0 errors) checks. Windows-specific
-sanitizers, a clean-VM install/upgrade, physical per-monitor DPI/visual
-acceptance, a native-speaker Japanese review, and a real GitHub Actions run
-remain open. P2P and real multi-GPU are outside the 1.0.0 scope under ADR 0003
-and do not block the single-PC release. No `v1.0.0` tag is created.
+CPU/Vulkan/low-VRAM stress (6191 iterations, 0 errors) checks. Windows
+ASAN/UBSAN and Hub/API tests pass with Clang64; a clean-VM install/upgrade,
+physical per-monitor DPI/visual acceptance, a native-speaker Japanese review,
+and a real GitHub Actions run remain open. P2P and real multi-GPU are outside
+the 1.0.0 scope under ADR 0003 and do not block the single-PC release. No
+`v1.0.0` tag is created.
 
 ## Phase status
 
@@ -24,7 +25,7 @@ and do not block the single-PC release. No `v1.0.0` tag is created.
 | 15 Multi-GPU | PARTIAL (out of 1.0 scope) | detection + planning + unit tests; no multi-device execution; 1.x candidate |
 | 16 Performance/Memory | PARTIAL | paged/trimmed Vulkan KV, process-wide GPU reservation, VRAM/RAM budgets, DXGI shared budget display, 2-hour model-switch soak, and 1-hour CPU/Vulkan/low-VRAM stress; cross-process accounting and several-hour fragmentation stress missing |
 | 17 Cross-platform/compat | PARTIAL | Windows x64 GPU/CPU + Linux x64 CPU validated; no Linux GPU, ARM64, NVIDIA/Intel, GPT-2/Qwen/Gemma |
-| 18 Security/QA | PARTIAL | Linux ASAN+UBSAN/Valgrind pass, Cppcheck, 60 s JSON/GGUF libFuzzer runs, Python/Caddy TLS smoke, CI hardened; Windows sanitizers and hosted CI execution unavailable |
+| 18 Security/QA | PARTIAL | Windows/Linux ASAN+UBSAN, Linux Valgrind, Cppcheck, 60 s JSON/GGUF libFuzzer runs, Python/Caddy TLS smoke, CI hardened; hosted CI execution unavailable |
 | 19 Hub UI/UX | PARTIAL | full native redesign: dark/light palette, seven pages, custom list headers/rows/buttons, responsive Chat inspector, empty state, TaskDialog onboarding, API Server management, themed History/Models; physical per-monitor DPI and Narrator acceptance open |
 | 20 Distributed | PARTIAL (out of 1.0 scope) | local API server + SSE + rate limit + bounded client pool + Hub start/stop page; P2P is a 1.x candidate |
 | 21 Product integration | PARTIAL | RC.9 Setup/SDK built and smoke-tested; installer includes server; API page starts installed server; docs updated |
@@ -36,9 +37,11 @@ and do not block the single-PC release. No `v1.0.0` tag is created.
 | Windows Vulkan runtime, all fixtures | 212 | 0 |
 | Windows Vulkan runtime, no model fixture | 179 | 33 |
 | Windows CPU-only runtime | 194 | 15 |
+| Windows Clang64 ASAN/UBSAN runtime | 212 | 0 |
 | Linux CPU (GCC, no Windows server tests) | 164 | 26 |
 | Hub core tests (TinyLlama env) | 5 | 0 |
 | Hub UI automation (TinyLlama env) | 7 | 0 |
+| GGUF fuzz smoke (separate run) | 1 | 0 |
 
 Actual gtest counts; CTest's "passed" summary counts skips as passed. The
 all-fixture Windows run sets `NEXUS_TEST_MODEL=stories260K.gguf` plus the
@@ -63,11 +66,12 @@ external user-data retention, uninstall, reinstall, and second uninstall.
 | libFuzzer JSON, 60 s | 3,348,308 executions, no crash |
 | libFuzzer GGUF, 60 s | 449,046 executions, no crash |
 | Cppcheck static analysis | No critical findings; minor style/performance suggestions |
-| Windows ASAN/UBSAN | BLOCKED — MinGW compiler-rt lacks runtimes; no MSVC/SDK |
+| Windows ASAN+UBSAN (Clang64) | **PASS** — 212 runtime tests including Vulkan, Hub core 5/5, Hub UI 7/7, plus separate fuzz smoke 1/1 (213 total); LeakSanitizer unsupported on Windows |
 | GitHub Actions | NOT RUN — actionlint and local CI-equivalent builds pass; no pushed runner run |
 
-Windows-specific code paths are covered by unit/integration tests and the
-installer smoke test, but not by a Windows sanitizer.
+Windows-specific code paths are covered by sanitizer-instrumented Win32,
+Winsock, Hub, Server/API, and Vulkan tests. Leak detection remains covered by
+Linux ASAN/Valgrind because Windows LeakSanitizer is unavailable.
 
 ## Release criteria checklist
 
@@ -77,7 +81,7 @@ installer smoke test, but not by a Windows sanitizer.
 | Major regression tests PASS | Yes on this machine |
 | Exact test/skip counts reported | Yes in this report |
 | Memory issues resolved | Partial - paged/trimmed Vulkan KV, in-process reservation, VRAM/RAM budgets, 2-hour soak; cross-process GPU use and several-hour fragmentation stress missing |
-| Major leaks verified | **Linux CPU: PASS** (ASAN/UBSAN + Valgrind, no leak); Windows-specific paths not sanitized |
+| Major leaks verified | **Linux CPU: PASS** (ASAN/UBSAN + Valgrind, no leak); Windows ASAN/UBSAN passes, Windows LeakSanitizer unavailable |
 | Hub UI major functions work | Chat/settings/nav/copy/regenerate/edit-last/code-copy, History open/delete, model delete, onboarding, minimum-size layout, and real Hub inference automated; visual/per-monitor DPI/Narrator acceptance manual |
 | CPU/Vulkan inference | Yes on Windows AMD hardware; CPU inference also built and tested on Linux |
 | SDK usable | Yes (RC.4–RC.9 SDK link probes; static ABI) |
@@ -100,7 +104,9 @@ RC.9 artifacts are stored under `release/rc9/` with SHA-256 values in
 Silent install to a Japanese/space-containing path, restricted-PATH CLI,
 offline verification, Hub launch/resize, installed-server
 API-key/generation, SDK compile/link, reinstall, and uninstall were re-run with
-these artifacts. RC.4–RC.8 artifacts are unchanged.
+these artifacts. RC.4–RC.8 artifacts are unchanged. Post-RC.9 commits are
+documentation/test-only; the RC.9 Setup and SDK bytes remain unchanged. A final
+`v1.0.0` build must be regenerated after the remaining manual gates.
 
 ## Supported declaration (current, conservative)
 
@@ -117,8 +123,8 @@ Everything else is unsupported/unvalidated.
 
 1. Run a several-hour/fragmented KV/GPU soak and cross-process GPU pressure test
    (the 2-hour model-switch soak is complete).
-2. Run a clean Windows VM install/uninstall and Windows sanitizer build where
-   available; run GitHub Actions on a real runner.
+2. Run a clean Windows VM install/uninstall; run GitHub Actions on a real
+   runner. Windows ASAN/UBSAN is complete with Clang64.
 3. Complete physical per-monitor DPI/Narrator/visual acceptance and a
    native-speaker Japanese review; the 1100x720 automated layout and dark/light
    captures are complete.

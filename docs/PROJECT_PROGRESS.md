@@ -21,7 +21,7 @@ cross-vendor claim is made.
 | 15 Multi-GPU | PARTIAL | real device metadata/enumeration; pipeline/tensor/hybrid planning + tests; **no multi-device execution** |
 | 16 Performance/Memory | PARTIAL | paged/trimmed Vulkan KV + process-wide GPU reservation + VRAM/RAM budgets + DXGI shared budget display; 2-hour and 1-hour mixed CPU/Vulkan/low-VRAM soaks passed, several-hour/fragmentation stress open |
 | 17 Cross-platform/Model | PARTIAL | richer Vulkan capabilities; Windows x64 only validated; no GPT-2/Qwen/Gemma |
-| 18 Security/QA/Maintainability | PARTIAL | API server hardening, fuzz smoke, Linux ASAN/UBSAN/Valgrind, CI workflow; **Windows sanitizer/CI execution open** |
+| 18 Security/QA/Maintainability | PARTIAL | API server hardening, fuzz smoke, Windows Clang64 ASAN/UBSAN, Linux ASAN/UBSAN/Valgrind, CI workflow; **hosted CI execution open** |
 | 19 Hub UI/UX | PARTIAL | native dark/light redesign, seven pages, responsive Chat inspector, custom list headers/rows/buttons, empty state, onboarding, History/Models, API Server management, HubUiTest; physical per-monitor DPI and Narrator acceptance open |
 | 20 Distributed | PARTIAL | local API server + SSE streaming + `/v1/node` + Hub start/stop page; **no P2P discovery/auth/scheduler** |
 | 21 Product Integration | PARTIAL | server built/tested; `NEXUS-1.0.0-rc.9` Setup/SDK produced and smoke-tested |
@@ -174,7 +174,7 @@ are implemented. Unavailable backends report reasons and are not selectable.
 - Hub threads/context clamps.
 - GGUF parser validation and malformed corpus tests remain.
 - Third-party/model licenses documented in `docs/LICENSES.md`.
-- No external security audit, ASAN, or signed binaries.
+- No external security audit or signed binaries.
 
 ## Known limitations
 
@@ -194,7 +194,7 @@ are implemented. Unavailable backends report reasons and are not selectable.
 - 3B/8B/14B models not validated.
 - No 7B+ official cross-vendor performance claim.
 - Hub download is direct-URL only.
-- Windows ASAN/Valgrind unavailable; Linux ASAN/UBSAN/Valgrind and a 2-hour soak passed.
+- Windows Clang64 ASAN/UBSAN, Linux ASAN/UBSAN/Valgrind, and a 2-hour soak passed; Windows LeakSanitizer/Valgrind are unavailable.
 - Git repository initialized; RC.2 baseline commit preserved.
 
 ## Immediately next (if continuing)
@@ -204,7 +204,7 @@ are implemented. Unavailable backends report reasons and are not selectable.
 3. Implement multi-GPU layer/tensor parallelism and validate.
 4. Implement GPT-2 BPE/tiktoken tokenizers and Qwen2 graph/bias support.
 5. Validate 3B/8B/14B models.
-6. Run ASAN/Valgrind and long-duration soak.
+6. Run a several-hour soak; Windows Clang64 ASAN/UBSAN and Linux ASAN/UBSAN/Valgrind are complete.
 7. Build final 1.0.0 only after the above are validated.
 
 ## Relevant docs
