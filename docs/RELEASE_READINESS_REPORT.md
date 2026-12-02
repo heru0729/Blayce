@@ -22,7 +22,7 @@ created.
 | 16 Performance/Memory | PARTIAL | paged/trimmed Vulkan KV, process-wide GPU reservation, VRAM/RAM budgets, mixed soak; cross-process accounting and multi-hour soak missing |
 | 17 Cross-platform/compat | PARTIAL | Windows x64 GPU/CPU + Linux x64 CPU validated; no Linux GPU, ARM64, NVIDIA/Intel, GPT-2/Qwen/Gemma |
 | 18 Security/QA | PARTIAL | Linux ASAN+UBSAN/Valgrind pass, 60 s JSON/GGUF libFuzzer runs, CI hardened; Windows sanitizers and CI execution unavailable |
-| 19 Hub UI/UX | PARTIAL | dark theme + sidebar + generation + copy/regenerate/edit-last/code-copy; no Markdown/component library/UI automation |
+| 19 Hub UI/UX | PARTIAL | dark theme + sidebar + generation + copy/regenerate/edit-last/code-copy + basic RichEdit Markdown styling + History tab + HubUiTest; no full Markdown/HTML renderer, DPI rework, or exhaustive UI automation |
 | 20 Distributed | PARTIAL | local API server + SSE + bounded client pool/node info; no P2P discovery/auth/scheduler/execution |
 | 21 Product integration | PARTIAL | RC.5 Setup/SDK built, tagged, installed, and smoke-tested; installer includes server; docs updated |
 

@@ -14,7 +14,11 @@
   - `/v1/completions`, `/v1/chat/completions`,
   - loopback default, optional API key, LAN opt-in guard, request limits.
 - Hub dark theme, sidebar navigation, owner-draw active state, dark title bar,
-  themed list views/progress, minimum window size.
+  themed list views/progress, minimum window size, copy/regenerate/edit-last,
+  code-block copy, basic RichEdit Markdown styling, and a History tab with
+  open/delete/new plus HubUiTest navigation automation.
+- API global rate limiting (`--rate-limit`), configurable socket timeouts,
+  bounded client pool, and CLI `nexus server ...` launcher.
 - CI workflow for Windows/Linux, GGUF fuzz smoke test, API server tests,
   multi-GPU planner tests.
 - Reports: MULTI_GPU, MEMORY_OPTIMIZATION, UI_UX_REDESIGN, PERFORMANCE,
@@ -69,8 +73,9 @@
 - Multi-GPU execution.
 - P2P distributed inference.
 - GPT-2/Qwen/Gemma tokenizers/graphs.
-- Markdown/code-block chat UI; message edit beyond reloading the last prompt.
-  Copy-last-reply, fenced-code copy, and regenerate are implemented.
+- Full conversation export beyond plain text, virtualized long-chat transcript,
+  DPI/layout rework, and exhaustive UI automation; basic Markdown styling,
+  code copy, edit-last, regenerate, and the History tab are implemented.
 - ASAN/UBSAN/Valgrind on Windows (MinGW lacks sanitizer runtimes); Linux CPU
   ASAN/UBSAN/Valgrind runs are recorded in the readiness report. CI not run.
 

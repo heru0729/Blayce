@@ -16,6 +16,7 @@
 #include <windows.h>
 #include <commctrl.h>
 #include <commdlg.h>
+#include <richedit.h>
 #include <shlobj.h>
 #include <shellapi.h>
 #include <dwmapi.h>
@@ -28,9 +29,11 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <cwchar>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <sstream>
@@ -45,7 +48,7 @@ using namespace nexus::hub;
 using namespace nexus::runtime;
 namespace fs = std::filesystem;
 
-constexpr int kTabCount = 5;
+constexpr int kTabCount = 6;
 constexpr int kSidebarWidth = 184;
 constexpr int kSidebarCollapsedWidth = 56;
 constexpr COLORREF kColorBackground = RGB(17, 19, 24);
@@ -63,6 +66,7 @@ enum TabIndex : int {
     tab_hardware = 2,
     tab_benchmarks = 3,
     tab_settings = 4,
+    tab_history = 5,
 };
 
 enum ControlId : int {
@@ -134,11 +138,18 @@ enum ControlId : int {
     id_nav_hardware = 159,
     id_nav_benchmarks = 160,
     id_nav_settings = 161,
-    id_nav_toggle = 162,
+    id_nav_history = 162,
+    id_nav_toggle = 167,
     id_chat_copy = 163,
     id_chat_regenerate = 164,
     id_chat_edit = 165,
     id_chat_copy_code = 166,
+    id_history_list = 168,
+    id_history_refresh = 169,
+    id_history_open = 170,
+    id_history_delete = 171,
+    id_history_new = 172,
+    id_history_status = 173,
 };
 
 std::wstring widen(const std::string& value)
@@ -230,6 +241,172 @@ std::wstring extract_fenced_code(const std::wstring& text)
         position = close + 3;
     }
     return result;
+}
+
+bool g_rich_edit_loaded = false;
+
+void set_range_format(HWND control, std::size_t begin, std::size_t end,
+                      const CHARFORMAT2W& format)
+{
+    if (begin >= end) {
+        return;
+    }
+    SendMessageW(control, EM_SETSEL, static_cast<WPARAM>(begin),
+                 static_cast<LPARAM>(end));
+    SendMessageW(control, EM_SETCHARFORMAT, SCF_SELECTION,
+                 reinterpret_cast<LPARAM>(&format));
+}
+
+void set_transcript_base_format(HWND control)
+{
+    if (!g_rich_edit_loaded || control == nullptr) {
+        return;
+    }
+    CHARFORMAT2W format{};
+    format.cbSize = sizeof(format);
+    format.dwMask = CFM_COLOR | CFM_FACE | CFM_SIZE;
+    format.crTextColor = kColorText;
+    format.yHeight = 210;
+    wcsncpy(format.szFaceName, L"Segoe UI",
+            std::size(format.szFaceName) - 1);
+    SendMessageW(control, EM_SETCHARFORMAT, SCF_ALL,
+                 reinterpret_cast<LPARAM>(&format));
+}
+
+void configure_transcript(HWND control)
+{
+    if (!g_rich_edit_loaded || control == nullptr) {
+        return;
+    }
+    SendMessageW(control, EM_SETBKGNDCOLOR, 0,
+                 static_cast<LPARAM>(kColorSurface));
+    SendMessageW(control, EM_EXLIMITTEXT, 0, 4 * 1024 * 1024);
+    set_transcript_base_format(control);
+}
+
+void format_markdown(HWND control)
+{
+    if (!g_rich_edit_loaded || control == nullptr) {
+        return;
+    }
+    const int length = GetWindowTextLengthW(control);
+    if (length <= 0) {
+        return;
+    }
+    std::wstring text(static_cast<std::size_t>(length) + 1, L'\0');
+    const int copied = GetWindowTextW(control, text.data(), length + 1);
+    text.resize(static_cast<std::size_t>(std::max(copied, 0)));
+
+    SendMessageW(control, WM_SETREDRAW, FALSE, 0);
+    set_transcript_base_format(control);
+
+    CHARFORMAT2W code{};
+    code.cbSize = sizeof(code);
+    code.dwMask = CFM_COLOR | CFM_FACE | CFM_SIZE | CFM_BACKCOLOR;
+    code.crTextColor = RGB(214, 222, 235);
+    code.crBackColor = kColorSurfaceRaised;
+    code.yHeight = 190;
+    wcsncpy(code.szFaceName, L"Consolas", std::size(code.szFaceName) - 1);
+
+    std::size_t position = 0;
+    while (true) {
+        const std::size_t open = text.find(L"```", position);
+        if (open == std::wstring::npos) {
+            break;
+        }
+        std::size_t code_begin = open + 3;
+        const std::size_t line_end = text.find(L'\n', code_begin);
+        if (line_end == std::wstring::npos) {
+            break;
+        }
+        code_begin = line_end + 1;
+        const std::size_t close = text.find(L"```", code_begin);
+        if (close == std::wstring::npos) {
+            break;
+        }
+        set_range_format(control, code_begin, close, code);
+        position = close + 3;
+    }
+
+    std::size_t line_begin = 0;
+    while (line_begin < text.size()) {
+        std::size_t line_end = text.find(L'\n', line_begin);
+        if (line_end == std::wstring::npos) {
+            line_end = text.size();
+        }
+        std::size_t marker = line_begin;
+        int level = 0;
+        while (marker < line_end && text[marker] == L'#' && level < 6) {
+            ++marker;
+            ++level;
+        }
+        if (level > 0 && marker < line_end && text[marker] == L' ') {
+            CHARFORMAT2W heading{};
+            heading.cbSize = sizeof(heading);
+            heading.dwMask = CFM_COLOR | CFM_SIZE | CFM_BOLD | CFM_WEIGHT;
+            heading.crTextColor = kColorAccent;
+            heading.yHeight = static_cast<LONG>(
+                level == 1 ? 300 : level == 2 ? 260 : 230);
+            heading.dwEffects = CFE_BOLD;
+            heading.wWeight = FW_BOLD;
+            set_range_format(control, line_begin, line_end, heading);
+        }
+        line_begin = line_end + 1;
+    }
+
+    CHARFORMAT2W bold{};
+    bold.cbSize = sizeof(bold);
+    bold.dwMask = CFM_BOLD | CFM_WEIGHT;
+    bold.dwEffects = CFE_BOLD;
+    bold.wWeight = FW_BOLD;
+    position = 0;
+    while (true) {
+        const std::size_t open = text.find(L"**", position);
+        if (open == std::wstring::npos) {
+            break;
+        }
+        const std::size_t close = text.find(L"**", open + 2);
+        if (close == std::wstring::npos) {
+            break;
+        }
+        set_range_format(control, open + 2, close, bold);
+        position = close + 2;
+    }
+
+    CHARFORMAT2W inline_code{};
+    inline_code.cbSize = sizeof(inline_code);
+    inline_code.dwMask = CFM_FACE | CFM_SIZE;
+    inline_code.yHeight = 190;
+    wcsncpy(inline_code.szFaceName, L"Consolas",
+            std::size(inline_code.szFaceName) - 1);
+    position = 0;
+    while (true) {
+        const std::size_t open = text.find(L'`', position);
+        if (open == std::wstring::npos) {
+            break;
+        }
+        if (open + 1 < text.size() && text[open + 1] == L'`') {
+            position = open + 2;
+            continue;
+        }
+        const std::size_t close = text.find(L'`', open + 1);
+        if (close == std::wstring::npos) {
+            break;
+        }
+        set_range_format(control, open + 1, close, inline_code);
+        position = close + 1;
+    }
+
+    SendMessageW(control, EM_SETSEL, static_cast<WPARAM>(text.size()),
+                 static_cast<LPARAM>(text.size()));
+    SendMessageW(control, EM_SETCHARFORMAT, SCF_SELECTION,
+                 reinterpret_cast<LPARAM>(&code));
+    set_transcript_base_format(control);
+    SendMessageW(control, WM_SETREDRAW, TRUE, 0);
+    InvalidateRect(control, nullptr, TRUE);
+    SendMessageW(control, EM_SETSEL, static_cast<WPARAM>(text.size()),
+                 static_cast<LPARAM>(text.size()));
+    SendMessageW(control, EM_SCROLLCARET, 0, 0);
 }
 
 std::wstring format_bytes(std::uint64_t bytes)
@@ -452,6 +629,9 @@ public:
         window_class.hIconSm = LoadIconW(instance_, MAKEINTRESOURCEW(1));
         window_class.hbrBackground = background_brush_;
         window_class.lpszClassName = L"NEXUSHubWindow";
+        g_rich_edit_loaded = LoadLibraryW(L"Msftedit.dll") != nullptr;
+        startup_log(L"richedit: " +
+                    std::wstring(g_rich_edit_loaded ? L"yes" : L"no"));
         if (!RegisterClassExW(&window_class)) {
             startup_log(L"RegisterClassExW failed: " +
                         std::to_wstring(GetLastError()));
@@ -480,6 +660,7 @@ public:
         create_controls();
         create_sidebar();
         load_last_chat();
+        refresh_history();
         startup_log(L"controls: ok");
         refresh_models();
         startup_log(L"models: ok");
@@ -492,7 +673,8 @@ public:
         InvalidateRect(hwnd_, nullptr, TRUE);
         UpdateWindow(hwnd_);
         SetTimer(hwnd_, 1, 2000, nullptr);
-        if (!settings_.first_run_complete) {
+        if (!settings_.first_run_complete &&
+            std::getenv("NEXUS_HUB_SKIP_WELCOME") == nullptr) {
             MessageBoxW(
                 hwnd_,
                 L"Welcome to NEXUS Hub.\n\n"
@@ -612,9 +794,10 @@ private:
                      reinterpret_cast<WPARAM>(font_), TRUE);
 
         const wchar_t* labels[kTabCount] = {L"Chat", L"Models", L"Hardware",
-                                            L"Benchmarks", L"Settings"};
+                                            L"Benchmarks", L"Settings", L"History"};
         const int ids[kTabCount] = {id_nav_chat, id_nav_models, id_nav_hardware,
-                                    id_nav_benchmarks, id_nav_settings};
+                                    id_nav_benchmarks, id_nav_settings,
+                                    id_nav_history};
         for (int i = 0; i < kTabCount; ++i) {
             nav_[i] = CreateWindowExW(
                 0, L"BUTTON", labels[i],
@@ -650,7 +833,7 @@ private:
             10, hwnd_, reinterpret_cast<HMENU>(id_tab), instance_, nullptr);
         SendMessageW(tab_, WM_SETFONT, reinterpret_cast<WPARAM>(font_), TRUE);
         const wchar_t* titles[kTabCount] = {L"Chat", L"Models", L"Hardware",
-                                            L"Benchmarks", L"Settings"};
+                                            L"Benchmarks", L"Settings", L"History"};
         for (int index = 0; index < kTabCount; ++index) {
             TCITEMW item{};
             item.mask = TCIF_TEXT;
@@ -663,6 +846,7 @@ private:
         create_hardware_controls();
         create_benchmark_controls();
         create_settings_controls();
+        create_history_controls();
     }
 
     void create_chat_controls()
@@ -735,9 +919,10 @@ private:
                                     id_chat_system, WS_EX_CLIENTEDGE);
 
         chat_transcript_ = make_control(
-            page, L"EDIT", L"",
+            page, g_rich_edit_loaded ? MSFTEDIT_CLASS : L"EDIT", L"",
             ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL,
             id_chat_transcript, WS_EX_CLIENTEDGE);
+        configure_transcript(chat_transcript_);
         chat_prompt_ = make_control(
             page, L"EDIT", L"Once upon a time",
             ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL,
@@ -939,6 +1124,37 @@ private:
                                         id_set_status);
     }
 
+    void create_history_controls()
+    {
+        constexpr int page = tab_history;
+        history_list_ = make_control(
+            page, WC_LISTVIEWW, L"",
+            LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS, id_history_list,
+            WS_EX_CLIENTEDGE);
+        ListView_SetExtendedListViewStyle(
+            history_list_, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES);
+        const wchar_t* columns[] = {L"File", L"Modified", L"Size"};
+        const int widths[] = {520, 190, 120};
+        for (int index = 0; index < 3; ++index) {
+            LVCOLUMNW column{};
+            column.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
+            column.pszText = const_cast<wchar_t*>(columns[index]);
+            column.cx = widths[index];
+            column.iSubItem = index;
+            ListView_InsertColumn(history_list_, index, &column);
+        }
+        history_refresh_ = make_control(page, L"BUTTON", L"Refresh",
+                                        BS_PUSHBUTTON, id_history_refresh);
+        history_open_ = make_control(page, L"BUTTON", L"Open",
+                                     BS_PUSHBUTTON, id_history_open);
+        history_delete_ = make_control(page, L"BUTTON", L"Delete",
+                                       BS_PUSHBUTTON, id_history_delete);
+        history_new_ = make_control(page, L"BUTTON", L"New Chat",
+                                    BS_PUSHBUTTON, id_history_new);
+        history_status_ = make_control(page, L"STATIC", L"", SS_LEFT,
+                                       id_history_status);
+    }
+
     void layout()
     {
         if (tab_ == nullptr) {
@@ -952,8 +1168,9 @@ private:
         MoveWindow(sidebar_brand_, 42, 18, sidebar - 58, 30, TRUE);
         SetWindowTextW(sidebar_toggle_, sidebar_collapsed_ ? L">>" : L"<<");
         const wchar_t* labels[kTabCount] = {L"Chat", L"Models", L"Hardware",
-                                            L"Benchmarks", L"Settings"};
-        const wchar_t* short_labels[kTabCount] = {L"C", L"M", L"H", L"B", L"S"};
+                                            L"Benchmarks", L"Settings", L"History"};
+        const wchar_t* short_labels[kTabCount] = {L"C", L"M", L"H", L"B", L"S",
+                                                  L"Y"};
         for (int i = 0; i < kTabCount; ++i) {
             MoveWindow(nav_[i], 8, 72 + i * 46, sidebar - 16, 38, TRUE);
             SetWindowTextW(nav_[i],
@@ -969,6 +1186,7 @@ private:
         layout_hardware(page.left, page.top, width, height);
         layout_benchmarks(page.left, page.top, width, height);
         layout_settings(page.left, page.top, width, height);
+        layout_history(page.left, page.top, width, height);
     }
 
     void layout_chat(int x, int y, int width, int height)
@@ -1117,6 +1335,19 @@ private:
         MoveWindow(settings_label_context_, x, y + row * 4 + 4, 160, 20, TRUE);
     }
 
+    void layout_history(int x, int y, int width, int height)
+    {
+        const int list_height = std::max(160, height - 70);
+        MoveWindow(history_list_, x, y, width, list_height, TRUE);
+        int top = y + list_height + 8;
+        MoveWindow(history_refresh_, x, top, 80, 26, TRUE);
+        MoveWindow(history_open_, x + 90, top, 80, 26, TRUE);
+        MoveWindow(history_delete_, x + 180, top, 80, 26, TRUE);
+        MoveWindow(history_new_, x + 270, top, 90, 26, TRUE);
+        MoveWindow(history_status_, x + 375, top + 3,
+                   std::max(100, width - 380), 24, TRUE);
+    }
+
     void show_tab(int tab)
     {
         current_tab_ = tab;
@@ -1204,6 +1435,142 @@ private:
                             settings_.models_directory.wstring());
         populate_model_combos();
         show_selected_model_details();
+    }
+
+    void refresh_history()
+    {
+        if (history_list_ == nullptr) {
+            return;
+        }
+        history_files_.clear();
+        const fs::path directory = hub::app_data_directory() / "conversations";
+        std::error_code ec;
+        if (fs::exists(directory, ec)) {
+            for (const auto& entry : fs::directory_iterator(directory, ec)) {
+                if (!entry.is_regular_file(ec)) {
+                    continue;
+                }
+                if (entry.path().extension() != L".txt") {
+                    continue;
+                }
+                history_files_.push_back(entry.path());
+            }
+        }
+        std::sort(history_files_.begin(), history_files_.end(),
+                  [](const fs::path& left, const fs::path& right) {
+                      std::error_code left_error;
+                      std::error_code right_error;
+                      return fs::last_write_time(left, left_error) >
+                             fs::last_write_time(right, right_error);
+                  });
+        SendMessageW(history_list_, WM_SETREDRAW, FALSE, 0);
+        ListView_DeleteAllItems(history_list_);
+        for (std::size_t index = 0; index < history_files_.size(); ++index) {
+            const fs::path& file = history_files_[index];
+            const std::wstring name = file.filename().wstring();
+            LVITEMW item{};
+            item.mask = LVIF_TEXT | LVIF_PARAM;
+            item.iItem = static_cast<int>(index);
+            item.pszText = const_cast<wchar_t*>(name.c_str());
+            item.lParam = static_cast<LPARAM>(index);
+            const int row = ListView_InsertItem(history_list_, &item);
+            std::error_code file_error;
+            const auto modified = fs::last_write_time(file, file_error);
+            std::wstring modified_text;
+            if (!file_error) {
+                const auto system_time = std::chrono::time_point_cast<
+                    std::chrono::system_clock::duration>(
+                    modified - fs::file_time_type::clock::now() +
+                    std::chrono::system_clock::now());
+                const std::time_t value =
+                    std::chrono::system_clock::to_time_t(system_time);
+                std::tm local{};
+                localtime_s(&local, &value);
+                std::wostringstream stream;
+                stream << std::put_time(&local, L"%Y-%m-%d %H:%M");
+                modified_text = stream.str();
+            }
+            const auto bytes = fs::file_size(file, file_error);
+            const std::wstring size_text =
+                file_error ? L"?" : format_bytes(bytes);
+            ListView_SetItemText(history_list_, row, 1,
+                                 const_cast<wchar_t*>(modified_text.c_str()));
+            ListView_SetItemText(history_list_, row, 2,
+                                 const_cast<wchar_t*>(size_text.c_str()));
+        }
+        SendMessageW(history_list_, WM_SETREDRAW, TRUE, 0);
+        InvalidateRect(history_list_, nullptr, TRUE);
+        set_window_text(history_status_,
+                        std::to_wstring(history_files_.size()) +
+                            L" conversation(s)");
+    }
+
+    void open_history_file(const fs::path& file)
+    {
+        std::ifstream input(file, std::ios::binary);
+        if (!input) {
+            set_window_text(history_status_, L"Cannot open conversation.");
+            return;
+        }
+        std::ostringstream buffer;
+        buffer << input.rdbuf();
+        set_window_text(chat_transcript_, widen(buffer.str()));
+        format_markdown(chat_transcript_);
+        current_chat_file_ = file;
+        last_prompt_.clear();
+        last_reply_.clear();
+        set_chat_busy(false);
+        set_window_text(chat_status_,
+                        L"Opened " + file.filename().wstring());
+        show_tab(tab_chat);
+    }
+
+    void open_selected_history()
+    {
+        const int index = selected_index(history_list_);
+        if (index < 0 ||
+            static_cast<std::size_t>(index) >= history_files_.size()) {
+            set_window_text(history_status_, L"Select a conversation.");
+            return;
+        }
+        open_history_file(history_files_[static_cast<std::size_t>(index)]);
+    }
+
+    void delete_selected_history()
+    {
+        const int index = selected_index(history_list_);
+        if (index < 0 ||
+            static_cast<std::size_t>(index) >= history_files_.size()) {
+            set_window_text(history_status_, L"Select a conversation.");
+            return;
+        }
+        const fs::path file = history_files_[static_cast<std::size_t>(index)];
+        if (MessageBoxW(hwnd_, (L"Delete " + file.filename().wstring() + L"?").c_str(),
+                        L"NEXUS Hub", MB_YESNO | MB_ICONWARNING) != IDYES) {
+            return;
+        }
+        std::error_code ec;
+        fs::remove(file, ec);
+        if (ec) {
+            set_window_text(history_status_, L"Delete failed.");
+            return;
+        }
+        if (current_chat_file_ == file) {
+            current_chat_file_.clear();
+        }
+        refresh_history();
+    }
+
+    void start_new_chat()
+    {
+        set_window_text(chat_transcript_, L"");
+        set_window_text(chat_status_, L"New chat");
+        current_chat_file_.clear();
+        last_prompt_.clear();
+        last_reply_.clear();
+        set_chat_busy(false);
+        show_tab(tab_chat);
+        SetFocus(chat_prompt_);
     }
 
     void populate_model_combos()
@@ -1832,6 +2199,8 @@ private:
         const std::string utf8 = buffer.str();
         if (!utf8.empty()) {
             set_window_text(chat_transcript_, widen(utf8));
+            format_markdown(chat_transcript_);
+            current_chat_file_ = file;
         }
     }
     void save_chat_transcript(bool automatic)
@@ -1883,6 +2252,8 @@ private:
         }
         if (!automatic) {
             if (saved) {
+                current_chat_file_ = explicit_file;
+                refresh_history();
                 set_window_text(chat_status_,
                                 L"Chat saved: " + explicit_file.filename().wstring());
             } else {
@@ -2008,7 +2379,7 @@ private:
         case WM_DRAWITEM: {
             auto* item = reinterpret_cast<DRAWITEMSTRUCT*>(lparam);
             if (item == nullptr || item->CtlID < id_nav_chat ||
-                item->CtlID > id_nav_settings) {
+                item->CtlID > id_nav_history) {
                 break;
             }
             const int index = item->CtlID - id_nav_chat;
@@ -2058,6 +2429,11 @@ private:
                 show_selected_model_details();
                 return 0;
             }
+            if (header->idFrom == id_history_list &&
+                header->code == NM_DBLCLK) {
+                open_selected_history();
+                return 0;
+            }
             break;
         }
         case WM_COMMAND: {
@@ -2087,6 +2463,10 @@ private:
                 case id_nav_settings:
                     show_tab(tab_settings);
                     return 0;
+                case id_nav_history:
+                    refresh_history();
+                    show_tab(tab_history);
+                    return 0;
                 case id_chat_browse:
                 case id_models_import:
                     start_import();
@@ -2105,7 +2485,19 @@ private:
                     set_window_text(chat_status_, L"Stopping...");
                     return 0;
                 case id_chat_clear:
-                    set_window_text(chat_transcript_, L"");
+                    start_new_chat();
+                    return 0;
+                case id_history_refresh:
+                    refresh_history();
+                    return 0;
+                case id_history_open:
+                    open_selected_history();
+                    return 0;
+                case id_history_delete:
+                    delete_selected_history();
+                    return 0;
+                case id_history_new:
+                    start_new_chat();
                     return 0;
                 case id_chat_save:
                     save_chat_transcript(false);
@@ -2257,6 +2649,7 @@ private:
             std::unique_ptr<std::wstring> text(
                 reinterpret_cast<std::wstring*>(lparam));
             append_text(chat_transcript_, *text);
+            format_markdown(chat_transcript_);
             save_chat_transcript(true);
             set_window_text(chat_status_, L"Ready");
             set_chat_busy(false);
@@ -2356,6 +2749,7 @@ private:
     HWND chat_copy_code_ = nullptr;
     std::wstring last_prompt_;
     std::wstring last_reply_;
+    fs::path current_chat_file_;
     HWND chat_label_model_ = nullptr;
     HWND chat_label_backend_ = nullptr;
     HWND chat_label_gpu_ = nullptr;
@@ -2366,8 +2760,14 @@ private:
     HWND chat_label_max_tokens_ = nullptr;
     HWND chat_label_seed_ = nullptr;
 
-    HWND models_list_ = nullptr;
-    HWND models_refresh_ = nullptr;
+    HWND history_list_ = nullptr;
+    HWND history_refresh_ = nullptr;
+    HWND history_open_ = nullptr;
+    HWND history_delete_ = nullptr;
+    HWND history_new_ = nullptr;
+    HWND history_status_ = nullptr;
+    std::vector<fs::path> history_files_;
+    HWND models_list_ = nullptr;    HWND models_refresh_ = nullptr;
     HWND models_import_ = nullptr;
     HWND models_delete_ = nullptr;
     HWND models_use_ = nullptr;

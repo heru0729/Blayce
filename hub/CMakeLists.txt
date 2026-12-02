@@ -70,4 +70,14 @@ if(NEXUS_BUILD_TESTS AND TARGET GTest::gtest_main)
     gtest_discover_tests(nexus_hub_tests
         PROPERTIES TIMEOUT 120
     )
+
+    add_executable(nexus_hub_ui_tests tests/test_hub_ui.cpp)
+    target_link_libraries(nexus_hub_ui_tests
+        PRIVATE
+            GTest::gtest
+            GTest::gtest_main
+            comctl32
+    )
+    add_test(NAME HubUiTest COMMAND nexus_hub_ui_tests)
+    set_tests_properties(HubUiTest PROPERTIES TIMEOUT 30)
 endif()

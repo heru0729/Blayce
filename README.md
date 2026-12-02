@@ -98,7 +98,9 @@
 推論サーバーや外部 GUI ツールキットは不要です。
 
 - **Chat**: モデル/バックエンド/GPU層/threads/context/サンプリング設定、
-  System Prompt / Chat Template、非同期ストリーミング、Stop、会話保存
+  System Prompt / Chat Template、非同期ストリーミング、Stop、会話保存、
+  Copy/Regenerate/Edit Last/Copy Code、基本Markdownスタイル
+- **History**: 保存済み会話の一覧・Open・Delete・New Chat
 - **Models**: GGUF 一覧・検査・Import・Delete・Chat で使用、直接URL DL
 - **Hardware**: CPU/RAM/プロセス、Vulkan デバイス/VRAM、Backend一覧、
   ロード中モデル/選択理由

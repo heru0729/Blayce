@@ -22,7 +22,7 @@ cross-vendor claim is made.
 | 16 Performance/Memory | PARTIAL | paged/trimmed Vulkan KV + accounting + process-wide GPU reservation + VRAM/RAM budgets; no multi-hour soak |
 | 17 Cross-platform/Model | PARTIAL | richer Vulkan capabilities; Windows x64 only validated; no GPT-2/Qwen/Gemma |
 | 18 Security/QA/Maintainability | PARTIAL | API server hardening, fuzz smoke, CI workflow; **no ASAN/Valgrind, CI not run** |
-| 19 Hub UI/UX | PARTIAL | dark theme + sidebar + generation + copy/regenerate/edit-last/code-copy; no Markdown/component library/edit automation |
+| 19 Hub UI/UX | PARTIAL | dark theme + sidebar + generation + copy/regenerate/edit-last/code-copy + basic RichEdit Markdown styling + History tab/HubUiTest; no full Markdown/DPI/exhaustive automation |
 | 20 Distributed | PARTIAL | local API server + SSE streaming + `/v1/node`; **no P2P discovery/auth/scheduler** |
 | 21 Product Integration | PARTIAL | server built/tested; `NEXUS-1.0.0-rc.5` Setup/SDK produced and smoke-tested |
 

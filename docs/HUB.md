@@ -22,6 +22,12 @@ toolkit are required.
   prompt (it appends a new turn to the transcript).
 - `Edit Last` puts the last prompt back in the editor; `Copy Code` copies the
   contents of fenced code blocks from the last reply.
+- Basic Markdown styling is applied when generation completes: headings, bold
+  spans, inline code, and fenced code blocks use RichEdit character formats.
+  Raw Markdown markers remain in the saved transcript; this is not a full HTML
+  renderer.
+- The `History` tab lists saved conversations, supports Open, Delete, and New
+  Chat, and automates basic navigation/control checks (`HubUiTest`).
 - The latest conversation is also written atomically to `last-chat.txt`.
 
 ### Models
@@ -102,10 +108,12 @@ telemetry is sent anywhere.
 
 ## Known Hub limitations
 
-- No Markdown/code-block rendering yet; code can be copied from fenced blocks
-  with `Copy Code`. Message edit is limited to loading the last prompt.
-- One conversation at a time in the UI. Files from previous saves are kept.
-- No conversation browser/delete UI yet; use the conversations directory.
+- Full Markdown/HTML rendering is not implemented. The transcript applies
+  basic RichEdit styling to headings, bold spans, inline code, and fenced code
+  blocks; raw markers stay in saved text. Message edit is limited to loading
+  the last prompt.
+- No conversation export beyond plain-text save, and no virtualized transcript
+  for extremely long chats.
 - No theme switcher.
 - Download manager handles direct URLs only; no model search/catalog.
 - Pause/resume depends on server Range support; otherwise the download restarts.
