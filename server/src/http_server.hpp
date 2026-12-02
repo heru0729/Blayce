@@ -48,6 +48,8 @@ public:
         // HTTP 503 once max_queue is reached.
         std::size_t worker_threads = 4;
         std::size_t max_queue = 16;
+        // Global token-bucket limit for accepted HTTP requests. 0 disables it.
+        std::size_t max_requests_per_second = 100;
     };
 
     // The Engine must outlive the server. Only one generation runs at a time;

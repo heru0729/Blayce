@@ -73,8 +73,11 @@ curl.exe -N http://127.0.0.1:8080/v1/completions `
 - `Transfer-Encoding` is rejected.
 - Bounded worker pool: 4 workers and 16 queued clients per worker by default
   (`--workers`, `--max-queue`). Excess connections receive HTTP 503.
+- Global token-bucket rate limit: 100 requests/second by default
+  (`--rate-limit N`, 0 disables). Excess requests receive HTTP 429.
+- Socket read/write timeout: 120000 ms by default (`--request-timeout-ms N`).
 - Generation is serialized by the Engine; health/models/node requests can be
-  served concurrently. No multi-generation parallelism or TLS.
+  served concurrently. No multi-generation parallelism or built-in TLS.
 
 Security guidance, API-key file usage, and TLS reverse-proxy examples are in
 [`docs/API_SERVER_SECURITY.md`](API_SERVER_SECURITY.md).

@@ -33,7 +33,13 @@
   (`stream=true`), with final `[DONE]`, usage frame, and client-disconnect
   cancellation. Direct in-process `handle_request()` remains non-streaming.
 - Bounded API client pool (`--workers`, `--max-queue`) with HTTP 503
-  backpressure; generation remains serialized by the Engine.
+  backpressure, token-bucket rate limiting (`--rate-limit`, HTTP 429), and a
+  configurable socket timeout; generation remains serialized by the Engine.
+- ADR 0003 fixes the 1.0.0 scope as a single-PC local runner; P2P and real
+  multi-GPU execution are 1.x extension candidates, and unsupported vendors are
+  documented rather than claimed.
+- `nexus server ...` forwards to the sibling `nexus-server.exe`, so the CLI can
+  start the API Server without a separate shell.
 - UTF-8/wide-argv path handling for CLI and API Server, including Japanese and
   space-containing model paths, plus a public `path_from_utf8` SDK helper.
 - Clang/libFuzzer harnesses for the JSON and GGUF parsers

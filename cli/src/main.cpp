@@ -43,6 +43,23 @@ using namespace nexus::runtime;
 namespace {
 
 #if defined(_WIN32)
+std::wstring widen_utf8(std::string_view text)
+{
+    if (text.empty()) {
+        return {};
+    }
+    const int length = MultiByteToWideChar(
+        CP_UTF8, MB_ERR_INVALID_CHARS, text.data(),
+        static_cast<int>(text.size()), nullptr, 0);
+    if (length <= 0) {
+        throw std::invalid_argument("argument is not valid UTF-8");
+    }
+    std::wstring result(static_cast<std::size_t>(length), L'\0');
+    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(),
+                        static_cast<int>(text.size()), result.data(), length);
+    return result;
+}
+
 std::string narrow_utf8(std::wstring_view text)
 {
     if (text.empty()) {
@@ -150,6 +167,7 @@ int print_usage()
         << "  gpu benchmark [options]      Measure GPU matmul time (--size N --runs N)\n"
         << "  backend list                 Show compiled/available inference backends\n"
         << "  backend test [--threads N]    Run CPU and available GPU self-tests\n"
+        << "  server [options]              Launch nexus-server with the same options\n"
         << "  config                       Show local paths and backend defaults\n"
         << "  --version                    Show version\n"
         << "  --help                       Show this help\n\n"
@@ -1238,6 +1256,80 @@ int runtime_selftest(std::size_t threads)
     return 0;
 }
 
+int server_command(int argc, char** argv)
+{
+#if defined(_WIN32)
+    wchar_t module[MAX_PATH]{};
+    const DWORD length = GetModuleFileNameW(nullptr, module, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) {
+        std::cerr << "cannot resolve the nexus executable path\n";
+        return 1;
+    }
+    fs::path server =
+        fs::path(std::wstring(module, length)).parent_path() /
+        L"nexus-server.exe";
+    if (!fs::exists(server)) {
+        const fs::path build_server =
+            fs::path(std::wstring(module, length)).parent_path().parent_path() /
+            L"server" / L"nexus-server.exe";
+        if (fs::exists(build_server)) {
+            server = build_server;
+        }
+    }
+    if (!fs::exists(server)) {
+        std::cerr << "nexus-server.exe was not found next to nexus.exe\n";
+        return 1;
+    }
+    const auto quote = [](const std::wstring& value) {
+        std::wstring result = L"\"";
+        std::size_t backslashes = 0;
+        for (wchar_t character : value) {
+            if (character == L'\\') {
+                ++backslashes;
+                continue;
+            }
+            if (character == L'"') {
+                result.append(backslashes * 2 + 1, L'\\');
+                result.push_back(L'"');
+                backslashes = 0;
+                continue;
+            }
+            result.append(backslashes, L'\\');
+            backslashes = 0;
+            result.push_back(character);
+        }
+        result.append(backslashes * 2, L'\\');
+        result.push_back(L'"');
+        return result;
+    };
+    std::wstring command = quote(server.wstring());
+    for (int i = 0; i < argc; ++i) {
+        command += L" ";
+        command += quote(widen_utf8(argv[i]));
+    }
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    if (!CreateProcessW(server.c_str(), command.data(), nullptr, nullptr,
+                        FALSE, 0, nullptr, nullptr, &startup, &process)) {
+        std::cerr << "failed to start nexus-server.exe (error "
+                  << GetLastError() << ")\n";
+        return 1;
+    }
+    WaitForSingleObject(process.hProcess, INFINITE);
+    DWORD exit_code = 1;
+    GetExitCodeProcess(process.hProcess, &exit_code);
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    return static_cast<int>(exit_code);
+#else
+    (void)argc;
+    (void)argv;
+    std::cerr << "nexus-server is available on Windows builds only\n";
+    return 1;
+#endif
+}
+
 int run(int argc, char** argv)
 {
     if (argc <= 1) {
@@ -1379,6 +1471,9 @@ int run(int argc, char** argv)
     }
     if (command == "backend") {
         return backend_command(argc - 2, argv + 2);
+    }
+    if (command == "server") {
+        return server_command(argc - 2, argv + 2);
     }
 
     std::cerr << "Unknown or incomplete command: " << command << '\n'

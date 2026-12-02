@@ -11,8 +11,9 @@ TLS reverse proxy and a network access policy.
 - `/health` is open; all other routes require a bearer key when configured.
 - LAN bind without a key is refused unless `--allow-insecure-lan` is passed.
 - Request body limit: 1 MiB. Header limit: 64 KiB.
-- Bounded worker pool: `--workers` (default 4) and `--max-queue` (default 16),
-  plus `HTTP 503` when the pool is full.
+- Bounded client worker pool (`--workers`, `--max-queue`), HTTP 503 when full,
+  and a global token-bucket rate limit (`--rate-limit`, HTTP 429).
+- Socket read/write timeout (`--request-timeout-ms`, default 120000 ms).
 - Generation is serialized by the Engine. SSE clients can disconnect; a failed
   send cancels the active generation.
 
@@ -82,7 +83,8 @@ warning means the API key is visible to anyone who can observe the network.
 
 ## Known gaps
 
-- No built-in TLS, rate limiting, per-user accounts, or CORS policy.
+- No built-in TLS, per-user accounts, or CORS policy. Global request rate
+  limiting, bounded worker queues, API keys, and timeouts are implemented.
 - API key is a pre-shared secret.
 - No external security audit or code signing.
 - Windows sanitizer builds are unavailable; Linux CPU ASAN/UBSAN/Valgrind runs

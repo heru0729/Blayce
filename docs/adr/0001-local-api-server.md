@@ -23,7 +23,8 @@ external clients and future peer communication.
 ## Consequences
 
 - No new dependencies; small attack surface.
-- API server is single-threaded; one generation blocks other clients.
-- SSE streaming has no multi-client queue or explicit backpressure; a failed
-  send cancels the generation. No TLS or rate limiting yet.
+- A bounded worker pool serves clients; generation is serialized by the Engine.
+- SSE streaming is close-delimited, with `[DONE]` and send-failure cancellation.
+- No built-in TLS; loopback or a TLS reverse proxy is required. Rate limiting,
+  API keys, request limits, and HTTP 503/429 backpressure are implemented.
 - Can be extended to peer transport later without changing Runtime.

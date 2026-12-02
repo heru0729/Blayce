@@ -103,6 +103,16 @@ nexus gpu benchmark --size 1024 --runs 5
 `gpu plan` is a placement simulation; multi-GPU execution is not implemented.
 `gpu selftest` compares a Vulkan matmul against the CPU.
 
+## API Server
+
+```powershell
+nexus server --model .\models\tinyllama.gguf --port 8080 --backend auto
+```
+
+This locates `nexus-server.exe` next to `nexus.exe` (or in the sibling `server/`
+build directory) and forwards all following arguments. It is equivalent to
+running `nexus-server.exe` directly. See `docs/API_SERVER.md`.
+
 ## Paths and environment
 
 - Models default to `%LOCALAPPDATA%\NEXUS\models` on Windows and

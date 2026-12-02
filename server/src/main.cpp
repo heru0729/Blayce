@@ -79,6 +79,8 @@ int server_main(int argc, char** argv)
         bool allow_insecure_lan = false;
         std::size_t config_workers = 4;
         std::size_t config_max_queue = 16;
+        std::size_t config_rate_limit = 100;
+        std::uint32_t config_timeout_ms = 120000;
         nexus::runtime::EngineOptions options;
         options.threads = 8;
         options.context_length = 0;
@@ -117,6 +119,12 @@ int server_main(int argc, char** argv)
             } else if (option == "--max-queue") {
                 config_max_queue = static_cast<std::size_t>(
                     std::stoul(require_value(argc, argv, i, option)));
+            } else if (option == "--rate-limit") {
+                config_rate_limit = static_cast<std::size_t>(
+                    std::stoul(require_value(argc, argv, i, option)));
+            } else if (option == "--request-timeout-ms") {
+                config_timeout_ms = static_cast<std::uint32_t>(
+                    std::stoul(require_value(argc, argv, i, option)));
             } else if (option == "--backend") {
                 const std::string backend =
                     require_value(argc, argv, i, option);
@@ -150,6 +158,8 @@ int server_main(int argc, char** argv)
                     << "  --prefill-batch N        default Runtime value\n"
                     << "  --workers N              client worker threads (default 4)\n"
                     << "  --max-queue N            queued clients per pool (default 16)\n"
+                    << "  --rate-limit N           requests/second, 0 disables (default 100)\n"
+                    << "  --request-timeout-ms N   socket read/write timeout (default 120000)\n"
                     << "  --backend cpu|vulkan|auto\n\n"
                     << "Endpoints: GET /health, GET /v1/models, GET /v1/node,\n"
                     << "POST /v1/completions, POST /v1/chat/completions.\n"
@@ -205,6 +215,8 @@ int server_main(int argc, char** argv)
         config.allow_insecure_lan = allow_insecure_lan;
         config.worker_threads = config_workers;
         config.max_queue = config_max_queue;
+        config.max_requests_per_second = config_rate_limit;
+        config.request_timeout_ms = config_timeout_ms;
         nexus::server::ApiServer server(*engine, model, config);
         std::string error;
         if (!server.start(error)) {

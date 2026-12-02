@@ -427,6 +427,38 @@ TEST(ServerSocketTest, RejectsWhenClientPoolIsFull)
     EXPECT_NE(response.find("client limit"), std::string::npos) << response;
 }
 
+TEST(ServerSocketTest, RejectsRequestsAboveRateLimit)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 32;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    ApiServer::Config config;
+    config.host = "127.0.0.1";
+    config.port = 0;
+    config.request_timeout_ms = 5000;
+    config.worker_threads = 2;
+    config.max_queue = 2;
+    config.max_requests_per_second = 1;
+    ApiServer server(*engine, model.string(), config);
+    std::string error;
+    ASSERT_TRUE(server.start(error)) << error;
+    const std::uint16_t port = server.port();
+    const std::string first = http_roundtrip(
+        port, "GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    const std::string second = http_roundtrip(
+        port, "GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    server.stop();
+    EXPECT_NE(first.find("HTTP/1.1 200 OK"), std::string::npos) << first;
+    EXPECT_NE(second.find("429 Too Many Requests"), std::string::npos)
+        << second;
+}
+
 TEST(ServerSocketTest, ServesHealthOverLoopback)
 {
     const auto model = test_model();

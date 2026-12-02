@@ -252,6 +252,7 @@ std::string serialize_http_response(const HttpResponse& response)
     case 404: reason = "Not Found"; break;
     case 405: reason = "Method Not Allowed"; break;
     case 413: reason = "Payload Too Large"; break;
+    case 429: reason = "Too Many Requests"; break;
     case 500: reason = "Internal Server Error"; break;
     case 501: reason = "Not Implemented"; break;
     case 503: reason = "Service Unavailable"; break;
@@ -299,6 +300,7 @@ struct ApiServer::Impl {
     void accept_loop();
     void worker_loop();
     void serve_client(SOCKET client);
+    bool allow_request();
     HttpResponse handle(const HttpRequest& request);
     bool parse_completion(const HttpRequest& request, bool chat, bool& stream,
                           std::string& prompt,
@@ -320,6 +322,9 @@ struct ApiServer::Impl {
     std::deque<SOCKET> client_queue;
     std::size_t active_workers = 0;
     bool shutting_down = false;
+    std::mutex rate_mutex;
+    double rate_tokens = 0.0;
+    std::chrono::steady_clock::time_point rate_last_refill;
     std::atomic<bool> running{false};
     std::uint16_t bound_port = 0;
     std::chrono::steady_clock::time_point started_at;
@@ -400,6 +405,11 @@ bool ApiServer::Impl::start(std::string& error)
     if (settings.worker_threads == 0) {
         settings.worker_threads = 1;
     }
+    rate_last_refill = std::chrono::steady_clock::now();
+    rate_tokens = static_cast<double>(
+        settings.max_requests_per_second == 0
+            ? 0
+            : std::max<std::size_t>(1, settings.max_requests_per_second));
     running.store(true);
     workers.reserve(settings.worker_threads);
     for (std::size_t i = 0; i < settings.worker_threads; ++i) {
@@ -502,8 +512,36 @@ void ApiServer::Impl::worker_loop()
     }
 }
 
+bool ApiServer::Impl::allow_request()
+{
+    const std::size_t limit = settings.max_requests_per_second;
+    if (limit == 0) {
+        return true;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    std::lock_guard lock(rate_mutex);
+    const double elapsed =
+        std::chrono::duration<double>(now - rate_last_refill).count();
+    rate_last_refill = now;
+    const double burst = static_cast<double>(std::max<std::size_t>(1, limit));
+    rate_tokens = std::min(burst,
+                           rate_tokens + elapsed * static_cast<double>(limit));
+    if (rate_tokens < 1.0) {
+        return false;
+    }
+    rate_tokens -= 1.0;
+    return true;
+}
+
 void ApiServer::Impl::serve_client(SOCKET client)
 {
+    if (!allow_request()) {
+        (void)send_all(
+            client,
+            serialize_http_response(
+                json_error(429, "request rate limit exceeded")));
+        return;
+    }
     DWORD timeout = settings.request_timeout_ms;
     setsockopt(client, SOL_SOCKET, SO_RCVTIMEO,
                reinterpret_cast<const char*>(&timeout), sizeof(timeout));
