@@ -31,6 +31,7 @@ Useful options:
 | `--max-tokens N` | generation limit (default 256) |
 | `--plain` | no full-screen/raw terminal mode |
 | `--no-color` | no ANSI color |
+| `--no-prefix-cache` | disable CPU prompt-prefix reuse (control runs) |
 | `--width N`, `--height N` | fixed render size (testing/embedded use) |
 | `--cancel-after-first-token` | test hook for cancellation |
 
@@ -44,11 +45,12 @@ The full-screen view has four clear regions:
   streaming output, and a scrollable viewport.
 - Input box: multi-line buffer, placeholder hints, and the command palette.
 - Status bar: state, backend, exact context usage (tokens used / maximum and
-  percentage), preferred answer language, RAM, process-local VRAM, CPU, GPU,
-  and tokens/sec. Context counts come from the Runtime tokenizer and generation
-  statistics, not a character estimate. At 90% or more the meter adds
-  `near limit`. Values the platform cannot report are shown as `N/A`; GPU
-  utilization is not exposed by the current portable API and is shown as `N/A`.
+  percentage), preferred answer language, prefix-cache hit rate, RAM,
+  process-local VRAM, CPU, GPU, and tokens/sec. Context counts come from the
+  Runtime tokenizer and generation statistics, not a character estimate. At 90%
+  or more the meter adds `near limit`. Values the platform cannot report are
+  shown as `N/A`; GPU utilization is not exposed by the current portable API and
+  is shown as `N/A`.
 
 On first run (and after `/settings welcome reset`) the conversation area shows
 a short guide with the model, backend, and next steps. The guide disappears as
@@ -162,6 +164,30 @@ The terminal is restored on normal exit, `/exit`, and unexpected exceptions,
 including the cursor visibility and the alternate screen. A crash that kills the
 process without running destructors cannot be recovered by the TUI itself.
 
+## Context planning and prefix reuse
+
+Before each generation the TUI asks the shared Context Manager for a plan using
+exact token counts from the active model tokenizer:
+
+- below 60%: send all turns;
+- 60-75%: warning;
+- 75-85%: preparation notice;
+- 85-95%: compress;
+- 95% or over: rebuild.
+
+Compression keeps a contiguous recent window and builds an extractive summary
+of removed turns (explicit constraints, decisions, TODOs, first/last user turn).
+The original messages are never deleted or rewritten; only the request is
+compressed. The summary is labelled as extractive. If the current message plus
+`--max-tokens` alone exceeds the context, the TUI refuses before generation and
+restores the input so it can be shortened.
+
+The Runtime reuses an identical CPU prompt prefix from the previous generation.
+`/stats` reports `Prefix cache: reused N / prefill M`, and the status bar shows
+`Cache: N%`. Prefix reuse is currently CPU-only and is cleared on cancellation,
+model change, or explicit `Engine::clear_prefix_cache()`. Use
+`--no-prefix-cache` for a control run.
+
 ## Sessions and Hub interoperability
 
 The TUI uses the same data directory as the Hub:
@@ -225,10 +251,10 @@ Automated:
   commands, Japanese input, cancellation, JSON, stdin, invalid arguments, and
   legacy no-argument behavior.
 - `scripts/verify-tui-ux.py`: optional ConPTY state-machine acceptance using
-  `pywinpty` and `pyte` (not bundled), 44 checks: `/` suggestions, Tab and
+  `pywinpty` and `pyte` (not bundled), 56 checks: `/` suggestions, Tab and
   Shift+Tab, Up/Down, Enter, Esc, no-match text, `Ctrl+P` palette,
   model/session/backend/settings completion, delete confirmation, `/lang`,
-  `/catalog` search/info/recommendation, idle differential redraw, a 40x12
+  `/catalog` search/info/recommendation, context compression, nonzero prefix\n  reuse, idle differential redraw, a 40x12
   no-color terminal, and no-SGR checks.
 - `scripts/verify-tui-conpty.py`: optional ConPTY acceptance for full-screen
   startup, command input, prompt submission, streamed completion with stats,
@@ -255,12 +281,12 @@ the manual items above.
 
 ## Current development verification (2026-12-04)
 
-- CTest: 232/232 passed.
-- `nexus_shared_tests`: 10/10; `nexus_cli_tui_tests`: 13/13.
-- `scripts/verify-tui-ux.py`: 44/44 checks passed on Windows Terminal ConPTY.
+- CTest: 237/237 passed.
+- `nexus_shared_tests`: 14/14; `nexus_cli_tui_tests`: 13/13.
+- `scripts/verify-tui-ux.py`: 56/56 checks passed on Windows Terminal ConPTY.
 - `scripts/verify-tui-conpty.py`: 4/4 passed, including streaming completion.
-- ASAN/UBSAN (`build-asan-clang64-full`): shared 10/10, TUI 13/13, the 44-check
-  UX run, and the 4-check ConPTY run passed with no sanitizer report.
+- ASAN/UBSAN (`build-asan-clang64-full`): shared 14/14, TUI 13/13,
+  UX 56/56, and ConPTY 4/4 passed with no sanitizer report.
 - `scripts/verify-cli-tui.ps1`: PASS, including plain mode, sessions, Japanese
   input, cancellation, JSON, and legacy no-argument behavior.
 - Hub: `HubUiTest` 9/9 and `HubSurfaceTest` 1/1.

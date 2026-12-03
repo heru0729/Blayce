@@ -34,6 +34,13 @@ inspector, custom list/header rendering, and dark/light palettes. See
 - The composer shows an exact context meter (used/maximum tokens, percentage,
   remaining and a near-limit warning) sourced from the Runtime tokenizer and
   generation statistics, plus the shared answer language.
+- Hub sends the prior conversation turns through the same shared Context
+  Manager as the TUI. At 85% it compresses older turns into a labelled
+  extractive summary; the visible transcript and saved file keep the originals.
+- Regenerate/Edit remove the last exchange from model history before resending.
+  Opening a saved conversation parses `You:`/`NEXUS:` turns back into model
+  history. New Chat clears it.
+- The finish stats include `cache: N reused / M prefill tokens`.
 - The answer-language selector is shared with the CLI TUI through
   `preferences.ini`; explicit language requests in a message take priority.
 - `Save Chat` writes the transcript to

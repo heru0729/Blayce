@@ -1,5 +1,6 @@
 #include "nexus/shared/preferences.h"
 #include "nexus/shared/model_catalog.h"
+#include "nexus/shared/context.h"
 
 #include <gtest/gtest.h>
 
@@ -7,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <sstream>
 #include <string>
 
 using namespace nexus::shared;
@@ -205,4 +207,96 @@ TEST(SharedCatalogTest, FitEstimateUsesRamPlusVram)
     EXPECT_EQ(estimate_fit(model, 0, 0), CatalogFit::unknown);
     EXPECT_NE(to_string(CatalogFit::fits_ram).find("estimated"),
               std::string::npos);
+}
+
+TEST(SharedContextTest, ReportsPolicyThresholds)
+{
+    const auto counter = [](std::string_view text) {
+        std::istringstream stream{std::string(text)};
+        std::string word;
+        std::uint32_t count = 0;
+        while (stream >> word) {
+            ++count;
+        }
+        return count;
+    };
+    std::vector<ContextMessage> history;
+    history.push_back({"user", "one two three four five six seven"});
+    const auto plan = plan_context("system", {}, history, 100, counter);
+    EXPECT_EQ(plan.action, ContextAction::none);
+    EXPECT_LE(plan.planned_tokens, plan.original_tokens);
+    EXPECT_TRUE(context_fits_without_warning(10, 100));
+    EXPECT_FALSE(context_fits_without_warning(90, 100));
+    EXPECT_FALSE(context_fits_without_warning(10, 0));
+}
+
+TEST(SharedContextTest, CompressesWithoutDeletingImportantConstraints)
+{
+    const auto counter = [](std::string_view text) {
+        std::istringstream stream{std::string(text)};
+        std::string word;
+        std::uint32_t count = 0;
+        while (stream >> word) {
+            ++count;
+        }
+        return count;
+    };
+    std::vector<ContextMessage> history;
+    history.push_back({"user", "must preserve this constraint alpha beta"});
+    for (int index = 0; index < 20; ++index) {
+        history.push_back({"assistant",
+                           "ordinary reply " + std::to_string(index) +
+                               " with several words"});
+        history.push_back({"user", "ordinary question " + std::to_string(index)});
+    }
+    history.push_back({"user", "current question delta"});
+    const auto original = history;
+    const auto plan = plan_context("system prompt", {}, history, 120, counter);
+
+    EXPECT_EQ(plan.action, ContextAction::rebuild);
+    EXPECT_GT(plan.removed_messages, 0U);
+    EXPECT_TRUE(plan.used_extractive_summary);
+    EXPECT_FALSE(plan.summary.empty());
+    EXPECT_NE(plan.summary.find("must preserve this"), std::string::npos);
+    EXPECT_EQ(plan.messages.back().text, "current question delta");
+    EXPECT_LE(plan.planned_tokens, 120U);
+    EXPECT_LT(plan.planned_tokens, plan.original_tokens);
+    EXPECT_EQ(history, original);
+}
+
+TEST(SharedContextTest, WarningAndPrepareDoNotCompress)
+{
+    const auto counter = [](std::string_view text) {
+        return static_cast<std::uint32_t>(text.size() / 4 + 1);
+    };
+    std::vector<ContextMessage> history(10, {"user", "0123456789abcdef"});
+    const auto baseline =
+        plan_context("system", {}, history, 10000, counter);
+    const auto warning = plan_context(
+        "system", {}, history,
+        static_cast<std::uint32_t>(
+            static_cast<double>(baseline.original_tokens) / 0.65) + 1,
+        counter);
+    EXPECT_EQ(warning.action, ContextAction::warning);
+    EXPECT_EQ(warning.removed_messages, 0U);
+
+    const auto prepare = plan_context(
+        "system", {}, history,
+        static_cast<std::uint32_t>(
+            static_cast<double>(baseline.original_tokens) / 0.80) + 1,
+        counter);
+    EXPECT_EQ(prepare.action, ContextAction::prepare);
+    EXPECT_EQ(prepare.removed_messages, 0U);
+}
+
+TEST(SharedContextTest, UnknownMaximumKeepsEverything)
+{
+    const auto counter = [](std::string_view text) {
+        return static_cast<std::uint32_t>(text.size());
+    };
+    std::vector<ContextMessage> history{{"user", "hello"}};
+    const auto plan = plan_context("system", {}, history, 0, counter);
+    EXPECT_EQ(plan.action, ContextAction::none);
+    EXPECT_EQ(plan.messages.size(), 1U);
+    EXPECT_EQ(plan.original_tokens, 0U);
 }

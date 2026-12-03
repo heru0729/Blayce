@@ -130,6 +130,47 @@ TEST(EngineTest, StreamsAndResetsCacheBetweenGenerations)
     EXPECT_EQ(second.token_ids, result.token_ids);
 }
 
+TEST(EngineTest, ReusesCpuPromptPrefixWithoutChangingOutput)
+{
+    TinyEngine tiny(6);
+    TempModelFile reference_file;
+    reference_file.write(build_tiny_llama(6));
+    auto reference_engine =
+        Engine::load(reference_file.path(), test_options());
+    const auto config = greedy_config(2);
+    const std::string base = [] {
+        std::string value;
+        for (int i = 0; i < 10; ++i) {
+            if (i != 0) {
+                value.push_back(' ');
+            }
+            value.push_back('a');
+        }
+        return value;
+    }();
+    const std::string extended = base + " a";
+
+    const auto reference = reference_engine->generate(extended, config);
+    const auto first = tiny.engine->generate(base, config);
+    EXPECT_EQ(first.stats.cached_prompt_tokens, 0U);
+    const auto second = tiny.engine->generate(extended, config);
+
+    EXPECT_EQ(second.text, reference.text);
+    EXPECT_EQ(second.token_ids, reference.token_ids);
+    EXPECT_GE(second.stats.cached_prompt_tokens, 8U);
+    EXPECT_LT(second.stats.cached_prompt_tokens,
+              second.stats.prompt_tokens);
+    EXPECT_EQ(second.stats.prefill_tokens,
+              second.stats.prompt_tokens -
+                  second.stats.cached_prompt_tokens);
+    EXPECT_LE(second.stats.prefill_tokens, 4U);
+
+    tiny.engine->clear_prefix_cache();
+    const auto after_clear = tiny.engine->generate(extended, config);
+    EXPECT_EQ(after_clear.stats.cached_prompt_tokens, 0U);
+    EXPECT_EQ(after_clear.token_ids, reference.token_ids);
+}
+
 TEST(EngineTest, PagedKvCacheMatchesAndReusesPages)
 {
     TempModelFile file;

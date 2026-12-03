@@ -15,6 +15,7 @@ struct TuiOptions {
     bool no_color = false;
     bool help = false;
     bool cancel_after_first_token = false;
+    bool prefix_cache = true;
     std::string model;
     std::filesystem::path data_directory;
     std::filesystem::path models_directory;

@@ -36,6 +36,7 @@ The executable is `build/server/nexus-server.exe`.
 |---|---|---|
 | GET | `/health` | open even when an API key is configured |
 | GET | `/v1/models` | one loaded model |
+| GET | `/v1/models/{id}` | loaded model metadata (context, architecture, backend, KV) |
 | GET | `/v1/node` | runtime/model/GPU/RAM descriptor plus worker/rate/timeout settings |
 | POST | `/v1/completions` | OpenAI-like text completion |
 | POST | `/v1/chat/completions` | one user message plus optional system message |

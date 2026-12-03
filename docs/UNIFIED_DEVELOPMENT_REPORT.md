@@ -215,3 +215,64 @@ Use `docs/MANUAL_VERIFICATION_QUEUE.md`, especially:
 
 1. `34ae5ce` Unified CLI/Hub: shared language, context metering, and UI fixes.
 2. The docs/report commit containing this file.
+
+## 14. Advanced inference/context follow-up (2026-12-04)
+
+Baseline for this slice: `55c6861cfcda8f6c708fdd89ac6bb176891f824f`.
+
+### Implemented
+
+- Engine CPU prefix-cache reuse with exact output-equality test and
+  `cached_prompt_tokens` / `prefill_tokens` statistics.
+- `Engine::clear_prefix_cache()` and TUI `--no-prefix-cache` control option.
+- Shared Context Manager: 60/75/85/95 policy, exact token counting through the
+  caller tokenizer, contiguous recent window, extractive summary, hard refusal
+  when the current message alone cannot fit.
+- TUI uses the Context Manager for every request and reports compression and
+  prefix-cache statistics in `/stats`.
+- Hub now sends multi-turn conversation context through the same Context
+  Manager, parses opened history into model history, and updates
+  Regenerate/Edit/New Chat history semantics.
+- API Server adds `GET /v1/models/{id}` with context/architecture/backend/KV
+  metadata.
+- New audit/design docs: `COMPETITIVE_AUDIT.md`, `COMPETITIVE_ROADMAP.md`,
+  `FEATURE_PARITY_MATRIX.md`, `INFERENCE_OPTIMIZATION_AUDIT.md`,
+  `CONTEXT_MANAGEMENT_AUDIT.md`, `PERFORMANCE_BASELINE.md`,
+  `BENCHMARK_METHODOLOGY.md`, `UNIFIED_ARCHITECTURE.md`,
+  `ADVANCED_INFERENCE_INTEGRATION.md`, `IMPLEMENTATION_STATUS.md`.
+
+### Measured (tiny model only; Mistral-7B absent)
+
+- 5-turn TUI, context 2048, final prompt 1,248 tokens:
+  - prefix reuse: 998 cached / 250 prefilled (79%), TTFT 498.3 ms
+  - `--no-prefix-cache`: 0 cached / 1,248 prefilled, TTFT 1,441.4 ms
+  - relative TTFT improvement in this run: 65.4%
+- Forced compression with context 256: 1,248 -> 248 tokens, 8 turns
+  summarized, ~18 ms; final context 250/256 (97%).
+- Cancellation, CPU tiny model, long prompt, Ctrl+C after Enter: 172-185 ms,
+  `generated 0`.
+
+No Mistral-7B, Ollama, LM Studio, AMD-Vulkan-prefix, KV-quantization, or
+speculative-decoding measurement was made.
+
+### Verification for this slice
+
+- CTest: **237/237**.
+- `nexus_shared_tests`: **14/14**; `nexus_cli_tui_tests`: **13/13**.
+- `verify-tui-ux.py`: **56/56** (adds active prefix reuse and forced
+  compression to the previous 44 checks).
+- `verify-tui-conpty.py`: **4/4**.
+- Hub: `HubUiTest` **9/9**, `HubSurfaceTest` **1/1**, and the model-dependent
+  two-turn generation test passed with `NEXUS_TEST_MODEL`.
+- API: `ServerApiTest.HealthIsOpenAndOtherRoutesRequireKey` passed, including
+  `GET /v1/models/{id}` and 404 handling.
+- ASAN/UBSAN: shared 14/14, TUI 13/13, UX 56/56, ConPTY 4/4, no report.
+
+### Remaining high-priority work
+
+- Vulkan KV rewind + GPU prefix reuse.
+- Mistral-7B benchmark using the documented method.
+- API embeddings/stateful sessions/tools/structured outputs.
+- Hub catalog page and approval-gated catalog download.
+- qwen2/gemma2/phi3 inference.
+- Full clean sanitizer rebuild, Linux rerun, installer PATH E2E, soak.

@@ -177,6 +177,21 @@ TEST(ServerApiTest, HealthIsOpenAndOtherRoutesRequireKey)
     const auto authorized_response = server.handle_request(authorized);
     EXPECT_EQ(authorized_response.status, 200);
     EXPECT_NE(authorized_response.body.find("model"), std::string::npos);
+
+    HttpRequest model_info = request(
+        "GET", "/v1/models/" +
+                   std::filesystem::path(model).filename().string());
+    model_info.headers["authorization"] = "Bearer secret";
+    const auto model_info_response = server.handle_request(model_info);
+    EXPECT_EQ(model_info_response.status, 200);
+    EXPECT_NE(model_info_response.body.find("context_length"),
+              std::string::npos);
+    EXPECT_NE(model_info_response.body.find("architecture"),
+              std::string::npos);
+
+    HttpRequest missing = request("GET", "/v1/models/not-this-model");
+    missing.headers["authorization"] = "Bearer secret";
+    EXPECT_EQ(server.handle_request(missing).status, 404);
 }
 
 TEST(ServerApiTest, CompletionValidationAndGeneration)

@@ -21,17 +21,17 @@ verification start; report commit follows):
 - Installed Server SHA-256 `ADBA8D981B400FB86448301444B8C7D6F5E9548F3B3D7D73CAA29B71FF59459B`.
 - Installed binaries match the development build; Start Menu/registry were
   restored and are preserved by the isolated installer tests.
-- Current source: CTest 232/232, Vulkan runtime 213/213, CPU runtime
+- Current source: CTest 237/237, Vulkan runtime 213/213, CPU runtime
   195 PASS/15 SKIP, Hub core 6 cases (4 passed/2 skipped), Hub UI 9/9, Hub
-  surface 1/1, CLI TUI 13/13, shared 10/10, UIA 54 PASS/1 warning,
+  surface 1/1, CLI TUI 13/13, shared 14/14, UIA 54 PASS/1 warning,
   installer/recovery/isolated-profile PASS.
 - Current ASAN/UBSAN: runtime 213/213 (unchanged runtime source), CLI TUI 13/13,
-  shared 10/10; the TUI UX run (44 checks) and ConPTY run (4 checks) also passed
+  shared 14/14; the TUI UX run (56 checks) and ConPTY run (4 checks) also passed
   with no sanitizer report. This rerun rebuilt the ASAN CLI, shared library, and
   TUI tests; it was not a full clean sanitizer rebuild.
 - Windows Terminal automated smoke: Shift+Enter multiline, Enter send, Ctrl+C
   cancel, Ctrl+D exit. This is not a human visual/IME acceptance.
-- ConPTY UX state machine: `verify-tui-ux.py` PASS (44 checks: `/` panel, Tab /
+- ConPTY UX state machine: `verify-tui-ux.py` PASS (56 checks: `/` panel, Tab /
   Shift+Tab, arrows, Enter, Esc, palette filtering/acceptance, argument
   completion, session delete confirm/cancel, `/lang`, `/catalog`
   search/info/recommend, idle differential redraw, 40x12 no-color). ConPTY
@@ -176,7 +176,7 @@ REQUIRED, COMPLETED, CANCELLED.
   physical resize, Japanese IME candidate windows, Narrator announcements, and
   SSH terminal behavior require real terminal/OS input.
 - **Automatic fallback already done:** `nexus_cli_tui_tests` (13/13) and
-  `nexus_shared_tests` (10/10) cover option/command parsing, session
+  `nexus_shared_tests` (14/14) cover option/command parsing, session
   save/load/corruption including `last-chat`, plain/screen rendering, first-run
   guide, suggestion panels, no-color/small terminals, long conversations,
   Japanese text preservation, language priority/persistence, context formatting,
@@ -189,7 +189,7 @@ REQUIRED, COMPLETED, CANCELLED.
   no-match text, `Ctrl+P` palette filtering/acceptance, model/backend/session/
   settings argument completion, session delete confirmation, `/lang`,
   `/catalog` search/info/recommend, idle differential redraw, and a 40x12
-  no-color layout (44 PASS). `scripts/verify-tui-conpty.py` (optional
+  no-color layout (56 PASS). `scripts/verify-tui-conpty.py` (optional
   `pywinpty`/`pyte`) passes startup, Enter-key command submission, prompt
   streaming/completion, and `/exit` through a Windows Pseudo Console (4/4).
   Phase 1 automated Windows Terminal smoke also passes startup, `/help`,

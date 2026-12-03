@@ -11,6 +11,7 @@
 #include "nexus/runtime/version.h"
 #include "nexus/shared/preferences.h"
 #include "nexus/shared/model_catalog.h"
+#include "nexus/shared/context.h"
 
 #include <algorithm>
 #include <atomic>
@@ -934,6 +935,8 @@ bool parse_tui_options(const std::vector<std::string>& arguments,
                 options.height = std::stoi(value("--height"));
             } else if (argument == "--cancel-after-first-token") {
                 options.cancel_after_first_token = true;
+            } else if (argument == "--no-prefix-cache") {
+                options.prefix_cache = false;
             } else {
                 error = "unknown TUI option: " + argument;
                 return false;
@@ -2105,6 +2108,7 @@ private:
         engine_options.threads = threads_;
         engine_options.context_length = context_;
         engine_options.backend = backend_;
+        engine_options.prefix_cache = options_.prefix_cache;
         try {
             auto engine = Engine::load(path, engine_options);
             engine_ = std::move(engine);
@@ -2163,6 +2167,134 @@ private:
         return format_chat_messages(kind, turns, true);
     }
 
+    struct PreparedPrompt {
+        std::string text;
+        shared::ContextPlan plan;
+        double compression_ms = 0.0;
+        bool fits = true;
+    };
+
+    std::string system_prompt_for(const std::string& prompt) const
+    {
+        const shared::ResponseLanguage language =
+            shared::resolve_response_language(
+                preferences_.response_language, conversation_language_hint_,
+                prompt);
+        std::string system_prompt = system_prompt_;
+        if (language != shared::ResponseLanguage::automatic) {
+            system_prompt =
+                shared::apply_language_instruction(system_prompt, language);
+        }
+        return system_prompt;
+    }
+
+    std::string format_prepared_prompt(
+        const std::string& system_prompt,
+        const shared::ContextPlan& plan,
+        const std::string& prompt,
+        bool include_summary) const
+    {
+        std::vector<ChatTurn> turns;
+        if (!system_prompt.empty()) {
+            turns.push_back({ChatRole::system, system_prompt});
+        }
+        if (include_summary && !plan.summary.empty()) {
+            turns.push_back({ChatRole::system, plan.summary});
+        }
+        for (const auto& message : plan.messages) {
+            turns.push_back({message.role == "assistant"
+                                 ? ChatRole::assistant
+                                 : ChatRole::user,
+                             message.text});
+        }
+        turns.push_back({ChatRole::user, prompt});
+        const ChatTemplateKind kind =
+            info_.chat_template == ChatTemplateKind::none
+                ? ChatTemplateKind::none
+                : info_.chat_template;
+        return format_chat_messages(kind, turns, true);
+    }
+
+    PreparedPrompt prepare_prompt(const std::string& prompt) const
+    {
+        const auto started = std::chrono::steady_clock::now();
+        PreparedPrompt prepared;
+        const std::string system_prompt = system_prompt_for(prompt);
+        const auto count_tokens = [this](std::string_view text) {
+            if (engine_ != nullptr) {
+                try {
+                    const auto tokens = engine_->tokenizer().encode(
+                        text, EncodeOptions{false, false});
+                    return static_cast<std::uint32_t>(tokens.size());
+                } catch (const std::exception&) {
+                }
+            }
+            return static_cast<std::uint32_t>(text.size() / 4 + 1);
+        };
+        std::vector<shared::ContextMessage> history;
+        for (const TuiMessage& message : session_.messages) {
+            if (message.role == TuiMessage::Role::user) {
+                history.push_back({"user", message.text});
+            } else if (message.role == TuiMessage::Role::assistant) {
+                history.push_back({"assistant", message.text});
+            }
+        }
+        const std::uint32_t budget = info_.context_length;
+        prepared.plan = shared::plan_context(
+            system_prompt, {}, history, budget, count_tokens);
+        prepared.text = format_prepared_prompt(
+            system_prompt, prepared.plan, prompt, true);
+
+        if (engine_ != nullptr && info_.context_length != 0) {
+            const auto exact_count = [this](const std::string& text) {
+                try {
+                    const auto tokens = engine_->tokenizer().encode(
+                        text, EncodeOptions{info_.add_bos, true});
+                    return static_cast<std::uint32_t>(tokens.size());
+                } catch (const std::exception&) {
+                    return static_cast<std::uint32_t>(text.size() / 4 + 1);
+                }
+            };
+            if (prepared.plan.action != shared::ContextAction::none) {
+                shared::ContextPlan full_plan;
+                full_plan.system_prompt = system_prompt;
+                full_plan.messages = history;
+                prepared.plan.original_tokens = exact_count(
+                    format_prepared_prompt(system_prompt, full_plan, prompt,
+                                           false));
+            }
+            std::uint32_t exact = exact_count(prepared.text);
+            while (exact + max_tokens_ > info_.context_length &&
+                   !prepared.plan.messages.empty()) {
+                prepared.plan.messages.erase(
+                    prepared.plan.messages.begin());
+                ++prepared.plan.removed_messages;
+                prepared.plan.action = shared::ContextAction::rebuild;
+                prepared.text = format_prepared_prompt(
+                    system_prompt, prepared.plan, prompt, true);
+                exact = exact_count(prepared.text);
+            }
+            if (exact + max_tokens_ > info_.context_length &&
+                !prepared.plan.summary.empty()) {
+                prepared.plan.action = shared::ContextAction::rebuild;
+                prepared.plan.summary.clear();
+                prepared.plan.used_extractive_summary = false;
+                prepared.text = format_prepared_prompt(
+                    system_prompt, prepared.plan, prompt, false);
+                exact = exact_count(prepared.text);
+            }
+            prepared.plan.planned_tokens = exact;
+            prepared.fits = exact + max_tokens_ <= info_.context_length;
+        } else {
+            prepared.plan.planned_tokens = prepared.plan.original_tokens;
+        }
+        prepared.compression_ms =
+            std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - started)
+                .count();
+        return prepared;
+    }
+
     std::string model_label() const
     {
         if (model_path_.empty()) {
@@ -2208,6 +2340,11 @@ private:
         context_used_ = 0;
         context_prompt_tokens_ = 0;
         streamed_tokens_ = 0;
+        last_context_original_ = 0;
+        last_context_planned_ = 0;
+        last_context_removed_ = 0;
+        last_context_action_ = shared::ContextAction::none;
+        last_compression_ms_ = 0.0;
         has_stats_ = false;
         last_stats_ = GenerationStats{};
         status_cache_.clear();
@@ -2284,6 +2421,15 @@ private:
                             ? "Tok/s: " + format_rate(
                                   last_stats_.generation_tokens_per_second)
                             : "Tok/s: N/A");
+        if (has_stats_ && last_stats_.prompt_tokens != 0) {
+            const auto percent = static_cast<int>(
+                static_cast<std::uint64_t>(
+                    last_stats_.cached_prompt_tokens) *
+                100 / last_stats_.prompt_tokens);
+            items.push_back("Cache: " + std::to_string(percent) + "%");
+        } else {
+            items.push_back("Cache: N/A");
+        }
         items.push_back(shared::format_context_compact(
             context_used_, info_.context_length));
         items.push_back("Lang: " +
@@ -2932,7 +3078,20 @@ private:
             emit_error(&output, "No model loaded. Use /models and /model <n>.");
             return;
         }
-        const std::string full_prompt = build_prompt(prompt);
+        PreparedPrompt prepared = prepare_prompt(prompt);
+        if (!prepared.fits) {
+            emit_error(&output,
+                       "Message plus max_tokens exceeds the model context; "
+                       "shorten the message or raise the context.");
+            return;
+        }
+        const std::string full_prompt = prepared.text;
+        if (prepared.plan.action != shared::ContextAction::none) {
+            output << "\n[i] Context "
+                   << shared::to_string(prepared.plan.action) << ": "
+                   << prepared.plan.original_tokens << " -> "
+                   << prepared.plan.planned_tokens << " tokens\n";
+        }
         session_.messages.push_back({TuiMessage::Role::user, prompt});
         status_ = "Generating...";
         output << "\nYou> " << prompt << "\nNEXUS> ";
@@ -3382,6 +3541,31 @@ private:
                   shared::format_context_meter(context_used_,
                                                info_.context_length) +
                       " | KV: " + human_bytes(info_.kv_cache_bytes));
+        if (has_stats_ && last_stats_.prompt_tokens != 0) {
+            const auto percent = static_cast<int>(
+                static_cast<std::uint64_t>(
+                    last_stats_.cached_prompt_tokens) *
+                100 / last_stats_.prompt_tokens);
+            emit_info(output,
+                      "Prefix cache: reused " +
+                          std::to_string(last_stats_.cached_prompt_tokens) +
+                          " / prefill " +
+                          std::to_string(last_stats_.prefill_tokens) + " (" +
+                          std::to_string(percent) + "%)");
+        } else {
+            emit_info(output, "Prefix cache: N/A");
+        }
+        if (last_context_action_ != shared::ContextAction::none) {
+            std::ostringstream compression;
+            compression << "Context policy: "
+                        << shared::to_string(last_context_action_)
+                        << " | " << last_context_original_ << " -> "
+                        << last_context_planned_ << " tokens | summarized "
+                        << last_context_removed_ << " turns | "
+                        << std::fixed << std::setprecision(1)
+                        << last_compression_ms_ << " ms";
+            emit_info(output, compression.str());
+        }
     }
 
     void show_hardware(std::ostream* output)
@@ -3808,17 +3992,41 @@ private:
         if (worker_.joinable()) {
             worker_.join();
         }
-        const std::string full_prompt = build_prompt(prompt);
-        context_prompt_tokens_ = 0;
-        try {
-            const auto tokens = engine_->tokenizer().encode(
-                full_prompt, EncodeOptions{info_.add_bos, true});
-            context_prompt_tokens_ =
-                static_cast<std::uint32_t>(tokens.size());
-        } catch (const std::exception&) {
-            context_prompt_tokens_ = 0;
+        PreparedPrompt prepared = prepare_prompt(prompt);
+        if (!prepared.fits) {
+            input_ = prompt;
+            status_ = "Message too large";
+            add_error("Message plus max_tokens exceeds the model context (" +
+                      std::to_string(prepared.plan.planned_tokens) + " + " +
+                      std::to_string(max_tokens_) + " > " +
+                      std::to_string(info_.context_length) +
+                      "). Shorten the message or raise the context.");
+            suggestions_dismissed_ = false;
+            refresh_suggestions();
+            return;
         }
+        const std::string full_prompt = prepared.text;
+        context_prompt_tokens_ = prepared.plan.planned_tokens;
         context_used_ = context_prompt_tokens_;
+        last_context_original_ = prepared.plan.original_tokens;
+        last_context_planned_ = prepared.plan.planned_tokens;
+        last_context_removed_ = prepared.plan.removed_messages;
+        last_context_action_ = prepared.plan.action;
+        last_compression_ms_ = prepared.compression_ms;
+        if (prepared.plan.action != shared::ContextAction::none) {
+            std::ostringstream notice;
+            notice << "Context " << shared::to_string(prepared.plan.action)
+                   << ": " << prepared.plan.original_tokens << " -> "
+                   << prepared.plan.planned_tokens << " tokens"
+                   << " | summarized " << prepared.plan.removed_messages
+                   << " turns";
+            if (prepared.plan.used_extractive_summary) {
+                notice << " | extractive";
+            }
+            notice << " | " << std::fixed << std::setprecision(1)
+                   << prepared.compression_ms << " ms";
+            add_info(notice.str());
+        }
         session_.messages.push_back({TuiMessage::Role::user, prompt});
         {
             std::lock_guard lock(mutex_);
@@ -4307,6 +4515,11 @@ private:
     std::uint32_t context_used_ = 0;
     std::uint32_t context_prompt_tokens_ = 0;
     std::uint32_t streamed_tokens_ = 0;
+    std::uint32_t last_context_original_ = 0;
+    std::uint32_t last_context_planned_ = 0;
+    std::size_t last_context_removed_ = 0;
+    shared::ContextAction last_context_action_ = shared::ContextAction::none;
+    double last_compression_ms_ = 0.0;
     std::string status_ = "Ready";
     std::string input_;
     std::vector<std::string> input_history_;
@@ -4361,6 +4574,7 @@ std::string tui_help()
         "  --max-tokens N     generation limit (default 256)\n"
         "  --plain            line-oriented mode (no full-screen UI)\n"
         "  --no-color         disable ANSI color\n"
+        "  --no-prefix-cache  disable CPU prompt-prefix reuse\n"
         "  --width N --height N\n"
         "  --help\n\n"
         "Commands:\n"

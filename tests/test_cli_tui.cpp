@@ -40,11 +40,12 @@ TEST(CliTuiOptionsTest, ParsesSupportedOptions)
     ASSERT_TRUE(parse_tui_options(
         {"--plain", "--no-color", "--model", "model.gguf", "--backend", "cpu",
          "--threads", "4", "--context", "2048", "--max-tokens", "32",
-         "--width", "100"},
+         "--width", "100", "--no-prefix-cache"},
         options, error))
         << error;
     EXPECT_TRUE(options.plain);
     EXPECT_TRUE(options.no_color);
+    EXPECT_FALSE(options.prefix_cache);
     EXPECT_EQ(options.model, "model.gguf");
     EXPECT_EQ(options.backend, nexus::runtime::BackendPreference::cpu);
     EXPECT_EQ(options.threads, 4U);

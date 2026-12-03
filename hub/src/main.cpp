@@ -17,6 +17,7 @@
 #include "nexus/runtime/version.h"
 #include "nexus/runtime/vulkan.h"
 #include "nexus/shared/preferences.h"
+#include "nexus/shared/context.h"
 
 #include <windows.h>
 #include <commctrl.h>
@@ -3356,6 +3357,56 @@ private:
         current_chat_file_ = file;
         last_prompt_.clear();
         last_reply_.clear();
+        chat_history_.clear();
+        {
+            std::string role;
+            std::string text;
+            const auto flush = [&]() {
+                if (!role.empty() && !text.empty()) {
+                    chat_history_.push_back({role, text});
+                }
+                role.clear();
+                text.clear();
+            };
+            std::istringstream lines(buffer.str());
+            std::string line;
+            while (std::getline(lines, line)) {
+                if (!line.empty() && line.back() == '\r') {
+                    line.pop_back();
+                }
+                if (line.rfind("You: ", 0) == 0) {
+                    flush();
+                    role = "user";
+                    text = line.substr(5);
+                } else if (line.rfind("NEXUS: ", 0) == 0) {
+                    flush();
+                    role = "assistant";
+                    text = line.substr(7);
+                } else if (line.rfind("Assistant: ", 0) == 0) {
+                    flush();
+                    role = "assistant";
+                    text = line.substr(11);
+                } else if (!line.empty() && line[0] != '#') {
+                    if (!role.empty()) {
+                        if (!text.empty()) {
+                            text.push_back('\n');
+                        }
+                        text += line;
+                    }
+                }
+            }
+            flush();
+        }
+        chat_context_used_ = 0;
+        chat_prompt_tokens_ = 0;
+        chat_stream_tokens_ = 0;
+        {
+            std::lock_guard lock(engine_mutex_);
+            chat_context_max_ = engine_ != nullptr
+                                    ? engine_->info().context_length
+                                    : 0;
+        }
+        update_context_meter();
         set_chat_busy(false);
         set_window_text(chat_status_,
                         tr(L"Opened ", L"開きました: ") +
@@ -3446,6 +3497,18 @@ private:
                            L"会話をエクスポートしました。"));
     }
 
+    void drop_last_exchange()
+    {
+        if (!chat_history_.empty() &&
+            chat_history_.back().role == "assistant") {
+            chat_history_.pop_back();
+        }
+        if (!chat_history_.empty() &&
+            chat_history_.back().role == "user") {
+            chat_history_.pop_back();
+        }
+    }
+
     void start_new_chat()
     {
         set_window_text(chat_transcript_, L"");
@@ -3453,6 +3516,7 @@ private:
                         tr(L"New chat", L"新しい会話"));
         update_chat_empty_state();
         current_chat_file_.clear();
+        chat_history_.clear();
         last_prompt_.clear();
         last_reply_.clear();
         chat_language_hint_ = shared::ResponseLanguage::automatic;
@@ -3849,10 +3913,6 @@ private:
         if (prompt.empty()) {
             return;
         }
-        set_window_text(chat_prompt_, L"");
-        SetFocus(chat_prompt_);
-        last_prompt_ = prompt;
-        last_reply_.clear();
         const auto config = generation_config_from_ui();
         const int template_index = static_cast<int>(
             SendMessageW(chat_template_, CB_GETCURSEL, 0, 0));
@@ -3872,17 +3932,133 @@ private:
                 shared::apply_language_instruction(system_text,
                                                    answer_language);
         }
-        chat_prompt_tokens_ = 0;
-        chat_stream_tokens_ = 0;
+
+        std::string framed;
+        bool context_compressed = false;
+        {
+            std::lock_guard lock(engine_mutex_);
+            runtime::Engine* engine = engine_.get();
+            if (engine == nullptr) {
+                return;
+            }
+            ChatTemplateKind kind = ChatTemplateKind::none;
+            switch (template_index) {
+            case 1: kind = engine->info().chat_template; break;
+            case 2: kind = ChatTemplateKind::mistral; break;
+            case 3: kind = ChatTemplateKind::chatml; break;
+            case 4: kind = ChatTemplateKind::llama3; break;
+            case 5: kind = ChatTemplateKind::gemma; break;
+            default: kind = ChatTemplateKind::none; break;
+            }
+            const auto count_tokens = [&](std::string_view text) {
+                try {
+                    return static_cast<std::uint32_t>(
+                        engine->tokenizer()
+                            .encode(text,
+                                    runtime::EncodeOptions{false, false})
+                            .size());
+                } catch (const std::exception&) {
+                    return static_cast<std::uint32_t>(text.size() / 4 + 1);
+                }
+            };
+            const auto format = [&](const shared::ContextPlan& value,
+                                    bool include_summary) {
+                std::vector<ChatTurn> turns;
+                if (!system_text.empty()) {
+                    turns.push_back({ChatRole::system, system_text});
+                }
+                if (include_summary && !value.summary.empty()) {
+                    turns.push_back({ChatRole::system, value.summary});
+                }
+                for (const auto& message : value.messages) {
+                    turns.push_back({message.role == "assistant"
+                                         ? ChatRole::assistant
+                                         : ChatRole::user,
+                                     message.text});
+                }
+                turns.push_back({ChatRole::user, narrow(prompt)});
+                return format_chat_messages(kind, turns, true);
+            };
+            const auto exact_tokens = [&](const std::string& text) {
+                try {
+                    return static_cast<std::uint32_t>(
+                        engine->tokenizer()
+                            .encode(text, runtime::EncodeOptions{
+                                              engine->info().add_bos, true})
+                            .size());
+                } catch (const std::exception&) {
+                    return static_cast<std::uint32_t>(text.size() / 4 + 1);
+                }
+            };
+            const std::uint32_t context = engine->info().context_length;
+            shared::ContextPlan plan =
+                shared::plan_context(system_text, {}, chat_history_,
+                                     context, count_tokens);
+            framed = format(plan, true);
+            std::uint32_t exact = exact_tokens(framed);
+            if (plan.action != shared::ContextAction::none) {
+                shared::ContextPlan full;
+                full.system_prompt = system_text;
+                full.messages = chat_history_;
+                plan.original_tokens = exact_tokens(format(full, false));
+            }
+            while (exact + config.max_new_tokens > context &&
+                   !plan.messages.empty()) {
+                plan.messages.erase(plan.messages.begin());
+                ++plan.removed_messages;
+                plan.action = shared::ContextAction::rebuild;
+                framed = format(plan, true);
+                exact = exact_tokens(framed);
+            }
+            if (exact + config.max_new_tokens > context &&
+                !plan.summary.empty()) {
+                plan.action = shared::ContextAction::rebuild;
+                plan.summary.clear();
+                plan.used_extractive_summary = false;
+                framed = format(plan, true);
+                exact = exact_tokens(framed);
+            }
+            if (exact + config.max_new_tokens > context) {
+                set_window_text(chat_prompt_, prompt);
+                chat_context_used_ = exact;
+                chat_context_max_ = context;
+                update_context_meter();
+                set_status(chat_status_,
+                           tr(L"Message exceeds the model context; shorten it "
+                              L"or raise the context.",
+                              L"メッセージがコンテキストを超えています。短くする"
+                              L"か、コンテキストを増やしてください。"),
+                           g_palette.danger);
+                return;
+            }
+            context_compressed =
+                plan.action != shared::ContextAction::none &&
+                plan.removed_messages > 0;
+            chat_prompt_tokens_ = exact;
+            chat_stream_tokens_ = 0;
+            chat_context_max_ = context;
+            chat_context_used_ = exact;
+            update_context_meter();
+        }
+
+        set_window_text(chat_prompt_, L"");
+        SetFocus(chat_prompt_);
+        last_prompt_ = prompt;
+        last_reply_.clear();
+        chat_history_.push_back({"user", narrow(prompt)});
         append_text(chat_transcript_,
                     L"\r\nYou: " + prompt + L"\r\nNEXUS: ");
         update_chat_empty_state();
         set_chat_busy(true, true);
-        set_window_text(chat_status_, tr(L"Generating...", L"生成中..."));
+        set_window_text(
+            chat_status_,
+            context_compressed
+                ? tr(L"Generating (context compressed)...",
+                     L"生成中（コンテキスト圧縮）...")
+                : tr(L"Generating...", L"生成中..."));
         cancel_.store(false);
         join_worker();
-        worker_ = std::thread([this, prompt, config, template_index,
-                              system_text]() {
+        worker_ = std::thread([this, framed, config]() {
             try {
                 runtime::Engine* engine = nullptr;
                 {
@@ -3893,31 +4069,6 @@ private:
                     throw runtime::Error(runtime::ErrorCode::invalid_state,
                                          "model is not loaded");
                 }
-                ChatTemplateKind kind = ChatTemplateKind::none;
-                switch (template_index) {
-                case 1: kind = engine->info().chat_template; break;
-                case 2: kind = ChatTemplateKind::mistral; break;
-                case 3: kind = ChatTemplateKind::chatml; break;
-                case 4: kind = ChatTemplateKind::llama3; break;
-                case 5: kind = ChatTemplateKind::gemma; break;
-                default: kind = ChatTemplateKind::none; break;
-                }
-                const std::string framed = format_chat_prompt(
-                    kind, system_text, narrow(prompt));
-                std::uint32_t prompt_tokens = 0;
-                try {
-                    const auto tokens = engine->tokenizer().encode(
-                        framed,
-                        runtime::EncodeOptions{engine->info().add_bos, true});
-                    prompt_tokens =
-                        static_cast<std::uint32_t>(tokens.size());
-                } catch (const std::exception&) {
-                    prompt_tokens = 0;
-                }
-                PostMessageW(hwnd_, hub::WM_APP_CONTEXT,
-                             static_cast<WPARAM>(prompt_tokens),
-                             static_cast<LPARAM>(
-                                 engine->info().context_length));
                 const auto result = engine->generate(
                     framed, config,
                     [this](const runtime::GeneratedToken& token) {
@@ -3948,7 +4099,11 @@ private:
                       << L" | generation: "
                       << format_rate(result.stats.generation_tokens_per_second)
                       << L" | KV: "
-                      << format_bytes(result.stats.kv_cache_bytes);
+                      << format_bytes(result.stats.kv_cache_bytes)
+                      << L"\r\ncache: "
+                      << result.stats.cached_prompt_tokens
+                      << L" reused / " << result.stats.prefill_tokens
+                      << L" prefill tokens";
                 auto* payload = new std::wstring(stats.str());
                 if (!PostMessageW(hwnd_, WM_APP_GENERATION_DONE, 0,
                                   reinterpret_cast<LPARAM>(payload))) {
@@ -4462,6 +4617,10 @@ private:
     void handle_generation_failed(std::wstring* text)
     {
         std::unique_ptr<std::wstring> payload(text);
+        if (!chat_history_.empty() &&
+            chat_history_.back().role == "user") {
+            chat_history_.pop_back();
+        }
         append_text(chat_transcript_, L"\r\n[error] " + *payload + L"\r\n");
         set_status(chat_status_, L"Generation failed", g_palette.danger);
         set_chat_busy(false);
@@ -4983,6 +5142,7 @@ private:
                     if (chat_busy_ || last_prompt_.empty()) {
                         return 0;
                     }
+                    drop_last_exchange();
                     set_window_text(chat_prompt_, last_prompt_);
                     request_send();
                     return 0;
@@ -4990,6 +5150,7 @@ private:
                     if (chat_busy_ || last_prompt_.empty()) {
                         return 0;
                     }
+                    drop_last_exchange();
                     set_window_text(chat_prompt_, last_prompt_);
                     SetFocus(chat_prompt_);
                     set_window_text(chat_status_,
@@ -5175,6 +5336,13 @@ private:
             format_markdown(chat_transcript_);
             save_chat_transcript(true);
             chat_context_used_ = chat_prompt_tokens_ + chat_stream_tokens_;
+            if (!last_reply_.empty()) {
+                chat_history_.push_back(
+                    {"assistant", narrow(last_reply_)});
+            } else if (!chat_history_.empty() &&
+                       chat_history_.back().role == "user") {
+                chat_history_.pop_back();
+            }
             update_context_meter();
             set_status(chat_status_, tr(L"Ready", L"準備完了"),
                        g_palette.success);
@@ -5310,6 +5478,7 @@ private:
     std::wstring last_prompt_;
     std::wstring last_reply_;
     fs::path current_chat_file_;
+    std::vector<shared::ContextMessage> chat_history_;
     std::uint32_t chat_context_used_ = 0;
     std::uint32_t chat_context_max_ = 0;
     std::uint32_t chat_prompt_tokens_ = 0;

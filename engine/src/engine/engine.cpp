@@ -247,6 +247,8 @@ struct Engine::Impl {
     detail::LlamaBatchWorkspace batch_workspace;
     std::uint32_t prefill_batch_size = 0;
     bool gpu_kv_trim_after_generation = true;
+    bool prefix_cache = true;
+    std::vector<std::int32_t> reusable_tokens;
     EngineInfo info;
     bool add_bos = true;
     bool parse_special_tokens = true;
@@ -372,6 +374,7 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
         impl.model->allocate_workspace(impl.workspace_pool, context);
     impl.gpu_kv_trim_after_generation =
         options.gpu_kv_trim_after_generation;
+    impl.prefix_cache = options.prefix_cache;
     if (options.prefill_batch_size != 0) {
         impl.prefill_batch_size =
             std::min(options.prefill_batch_size, context);
@@ -683,6 +686,13 @@ const Tokenizer& Engine::tokenizer() const noexcept
     return *impl_->tokenizer;
 }
 
+void Engine::clear_prefix_cache() noexcept
+{
+    if (impl_) {
+        impl_->reusable_tokens.clear();
+    }
+}
+
 GenerationResult Engine::generate(std::string_view prompt,
                                   const GenerationConfig& config,
                                   const TokenCallback& callback,
@@ -756,12 +766,38 @@ GenerationResult Engine::generate(std::string_view prompt,
                  ") exceed context capacity " + std::to_string(cache.capacity()));
     }
 
-    impl_->cache->reset();
+    bool gpu_active = false;
 #if defined(NEXUS_HAS_VULKAN)
-    if (impl_->gpu) {
-        impl_->gpu->reset_kv_cache();
-    }
+    gpu_active = impl_->gpu != nullptr && impl_->gpu_layers != 0;
 #endif
+    std::uint32_t cached_prefix = 0;
+    if (impl_->prefix_cache && !gpu_active &&
+        !impl_->reusable_tokens.empty()) {
+        const std::size_t limit =
+            std::min(prompt_tokens.size(), impl_->reusable_tokens.size());
+        std::size_t common = 0;
+        while (common < limit &&
+               prompt_tokens[common] == impl_->reusable_tokens[common]) {
+            ++common;
+        }
+        // At least one new token must be forwarded to produce fresh logits.
+        if (common > 0 && common < prompt_tokens.size() &&
+            common >= 8) {
+            cached_prefix = static_cast<std::uint32_t>(common);
+        }
+    }
+    // Any exception below leaves no reusable prefix; the next call resets.
+    impl_->reusable_tokens.clear();
+    if (cached_prefix == 0) {
+        impl_->cache->reset();
+#if defined(NEXUS_HAS_VULKAN)
+        if (impl_->gpu) {
+            impl_->gpu->reset_kv_cache();
+        }
+#endif
+    } else {
+        impl_->cache->set_length(cached_prefix);
+    }
     const auto prefill_start = Clock::now();
     const Tensor* logits = nullptr;
     bool prefill_cancelled = cancel != nullptr && cancel->load();
@@ -769,7 +805,8 @@ GenerationResult Engine::generate(std::string_view prompt,
         return cancel != nullptr && cancel->load();
     };
 #if defined(NEXUS_HAS_VULKAN)
-    if (!prefill_cancelled && impl_->gpu && impl_->gpu_has_head &&
+    if (!prefill_cancelled && cached_prefix == 0 && impl_->gpu &&
+        impl_->gpu_has_head &&
         impl_->gpu_layers == impl_->model->config().layer_count &&
         impl_->prefill_batch_size > 1 && prompt_tokens.size() > 1) {
         const auto& model_config = impl_->model->config();
@@ -823,8 +860,9 @@ GenerationResult Engine::generate(std::string_view prompt,
     } else
 #endif
     if (!prefill_cancelled && impl_->prefill_batch_size > 1 &&
-        impl_->gpu_layers == 0 && prompt_tokens.size() > 1) {
-        std::size_t offset = 0;
+        impl_->gpu_layers == 0 &&
+        prompt_tokens.size() > cached_prefix) {
+        std::size_t offset = cached_prefix;
         while (offset < prompt_tokens.size()) {
             if (cancel_requested()) {
                 prefill_cancelled = true;
@@ -843,7 +881,7 @@ GenerationResult Engine::generate(std::string_view prompt,
             offset += count;
         }
     } else if (!prefill_cancelled) {
-        for (std::size_t i = 0; i < prompt_tokens.size(); ++i) {
+        for (std::size_t i = cached_prefix; i < prompt_tokens.size(); ++i) {
             if (cancel_requested()) {
                 prefill_cancelled = true;
                 break;
@@ -858,6 +896,9 @@ GenerationResult Engine::generate(std::string_view prompt,
     GenerationResult result;
     result.stats.prompt_tokens =
         static_cast<std::uint32_t>(prompt_tokens.size());
+    result.stats.cached_prompt_tokens = cached_prefix;
+    result.stats.prefill_tokens = static_cast<std::uint32_t>(
+        prompt_tokens.size() - cached_prefix);
     result.stats.kv_cache_bytes = impl_->info.kv_cache_bytes;
     result.stats.tokenization_ms = elapsed_ms(tokenize_start, tokenize_end);
     result.stats.prefill_ms = elapsed_ms(prefill_start, prefill_end);
@@ -886,7 +927,7 @@ GenerationResult Engine::generate(std::string_view prompt,
     result.stats.ttft_ms = elapsed_ms(start, first_sample_end);
     if (result.stats.prefill_ms > 0.0) {
         result.stats.prompt_tokens_per_second =
-            static_cast<double>(prompt_tokens.size()) * 1000.0 /
+            static_cast<double>(result.stats.prefill_tokens) * 1000.0 /
             result.stats.prefill_ms;
     }
 
@@ -996,6 +1037,15 @@ GenerationResult Engine::generate(std::string_view prompt,
     }
     result.cancelled = result.cancelled ||
                        result.finish_reason == FinishReason::cancelled;
+    if (impl_->prefix_cache && !gpu_active && !result.cancelled &&
+        generated > 0) {
+        const std::size_t reusable = std::min<std::size_t>(
+            history.size(), impl_->cache->length());
+        impl_->reusable_tokens.assign(history.begin(),
+                                      history.begin() +
+                                          static_cast<std::ptrdiff_t>(
+                                              reusable));
+    }
 #if defined(NEXUS_HAS_VULKAN)
     if (impl_->gpu && impl_->gpu_kv_trim_after_generation) {
         std::string trim_error;

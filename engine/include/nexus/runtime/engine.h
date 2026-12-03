@@ -64,6 +64,9 @@ struct EngineOptions {
     std::uint32_t gpu_kv_page_size = 128;
     // Compact GPU KV storage after generation, releasing unused pages.
     bool gpu_kv_trim_after_generation = true;
+    // Reuse an identical token prefix from the previous CPU generation. GPU
+    // prefix reuse is not implemented and falls back to a full prefill.
+    bool prefix_cache = true;
     MemoryBudgetOptions memory_budget;
 };
 
@@ -151,6 +154,9 @@ using TokenCallback = std::function<bool(const GeneratedToken&)>;
 struct GenerationStats {
     std::uint32_t prompt_tokens = 0;
     std::uint32_t generated_tokens = 0; // sampled tokens, including EOS
+    // CPU prefix-cache outcome. prefill_tokens == prompt_tokens - cached.
+    std::uint32_t cached_prompt_tokens = 0;
+    std::uint32_t prefill_tokens = 0;
     std::uint64_t kv_cache_bytes = 0;
 
     double tokenization_ms = 0.0;
@@ -189,6 +195,10 @@ public:
 
     const EngineInfo& info() const noexcept;
     const Tokenizer& tokenizer() const noexcept;
+
+    // Drops the cached prefix without unloading the model. The next generate()
+    // performs a full prefill.
+    void clear_prefix_cache() noexcept;
 
     // Throws Error(invalid_argument/out_of_range) for impossible generation
     // settings, prompts exceeding the context, or invalid sampler settings.

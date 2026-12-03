@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import pathlib
+import re
 import shutil
 import sys
 import tempfile
@@ -29,7 +30,8 @@ except Exception as error:  # pragma: no cover - environment dependent
 
 class Session:
     def __init__(self, exe: pathlib.Path, model: pathlib.Path, width: int,
-                 height: int, no_color: bool = False):
+                 height: int, no_color: bool = False,
+                 extra_args: list[str] | None = None):
         self.data = pathlib.Path(tempfile.mkdtemp(prefix="nexus-tui-ux-"))
         args = [
             str(exe), "tui", "--data-dir", str(self.data),
@@ -37,6 +39,8 @@ class Session:
             "--backend", "cpu", "--max-tokens", "2",
             "--width", str(width), "--height", str(height),
         ]
+        if extra_args:
+            args.extend(extra_args)
         if no_color:
             args.append("--no-color")
         self.width = width
@@ -107,6 +111,18 @@ def expect(name: str, condition: bool, session: Session | None = None) -> int:
         print("---- raw tail ----")
         print("".join(session.raw)[-2000:])
     return 1
+
+
+def wait_generation(session: Session, tag: str, timeout: float = 60.0) -> bool:
+    marker = f"You> {tag}"
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        text = session.text()
+        position = text.rfind(marker)
+        if position >= 0 and "finish:" in text[position + len(marker):]:
+            return True
+        time.sleep(0.1)
+    return False
 
 
 def main() -> int:
@@ -334,6 +350,55 @@ def main() -> int:
             session.close()
     except Exception as error:
         print(f"FAIL  session 5 exception: {error}")
+        failures += 1
+
+    # CPU prefix-cache reuse across turns.
+    try:
+        session = Session(exe, model, 100, 30, extra_args=["--context", "1024"])
+        try:
+            failures += expect("prefix-cache session startup",
+                               session.wait("NEXUS TUI", 20), session)
+            prompt = "The quick brown fox jumps over the lazy dog. " * 8
+            for index in range(3):
+                tag = f"cache{index}"
+                session.write(f"{tag} {prompt}\r")
+                failures += expect(
+                    f"prefix-cache turn {index + 1} completed",
+                    wait_generation(session, tag), session)
+            session.write("/stats\r")
+            failures += expect("stats reports nonzero prefix reuse",
+                               session.wait("Prefix cache:", 5) and
+                               re.search(r"reused\s+[1-9][0-9]*",
+                                         session.text()) is not None,
+                               session)
+        finally:
+            session.close()
+    except Exception as error:
+        print(f"FAIL  session 6 exception: {error}")
+        failures += 1
+
+    # Context policy and automatic extractive compression.
+    try:
+        session = Session(exe, model, 100, 30, extra_args=["--context", "320"])
+        try:
+            failures += expect("context session startup",
+                               session.wait("NEXUS TUI", 20), session)
+            prompt = "The quick brown fox jumps over the lazy dog. " * 8
+            for index in range(4):
+                tag = f"context{index}"
+                session.write(f"{tag} {prompt}\r")
+                failures += expect(
+                    f"context turn {index + 1} completed",
+                    wait_generation(session, tag), session)
+            session.write("/stats\r")
+            failures += expect("automatic context policy recorded",
+                               session.wait("Context policy:", 5), session)
+            failures += expect("compression reports summarized turns",
+                               "summarized" in session.text(), session)
+        finally:
+            session.close()
+    except Exception as error:
+        print(f"FAIL  session 7 exception: {error}")
         failures += 1
 
     if failures:

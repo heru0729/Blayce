@@ -734,6 +734,34 @@ TEST(HubUiTest, LoadsModelAndGeneratesThroughRuntime)
     EXPECT_NE(window_text(transcript).find(L"Loaded "), std::wstring::npos);
     EXPECT_NE(window_text(transcript).find(L"generated:"),
               std::wstring::npos);
+    EXPECT_NE(window_text(transcript).find(L"cache:"), std::wstring::npos);
+    EXPECT_NE(window_text(transcript).find(L"reused"),
+              std::wstring::npos);
+
+    // A second turn must send prior conversation context, not just the new
+    // prompt. The finish line records the prompt size and cache reuse.
+    for (const wchar_t character : std::wstring(L"And then?")) {
+        SendMessageW(prompt, WM_CHAR, static_cast<WPARAM>(character), 1);
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    SendMessageW(send, BM_CLICK, 0, 0);
+    bool second_finish = false;
+    for (int attempt = 0; attempt < 300 && !second_finish; ++attempt) {
+        const std::wstring current = window_text(transcript);
+        const std::size_t first = current.find(L"finish:");
+        second_finish = first != std::wstring::npos &&
+                        current.find(L"finish:", first + 1) !=
+                            std::wstring::npos;
+        if (!second_finish) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+    EXPECT_TRUE(second_finish)
+        << window_text(transcript)
+        << " status=" << window_text(find_control_by_id(window, 117));
+    EXPECT_NE(window_text(find_control_by_id(window, 195))
+                  .find(L"Context:"),
+              std::wstring::npos);
 
     HWND hardware_nav = find_child_window(window, L"BUTTON", L"Hardware");
     ASSERT_NE(hardware_nav, nullptr);

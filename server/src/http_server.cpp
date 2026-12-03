@@ -795,6 +795,32 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
         root.object["data"] = std::move(data);
         return json_ok(std::move(root));
     }
+    if (request.method == "GET" &&
+        request.path.rfind("/v1/models/", 0) == 0) {
+        const std::string requested = request.path.substr(11);
+        if (requested != model_id()) {
+            return json_error(404, "model not found");
+        }
+        const auto info = engine.info();
+        JsonValue root = JsonValue::make_object();
+        root.object["id"] = JsonValue::make_string(model_id());
+        root.object["object"] = JsonValue::make_string("model");
+        root.object["owned_by"] = JsonValue::make_string("nexus");
+        root.object["created"] = JsonValue::make_number(0);
+        root.object["context_length"] =
+            JsonValue::make_number(info.context_length);
+        root.object["architecture"] =
+            JsonValue::make_string(info.architecture);
+        root.object["backend"] = JsonValue::make_string(info.backend_name);
+        root.object["storage"] =
+            JsonValue::make_string(info.storage_summary);
+        root.object["gpu_layers"] = JsonValue::make_number(info.gpu_layers);
+        root.object["prefill_batch_size"] =
+            JsonValue::make_number(info.prefill_batch_size);
+        root.object["kv_cache_bytes"] =
+            JsonValue::make_number(static_cast<double>(info.kv_cache_bytes));
+        return json_ok(std::move(root));
+    }
     if (request.method == "GET" && request.path == "/v1/node") {
         JsonValue root = JsonValue::make_object();
         root.object["node_id"] =
