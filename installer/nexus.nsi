@@ -1,13 +1,21 @@
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
+!include "StrFunc.nsh"
+${StrStr}
+${UnStrRep}
 
 !define APPNAME "NEXUS"
+!ifndef VERSION
 !define VERSION "1.0.0-rc.9"
+!endif
 !define PUBLISHER "NEXUS Project"
 !define STAGE "..\dist\stage"
 
 Name "${APPNAME} ${VERSION}"
-OutFile "..\dist\NEXUS-${VERSION}-Setup.exe"
+!ifndef OUTFILE
+!define OUTFILE "..\dist\NEXUS-${VERSION}-Setup.exe"
+!endif
+OutFile "${OUTFILE}"
 InstallDir "$LOCALAPPDATA\Programs\NEXUS"
 InstallDirRegKey HKCU "Software\NEXUS" "InstallDir"
 RequestExecutionLevel user
@@ -53,6 +61,24 @@ Section "NEXUS Hub and Runtime (required)" SEC_CORE
     WriteUninstaller "$INSTDIR\Uninstall.exe"
 
     WriteRegStr HKCU "Software\NEXUS" "InstallDir" "$INSTDIR"
+
+    ; Add this installation to the per-user PATH without touching Machine PATH
+    ; or duplicating an existing entry. The exact entry is recorded so the
+    ; uninstaller removes only what this installer added.
+    ReadRegStr $0 HKCU "Environment" "PATH"
+    StrCpy $1 ";$0;"
+    ${StrStr} $2 "$1" ";$INSTDIR;"
+    StrCmp $2 "" 0 nexus_path_done
+    StrCmp $0 "" 0 nexus_path_append
+    StrCpy $0 "$INSTDIR"
+    Goto nexus_path_write
+nexus_path_append:
+    StrCpy $0 "$0;$INSTDIR"
+nexus_path_write:
+    WriteRegExpandStr HKCU "Environment" "PATH" "$0"
+    WriteRegStr HKCU "Software\NEXUS" "PathEntry" "$INSTDIR"
+    System::Call 'user32::SendMessageTimeoutW(i 0xffff, i 0x1A, i 0, w "Environment", i 2, i 5000, *i .r3)'
+nexus_path_done:
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NEXUS" \
         "DisplayName" "NEXUS"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NEXUS" \
@@ -106,6 +132,25 @@ Section "Uninstall"
     Delete "$INSTDIR\libstdc++-6.dll"
     Delete "$INSTDIR\libgcc_s_seh-1.dll"
     Delete "$INSTDIR\libwinpthread-1.dll"
+
+    ; Remove only the PATH entry recorded by this installer. Machine PATH and
+    ; unrelated user entries are never rewritten.
+    ReadRegStr $0 HKCU "Software\NEXUS" "PathEntry"
+    StrCmp $0 "" nexus_path_skip
+    ReadRegStr $1 HKCU "Environment" "PATH"
+    StrCmp $1 "" nexus_path_skip
+    StrCpy $2 ";$1;"
+    ${UnStrRep} $2 "$2" ";$0;" ";"
+    StrCpy $3 $2 1
+    StrCmp $3 ";" 0 +2
+    StrCpy $2 $2 "" 1
+    StrCpy $3 $2 1 -1
+    StrCmp $3 ";" 0 +2
+    StrCpy $2 $2 -1
+    WriteRegExpandStr HKCU "Environment" "PATH" "$2"
+    DeleteRegValue HKCU "Software\NEXUS" "PathEntry"
+    System::Call 'user32::SendMessageTimeoutW(i 0xffff, i 0x1A, i 0, w "Environment", i 2, i 5000, *i .r3)'
+nexus_path_skip:
 
     DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NEXUS"
     DeleteRegKey HKCU "Software\NEXUS"

@@ -88,6 +88,8 @@ enum class TuiCommandKind {
     settings,
     benchmark,
     cancel,
+    lang,
+    catalog,
     unknown,
 };
 

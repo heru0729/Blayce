@@ -14,7 +14,9 @@ inspector, custom list/header rendering, and dark/light palettes. See
 
 ### Chat
 
-- Select a GGUF model discovered in the configured models directory.
+- Select a GGUF model discovered in the configured models directory. The Chat
+  model combo has a search field that filters by name, architecture, family
+  text, and quantization; `Use in Chat` clears the filter and selects the model.
 - Load with backend `Auto`, `CPU only`, or `Vulkan (require GPU)`.
 - `GPU layers` 0 uses automatic placement; a positive value forces a hybrid
   split (reduced if it does not fit).
@@ -27,8 +29,13 @@ inspector, custom list/header rendering, and dark/light palettes. See
 - User turns have a highlighted surface and message paragraphs have measured
   spacing; assistant replies remain flat for readable long-form Markdown. This
   is not a full rounded-bubble renderer.
-- `Stop` cancels between tokens. The result reports finish reason, TTFT,
-  prefill/decode time, throughput and KV bytes.
+- `Stop` cancels between tokens, with Runtime prefill checkpoints. The result
+  reports finish reason, TTFT, prefill/decode time, throughput and KV bytes.
+- The composer shows an exact context meter (used/maximum tokens, percentage,
+  remaining and a near-limit warning) sourced from the Runtime tokenizer and
+  generation statistics, plus the shared answer language.
+- The answer-language selector is shared with the CLI TUI through
+  `preferences.ini`; explicit language requests in a message take priority.
 - `Save Chat` writes the transcript to
   `%LOCALAPPDATA%\NEXUS\conversations\<timestamp>.txt`.
 - `Copy Reply` copies the last generated reply; `Regenerate` re-runs the last
@@ -53,6 +60,8 @@ inspector, custom list/header rendering, and dark/light palettes. See
 
 - Lists `.gguf` files in the models directory with size, architecture,
   quantization summary and structural readiness.
+- A search field filters the installed list by name, architecture, or
+  quantization. The status line reports the visible/total count.
 - Selecting a row shows the path, context, layer count, quantization and the
   exact readiness reason from the Runtime.
 - `Import...` copies a GGUF file into the models directory.
@@ -115,6 +124,11 @@ generation, import, or benchmark is running.
 - Language: Auto / English / 日本語, persisted as `language=auto|en|ja`.
   Auto follows the Windows UI language. A changed language is applied after a
   Hub restart and the Settings page states that explicitly.
+- Answer language: Auto / Japanese / English / Korean / Chinese / French /
+  German / Spanish. This is the model's reply language, shared with the CLI TUI
+  through `%LOCALAPPDATA%\NEXUS\preferences.ini`, and is separate from the UI
+  language above. It is applied as a system-prompt instruction; compliance is
+  not guaranteed.
 - Core shell, Chat, Models, Hardware, Benchmarks, Settings, History, and API
   Server labels are localized. Detailed runtime reports and some dynamic
   diagnostics remain in English; model IDs, API paths, and units are not
@@ -157,6 +171,21 @@ telemetry is sent anywhere. The transcript does not render HTML or execute
 links; model output is treated as text and only basic RichEdit styling is
 applied.
 
+## Rendering, navigation, and native controls
+
+- The top-level surface is painted into a memory DC in `WM_PAINT` and copied in
+  one `BitBlt`; `WM_ERASEBKGND` no longer paints directly to the screen. This
+  removes the white erase/flash during page switches.
+- `show_tab()` hides every non-target page before showing the target, suspends
+  redraw while it updates visibility and layout, then performs one redraw.
+- The collapsed sidebar uses the Segoe MDL2 icon font (the same font as the
+  expanded rail), centers the glyph, draws a focus border, and provides tooltips
+  for every navigation button and the expand/collapse toggle.
+- EDIT and RichEdit controls receive the dark/light theme in addition to
+  buttons, combos, list views, and progress bars. Client-edge borders and
+  scrollbars remain native and are an acknowledged visual/manual item.
+- `WM_THEMECHANGED` reapplies control themes without recreating pages.
+
 ## Known Hub limitations
 
 - Export copies the selected conversation byte-for-byte to a user-chosen
@@ -167,9 +196,11 @@ applied.
 - Japanese localization covers the core UI, but detailed runtime output,
   native file dialogs, and some dynamic diagnostic strings remain English.
   Japanese IME acceptance is still manual.
-- A searchable model picker, a model catalog, a full memory manager, chat
-  bubbles/per-message actions, and multi-agent chat are not implemented yet.
-  See `docs/UI_UX_AUDIT.md`.
+- A searchable Chat model combo and installed-model list are implemented. The
+  verified reference catalog is available in the CLI (`/catalog`); a dedicated
+  Hub catalog page, one-click catalog downloads, per-message actions, chat
+  bubbles, and multi-agent chat are not implemented yet. See
+  `docs/UI_UX_AUDIT.md`.
 - Download manager handles direct URLs only; no online model search/catalog.
 - Pause/resume depends on server Range support; otherwise the download restarts.
 - No model checksum verification except optional download SHA-256.

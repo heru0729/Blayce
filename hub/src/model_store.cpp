@@ -26,6 +26,16 @@ std::string lower_extension(const std::filesystem::path& path)
     return extension;
 }
 
+std::string lower_ascii(std::string_view value)
+{
+    std::string result(value);
+    std::transform(result.begin(), result.end(), result.begin(),
+                   [](unsigned char character) {
+                       return static_cast<char>(std::tolower(character));
+                   });
+    return result;
+}
+
 } // namespace
 
 std::optional<ModelEntry> inspect_model(const std::filesystem::path& path,
@@ -135,6 +145,18 @@ bool remove_model(const std::filesystem::path& path, std::string& error)
 std::string model_display_name(const ModelEntry& entry)
 {
     return entry.name.empty() ? "unnamed.gguf" : entry.name;
+}
+
+bool model_matches_query(const ModelEntry& entry, std::string_view query)
+{
+    const std::string trimmed = lower_ascii(query);
+    if (trimmed.empty()) {
+        return true;
+    }
+    const std::string haystack = lower_ascii(
+        entry.name + " " + entry.architecture + " " + entry.quantization +
+        " " + entry.reason);
+    return haystack.find(trimmed) != std::string::npos;
 }
 
 } // namespace nexus::hub

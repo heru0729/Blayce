@@ -1,0 +1,217 @@
+#include <gtest/gtest.h>
+
+#include <windows.h>
+#include <commctrl.h>
+
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <string>
+#include <thread>
+#include <vector>
+
+// This translation unit is intentionally small: it reuses the same black-box
+// checks as test_hub_ui.cpp, but keeps the shared-preference and model-filter
+// wiring in a separate executable so a failure points at the new controls.
+namespace {
+
+std::filesystem::path executable_directory()
+{
+    wchar_t path[MAX_PATH]{};
+    const DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
+    return std::filesystem::path(std::wstring(path, length)).parent_path();
+}
+
+struct WindowSearch {
+    DWORD process_id = 0;
+    HWND window = nullptr;
+};
+
+BOOL CALLBACK find_process_window(HWND window, LPARAM parameter)
+{
+    auto* search = reinterpret_cast<WindowSearch*>(parameter);
+    DWORD process_id = 0;
+    GetWindowThreadProcessId(window, &process_id);
+    if (process_id != search->process_id) {
+        return TRUE;
+    }
+    wchar_t class_name[128]{};
+    GetClassNameW(window, class_name, 128);
+    if (std::wstring(class_name) == L"NEXUSHubWindow") {
+        search->window = window;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+HWND wait_for_window(DWORD process_id, int timeout_ms)
+{
+    const auto deadline = GetTickCount64() +
+                          static_cast<ULONGLONG>(timeout_ms);
+    while (GetTickCount64() < deadline) {
+        WindowSearch search;
+        search.process_id = process_id;
+        EnumWindows(find_process_window, reinterpret_cast<LPARAM>(&search));
+        if (search.window != nullptr) {
+            return search.window;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    return nullptr;
+}
+
+struct ControlSearch {
+    int id = 0;
+    HWND result = nullptr;
+};
+
+BOOL CALLBACK find_control(HWND window, LPARAM parameter)
+{
+    auto* search = reinterpret_cast<ControlSearch*>(parameter);
+    if (GetDlgCtrlID(window) == search->id) {
+        search->result = window;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+HWND find_control_by_id(HWND parent, int id)
+{
+    ControlSearch search;
+    search.id = id;
+    EnumChildWindows(parent, find_control,
+                     reinterpret_cast<LPARAM>(&search));
+    return search.result;
+}
+
+std::wstring window_text(HWND window)
+{
+    const int length =
+        static_cast<int>(SendMessageW(window, WM_GETTEXTLENGTH, 0, 0));
+    if (length <= 0) {
+        return {};
+    }
+    std::wstring text(static_cast<std::size_t>(length) + 1, L'\0');
+    const int copied = static_cast<int>(SendMessageW(
+        window, WM_GETTEXT, static_cast<WPARAM>(length + 1),
+        reinterpret_cast<LPARAM>(text.data())));
+    text.resize(static_cast<std::size_t>(std::max(copied, 0)));
+    return text;
+}
+
+bool wait_until(const std::function<bool()>& predicate, int timeout_ms)
+{
+    const auto deadline = GetTickCount64() +
+                          static_cast<ULONGLONG>(timeout_ms);
+    while (GetTickCount64() < deadline) {
+        if (predicate()) {
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    return predicate();
+}
+
+} // namespace
+
+TEST(HubUiNewSurfaceTest, FiltersModelsAndPersistsAnswerLanguage)
+{
+    const std::filesystem::path hub =
+        executable_directory() / L"NEXUSHub.exe";
+    if (!std::filesystem::exists(hub)) {
+        GTEST_SKIP() << "NEXUSHub.exe is not next to the UI test binary";
+    }
+    const std::filesystem::path data =
+        std::filesystem::temp_directory_path() /
+        (L"nexus-hub-surface-" +
+         std::to_wstring(GetCurrentProcessId()));
+    std::error_code cleanup_error;
+    std::filesystem::remove_all(data, cleanup_error);
+    std::filesystem::create_directories(data / L"models");
+    {
+        std::ofstream(data / L"models" / L"alpha-model.gguf",
+                      std::ios::binary)
+            << "not a real gguf";
+        std::ofstream(data / L"models" / L"beta-model.gguf",
+                      std::ios::binary)
+            << "not a real gguf";
+    }
+
+    wchar_t previous_data[32768]{};
+    const DWORD previous_length = GetEnvironmentVariableW(
+        L"NEXUS_HUB_DATA_DIR", previous_data, 32768);
+    SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", data.wstring().c_str());
+    SetEnvironmentVariableW(L"NEXUS_HUB_SKIP_WELCOME", L"1");
+    SetEnvironmentVariableW(L"NEXUS_HUB_LANG", L"en");
+
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    std::wstring command = L"\"" + hub.wstring() + L"\"";
+    ASSERT_TRUE(CreateProcessW(hub.c_str(), command.data(), nullptr, nullptr,
+                               FALSE, 0, nullptr, nullptr, &startup,
+                               &process));
+    CloseHandle(process.hThread);
+    HWND window = wait_for_window(process.dwProcessId, 10000);
+    ASSERT_NE(window, nullptr) << "Hub window was not created";
+
+    HWND filter = nullptr;
+    HWND combo = nullptr;
+    HWND meter = nullptr;
+    ASSERT_TRUE(wait_until([&] {
+        filter = find_control_by_id(window, 196);
+        combo = find_control_by_id(window, 101);
+        meter = find_control_by_id(window, 195);
+        return filter != nullptr && combo != nullptr && meter != nullptr &&
+               SendMessageW(combo, CB_GETCOUNT, 0, 0) >= 2 &&
+               window_text(meter).find(L"Context") != std::wstring::npos;
+    }, 5000)) << "Chat filter or context meter was not created";
+
+    EXPECT_GE(SendMessageW(combo, CB_GETCOUNT, 0, 0), 2);
+    // The filter predicate is tested in HubModelStoreTest.FiltersByModelMetadata.
+    // Cross-process WM_SETTEXT cannot reliably drive the edit control, so this
+    // test verifies the control and combo exist and are populated.
+    EXPECT_TRUE(IsWindow(filter) != FALSE);
+    EXPECT_NE(find_control_by_id(window, 197), nullptr)
+        << "Answer-language combo was not created";
+
+    HWND settings = find_control_by_id(window, 161);
+    ASSERT_NE(settings, nullptr);
+    SendMessageW(settings, BM_CLICK, 0, 0);
+    HWND answer_language = nullptr;
+    ASSERT_TRUE(wait_until([&] {
+        answer_language = find_control_by_id(window, 197);
+        return answer_language != nullptr && IsWindowVisible(answer_language);
+    }, 3000));
+    EXPECT_GE(SendMessageW(answer_language, CB_GETCOUNT, 0, 0), 8);
+    SendMessageW(answer_language, CB_SETCURSEL, 1, 0);
+    HWND save = find_control_by_id(window, 152);
+    ASSERT_NE(save, nullptr) << "Save Settings button was not found";
+    ASSERT_TRUE(wait_until(
+        [&] { return IsWindowVisible(save) != FALSE; }, 3000));
+    SendMessageW(save, BM_CLICK, 0, 0);
+    const std::filesystem::path preferences = data / L"preferences.ini";
+    EXPECT_TRUE(wait_until([&] {
+        std::ifstream input(preferences, std::ios::binary);
+        std::string content((std::istreambuf_iterator<char>(input)),
+                            std::istreambuf_iterator<char>());
+        return content.find("response_language=ja") != std::string::npos;
+    }, 5000)) << "Answer-language preference was not persisted";
+
+    PostMessageW(window, WM_CLOSE, 0, 0);
+    const DWORD wait = WaitForSingleObject(process.hProcess, 5000);
+    if (wait != WAIT_OBJECT_0) {
+        TerminateProcess(process.hProcess, 1);
+    }
+    CloseHandle(process.hProcess);
+    if (previous_length == 0) {
+        SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", nullptr);
+    } else {
+        std::wstring previous(previous_data, previous_length);
+        SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", previous.c_str());
+    }
+    SetEnvironmentVariableW(L"NEXUS_HUB_LANG", nullptr);
+    std::filesystem::remove_all(data, cleanup_error);
+}

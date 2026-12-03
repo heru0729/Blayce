@@ -90,6 +90,18 @@ TEST(CliTuiCommandTest, ParsesCommandsAndArguments)
     const TuiCommand unknown = parse_tui_command("/wat");
     EXPECT_EQ(unknown.kind, TuiCommandKind::unknown);
     EXPECT_FALSE(unknown.error.empty());
+
+    const TuiCommand language = parse_tui_command("/lang ja");
+    EXPECT_EQ(language.kind, TuiCommandKind::lang);
+    ASSERT_EQ(language.arguments.size(), 1U);
+    EXPECT_EQ(language.arguments[0], "ja");
+    EXPECT_EQ(parse_tui_command("/language list").kind, TuiCommandKind::lang);
+
+    const TuiCommand catalog = parse_tui_command("/catalog search qwen");
+    EXPECT_EQ(catalog.kind, TuiCommandKind::catalog);
+    ASSERT_EQ(catalog.arguments.size(), 2U);
+    EXPECT_EQ(catalog.arguments[0], "search");
+    EXPECT_EQ(catalog.arguments[1], "qwen");
 }
 
 TEST(CliTuiSessionTest, SavesLoadsListsRenamesAndRemoves)
@@ -124,6 +136,25 @@ TEST(CliTuiSessionTest, SavesLoadsListsRenamesAndRemoves)
     ASSERT_TRUE(store.remove("renamed", error)) << error;
     EXPECT_FALSE(std::filesystem::exists(
         store.conversations_directory() / "renamed.txt"));
+    std::filesystem::remove_all(directory, ec);
+}
+
+TEST(CliTuiSessionTest, SavingLastChatKeepsTheFile)
+{
+    const auto directory = test_directory();
+    std::error_code ec;
+    std::filesystem::remove_all(directory, ec);
+    TuiSessionStore store(directory);
+    TuiSession session;
+    session.messages = {
+        {TuiMessage::Role::user, "hello"},
+        {TuiMessage::Role::assistant, "hi"},
+    };
+    std::string error;
+    ASSERT_TRUE(store.save(session, "last-chat", error)) << error;
+    const auto path = store.conversations_directory() / "last-chat.txt";
+    EXPECT_TRUE(std::filesystem::exists(path));
+    EXPECT_GT(std::filesystem::file_size(path, ec), 0U);
     std::filesystem::remove_all(directory, ec);
 }
 

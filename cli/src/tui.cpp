@@ -9,6 +9,8 @@
 #include "nexus/runtime/system.h"
 #include "nexus/runtime/vulkan.h"
 #include "nexus/runtime/version.h"
+#include "nexus/shared/preferences.h"
+#include "nexus/shared/model_catalog.h"
 
 #include <algorithm>
 #include <atomic>
@@ -44,6 +46,7 @@
 #endif
 
 namespace fs = std::filesystem;
+namespace shared = nexus::shared;
 using namespace nexus::runtime;
 
 namespace nexus::cli {
@@ -1129,8 +1132,16 @@ bool TuiSessionStore::save(TuiSession& session, const std::string& name,
         return false;
     }
     const fs::path last = conversations_directory_ / "last-chat.txt";
-    fs::remove(last, ec);
-    fs::copy_file(file, last, fs::copy_options::overwrite_existing, ec);
+    if (file != last) {
+        fs::remove(last, ec);
+        ec.clear();
+        fs::copy_file(file, last, fs::copy_options::overwrite_existing, ec);
+        if (ec) {
+            error = "session saved, but last-chat copy failed: " +
+                    ec.message();
+            return false;
+        }
+    }
     session.path = file;
     session.name = path_to_utf8(file.filename());
     return true;
@@ -1228,6 +1239,10 @@ TuiCommand parse_tui_command(std::string_view line)
         command.kind = TuiCommandKind::benchmark;
     } else if (name == "/cancel") {
         command.kind = TuiCommandKind::cancel;
+    } else if (name == "/lang" || name == "/language") {
+        command.kind = TuiCommandKind::lang;
+    } else if (name == "/catalog") {
+        command.kind = TuiCommandKind::catalog;
     } else {
         command.kind = TuiCommandKind::unknown;
         command.error = "unknown command; run /help";
@@ -1273,6 +1288,8 @@ struct KeyEvent {
         ctrl_l,
         ctrl_j,
         ctrl_p,
+        scroll_up,
+        scroll_down,
         resize,
     };
     Type type = Type::none;
@@ -1300,7 +1317,8 @@ public:
             !GetConsoleMode(output_, &old_output_mode_)) {
             return false;
         }
-        DWORD input_mode = ENABLE_EXTENDED_FLAGS | ENABLE_WINDOW_INPUT;
+        DWORD input_mode = ENABLE_EXTENDED_FLAGS | ENABLE_WINDOW_INPUT |
+                           ENABLE_MOUSE_INPUT | ENABLE_QUICK_EDIT_MODE;
         DWORD output_mode = old_output_mode_ |
                             ENABLE_PROCESSED_OUTPUT |
                             ENABLE_WRAP_AT_EOL_OUTPUT |
@@ -1364,6 +1382,57 @@ public:
     }
 
     void clear_screen() { write("\x1b[2J\x1b[H"); }
+
+    void invalidate_frame() { last_lines_.clear(); }
+
+    // Writes only rows that changed since the previous frame. The renderer
+    // still produces a complete frame so resize, color mode, and tests keep a
+    // single source of truth.
+    void draw_frame(std::string_view frame, bool force_full = false)
+    {
+        constexpr std::string_view clear_prefix = "\x1b[H\x1b[2J";
+        if (frame.substr(0, clear_prefix.size()) == clear_prefix) {
+            frame.remove_prefix(clear_prefix.size());
+        }
+        std::vector<std::string> lines;
+        std::size_t start = 0;
+        while (start <= frame.size()) {
+            const std::size_t separator = frame.find("\r\n", start);
+            if (separator == std::string_view::npos) {
+                lines.emplace_back(frame.substr(start));
+                break;
+            }
+            lines.emplace_back(frame.substr(start, separator - start));
+            start = separator + 2;
+        }
+        if (force_full || last_lines_.empty() ||
+            last_lines_.size() != lines.size()) {
+            std::string output(clear_prefix);
+            for (std::size_t index = 0; index < lines.size(); ++index) {
+                output += lines[index];
+                output += "\x1b[K";
+                if (index + 1 < lines.size()) {
+                    output += "\r\n";
+                }
+            }
+            write(output);
+            last_lines_ = std::move(lines);
+            return;
+        }
+        std::string output;
+        for (std::size_t index = 0; index < lines.size(); ++index) {
+            if (lines[index] == last_lines_[index]) {
+                continue;
+            }
+            output += "\x1b[" + std::to_string(index + 1) + ";1H";
+            output += lines[index];
+            output += "\x1b[K";
+        }
+        if (!output.empty()) {
+            write(output);
+        }
+        last_lines_ = std::move(lines);
+    }
 
     int width() const
     {
@@ -1449,6 +1518,20 @@ private:
             if (record.EventType == WINDOW_BUFFER_SIZE_EVENT) {
                 pending_keys_.push_back(
                     {KeyEvent::Type::resize, {}});
+                continue;
+            }
+            if (record.EventType == MOUSE_EVENT) {
+                const MOUSE_EVENT_RECORD& mouse = record.Event.MouseEvent;
+                if ((mouse.dwEventFlags & MOUSE_WHEELED) != 0) {
+                    const short delta = static_cast<short>(
+                        HIWORD(mouse.dwButtonState));
+                    if (delta != 0) {
+                        pending_keys_.push_back(
+                            {delta > 0 ? KeyEvent::Type::scroll_up
+                                       : KeyEvent::Type::scroll_down,
+                             {}});
+                    }
+                }
                 continue;
             }
             if (record.EventType != KEY_EVENT ||
@@ -1660,6 +1743,7 @@ private:
 #endif
     bool interactive_ = false;
     bool ansi_ = false;
+    std::vector<std::string> last_lines_;
 };
 
 class CpuSampler {
@@ -1757,6 +1841,10 @@ std::vector<TuiSuggestion> slash_command_suggestions()
          "/hardware", "/hardware"},
         {"/backend", "Show or change the backend preference",
          "/backend <auto|cpu|vulkan>", "/backend "},
+        {"/lang", "Show or change the preferred answer language",
+         "/lang <auto|ja|en|ko|zh|fr|de|es>", "/lang "},
+        {"/catalog", "Search the verified reference model catalog",
+         "/catalog <list|search|recommend|info>", "/catalog "},
         {"/settings", "Show or change TUI settings",
          "/settings <threads|context|max-tokens|backend|welcome>",
          "/settings "},
@@ -1807,8 +1895,10 @@ public:
         , threads_(options_.threads)
         , context_(options_.context_length)
         , max_tokens_(options_.max_new_tokens)
+        , preferences_file_(data_directory_ / "preferences.ini")
     {
         load_settings();
+        preferences_ = shared::load_preferences_from(preferences_file_);
         show_welcome_ = !welcome_shown_;
         if (!options_.models_directory.empty()) {
             models_directory_ = options_.models_directory;
@@ -2023,6 +2113,7 @@ private:
             last_model_ = path;
             status_ = "Ready";
             status_cache_.clear();
+            refresh_context_usage();
             add_info("Loaded " + path_to_utf8(path.filename()) + " | " +
                      info_.backend_name + " | " +
                      template_name(info_.chat_template));
@@ -2034,6 +2125,7 @@ private:
         } catch (const std::exception& exception) {
             engine_.reset();
             status_ = "Load failed";
+            reset_context_tracking();
             add_error(std::string("Model load failed: ") + exception.what());
             log("model load failed " + path_to_utf8(path) + " error=" +
                 exception.what());
@@ -2044,8 +2136,17 @@ private:
     std::string build_prompt(const std::string& prompt) const
     {
         std::vector<ChatTurn> turns;
-        if (!system_prompt_.empty()) {
-            turns.push_back({ChatRole::system, system_prompt_});
+        const shared::ResponseLanguage language =
+            shared::resolve_response_language(
+                preferences_.response_language, conversation_language_hint_,
+                prompt);
+        std::string system_prompt = system_prompt_;
+        if (language != shared::ResponseLanguage::automatic) {
+            system_prompt =
+                shared::apply_language_instruction(system_prompt, language);
+        }
+        if (!system_prompt.empty()) {
+            turns.push_back({ChatRole::system, system_prompt});
         }
         for (const TuiMessage& message : session_.messages) {
             if (message.role == TuiMessage::Role::user) {
@@ -2068,6 +2169,70 @@ private:
             return "none";
         }
         return path_to_utf8(model_path_.filename());
+    }
+
+    std::string build_context_prompt() const
+    {
+        std::vector<ChatTurn> turns;
+        const shared::ResponseLanguage language =
+            shared::resolve_response_language(
+                preferences_.response_language, conversation_language_hint_,
+                "");
+        std::string system_prompt = system_prompt_;
+        if (language != shared::ResponseLanguage::automatic) {
+            system_prompt =
+                shared::apply_language_instruction(system_prompt, language);
+        }
+        if (!system_prompt.empty()) {
+            turns.push_back({ChatRole::system, system_prompt});
+        }
+        for (const TuiMessage& message : session_.messages) {
+            if (message.role == TuiMessage::Role::user) {
+                turns.push_back({ChatRole::user, message.text});
+            } else if (message.role == TuiMessage::Role::assistant) {
+                turns.push_back({ChatRole::assistant, message.text});
+            }
+        }
+        if (turns.empty()) {
+            return {};
+        }
+        const ChatTemplateKind kind =
+            info_.chat_template == ChatTemplateKind::none
+                ? ChatTemplateKind::none
+                : info_.chat_template;
+        return format_chat_messages(kind, turns, true);
+    }
+
+    void reset_context_tracking()
+    {
+        context_used_ = 0;
+        context_prompt_tokens_ = 0;
+        streamed_tokens_ = 0;
+        has_stats_ = false;
+        last_stats_ = GenerationStats{};
+        status_cache_.clear();
+    }
+
+    void refresh_context_usage()
+    {
+        context_prompt_tokens_ = 0;
+        streamed_tokens_ = 0;
+        context_used_ = 0;
+        status_cache_.clear();
+        if (!engine_) {
+            return;
+        }
+        try {
+            const std::string history = build_context_prompt();
+            if (history.empty()) {
+                return;
+            }
+            const auto tokens = engine_->tokenizer().encode(
+                history, EncodeOptions{info_.add_bos, true});
+            context_used_ = static_cast<std::uint32_t>(tokens.size());
+        } catch (const std::exception&) {
+            context_used_ = 0;
+        }
     }
 
     std::string backend_label() const
@@ -2119,17 +2284,11 @@ private:
                             ? "Tok/s: " + format_rate(
                                   last_stats_.generation_tokens_per_second)
                             : "Tok/s: N/A");
-        if (has_stats_ && info_.context_length != 0) {
-            items.push_back("Context: " +
-                            std::to_string(last_stats_.prompt_tokens +
-                                           last_stats_.generated_tokens) +
-                            "/" + std::to_string(info_.context_length));
-        } else if (info_.context_length != 0) {
-            items.push_back("Context: 0/" +
-                            std::to_string(info_.context_length));
-        } else {
-            items.push_back("Context: N/A");
-        }
+        items.push_back(shared::format_context_compact(
+            context_used_, info_.context_length));
+        items.push_back("Lang: " +
+                        std::string(shared::to_code(
+                            preferences_.response_language)));
         items.push_back("Backend: " + backend_label());
         status_cache_ = items;
         status_sampled_at_ = now;
@@ -2340,6 +2499,73 @@ private:
                 suggestions_.push_back(std::move(item));
             }
             suggestions_empty_ = "No matching backends.";
+        } else if (command == "/lang") {
+            suggestions_title_ = "Languages";
+            const std::string query = lower_ascii(rest);
+            const auto matches = [&](std::string_view text) {
+                return query.empty() ||
+                       lower_ascii(std::string(text)).find(query) !=
+                           std::string::npos;
+            };
+            for (const auto& choice : shared::response_languages()) {
+                if (!matches(choice.code) && !matches(choice.label)) {
+                    continue;
+                }
+                TuiSuggestion item;
+                item.label = std::string(choice.code);
+                item.description = std::string(choice.label);
+                item.usage = "/lang <auto|ja|en|ko|zh|fr|de|es>";
+                item.completion = "/lang " + std::string(choice.code);
+                suggestions_.push_back(std::move(item));
+            }
+            for (const char* extra : {"list", "help"}) {
+                const std::string text = extra;
+                if (!matches(text)) {
+                    continue;
+                }
+                TuiSuggestion item;
+                item.label = text;
+                item.description =
+                    text == "list" ? "Show all supported languages"
+                                   : "Show /lang usage";
+                item.usage = "/lang " + text;
+                item.completion = "/lang " + text;
+                suggestions_.push_back(std::move(item));
+            }
+            suggestions_empty_ = "No matching languages.";
+        } else if (command == "/catalog") {
+            suggestions_title_ = "Catalog";
+            const std::string query = lower_ascii(rest);
+            struct Action {
+                const char* name;
+                const char* description;
+                bool argument;
+            };
+            const Action actions[] = {
+                {"list", "List verified catalog references", false},
+                {"search", "Search by name, family, license, or quantization",
+                 true},
+                {"recommend", "Estimate which entries fit this PC", false},
+                {"info", "Show details for one catalog entry", true},
+                {"help", "Show /catalog usage", false},
+            };
+            for (const auto& action : actions) {
+                const std::string name = action.name;
+                if (!query.empty() && name.find(query) != 0) {
+                    continue;
+                }
+                TuiSuggestion item;
+                item.label = name;
+                item.description = action.description;
+                item.usage = std::string("/catalog ") + name +
+                             (action.argument ? " <value>" : "");
+                item.completion = std::string("/catalog ") + name;
+                if (action.argument) {
+                    item.completion += " ";
+                }
+                suggestions_.push_back(std::move(item));
+            }
+            suggestions_empty_ = "No matching catalog actions.";
         } else if (command == "/session") {
             suggestions_title_ = "Sessions";
             const std::size_t sub_space = rest.find(' ');
@@ -2772,8 +2998,8 @@ private:
             emit_info(output, "NEXUS TUI help");
             emit_info(output,
                       "Commands: /help /model /models /session /sessions "
-                      "/clear /history /stats /hardware /backend /settings "
-                      "/benchmark /cancel /exit");
+                      "/clear /history /stats /hardware /backend /lang "
+                      "/catalog /settings /benchmark /cancel /exit");
             emit_info(output,
                       "Start: type a message and press Enter. Type / for "
                       "commands, Ctrl+P for the command palette.");
@@ -2791,6 +3017,12 @@ private:
                       "rename|delete");
             emit_info(output,
                       "Runtime: /hardware | /stats | /benchmark | /settings");
+            emit_info(output,
+                      "Language: /lang [list|auto|ja|en|ko|zh|fr|de|es] "
+                      "(shared with Hub)");
+            emit_info(output,
+                      "Catalog: /catalog [list|search|recommend|info] "
+                      "(verified references; downloads require permission)");
             emit_info(output, "Other: /clear | /history | /cancel | /exit");
             break;
         case TuiCommandKind::exit:
@@ -2818,6 +3050,9 @@ private:
             session_.name.clear();
             transient_.clear();
             status_ = "Ready";
+            conversation_language_hint_ =
+                shared::ResponseLanguage::automatic;
+            reset_context_tracking();
             emit_info(output, "Conversation cleared.");
             break;
         case TuiCommandKind::history:
@@ -2831,6 +3066,12 @@ private:
             break;
         case TuiCommandKind::backend:
             handle_backend(command, output);
+            break;
+        case TuiCommandKind::lang:
+            handle_language(command, output);
+            break;
+        case TuiCommandKind::catalog:
+            handle_catalog(command, output);
             break;
         case TuiCommandKind::settings:
             handle_settings(command, output);
@@ -3021,6 +3262,9 @@ private:
             session_ = TuiSession{};
             transient_.clear();
             status_ = "Ready";
+            conversation_language_hint_ =
+                shared::ResponseLanguage::automatic;
+            reset_context_tracking();
             emit_info(output, "New session.");
             refresh_suggestions();
             return;
@@ -3051,6 +3295,10 @@ private:
                 session_ = std::move(loaded);
                 transient_.clear();
                 status_ = "Ready";
+                conversation_language_hint_ =
+                    shared::ResponseLanguage::automatic;
+                reset_context_tracking();
+                refresh_context_usage();
                 emit_info(output, "Opened " + session_.name);
                 refresh_session_choices();
                 refresh_suggestions();
@@ -3110,6 +3358,13 @@ private:
         }
         emit_info(output, "Model: " + model_label());
         emit_info(output, "Backend: " + backend_label());
+        emit_info(output, "Language: " +
+                              std::string(shared::english_name(
+                                  preferences_.response_language)) +
+                              " (" +
+                              std::string(shared::to_code(
+                                  preferences_.response_language)) +
+                              ")");
         if (has_stats_) {
             std::ostringstream line;
             line << "tokens: prompt " << last_stats_.prompt_tokens
@@ -3123,16 +3378,10 @@ private:
         } else {
             emit_info(output, "No generation stats yet.");
         }
-        if (has_stats_) {
-            emit_info(output, "Context used: " +
-                                  std::to_string(last_stats_.prompt_tokens +
-                                                 last_stats_.generated_tokens) +
-                                  "/" + std::to_string(info_.context_length));
-        } else {
-            emit_info(output, "Context: " +
-                                  std::to_string(info_.context_length) +
-                                  " | KV: " + human_bytes(info_.kv_cache_bytes));
-        }
+        emit_info(output,
+                  shared::format_context_meter(context_used_,
+                                               info_.context_length) +
+                      " | KV: " + human_bytes(info_.kv_cache_bytes));
     }
 
     void show_hardware(std::ostream* output)
@@ -3197,6 +3446,266 @@ private:
         save_settings();
         emit_info(output, "Backend set to " + backend_label() +
                               ". Reload a model to apply.");
+    }
+
+    void handle_language(const TuiCommand& command, std::ostream* output)
+    {
+        const auto show_current = [&]() {
+            emit_info(output, "Preferred answer language: " +
+                                  std::string(shared::english_name(
+                                      preferences_.response_language)) +
+                                  " (" +
+                                  std::string(shared::to_code(
+                                      preferences_.response_language)) +
+                                  ")");
+        };
+        if (command.arguments.empty()) {
+            show_current();
+            emit_info(output, "Languages: auto, ja, en, ko, zh, fr, de, es");
+            emit_info(output,
+                      "Use /lang <code> to change; /lang list for details. "
+                      "The same preference is shared with NEXUS Hub.");
+            return;
+        }
+        const std::string value = lower_ascii(command.arguments[0]);
+        if (value == "list") {
+            show_current();
+            for (const auto& choice : shared::response_languages()) {
+                std::ostringstream line;
+                line << choice.code << "  " << choice.label;
+                if (choice.value == preferences_.response_language) {
+                    line << "  (current)";
+                }
+                emit_info(output, line.str());
+            }
+            return;
+        }
+        if (value == "help" || value == "-h" || value == "--help") {
+            emit_info(output,
+                      "Usage: /lang [list|auto|ja|en|ko|zh|fr|de|es]");
+            emit_info(output,
+                      "The latest explicit request in a message overrides "
+                      "this preference for that reply.");
+            return;
+        }
+        shared::ResponseLanguage selected = shared::ResponseLanguage::automatic;
+        bool recognized = true;
+        if (value == "auto" || value == "automatic") {
+            selected = shared::ResponseLanguage::automatic;
+        } else if (value == "ja" || value == "japanese" ||
+                   value == "日本語") {
+            selected = shared::ResponseLanguage::japanese;
+        } else if (value == "en" || value == "english") {
+            selected = shared::ResponseLanguage::english;
+        } else if (value == "ko" || value == "korean" ||
+                   value == "한국어") {
+            selected = shared::ResponseLanguage::korean;
+        } else if (value == "zh" || value == "chinese" ||
+                   value == "中文") {
+            selected = shared::ResponseLanguage::chinese;
+        } else if (value == "fr" || value == "french" ||
+                   value == "français" || value == "francais") {
+            selected = shared::ResponseLanguage::french;
+        } else if (value == "de" || value == "german" ||
+                   value == "deutsch") {
+            selected = shared::ResponseLanguage::german;
+        } else if (value == "es" || value == "spanish" ||
+                   value == "español" || value == "espanol") {
+            selected = shared::ResponseLanguage::spanish;
+        } else {
+            recognized = false;
+        }
+        if (!recognized) {
+            emit_error(output,
+                       "Unknown language. Use auto, ja, en, ko, zh, fr, de, "
+                       "or es; /lang list shows all.");
+            return;
+        }
+        preferences_.response_language = selected;
+        conversation_language_hint_ = shared::ResponseLanguage::automatic;
+        std::string error;
+        if (!shared::save_preferences_to(preferences_file_, preferences_,
+                                         error)) {
+            emit_error(output, "Language preference was not saved: " + error);
+            return;
+        }
+        status_cache_.clear();
+        emit_info(output,
+                  "Preferred answer language: " +
+                      std::string(shared::english_name(selected)) +
+                      ". Saved for NEXUS CLI and Hub.");
+        if (selected == shared::ResponseLanguage::automatic) {
+            emit_info(output,
+                      "Auto follows the language of each message unless the "
+                      "message requests another language.");
+        } else {
+            emit_info(output,
+                      "An explicit request in a message still takes priority. "
+                      "Model compliance is not guaranteed.");
+        }
+    }
+
+    void handle_catalog(const TuiCommand& command, std::ostream* output)
+    {
+        const auto& catalog = shared::builtin_catalog();
+        const MemoryInfo memory = query_memory_info();
+        const GpuMemoryBudgetInfo budget = query_gpu_memory_budget();
+        const std::uint64_t vram =
+            budget.available ? budget.local_budget_bytes : 0;
+        const auto local_match = [&](const shared::CatalogModel& model) {
+            for (const ModelEntry& entry : models_) {
+                if (shared::catalog_matches_local_name(model, entry.name)) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        refresh_models();
+        const auto list_entries =
+            [&](const std::vector<const shared::CatalogModel*>& entries) {
+                for (std::size_t index = 0; index < entries.size(); ++index) {
+                    const auto& model = *entries[index];
+                    std::ostringstream line;
+                    line << (index + 1) << ". " << model.name << " | "
+                         << model.family << " | " << model.quantization
+                         << " | " << human_bytes(model.file_size_bytes)
+                         << " | " << model.license
+                         << " | local: "
+                         << (local_match(model) ? "possible" : "no")
+                         << " | fit: "
+                         << shared::to_string(shared::estimate_fit(
+                                model, memory.total_physical_bytes, vram));
+                    emit_info(output, line.str());
+                    emit_info(output, "   " + model.source_url);
+                }
+            };
+
+        if (command.arguments.empty() ||
+            lower_ascii(command.arguments[0]) == "list") {
+            emit_info(output,
+                      "Verified catalog references (not downloads). "
+                      "Runtime support is stated per entry.");
+            std::vector<const shared::CatalogModel*> entries;
+            entries.reserve(catalog.size());
+            for (const auto& model : catalog) {
+                entries.push_back(&model);
+            }
+            list_entries(entries);
+            emit_info(output,
+                      "Use /catalog info <n> for license/runtime details, "
+                      "/catalog search <text>, or /catalog recommend. "
+                      "No download starts without an explicit request.");
+            return;
+        }
+        const std::string sub = lower_ascii(command.arguments[0]);
+        if (sub == "help" || sub == "-h" || sub == "--help") {
+            emit_info(output,
+                      "Usage: /catalog [list|search <text>|recommend|"
+                      "info <n>]");
+            emit_info(output,
+                      "Recommendations use detected RAM/VRAM and are "
+                      "estimates, not guarantees.");
+            return;
+        }
+        if (sub == "search") {
+            std::string query;
+            for (std::size_t index = 1; index < command.arguments.size();
+                 ++index) {
+                if (!query.empty()) {
+                    query.push_back(' ');
+                }
+                query += command.arguments[index];
+            }
+            const auto matches = shared::search_catalog(query);
+            if (matches.empty()) {
+                emit_info(output, "No catalog entries match \"" + query +
+                                      "\".");
+                return;
+            }
+            list_entries(matches);
+            return;
+        }
+        if (sub == "recommend") {
+            std::vector<const shared::CatalogModel*> candidates;
+            for (const auto& model : catalog) {
+                const shared::CatalogFit fit = shared::estimate_fit(
+                    model, memory.total_physical_bytes, vram);
+                if (fit == shared::CatalogFit::fits_ram ||
+                    fit == shared::CatalogFit::offload_or_gpu) {
+                    candidates.push_back(&model);
+                }
+            }
+            std::sort(candidates.begin(), candidates.end(),
+                      [](const shared::CatalogModel* left,
+                         const shared::CatalogModel* right) {
+                          return left->file_size_bytes <
+                                 right->file_size_bytes;
+                      });
+            if (candidates.empty()) {
+                emit_info(output,
+                          "No catalog entry fits the detected RAM/VRAM. "
+                          "This is an estimate; close other processes and "
+                          "recheck /hardware.");
+                return;
+            }
+            emit_info(output,
+                      "Estimated fits for this PC (weights + 1 GiB "
+                      "workspace; not a performance guarantee):");
+            list_entries(candidates);
+            return;
+        }
+        if (sub == "info") {
+            if (command.arguments.size() < 2) {
+                emit_error(output, "Usage: /catalog info <n>");
+                return;
+            }
+            std::size_t index = 0;
+            try {
+                index = static_cast<std::size_t>(
+                    std::stoul(command.arguments[1]));
+            } catch (const std::exception&) {
+                index = 0;
+            }
+            if (index == 0 || index > catalog.size()) {
+                emit_error(output, "Catalog index out of range.");
+                return;
+            }
+            const auto& model = catalog[index - 1];
+            emit_info(output, model.name + " (" + model.id + ")");
+            emit_info(output, "Developer: " + model.developer +
+                                  " | Family: " + model.family);
+            emit_info(output, "Parameters: " +
+                                  format_rate(model.parameters_billion) +
+                                  "B | Quantization: " + model.quantization);
+            emit_info(output, "Size: " +
+                                  human_bytes(model.file_size_bytes) +
+                                  " | Context: " +
+                                  std::to_string(model.context_length) +
+                                  " tokens");
+            emit_info(output, "License: " + model.license);
+            emit_info(output, "Source: " + model.source_url);
+            emit_info(output, "Runtime: " + model.runtime_status);
+            emit_info(output, "Japanese quality: " + model.japanese_status);
+            emit_info(output, "Local file: " +
+                                  std::string(local_match(model)
+                                                  ? "possible match"
+                                                  : "not found"));
+            return;
+        }
+        // Treat an unrecognised argument as a search query.
+        std::string query;
+        for (const auto& argument : command.arguments) {
+            if (!query.empty()) {
+                query.push_back(' ');
+            }
+            query += argument;
+        }
+        const auto matches = shared::search_catalog(query);
+        if (matches.empty()) {
+            emit_info(output, "No catalog entries match \"" + query + "\".");
+            return;
+        }
+        list_entries(matches);
     }
 
     void handle_settings(const TuiCommand& command, std::ostream* output)
@@ -3300,10 +3809,21 @@ private:
             worker_.join();
         }
         const std::string full_prompt = build_prompt(prompt);
+        context_prompt_tokens_ = 0;
+        try {
+            const auto tokens = engine_->tokenizer().encode(
+                full_prompt, EncodeOptions{info_.add_bos, true});
+            context_prompt_tokens_ =
+                static_cast<std::uint32_t>(tokens.size());
+        } catch (const std::exception&) {
+            context_prompt_tokens_ = 0;
+        }
+        context_used_ = context_prompt_tokens_;
         session_.messages.push_back({TuiMessage::Role::user, prompt});
         {
             std::lock_guard lock(mutex_);
             streaming_.clear();
+            streamed_tokens_ = 0;
         }
         worker_done_ = false;
         worker_error_.clear();
@@ -3311,6 +3831,7 @@ private:
         worker_running_ = true;
         cancel_.store(false);
         status_ = "Generating...";
+        status_cache_.clear();
         worker_ = std::thread([this, full_prompt]() {
             GenerationConfig config;
             config.max_new_tokens = max_tokens_;
@@ -3318,9 +3839,14 @@ private:
                 GenerationResult result = engine_->generate(
                     full_prompt, config,
                     [this](const GeneratedToken& token) {
-                        if (!token.text.empty()) {
+                        {
                             std::lock_guard lock(mutex_);
-                            streaming_ += token.text;
+                            if (!token.text.empty()) {
+                                streaming_ += token.text;
+                            }
+                            streamed_tokens_ = std::max(
+                                streamed_tokens_,
+                                static_cast<std::uint32_t>(token.index + 1));
                         }
                         if (options_.cancel_after_first_token &&
                             token.index == 0) {
@@ -3367,6 +3893,8 @@ private:
         }
         worker_running_ = false;
         if (!error.empty()) {
+            context_prompt_tokens_ = 0;
+            streamed_tokens_ = 0;
             add_error("Generation failed: " + error);
             status_ = "Error";
             return;
@@ -3379,7 +3907,11 @@ private:
         session_.messages.push_back(reply);
         last_stats_ = result.stats;
         has_stats_ = true;
+        context_used_ = result.stats.prompt_tokens + result.stats.generated_tokens;
+        context_prompt_tokens_ = 0;
+        streamed_tokens_ = 0;
         status_ = result.cancelled ? "Cancelled" : "Ready";
+        status_cache_.clear();
         save_last_chat();
         std::ostringstream finish;
         finish << "finish: " << to_string(result.finish_reason)
@@ -3404,6 +3936,11 @@ private:
             handle_command(command, nullptr);
             refresh_suggestions();
             return;
+        }
+        if (const shared::ResponseLanguage explicit_language =
+                shared::detect_explicit_language(submitted);
+            explicit_language != shared::ResponseLanguage::automatic) {
+            conversation_language_hint_ = explicit_language;
         }
         start_generation(submitted);
         refresh_suggestions();
@@ -3471,7 +4008,8 @@ private:
         const std::vector<std::string> commands = {
             "/help", "/exit", "/quit", "/model", "/models", "/session",
             "/sessions", "/clear", "/history", "/stats", "/hardware",
-            "/backend", "/settings", "/benchmark", "/cancel"};
+            "/backend", "/lang", "/catalog", "/settings", "/benchmark",
+            "/cancel"};
         std::vector<std::string> matches;
         for (const auto& command : commands) {
             if (command.rfind(input_, 0) == 0) {
@@ -3536,13 +4074,25 @@ private:
         terminal_.alternate_screen(true);
         terminal_.clear_screen();
         bool running = true;
+        bool force_full = true;
+        int previous_width = width_;
+        int previous_height = height_;
         while (running) {
             drain_worker();
             width_ = options_.width > 0 ? options_.width : terminal_.width();
             height_ = options_.height > 0 ? options_.height : terminal_.height();
+            if (width_ != previous_width || height_ != previous_height) {
+                previous_width = width_;
+                previous_height = height_;
+                terminal_.invalidate_frame();
+                force_full = true;
+            }
             TuiRenderState state = render_state();
-            terminal_.write(render_tui_screen(
-                state, {width_, height_, !options_.no_color, true}));
+            terminal_.draw_frame(
+                render_tui_screen(
+                    state, {width_, height_, !options_.no_color, true}),
+                force_full);
+            force_full = false;
             const KeyEvent key = terminal_.read_key(50);
             if (confirm_delete_ && key.type != KeyEvent::Type::none) {
                 const bool accept =
@@ -3579,11 +4129,25 @@ private:
                     suggestion_index_ = 0;
                 }
                 break;
-            case KeyEvent::Type::enter:
-                if (palette_open_ ||
-                    (suggestions_visible_ && !suggestions_.empty())) {
+            case KeyEvent::Type::enter: {
+                bool submit = false;
+                if (palette_open_) {
                     accept_suggestion(true);
+                } else if (suggestions_visible_ && !suggestions_.empty()) {
+                    const bool exact_command = std::any_of(
+                        suggestions_.begin(), suggestions_.end(),
+                        [this](const TuiSuggestion& suggestion) {
+                            return suggestion.label == input_;
+                        });
+                    if (exact_command) {
+                        submit = true;
+                    } else {
+                        accept_suggestion(true);
+                    }
                 } else {
+                    submit = true;
+                }
+                if (submit) {
                     if (!input_.empty()) {
                         input_history_.push_back(input_);
                         history_index_ = input_history_.size();
@@ -3591,6 +4155,7 @@ private:
                     submit_input();
                 }
                 break;
+            }
             case KeyEvent::Type::shift_enter:
             case KeyEvent::Type::ctrl_j:
                 if (!palette_open_) {
@@ -3633,6 +4198,12 @@ private:
                               ? scroll_ - static_cast<std::size_t>(
                                               std::max(1, height_ / 2))
                               : 0;
+                break;
+            case KeyEvent::Type::scroll_up:
+                scroll_ += 3;
+                break;
+            case KeyEvent::Type::scroll_down:
+                scroll_ = scroll_ > 3 ? scroll_ - 3 : 0;
                 break;
             case KeyEvent::Type::tab:
                 if (suggestions_visible_ && !suggestions_.empty()) {
@@ -3683,6 +4254,8 @@ private:
                 break;
             case KeyEvent::Type::ctrl_l:
                 terminal_.clear_screen();
+                terminal_.invalidate_frame();
+                force_full = true;
                 break;
             case KeyEvent::Type::resize:
                 break;
@@ -3727,6 +4300,13 @@ private:
     std::uint32_t context_ = 0;
     std::uint32_t max_tokens_ = 256;
     std::string system_prompt_;
+    shared::Preferences preferences_;
+    shared::ResponseLanguage conversation_language_hint_ =
+        shared::ResponseLanguage::automatic;
+    fs::path preferences_file_;
+    std::uint32_t context_used_ = 0;
+    std::uint32_t context_prompt_tokens_ = 0;
+    std::uint32_t streamed_tokens_ = 0;
     std::string status_ = "Ready";
     std::string input_;
     std::vector<std::string> input_history_;
@@ -3785,7 +4365,8 @@ std::string tui_help()
         "  --help\n\n"
         "Commands:\n"
         "  /help /exit /quit /model /models /session /sessions /clear\n"
-        "  /history /stats /hardware /backend /settings /benchmark /cancel\n\n"
+        "  /history /stats /hardware /backend /lang /catalog /settings\n"
+        "  /benchmark /cancel\n\n"
         "Keys:\n"
         "  Enter send/select; Shift+Enter newline (Ctrl+J fallback);\n"
         "  Tab complete; Shift+Tab previous candidate; Up/Down history/candidate;\n"

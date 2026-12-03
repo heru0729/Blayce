@@ -764,8 +764,12 @@ GenerationResult Engine::generate(std::string_view prompt,
 #endif
     const auto prefill_start = Clock::now();
     const Tensor* logits = nullptr;
+    bool prefill_cancelled = cancel != nullptr && cancel->load();
+    const auto cancel_requested = [cancel]() {
+        return cancel != nullptr && cancel->load();
+    };
 #if defined(NEXUS_HAS_VULKAN)
-    if (impl_->gpu && impl_->gpu_has_head &&
+    if (!prefill_cancelled && impl_->gpu && impl_->gpu_has_head &&
         impl_->gpu_layers == impl_->model->config().layer_count &&
         impl_->prefill_batch_size > 1 && prompt_tokens.size() > 1) {
         const auto& model_config = impl_->model->config();
@@ -775,6 +779,10 @@ GenerationResult Engine::generate(std::string_view prompt,
         impl_->gpu_prefill_hidden.resize(batch_limit * hidden);
         std::size_t offset = 0;
         while (offset < prompt_tokens.size()) {
+            if (cancel_requested()) {
+                prefill_cancelled = true;
+                break;
+            }
             const std::size_t count = std::min<std::size_t>(
                 batch_limit, prompt_tokens.size() - offset);
             for (std::size_t i = 0; i < count; ++i) {
@@ -814,10 +822,14 @@ GenerationResult Engine::generate(std::string_view prompt,
         }
     } else
 #endif
-    if (impl_->prefill_batch_size > 1 && impl_->gpu_layers == 0 &&
-        prompt_tokens.size() > 1) {
+    if (!prefill_cancelled && impl_->prefill_batch_size > 1 &&
+        impl_->gpu_layers == 0 && prompt_tokens.size() > 1) {
         std::size_t offset = 0;
         while (offset < prompt_tokens.size()) {
+            if (cancel_requested()) {
+                prefill_cancelled = true;
+                break;
+            }
             const std::size_t remaining = prompt_tokens.size() - offset;
             const std::size_t count = std::min<std::size_t>(
                 impl_->prefill_batch_size, remaining);
@@ -830,14 +842,32 @@ GenerationResult Engine::generate(std::string_view prompt,
                 final_chunk);
             offset += count;
         }
-    } else {
+    } else if (!prefill_cancelled) {
         for (std::size_t i = 0; i < prompt_tokens.size(); ++i) {
+            if (cancel_requested()) {
+                prefill_cancelled = true;
+                break;
+            }
             logits = &impl_->forward(
                 prompt_tokens[i], static_cast<std::uint32_t>(i),
                 !gpu_sampling_supported);
         }
     }
     const auto prefill_end = Clock::now();
+
+    GenerationResult result;
+    result.stats.prompt_tokens =
+        static_cast<std::uint32_t>(prompt_tokens.size());
+    result.stats.kv_cache_bytes = impl_->info.kv_cache_bytes;
+    result.stats.tokenization_ms = elapsed_ms(tokenize_start, tokenize_end);
+    result.stats.prefill_ms = elapsed_ms(prefill_start, prefill_end);
+    if (prefill_cancelled) {
+        result.finish_reason = FinishReason::cancelled;
+        result.cancelled = true;
+        result.stats.ttft_ms = elapsed_ms(start, prefill_end);
+        result.stats.total_ms = result.stats.ttft_ms;
+        return result;
+    }
 
     std::vector<std::int32_t> history = prompt_tokens;
     const auto history_span = [&history]() {
@@ -853,11 +883,6 @@ GenerationResult Engine::generate(std::string_view prompt,
     }
     const auto first_sample_end = Clock::now();
 
-    GenerationResult result;
-    result.stats.prompt_tokens = static_cast<std::uint32_t>(prompt_tokens.size());
-    result.stats.kv_cache_bytes = impl_->info.kv_cache_bytes;
-    result.stats.tokenization_ms = elapsed_ms(tokenize_start, tokenize_end);
-    result.stats.prefill_ms = elapsed_ms(prefill_start, prefill_end);
     result.stats.ttft_ms = elapsed_ms(start, first_sample_end);
     if (result.stats.prefill_ms > 0.0) {
         result.stats.prompt_tokens_per_second =

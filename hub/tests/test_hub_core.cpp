@@ -111,8 +111,7 @@ TEST(HubModelStoreTest, InspectsRealModel)
 }
 
 TEST(HubModelStoreTest, ImportsScansAndRemoves)
-{
-    const fs::path source = test_model();
+{    const fs::path source = test_model();
     if (source.empty() || !fs::exists(source)) {
         GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
     }
@@ -131,4 +130,29 @@ TEST(HubModelStoreTest, ImportsScansAndRemoves)
     EXPECT_FALSE(fs::exists(destination));
     std::error_code ec;
     fs::remove_all(directory, ec);
+}
+
+TEST(HubModelStoreTest, FiltersByModelMetadata)
+{
+    ModelEntry model;
+    model.name = "Qwen2.5-7B-Instruct-Q4_K_M.gguf";
+    model.architecture = "qwen2";
+    model.quantization = "Q4_K_M";
+    model.reason = "structurally ready";
+
+    EXPECT_TRUE(model_matches_query(model, ""));
+    EXPECT_TRUE(model_matches_query(model, "qwen"));
+    EXPECT_TRUE(model_matches_query(model, "QWEN2"));
+    EXPECT_TRUE(model_matches_query(model, "instruct"));
+    EXPECT_TRUE(model_matches_query(model, "q4_k"));
+    EXPECT_TRUE(model_matches_query(model, "structurally"));
+    EXPECT_FALSE(model_matches_query(model, "mistral"));
+    EXPECT_FALSE(model_matches_query(model, "llama"));
+
+    ModelEntry japanese;
+    japanese.name = "日本語テスト.gguf";
+    japanese.architecture = "llama";
+    EXPECT_TRUE(model_matches_query(japanese, "日本語"));
+    EXPECT_TRUE(model_matches_query(japanese, "LLAMA"));
+    EXPECT_FALSE(model_matches_query(japanese, "英語"));
 }

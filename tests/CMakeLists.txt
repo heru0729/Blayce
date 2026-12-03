@@ -50,6 +50,21 @@ if(TARGET nexus_tui)
     set_tests_properties(CliTuiTest PROPERTIES TIMEOUT 60)
 endif()
 
+if(TARGET nexus_shared)
+    add_executable(nexus_shared_tests test_shared_preferences.cpp)
+    target_link_libraries(nexus_shared_tests
+        PRIVATE
+            NEXUS::Shared
+            GTest::gtest
+            GTest::gtest_main
+            nexus_warnings
+    )
+    include(GoogleTest)
+    gtest_discover_tests(nexus_shared_tests
+        PROPERTIES TIMEOUT 60
+    )
+endif()
+
 target_link_libraries(nexus_runtime_tests
     PRIVATE
         NEXUS::Runtime

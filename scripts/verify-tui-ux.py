@@ -84,6 +84,9 @@ class Session:
     def write(self, text: str) -> None:
         self.proc.write(text)
 
+    def raw_text(self) -> str:
+        return "".join(self.raw)
+
     def close(self) -> None:
         self.stop = True
         try:
@@ -286,6 +289,51 @@ def main() -> int:
             session.close()
     except Exception as error:
         print(f"FAIL  session 4 exception: {error}")
+        failures += 1
+
+    # Language, catalog, context meter, and differential redraw.
+    try:
+        session = Session(exe, model, 100, 30)
+        try:
+            failures += expect("language/context startup",
+                               session.wait("NEXUS TUI", 20) and
+                               session.wait("Context:", 10), session)
+            time.sleep(1.2)
+            before = len(session.raw_text())
+            time.sleep(0.7)
+            delta = session.raw_text()[before:]
+            failures += expect("idle redraw avoids full screen clear",
+                               "\x1b[2J" not in delta, session)
+            session.write("/lang\r")
+            failures += expect("lang shows current preference",
+                               session.wait("Preferred answer language", 5),
+                               session)
+            session.write("/lang ja\r")
+            failures += expect("lang saves Japanese preference",
+                               session.wait("Saved for NEXUS CLI and Hub", 5),
+                               session)
+            session.write("/lang list\r")
+            failures += expect("lang list marks current",
+                               session.wait("(current)", 5), session)
+            session.write("/catalog search qwen\r")
+            failures += expect("catalog search finds Qwen",
+                               session.wait("Qwen2.5-7B-Instruct", 5), session)
+            session.write("/catalog info 3\r")
+            failures += expect("catalog states qwen2 runtime limit",
+                               session.wait("architecture qwen2", 5), session)
+            session.write("/catalog recommend\r")
+            failures += expect("catalog recommendation is labelled",
+                               session.wait("Estimated fits", 5) or
+                               session.wait("No catalog entry fits", 5),
+                               session)
+            session.write("/lang auto\r")
+            failures += expect("lang restores auto",
+                               session.wait("Preferred answer language: Auto",
+                                            5), session)
+        finally:
+            session.close()
+    except Exception as error:
+        print(f"FAIL  session 5 exception: {error}")
         failures += 1
 
     if failures:

@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace nexus::hub {
@@ -32,5 +33,10 @@ bool import_model(const std::filesystem::path& source,
 bool remove_model(const std::filesystem::path& path, std::string& error);
 
 std::string model_display_name(const ModelEntry& entry);
+
+// Shared by the Chat model filter and the Models list. Case-insensitive for
+// ASCII; UTF-8 substrings (for example Japanese model names) are matched
+// byte-for-byte. An empty query matches everything.
+bool model_matches_query(const ModelEntry& entry, std::string_view query);
 
 } // namespace nexus::hub

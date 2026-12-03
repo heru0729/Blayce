@@ -16,6 +16,7 @@
 #include "nexus/runtime/system.h"
 #include "nexus/runtime/version.h"
 #include "nexus/runtime/vulkan.h"
+#include "nexus/shared/preferences.h"
 
 #include <windows.h>
 #include <commctrl.h>
@@ -296,6 +297,10 @@ enum ControlId : int {
     id_api_info = 192,
     id_set_language = 193,
     id_hardware_unload = 194,
+    id_chat_context_meter = 195,
+    id_chat_model_filter = 196,
+    id_set_response_language = 197,
+    id_models_filter = 198,
 };
 
 enum class ButtonKind { secondary, primary, danger, ghost };
@@ -387,6 +392,15 @@ std::string narrow(const std::wstring& value)
     return result;
 }
 
+std::wstring lower_wide(std::wstring value)
+{
+    std::transform(value.begin(), value.end(), value.begin(),
+                   [](wchar_t character) {
+                       return static_cast<wchar_t>(std::towlower(character));
+                   });
+    return value;
+}
+
 enum class UiLanguage { english, japanese };
 
 UiLanguage g_ui_language = UiLanguage::english;
@@ -440,6 +454,26 @@ std::string language_preference_from_index(int index)
     case 2: return "ja";
     default: return "auto";
     }
+}
+
+shared::ResponseLanguage response_language_from_index(int index)
+{
+    const auto& languages = shared::response_languages();
+    if (index < 0 || static_cast<std::size_t>(index) >= languages.size()) {
+        return shared::ResponseLanguage::automatic;
+    }
+    return languages[static_cast<std::size_t>(index)].value;
+}
+
+int response_language_index(shared::ResponseLanguage language)
+{
+    const auto& languages = shared::response_languages();
+    for (std::size_t index = 0; index < languages.size(); ++index) {
+        if (languages[index].value == language) {
+            return static_cast<int>(index);
+        }
+    }
+    return 0;
 }
 
 int language_preference_index(const std::string& value)
@@ -995,6 +1029,7 @@ public:
     explicit HubApp(HINSTANCE instance)
         : instance_(instance)
         , settings_(hub::load_settings())
+        , preferences_(shared::load_preferences())
         , download_()
     {
     }
@@ -1545,6 +1580,12 @@ private:
                            _wcsicmp(class_name, PROGRESS_CLASSW) == 0 ||
                            _wcsicmp(class_name, L"COMBOBOX") == 0) {
                     apply_control_theme(control, g_dark_theme);
+                } else if (_wcsicmp(class_name, L"EDIT") == 0 ||
+                           _wcsicmp(class_name, MSFTEDIT_CLASS) == 0) {
+                    apply_control_theme(control, g_dark_theme);
+                    SetWindowPos(control, nullptr, 0, 0, 0, 0,
+                                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
+                                     SWP_FRAMECHANGED);
                 }
             }
         }
@@ -1656,6 +1697,39 @@ private:
                 instance_, nullptr);
             SendMessageW(nav_[i], WM_SETFONT,
                          reinterpret_cast<WPARAM>(font_), TRUE);
+        }
+
+        nav_tooltip_ = CreateWindowExW(
+            WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr,
+            WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX, CW_USEDEFAULT,
+            CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, hwnd_, nullptr,
+            instance_, nullptr);
+        if (nav_tooltip_ != nullptr) {
+            SetWindowPos(nav_tooltip_, HWND_TOPMOST, 0, 0, 0, 0,
+                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            SendMessageW(nav_tooltip_, TTM_SETMAXTIPWIDTH, 0, ui_px(420));
+            for (int i = 0; i < kTabCount; ++i) {
+                nav_tooltips_[static_cast<std::size_t>(i)] = labels[i];
+                TTTOOLINFOW tool{};
+                tool.cbSize = sizeof(tool);
+                tool.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+                tool.hwnd = hwnd_;
+                tool.uId = reinterpret_cast<UINT_PTR>(nav_[i]);
+                tool.lpszText =
+                    nav_tooltips_[static_cast<std::size_t>(i)].data();
+                SendMessageW(nav_tooltip_, TTM_ADDTOOLW, 0,
+                             reinterpret_cast<LPARAM>(&tool));
+            }
+            nav_toggle_tooltip_ =
+                tr(L"Collapse sidebar", L"サイドバーを縮小");
+            TTTOOLINFOW toggle{};
+            toggle.cbSize = sizeof(toggle);
+            toggle.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+            toggle.hwnd = hwnd_;
+            toggle.uId = reinterpret_cast<UINT_PTR>(sidebar_toggle_);
+            toggle.lpszText = nav_toggle_tooltip_.data();
+            SendMessageW(nav_tooltip_, TTM_ADDTOOLW, 0,
+                         reinterpret_cast<LPARAM>(&toggle));
         }
 
         sidebar_footer_ = CreateWindowExW(
@@ -1803,6 +1877,12 @@ private:
         chat_model_ = make_control(page, L"COMBOBOX", L"",
                                    CBS_DROPDOWNLIST | WS_VSCROLL,
                                    id_chat_model);
+        chat_model_filter_ = make_control(
+            page, L"EDIT", L"", ES_AUTOHSCROLL, id_chat_model_filter,
+            WS_EX_CLIENTEDGE);
+        SendMessageW(chat_model_filter_, EM_SETCUEBANNER, TRUE,
+                     reinterpret_cast<LPARAM>(
+                         L"Search models by name, family, or quantization"));
         chat_browse_ = make_control(
             page, L"BUTTON", tr(L"Browse...", L"参照..."),
             BS_OWNERDRAW, id_chat_browse);
@@ -1946,6 +2026,11 @@ private:
                                        L"モデル未ロード"),
                                     SS_LEFT | SS_ENDELLIPSIS,
                                     id_chat_status);
+        chat_context_meter_ = make_control(
+            page, L"STATIC", tr(L"Context: N/A", L"コンテキスト: N/A"),
+            SS_LEFT | SS_ENDELLIPSIS, id_chat_context_meter);
+        label_surfaces_[chat_context_meter_] = 0;
+        muted_labels_.push_back(chat_context_meter_);
         EnableWindow(chat_send_, FALSE);
         EnableWindow(chat_stop_, FALSE);
         EnableWindow(chat_copy_, FALSE);
@@ -1960,12 +2045,16 @@ private:
         models_section_list_ = make_section_label(
             page, tr(L"INSTALLED MODELS", L"インストール済みモデル"), 0, 0,
             300);
+        models_filter_ = make_control(page, L"EDIT", L"", ES_AUTOHSCROLL,
+                                      id_models_filter, WS_EX_CLIENTEDGE);
+        SendMessageW(models_filter_, EM_SETCUEBANNER, TRUE,
+                     reinterpret_cast<LPARAM>(
+                         L"Search by name, architecture, or quantization"));
         models_list_ = make_control(
             page, WC_LISTVIEWW, L"",
             LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS |
                 LVS_NOCOLUMNHEADER,
-            id_models_list, WS_EX_CLIENTEDGE);
-        models_header_ = make_control(page, L"STATIC", L"", SS_OWNERDRAW,
+            id_models_list, WS_EX_CLIENTEDGE);        models_header_ = make_control(page, L"STATIC", L"", SS_OWNERDRAW,
                                       id_models_header);
         SetWindowLongPtrW(models_header_, GWLP_USERDATA,
                           reinterpret_cast<LONG_PTR>(models_list_));
@@ -2212,6 +2301,17 @@ private:
         SendMessageW(settings_language_, CB_ADDSTRING, 0,
                      reinterpret_cast<LPARAM>(L"日本語"));
         SendMessageW(settings_language_, CB_SETCURSEL, 0, 0);
+        settings_label_response_language_ = make_label(
+            page, tr(L"Answer language", L"回答言語"), 0, 0, 150);
+        settings_response_language_ = make_control(
+            page, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL,
+            id_set_response_language);
+        for (const auto& choice : shared::response_languages()) {
+            const std::wstring label = widen(std::string(choice.label));
+            SendMessageW(settings_response_language_, CB_ADDSTRING, 0,
+                         reinterpret_cast<LPARAM>(label.c_str()));
+        }
+        SendMessageW(settings_response_language_, CB_SETCURSEL, 0, 0);
         settings_save_ = make_control(page, L"BUTTON",
                                       tr(L"Save Settings", L"設定を保存"),
                                       BS_OWNERDRAW, id_set_save);
@@ -2577,6 +2677,19 @@ private:
                    sidebar_collapsed_ ? 60 : 20, 28, 28, TRUE);
         SetWindowTextW(sidebar_toggle_, sidebar_collapsed_ ? L"\x203A"
                                                            : L"\x2039");
+        nav_toggle_tooltip_ =
+            sidebar_collapsed_ ? tr(L"Expand sidebar", L"サイドバーを展開")
+                               : tr(L"Collapse sidebar", L"サイドバーを縮小");
+        if (nav_tooltip_ != nullptr) {
+            TTTOOLINFOW toggle{};
+            toggle.cbSize = sizeof(toggle);
+            toggle.uFlags = TTF_IDISHWND;
+            toggle.hwnd = hwnd_;
+            toggle.uId = reinterpret_cast<UINT_PTR>(sidebar_toggle_);
+            toggle.lpszText = nav_toggle_tooltip_.data();
+            SendMessageW(nav_tooltip_, TTM_UPDATETIPTEXTW, 0,
+                         reinterpret_cast<LPARAM>(&toggle));
+        }
         for (int i = 0; i < kTabCount; ++i) {
             MoveWindow(nav_[i], 12, 112 + i * 46, sidebar - 24, 40, TRUE);
             SetWindowTextW(nav_[i],
@@ -2615,7 +2728,7 @@ private:
     void layout_chat(int x, int y, int width, int height)
     {
         const int pad = 16;
-        const int model_card_height = 82;
+        const int model_card_height = 116;
         chat_model_card_ = {x, y, x + width, y + model_card_height};
         MoveWindow(chat_section_model_, x + pad, y + 10, 260, 18, TRUE);
         const int label_y = y + 32;
@@ -2636,6 +2749,8 @@ private:
         MoveWindow(chat_label_gpu_, left, label_y,
                    std::max(30, gpu_edit_x - left - 8), 18, TRUE);
         MoveWindow(chat_gpu_layers_, gpu_edit_x, control_y, 70, 26, TRUE);
+        MoveWindow(chat_model_filter_, x + pad, y + 82,
+                   std::min(360, width - pad * 2), 26, TRUE);
 
         const int panel_width = std::clamp(width / 4, 250, 280);
         const int main_width = width - panel_width - 14;
@@ -2710,6 +2825,9 @@ private:
         MoveWindow(chat_clear_, actions_x, prompt_top + 44, 96, 34, TRUE);
         MoveWindow(chat_save_, actions_x + 104, prompt_top + 44, 96, 34,
                    TRUE);
+        MoveWindow(chat_context_meter_, x + pad,
+                   prompt_top + prompt_height + 6,
+                   std::max(120, main_width - pad * 2), 18, TRUE);
     }
     void layout_models(int x, int y, int width, int height)
     {
@@ -2718,9 +2836,11 @@ private:
         const int download_top = y + height - download_height;
         const int top_area_bottom = download_top - 14;
         MoveWindow(models_section_list_, x, y, 300, 18, TRUE);
-        const int list_top = y + 22;
+        MoveWindow(models_filter_, x, y + 22, std::min(420, width), 28,
+                   TRUE);
+        const int list_top = y + 58;
         const int available = top_area_bottom - list_top;
-        const int list_height = std::max(150, (available * 48) / 100 - 34);
+        const int list_height = std::max(120, (available * 52) / 100 - 34);
         models_list_card_ = {x, list_top, x + width, list_top + list_height};
         MoveWindow(models_header_, x + 1, list_top + 1, width - 2, 28, TRUE);
         MoveWindow(models_list_, x + 1, list_top + 29, width - 2,
@@ -2842,7 +2962,7 @@ private:
         (void)height;
         const int pad = 24;
         const int card_width = std::min(920, width);
-        const int card_height = 470;
+        const int card_height = 508;
         settings_card_ = {x, y, x + card_width, y + card_height};
         const int label_width = 170;
         int left = x + pad;
@@ -2889,6 +3009,11 @@ private:
                    TRUE);
         MoveWindow(settings_language_, left + label_width, top, 180, 26,
                    TRUE);
+        top += 38;
+        MoveWindow(settings_label_response_language_, left, top + 4,
+                   label_width, 18, TRUE);
+        MoveWindow(settings_response_language_, left + label_width, top,
+                   220, 26, TRUE);
 
         top += 48;
         MoveWindow(settings_save_, left + label_width, top, 130, 32, TRUE);
@@ -2967,6 +3092,7 @@ private:
 
     void show_tab(int tab)
     {
+        SendMessageW(hwnd_, WM_SETREDRAW, FALSE, 0);
         current_tab_ = tab;
         TabCtrl_SetCurSel(tab_, tab);
         apply_theme_to_controls();
@@ -3007,13 +3133,15 @@ private:
         SetWindowTextW(page_title_, titles[tab]);
         SetWindowTextW(page_subtitle_, subtitles[tab]);
         for (int page = 0; page < kTabCount; ++page) {
-            const int command = page == tab ? SW_SHOW : SW_HIDE;
-            for (HWND control : pages_[static_cast<std::size_t>(page)]) {
-                ShowWindow(control, command);
-                if (page == tab) {
-                    InvalidateRect(control, nullptr, TRUE);
-                }
+            if (page == tab) {
+                continue;
             }
+            for (HWND control : pages_[static_cast<std::size_t>(page)]) {
+                ShowWindow(control, SW_HIDE);
+            }
+        }
+        for (HWND control : pages_[static_cast<std::size_t>(tab)]) {
+            ShowWindow(control, SW_SHOW);
         }
         apply_theme_to_controls();
         layout();
@@ -3021,6 +3149,7 @@ private:
         for (HWND nav : nav_) {
             InvalidateRect(nav, nullptr, TRUE);
         }
+        SendMessageW(hwnd_, WM_SETREDRAW, TRUE, 0);
         RedrawWindow(hwnd_, nullptr, nullptr,
                      RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
         if (tab == tab_hardware) {
@@ -3039,9 +3168,14 @@ private:
                      settings_.dark_theme ? 0 : 1, 0);
         SendMessageW(settings_language_, CB_SETCURSEL,
                      language_preference_index(settings_.language), 0);
+        SendMessageW(settings_response_language_, CB_SETCURSEL,
+                     response_language_index(
+                         preferences_.response_language),
+                     0);
         InvalidateRect(settings_backend_, nullptr, TRUE);
         InvalidateRect(settings_theme_, nullptr, TRUE);
         InvalidateRect(settings_language_, nullptr, TRUE);
+        InvalidateRect(settings_response_language_, nullptr, TRUE);
         set_window_text(settings_threads_,
                         std::to_wstring(settings_.threads));
         set_window_text(settings_context_,
@@ -3052,24 +3186,27 @@ private:
         SendMessageW(chat_backend_, CB_SETCURSEL,
                      combo_index_for_backend(settings_.default_backend), 0);
         InvalidateRect(chat_backend_, nullptr, TRUE);
+        update_context_meter();
     }
 
-    void refresh_models()
+    void populate_models_list()
     {
-        models_ = hub::scan_models(settings_.models_directory);
+        const int previous = selected_index(models_list_);
+        const std::wstring filter = control_filter_text(models_filter_);
         SendMessageW(models_list_, WM_SETREDRAW, FALSE, 0);
         ListView_DeleteAllItems(models_list_);
-        std::vector<std::wstring> display_names;
-        display_names.reserve(models_.size());
-        for (const auto& model : models_) {
-            display_names.push_back(widen(model.name));
-        }
+        int visible = 0;
+        int select_row = -1;
         for (std::size_t index = 0; index < models_.size(); ++index) {
             const auto& model = models_[index];
+            if (!model_matches_filter(model, filter)) {
+                continue;
+            }
+            const std::wstring display = widen(model.name);
             LVITEMW item{};
             item.mask = LVIF_TEXT | LVIF_PARAM;
-            item.iItem = static_cast<int>(index);
-            item.pszText = const_cast<wchar_t*>(display_names[index].c_str());
+            item.iItem = visible;
+            item.pszText = const_cast<wchar_t*>(display.c_str());
             item.lParam = static_cast<LPARAM>(index);
             const int row = ListView_InsertItem(models_list_, &item);
             const std::wstring size = format_bytes(model.file_size);
@@ -3086,22 +3223,37 @@ private:
                                  const_cast<wchar_t*>(quant.c_str()));
             ListView_SetItemText(models_list_, row, 4,
                                  const_cast<wchar_t*>(ready.c_str()));
+            if (static_cast<int>(index) == previous) {
+                select_row = row;
+            }
+            ++visible;
         }
-        SendMessageW(models_list_, WM_SETREDRAW, TRUE, 0);
-        InvalidateRect(models_list_, nullptr, TRUE);
-        if (!models_.empty()) {
-            ListView_SetItemState(models_list_, 0,
+        if (select_row < 0 && visible > 0) {
+            select_row = 0;
+        }
+        if (select_row >= 0) {
+            ListView_SetItemState(models_list_, select_row,
                                   LVIS_SELECTED | LVIS_FOCUSED,
                                   LVIS_SELECTED | LVIS_FOCUSED);
         }
+        SendMessageW(models_list_, WM_SETREDRAW, TRUE, 0);
+        InvalidateRect(models_list_, nullptr, TRUE);
         set_window_text(
             models_status_,
-            tr(std::to_wstring(models_.size()) + L" model(s) in " +
+            tr(std::to_wstring(visible) + L" of " +
+                   std::to_wstring(models_.size()) + L" model(s) in " +
                    settings_.models_directory.wstring(),
-               std::to_wstring(models_.size()) + L" 個のモデル: " +
+               std::to_wstring(visible) + L" / " +
+                   std::to_wstring(models_.size()) + L" 個のモデル: " +
                    settings_.models_directory.wstring()));
-        populate_model_combos();
         show_selected_model_details();
+    }
+
+    void refresh_models()
+    {
+        models_ = hub::scan_models(settings_.models_directory);
+        populate_models_list();
+        populate_model_combos();
         if (!chat_busy_) {
             set_chat_busy(false);
         }
@@ -3303,40 +3455,136 @@ private:
         current_chat_file_.clear();
         last_prompt_.clear();
         last_reply_.clear();
+        chat_language_hint_ = shared::ResponseLanguage::automatic;
+        chat_context_used_ = 0;
+        chat_prompt_tokens_ = 0;
+        chat_stream_tokens_ = 0;
+        {
+            std::lock_guard lock(engine_mutex_);
+            chat_context_max_ = engine_ != nullptr
+                                    ? engine_->info().context_length
+                                    : 0;
+        }
+        update_context_meter();
         set_chat_busy(false);
         show_tab(tab_chat);
         SetFocus(chat_prompt_);
     }
 
-    void populate_model_combos()
+    std::wstring control_filter_text(HWND control) const
     {
-        for (HWND combo : {chat_model_, bench_model_, api_model_}) {
-            SendMessageW(combo, CB_RESETCONTENT, 0, 0);
-            for (std::size_t index = 0; index < models_.size(); ++index) {
-                const std::wstring display = widen(models_[index].name);
-                SendMessageW(combo, CB_ADDSTRING, 0,
-                             reinterpret_cast<LPARAM>(display.c_str()));
-                SendMessageW(combo, CB_SETITEMDATA,
-                             static_cast<WPARAM>(index),
-                             static_cast<LPARAM>(index));
+        return control == nullptr ? std::wstring{}
+                                  : lower_wide(get_window_text(control));
+    }
+
+    bool model_matches_filter(const hub::ModelEntry& model,
+                              const std::wstring& filter) const
+    {
+        return hub::model_matches_query(model, narrow(filter));
+    }
+
+    int combo_model_index(HWND combo) const
+    {
+        const int row =
+            static_cast<int>(SendMessageW(combo, CB_GETCURSEL, 0, 0));
+        if (row < 0) {
+            return -1;
+        }
+        const LRESULT data =
+            SendMessageW(combo, CB_GETITEMDATA, static_cast<WPARAM>(row), 0);
+        if (data == CB_ERR || data < 0 ||
+            static_cast<std::size_t>(data) >= models_.size()) {
+            return -1;
+        }
+        return static_cast<int>(data);
+    }
+
+    void populate_combo(HWND combo, const std::wstring& filter,
+                        int preferred_model)
+    {
+        suppress_model_change_ = true;
+        SendMessageW(combo, CB_RESETCONTENT, 0, 0);
+        int first_row = -1;
+        int selected_row = -1;
+        for (std::size_t index = 0; index < models_.size(); ++index) {
+            if (!model_matches_filter(models_[index], filter)) {
+                continue;
             }
-            int selected = -1;
-            if (!settings_.last_model.empty()) {
-                for (std::size_t index = 0; index < models_.size(); ++index) {
-                    if (models_[index].path == settings_.last_model) {
-                        selected = static_cast<int>(index);
-                        break;
-                    }
+            const std::wstring display = widen(models_[index].name);
+            const int row = static_cast<int>(SendMessageW(
+                combo, CB_ADDSTRING, 0,
+                reinterpret_cast<LPARAM>(display.c_str())));
+            if (row < 0) {
+                continue;
+            }
+            SendMessageW(combo, CB_SETITEMDATA, static_cast<WPARAM>(row),
+                         static_cast<LPARAM>(index));
+            if (first_row < 0) {
+                first_row = row;
+            }
+            if (static_cast<int>(index) == preferred_model) {
+                selected_row = row;
+            }
+        }
+        if (selected_row < 0) {
+            selected_row = first_row;
+        }
+        if (selected_row >= 0) {
+            SendMessageW(combo, CB_SETCURSEL,
+                         static_cast<WPARAM>(selected_row), 0);
+        }
+        suppress_model_change_ = false;
+        InvalidateRect(combo, nullptr, TRUE);
+    }
+
+    void populate_chat_model_combo()
+    {
+        int preferred = combo_model_index(chat_model_);
+        if (preferred < 0 && !settings_.last_model.empty()) {
+            for (std::size_t index = 0; index < models_.size(); ++index) {
+                if (models_[index].path == settings_.last_model) {
+                    preferred = static_cast<int>(index);
+                    break;
                 }
             }
-            if (selected < 0 && !models_.empty()) {
-                selected = 0;
-            }
-            if (selected >= 0) {
-                SendMessageW(combo, CB_SETCURSEL, selected, 0);
-            }
-            InvalidateRect(combo, nullptr, TRUE);
         }
+        populate_combo(chat_model_, control_filter_text(chat_model_filter_),
+                       preferred);
+    }
+
+    void populate_model_combos()
+    {
+        populate_chat_model_combo();
+        int preferred = -1;
+        if (!settings_.last_model.empty()) {
+            for (std::size_t index = 0; index < models_.size(); ++index) {
+                if (models_[index].path == settings_.last_model) {
+                    preferred = static_cast<int>(index);
+                    break;
+                }
+            }
+        }
+        for (HWND combo : {bench_model_, api_model_}) {
+            populate_combo(combo, {}, preferred);
+        }
+    }
+
+    bool select_combo_model(HWND combo, int model_index)
+    {
+        const int count =
+            static_cast<int>(SendMessageW(combo, CB_GETCOUNT, 0, 0));
+        for (int row = 0; row < count; ++row) {
+            const LRESULT data = SendMessageW(combo, CB_GETITEMDATA,
+                                             static_cast<WPARAM>(row), 0);
+            if (data == model_index) {
+                suppress_model_change_ = true;
+                SendMessageW(combo, CB_SETCURSEL, static_cast<WPARAM>(row),
+                             0);
+                suppress_model_change_ = false;
+                return true;
+            }
+        }
+        return false;
     }
 
     int selected_index(HWND list) const
@@ -3379,7 +3627,7 @@ private:
 
     std::wstring model_path_for_combo(HWND combo) const
     {
-        const int index = static_cast<int>(SendMessageW(combo, CB_GETCURSEL, 0, 0));
+        const int index = combo_model_index(combo);
         if (index < 0 || static_cast<std::size_t>(index) >= models_.size()) {
             return {};
         }
@@ -3415,6 +3663,32 @@ private:
         config.sampling.repetition_penalty = 1.0F;
         config.sampling.repetition_last_n = 0;
         return config;
+    }
+
+    void update_context_meter()
+    {
+        if (chat_context_meter_ == nullptr) {
+            return;
+        }
+        std::wstring text;
+        if (chat_context_max_ == 0) {
+            text = tr(L"Context: N/A", L"コンテキスト: N/A");
+        } else {
+            text = widen(shared::format_context_compact(
+                chat_context_used_, chat_context_max_));
+            if (shared::context_near_limit(chat_context_used_,
+                                           chat_context_max_)) {
+                text += tr(L" | near limit", L" | 上限に近い");
+            }
+        }
+        text += tr(L"  |  Answer language: ", L"  |  回答言語: ");
+        text += widen(std::string(
+            shared::english_name(preferences_.response_language)));
+        set_status(chat_context_meter_, text,
+                   shared::context_near_limit(chat_context_used_,
+                                              chat_context_max_)
+                       ? g_palette.danger
+                       : g_palette.muted);
     }
 
     void update_chat_empty_state()
@@ -3583,6 +3857,23 @@ private:
         const int template_index = static_cast<int>(
             SendMessageW(chat_template_, CB_GETCURSEL, 0, 0));
         const std::wstring system_prompt = get_window_text(chat_system_);
+        if (const shared::ResponseLanguage explicit_language =
+                shared::detect_explicit_language(narrow(prompt));
+            explicit_language != shared::ResponseLanguage::automatic) {
+            chat_language_hint_ = explicit_language;
+        }
+        const shared::ResponseLanguage answer_language =
+            shared::resolve_response_language(
+                preferences_.response_language, chat_language_hint_,
+                narrow(prompt));
+        std::string system_text = narrow(system_prompt);
+        if (answer_language != shared::ResponseLanguage::automatic) {
+            system_text =
+                shared::apply_language_instruction(system_text,
+                                                   answer_language);
+        }
+        chat_prompt_tokens_ = 0;
+        chat_stream_tokens_ = 0;
         append_text(chat_transcript_,
                     L"\r\nYou: " + prompt + L"\r\nNEXUS: ");
         update_chat_empty_state();
@@ -3591,7 +3882,7 @@ private:
         cancel_.store(false);
         join_worker();
         worker_ = std::thread([this, prompt, config, template_index,
-                              system_prompt]() {
+                              system_text]() {
             try {
                 runtime::Engine* engine = nullptr;
                 {
@@ -3612,7 +3903,21 @@ private:
                 default: kind = ChatTemplateKind::none; break;
                 }
                 const std::string framed = format_chat_prompt(
-                    kind, narrow(system_prompt), narrow(prompt));
+                    kind, system_text, narrow(prompt));
+                std::uint32_t prompt_tokens = 0;
+                try {
+                    const auto tokens = engine->tokenizer().encode(
+                        framed,
+                        runtime::EncodeOptions{engine->info().add_bos, true});
+                    prompt_tokens =
+                        static_cast<std::uint32_t>(tokens.size());
+                } catch (const std::exception&) {
+                    prompt_tokens = 0;
+                }
+                PostMessageW(hwnd_, hub::WM_APP_CONTEXT,
+                             static_cast<WPARAM>(prompt_tokens),
+                             static_cast<LPARAM>(
+                                 engine->info().context_length));
                 const auto result = engine->generate(
                     framed, config,
                     [this](const runtime::GeneratedToken& token) {
@@ -3918,6 +4223,10 @@ private:
                                           CB_GETCURSEL, 0, 0)));
         const bool language_change_pending =
             settings.language != previous_language;
+        shared::Preferences preferences = preferences_;
+        preferences.response_language = response_language_from_index(
+            static_cast<int>(SendMessageW(settings_response_language_,
+                                          CB_GETCURSEL, 0, 0)));
         settings.first_run_complete = true;
         std::error_code ec;
         fs::create_directories(settings.models_directory, ec);
@@ -3928,8 +4237,19 @@ private:
                        g_palette.danger);
             return;
         }
+        if (!shared::save_preferences(preferences, error)) {
+            set_status(settings_status_,
+                       L"Settings saved, but answer language failed: " +
+                           widen(error),
+                       g_palette.danger);
+            return;
+        }
+        preferences_ = preferences;
+        const bool theme_changed = settings.dark_theme != settings_.dark_theme;
         settings_ = settings;
-        apply_theme(settings_.dark_theme, false);
+        if (theme_changed) {
+            apply_theme(settings_.dark_theme, false);
+        }
         set_status(settings_status_,
                    language_change_pending
                        ? tr(L"Settings saved. Restart Hub to apply the language.",
@@ -4102,6 +4422,16 @@ private:
         std::unique_ptr<std::wstring> payload(text);
         set_status(chat_status_, *payload, g_palette.success);
         append_text(chat_transcript_, L"\r\n" + *payload + L"\r\n");
+        {
+            std::lock_guard lock(engine_mutex_);
+            if (engine_ != nullptr) {
+                chat_context_max_ = engine_->info().context_length;
+                chat_context_used_ = 0;
+                chat_prompt_tokens_ = 0;
+                chat_stream_tokens_ = 0;
+            }
+        }
+        update_context_meter();
         set_chat_busy(false);
         if (send_after_load_) {
             send_after_load_ = false;
@@ -4121,6 +4451,9 @@ private:
         pending_prompt_.clear();
         set_status(chat_status_, tr(L"Load failed", L"ロード失敗"),
                    g_palette.danger);
+        chat_context_used_ = 0;
+        chat_context_max_ = 0;
+        update_context_meter();
         set_chat_busy(false);
         MessageBoxW(hwnd_, payload->c_str(), L"NEXUS Hub - load failed",
                     MB_OK | MB_ICONERROR);
@@ -4182,7 +4515,46 @@ private:
     LRESULT handle_message(UINT message, WPARAM wparam, LPARAM lparam)
     {
         switch (message) {
+        case WM_PAINT: {
+            PAINTSTRUCT paint{};
+            HDC dc = BeginPaint(hwnd_, &paint);
+            if (dc != nullptr) {
+                RECT client{};
+                GetClientRect(hwnd_, &client);
+                const int width = client.right - client.left;
+                const int height = client.bottom - client.top;
+                if (width > 0 && height > 0) {
+                    HDC memory = CreateCompatibleDC(dc);
+                    HBITMAP bitmap =
+                        CreateCompatibleBitmap(dc, width, height);
+                    if (memory != nullptr && bitmap != nullptr) {
+                        const HGDIOBJ previous =
+                            SelectObject(memory, bitmap);
+                        painting_buffered_ = true;
+                        handle_message(WM_ERASEBKGND,
+                                       reinterpret_cast<WPARAM>(memory), 0);
+                        painting_buffered_ = false;
+                        BitBlt(dc, 0, 0, width, height, memory, 0, 0,
+                               SRCCOPY);
+                        SelectObject(memory, previous);
+                    }
+                    if (bitmap != nullptr) {
+                        DeleteObject(bitmap);
+                    }
+                    if (memory != nullptr) {
+                        DeleteDC(memory);
+                    }
+                }
+            }
+            EndPaint(hwnd_, &paint);
+            return 0;
+        }
         case WM_ERASEBKGND: {
+            // The screen erase is suppressed; the complete surface is drawn
+            // into a memory DC by WM_PAINT and copied in one BitBlt.
+            if (!painting_buffered_) {
+                return 1;
+            }
             HDC dc = reinterpret_cast<HDC>(wparam);
             RECT client{};
             GetClientRect(hwnd_, &client);
@@ -4280,6 +4652,11 @@ private:
             SetBkColor(dc, g_palette.surface);
             return reinterpret_cast<LRESULT>(surface_brush_);
         }
+        case WM_THEMECHANGED:
+            apply_theme_to_controls();
+            RedrawWindow(hwnd_, nullptr, nullptr,
+                         RDW_INVALIDATE | RDW_ALLCHILDREN);
+            return 0;
         case WM_DPICHANGED: {
             const int dpi = HIWORD(wparam);
             if (dpi > 0) {
@@ -4337,7 +4714,9 @@ private:
                 RECT pill = item->rcItem;
                 InflateRect(&pill, -4, -2);
                 draw_rounded_card(item->hDC, pill, fill,
-                                  active ? g_palette.accent_dim : fill,
+                                  focused ? g_palette.accent
+                                          : (active ? g_palette.accent_dim
+                                                    : fill),
                                   ui_px(8));
                 const wchar_t* glyphs[kTabCount] = {
                     L"\xE8BD", L"\xE8F1", L"\xE950", L"\xE9D9",
@@ -4349,15 +4728,20 @@ private:
                 if (sidebar_collapsed_) {
                     icon_rect.left = 0;
                     icon_rect.right = item->rcItem.right - item->rcItem.left;
+                    const HGDIOBJ old_font =
+                        SelectObject(item->hDC, icon_font_);
                     DrawTextW(item->hDC, glyphs[index], -1, &icon_rect,
-                              DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                              DT_CENTER | DT_VCENTER | DT_SINGLELINE |
+                                  DT_NOPREFIX);
+                    SelectObject(item->hDC, old_font);
                 } else {
                     icon_rect.left += 14;
                     icon_rect.right = icon_rect.left + 28;
                     const HGDIOBJ old_font =
                         SelectObject(item->hDC, icon_font_);
                     DrawTextW(item->hDC, glyphs[index], -1, &icon_rect,
-                              DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                              DT_LEFT | DT_VCENTER | DT_SINGLELINE |
+                                  DT_NOPREFIX);
                     SelectObject(item->hDC, old_font);
                     SetTextColor(item->hDC, active ? g_palette.text
                                                    : g_palette.muted);
@@ -4368,10 +4752,8 @@ private:
                               DT_LEFT | DT_VCENTER | DT_SINGLELINE |
                                   DT_END_ELLIPSIS);
                 }
-                (void)focused;
                 return TRUE;
             }
-
             COLORREF fill = g_palette.surface_raised;
             COLORREF border = g_palette.border;
             COLORREF text_color = g_palette.text;
@@ -4459,7 +4841,18 @@ private:
         case WM_COMMAND: {
             const int id = LOWORD(wparam);
             const int code = HIWORD(wparam);
+            if (id == id_chat_model_filter && code == EN_CHANGE) {
+                populate_chat_model_combo();
+                return 0;
+            }
+            if (id == id_models_filter && code == EN_CHANGE) {
+                populate_models_list();
+                return 0;
+            }
             if (id == id_chat_model && code == CBN_SELCHANGE) {
+                if (suppress_model_change_) {
+                    return 0;
+                }
                 if (!chat_busy_) {
                     {
                         std::lock_guard lock(engine_mutex_);
@@ -4467,6 +4860,9 @@ private:
                     }
                     send_after_load_ = false;
                     pending_prompt_.clear();
+                    chat_context_used_ = 0;
+                    chat_context_max_ = 0;
+                    update_context_meter();
                     set_neutral_status(
                         chat_status_,
                         tr(L"Model selected; it will load on the next Send.",
@@ -4649,7 +5045,11 @@ private:
                 case id_models_use: {
                     const int index = selected_index(models_list_);
                     if (index >= 0) {
-                        SendMessageW(chat_model_, CB_SETCURSEL, index, 0);
+                        if (chat_model_filter_ != nullptr) {
+                            SetWindowTextW(chat_model_filter_, L"");
+                        }
+                        populate_chat_model_combo();
+                        select_combo_model(chat_model_, index);
                         show_tab(tab_chat);
                     }
                     return 0;
@@ -4697,6 +5097,11 @@ private:
                     }
                     send_after_load_ = false;
                     pending_prompt_.clear();
+                    chat_context_used_ = 0;
+                    chat_context_max_ = 0;
+                    chat_prompt_tokens_ = 0;
+                    chat_stream_tokens_ = 0;
+                    update_context_meter();
                     set_chat_busy(false);
                     set_window_text(
                         chat_status_,
@@ -4739,6 +5144,13 @@ private:
         case WM_APP_LOAD_DONE:
             handle_load_done(reinterpret_cast<std::wstring*>(lparam));
             return 0;
+        case hub::WM_APP_CONTEXT:
+            chat_prompt_tokens_ = static_cast<std::uint32_t>(wparam);
+            chat_context_max_ = static_cast<std::uint32_t>(lparam);
+            chat_stream_tokens_ = 0;
+            chat_context_used_ = chat_prompt_tokens_;
+            update_context_meter();
+            return 0;
         case WM_APP_LOAD_FAILED:
             handle_load_failed(reinterpret_cast<std::wstring*>(lparam));
             return 0;
@@ -4748,6 +5160,12 @@ private:
             last_reply_ += *text;
             append_text(chat_transcript_, *text);
             update_chat_empty_state();
+            ++chat_stream_tokens_;
+            if ((chat_stream_tokens_ & 3U) == 0) {
+                chat_context_used_ =
+                    chat_prompt_tokens_ + chat_stream_tokens_;
+                update_context_meter();
+            }
             return 0;
         }
         case WM_APP_GENERATION_DONE: {
@@ -4756,6 +5174,8 @@ private:
             append_text(chat_transcript_, *text);
             format_markdown(chat_transcript_);
             save_chat_transcript(true);
+            chat_context_used_ = chat_prompt_tokens_ + chat_stream_tokens_;
+            update_context_meter();
             set_status(chat_status_, tr(L"Ready", L"準備完了"),
                        g_palette.success);
             set_chat_busy(false);
@@ -4837,8 +5257,13 @@ private:
     HWND page_title_ = nullptr;
     HWND page_subtitle_ = nullptr;
     bool sidebar_collapsed_ = false;
+    bool painting_buffered_ = false;
     std::array<HWND, kTabCount> nav_{};
+    HWND nav_tooltip_ = nullptr;
+    std::array<std::wstring, kTabCount> nav_tooltips_{};
+    std::wstring nav_toggle_tooltip_;
     hub::Settings settings_;
+    shared::Preferences preferences_;
     std::vector<hub::ModelEntry> models_;
     std::array<std::vector<HWND>, kTabCount> pages_{};
     std::vector<HWND> muted_labels_;
@@ -4853,6 +5278,8 @@ private:
     RECT chat_composer_card_{};
     RECT chat_advanced_card_{};
     HWND chat_model_ = nullptr;
+    HWND chat_model_filter_ = nullptr;
+    HWND chat_context_meter_ = nullptr;
     HWND chat_browse_ = nullptr;
     HWND chat_load_ = nullptr;
     HWND chat_backend_ = nullptr;
@@ -4883,6 +5310,13 @@ private:
     std::wstring last_prompt_;
     std::wstring last_reply_;
     fs::path current_chat_file_;
+    std::uint32_t chat_context_used_ = 0;
+    std::uint32_t chat_context_max_ = 0;
+    std::uint32_t chat_prompt_tokens_ = 0;
+    std::uint32_t chat_stream_tokens_ = 0;
+    shared::ResponseLanguage chat_language_hint_ =
+        shared::ResponseLanguage::automatic;
+    bool suppress_model_change_ = false;
     HWND chat_label_model_ = nullptr;
     HWND chat_label_backend_ = nullptr;
     HWND chat_label_gpu_ = nullptr;
@@ -4911,7 +5345,9 @@ private:
     RECT models_details_card_{};
     RECT models_download_card_{};
     HWND models_header_ = nullptr;
-    HWND models_list_ = nullptr;    HWND models_refresh_ = nullptr;
+    HWND models_list_ = nullptr;
+    HWND models_filter_ = nullptr;
+    HWND models_refresh_ = nullptr;
     HWND models_import_ = nullptr;
     HWND models_delete_ = nullptr;
     HWND models_use_ = nullptr;
@@ -4976,6 +5412,8 @@ private:
     HWND settings_theme_ = nullptr;
     HWND settings_label_language_ = nullptr;
     HWND settings_language_ = nullptr;
+    HWND settings_label_response_language_ = nullptr;
+    HWND settings_response_language_ = nullptr;
     HWND settings_save_ = nullptr;
     HWND settings_status_ = nullptr;
 

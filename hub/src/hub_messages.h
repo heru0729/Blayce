@@ -17,6 +17,7 @@ constexpr UINT WM_APP_GENERATION_FAILED = WM_APP + 24;
 constexpr UINT WM_APP_BENCHMARK_DONE = WM_APP + 25;
 constexpr UINT WM_APP_BENCHMARK_FAILED = WM_APP + 26;
 constexpr UINT WM_APP_IMPORT_DONE = WM_APP + 27;
+constexpr UINT WM_APP_CONTEXT = WM_APP + 28;
 
 struct DownloadProgress {
     std::uint64_t downloaded = 0;

@@ -11,6 +11,7 @@ add_library(nexus_hub_core STATIC
 target_link_libraries(nexus_hub_core
     PUBLIC
         nexus_runtime
+        NEXUS::Shared
     PRIVATE
         winhttp
         bcrypt
@@ -89,5 +90,16 @@ if(NEXUS_BUILD_TESTS AND TARGET GTest::gtest_main)
     )
     add_test(NAME HubUiTest COMMAND nexus_hub_ui_tests)
     set_tests_properties(HubUiTest PROPERTIES TIMEOUT 90
+        ENVIRONMENT "NEXUS_HUB_LANG=en")
+
+    add_executable(nexus_hub_surface_tests tests/test_hub_surface.cpp)
+    target_link_libraries(nexus_hub_surface_tests
+        PRIVATE
+            GTest::gtest
+            GTest::gtest_main
+            comctl32
+    )
+    add_test(NAME HubSurfaceTest COMMAND nexus_hub_surface_tests)
+    set_tests_properties(HubSurfaceTest PROPERTIES TIMEOUT 90
         ENVIRONMENT "NEXUS_HUB_LANG=en")
 endif()

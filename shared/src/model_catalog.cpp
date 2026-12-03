@@ -1,0 +1,203 @@
+#include "nexus/shared/model_catalog.h"
+
+#include <algorithm>
+#include <cctype>
+
+namespace nexus::shared {
+namespace {
+
+constexpr std::uint64_t giB = 1024ULL * 1024ULL * 1024ULL;
+constexpr double gb = 1000.0 * 1000.0 * 1000.0;
+
+std::string lower_ascii(std::string_view text)
+{
+    std::string result(text);
+    std::transform(result.begin(), result.end(), result.begin(),
+                   [](unsigned char character) {
+                       return static_cast<char>(std::tolower(character));
+                   });
+    return result;
+}
+
+std::uint64_t bytes_from_gb(double value)
+{
+    return static_cast<std::uint64_t>(value * gb);
+}
+
+} // namespace
+
+const std::vector<CatalogModel>& builtin_catalog()
+{
+    // Repositories and licenses verified against their Hugging Face model
+    // cards on 2026-12-04. Runtime findings come from NEXUS's own architecture
+    // registry; a repository existing never implies NEXUS can run it.
+    static const std::vector<CatalogModel> catalog{
+        {
+            "mistral-7b-instruct-v0.3-q4km",
+            "Mistral-7B-Instruct-v0.3",
+            "Mistral AI",
+            "Mistral",
+            7.25,
+            "Q4_K_M",
+            bytes_from_gb(4.37),
+            32768,
+            "Apache-2.0",
+            "https://huggingface.co/bartowski/Mistral-7B-Instruct-v0.3-GGUF",
+            "GGUF architecture llama; NEXUS loads llama-family GGUF. This exact "
+            "file was not run in this environment.",
+            "Untested in this environment; answer quality must be measured.",
+        },
+        {
+            "llama-3.2-3b-instruct-q4km",
+            "Llama-3.2-3B-Instruct",
+            "Meta",
+            "Llama",
+            3.21,
+            "Q4_K_M",
+            bytes_from_gb(2.02),
+            131072,
+            "Llama 3.2 Community License",
+            "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF",
+            "GGUF architecture llama; NEXUS loads llama-family GGUF. This exact "
+            "file was not run in this environment.",
+            "Untested in this environment; answer quality must be measured.",
+        },
+        {
+            "qwen2.5-7b-instruct-q4km",
+            "Qwen2.5-7B-Instruct",
+            "Alibaba Cloud",
+            "Qwen",
+            7.61,
+            "Q4_K_M",
+            bytes_from_gb(4.68),
+            32768,
+            "Apache-2.0",
+            "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF",
+            "GGUF architecture qwen2: metadata is inspectable, but NEXUS "
+            "transformer inference is not implemented for qwen2.",
+            "Untested; model cannot run in NEXUS until qwen2 inference exists.",
+        },
+        {
+            "qwen2.5-coder-7b-instruct-q4km",
+            "Qwen2.5-Coder-7B-Instruct",
+            "Alibaba Cloud",
+            "Qwen",
+            7.61,
+            "Q4_K_M",
+            bytes_from_gb(4.68),
+            32768,
+            "Apache-2.0",
+            "https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF",
+            "GGUF architecture qwen2: metadata is inspectable, but NEXUS "
+            "transformer inference is not implemented for qwen2.",
+            "Untested; model cannot run in NEXUS until qwen2 inference exists.",
+        },
+        {
+            "gemma-2-9b-it-q4km",
+            "Gemma-2-9B-it",
+            "Google",
+            "Gemma",
+            9.24,
+            "Q4_K_M",
+            bytes_from_gb(5.76),
+            8192,
+            "Gemma Terms of Use",
+            "https://huggingface.co/bartowski/gemma-2-9b-it-GGUF",
+            "GGUF architecture gemma2: metadata is inspectable, but NEXUS "
+            "transformer inference is not implemented for gemma2.",
+            "Untested; model cannot run in NEXUS until gemma2 inference exists.",
+        },
+        {
+            "phi-3.5-mini-instruct-q4km",
+            "Phi-3.5-mini-instruct",
+            "Microsoft",
+            "Phi",
+            3.82,
+            "Q4_K_M",
+            bytes_from_gb(2.39),
+            131072,
+            "MIT",
+            "https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF",
+            "GGUF architecture phi3: metadata is inspectable, but NEXUS "
+            "transformer inference is not implemented for phi3.",
+            "Untested; model cannot run in NEXUS until phi3 inference exists.",
+        },
+        {
+            "deepseek-r1-distill-qwen-7b-q4km",
+            "DeepSeek-R1-Distill-Qwen-7B",
+            "DeepSeek",
+            "DeepSeek",
+            7.62,
+            "Q4_K_M",
+            bytes_from_gb(4.68),
+            131072,
+            "MIT",
+            "https://huggingface.co/bartowski/DeepSeek-R1-Distill-Qwen-7B-GGUF",
+            "GGUF architecture qwen2: metadata is inspectable, but NEXUS "
+            "transformer inference is not implemented for qwen2.",
+            "Untested; model cannot run in NEXUS until qwen2 inference exists.",
+        },
+    };
+    return catalog;
+}
+
+std::vector<const CatalogModel*> search_catalog(std::string_view query)
+{
+    const std::string needle = lower_ascii(query);
+    std::vector<const CatalogModel*> result;
+    for (const auto& model : builtin_catalog()) {
+        if (!needle.empty()) {
+            const std::string haystack = lower_ascii(
+                model.id + " " + model.name + " " + model.developer + " " +
+                model.family + " " + model.license + " " +
+                model.quantization);
+            if (haystack.find(needle) == std::string::npos) {
+                continue;
+            }
+        }
+        result.push_back(&model);
+    }
+    return result;
+}
+
+bool catalog_matches_local_name(const CatalogModel& model,
+                                std::string_view local_name)
+{
+    const std::string name = lower_ascii(local_name);
+    const std::string family = lower_ascii(model.family);
+    if (!family.empty() && name.find(family) != std::string::npos) {
+        return true;
+    }
+    const std::string developer = lower_ascii(model.developer);
+    return !developer.empty() && name.find(developer) != std::string::npos;
+}
+
+std::string_view to_string(CatalogFit fit) noexcept
+{
+    switch (fit) {
+    case CatalogFit::fits_ram: return "fits RAM (estimated)";
+    case CatalogFit::offload_or_gpu: return "needs GPU/offload (estimated)";
+    case CatalogFit::too_large: return "too large for detected memory";
+    case CatalogFit::unknown: return "memory unknown";
+    }
+    return "memory unknown";
+}
+
+CatalogFit estimate_fit(const CatalogModel& model, std::uint64_t ram_bytes,
+                        std::uint64_t vram_bytes)
+{
+    if (ram_bytes == 0) {
+        return CatalogFit::unknown;
+    }
+    const std::uint64_t required =
+        model.file_size_bytes + giB; // weights plus workspace allowance
+    if (required <= ram_bytes) {
+        return CatalogFit::fits_ram;
+    }
+    if (required <= ram_bytes + vram_bytes) {
+        return CatalogFit::offload_or_gpu;
+    }
+    return CatalogFit::too_large;
+}
+
+} // namespace nexus::shared

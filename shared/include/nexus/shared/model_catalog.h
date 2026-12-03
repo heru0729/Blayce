@@ -1,0 +1,54 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace nexus::shared {
+
+// A reference entry for a real, published GGUF repository. Entries are not
+// downloads: "local" status is decided separately by the caller. Runtime and
+// Japanese quality are never implied just because a repository exists.
+struct CatalogModel {
+    std::string id;
+    std::string name;
+    std::string developer;
+    std::string family;
+    double parameters_billion = 0.0;
+    std::string quantization;
+    std::uint64_t file_size_bytes = 0;
+    std::uint32_t context_length = 0;
+    std::string license;
+    std::string source_url;
+    // "GGUF reference; NEXUS load/runtime verification not performed here"
+    std::string runtime_status;
+    std::string japanese_status;
+};
+
+const std::vector<CatalogModel>& builtin_catalog();
+
+// Case-insensitive ASCII match against id, name, developer, family, license,
+// and quantization. Empty query returns every entry.
+std::vector<const CatalogModel*> search_catalog(std::string_view query);
+
+// False positives are possible (a family token in a local filename). The
+// caller should label this as a possible local match, not an identity check.
+bool catalog_matches_local_name(const CatalogModel& model,
+                                std::string_view local_name);
+
+enum class CatalogFit {
+    fits_ram,
+    offload_or_gpu,
+    too_large,
+    unknown,
+};
+
+std::string_view to_string(CatalogFit fit) noexcept;
+
+// Estimated only: file size plus a 1 GiB runtime/workspace allowance. It is a
+// recommendation, not a guarantee that a model will load or run fast.
+CatalogFit estimate_fit(const CatalogModel& model, std::uint64_t ram_bytes,
+                        std::uint64_t vram_bytes);
+
+} // namespace nexus::shared

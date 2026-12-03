@@ -21,19 +21,27 @@ verification start; report commit follows):
 - Installed Server SHA-256 `7CB25966FD4CE325C800F51700E288579937002BA695AF394BCEF252EFF72BD6`.
 - Installed binaries match the development build; Start Menu/registry were
   restored and are preserved by the isolated installer tests.
-- Current source: CTest 220/220, Vulkan runtime 213/213, CPU runtime
-  195 PASS/15 SKIP, Hub core 5/5, Hub UI 9/9, CLI TUI 12/12, UIA 54 PASS/1
-  warning, installer/recovery/isolated-profile PASS.
-- Current ASAN/UBSAN: runtime 213/213 (unchanged runtime source), Hub core 5/5,
-  Hub UI 9/9, CLI TUI 12/12; the redesigned TUI UX run (35 checks) and ConPTY
-  run (4 checks) also passed with no sanitizer report. This rerun rebuilt the
-  ASAN CLI and TUI tests; it was not a full clean sanitizer rebuild.
+- Current source: CTest 232/232, Vulkan runtime 213/213, CPU runtime
+  195 PASS/15 SKIP, Hub core 6 cases (4 passed/2 skipped), Hub UI 9/9, Hub
+  surface 1/1, CLI TUI 13/13, shared 10/10, UIA 54 PASS/1 warning,
+  installer/recovery/isolated-profile PASS.
+- Current ASAN/UBSAN: runtime 213/213 (unchanged runtime source), CLI TUI 13/13,
+  shared 10/10; the TUI UX run (44 checks) and ConPTY run (4 checks) also passed
+  with no sanitizer report. This rerun rebuilt the ASAN CLI, shared library, and
+  TUI tests; it was not a full clean sanitizer rebuild.
 - Windows Terminal automated smoke: Shift+Enter multiline, Enter send, Ctrl+C
   cancel, Ctrl+D exit. This is not a human visual/IME acceptance.
-- ConPTY UX state machine: `verify-tui-ux.py` PASS (35 checks: `/` panel, Tab /
+- ConPTY UX state machine: `verify-tui-ux.py` PASS (44 checks: `/` panel, Tab /
   Shift+Tab, arrows, Enter, Esc, palette filtering/acceptance, argument
-  completion, session delete confirm/cancel, 40x12 no-color). ConPTY streaming:
-  4/4 PASS.
+  completion, session delete confirm/cancel, `/lang`, `/catalog`
+  search/info/recommend, idle differential redraw, 40x12 no-color). ConPTY
+  streaming: 4/4 PASS.
+- Hub UI: `HubUiTest` 9/9 and `HubSurfaceTest` 1/1 cover page layout, sidebar,
+  Chat model filter, context meter, answer-language selector, and shared
+  preference persistence. Real visual/DPI/IME acceptance remains manual.
+- Installer script compiles with the per-user PATH add/remove logic. A full
+  install/uninstall PATH E2E was not run in this pass (backup/restore of the
+  real shortcuts and environment is required).
 - Manual visual inspection is still required for scrollbars, input appearance,
   selection bars, chat readability, IME, Narrator, physical DPI, and legacy
   Console.
@@ -58,7 +66,8 @@ REQUIRED, COMPLETED, CANCELLED.
 | MVQ-03 | Hub visual/DPI/accessibility acceptance: 100/125/150/200% scaling, resize, keyboard focus, Markdown/code styling, History open/delete/new, copy/regenerate/edit-last | P1 | Windows desktop, 1080p and high-DPI display | 20-30 min | Yes | NEEDS MANUAL (automated 9/9 PASS) |
 | MVQ-04 | TLS reverse-proxy/LAN security: certificate validation, API key, SSE unbuffered, 401/429/503, client disconnect/cancel, multiple clients | P1 | Second machine or LAN + Caddy/nginx + certificate | 20-30 min | Yes if LAN is supported | NEEDS MANUAL (virtual LAN PASS; real LAN NOT RUN) |
 | MVQ-05 | Code signing / SmartScreen / Defender scan of Setup and executables | P2 | Signing certificate and clean Windows VM | 15 min | Recommended | NOT RUN |
-| MVQ-10 | Interactive TUI acceptance: Windows Terminal / PowerShell / legacy Console, Shift+Enter, Ctrl+C, resize, scrolling, Japanese IME, SSH | P1 | Real terminals and Japanese IME | 20-30 min | Yes | NEEDS MANUAL (WT automated smoke PASS; IME/scroll/legacy Console NOT RUN) |
+| MVQ-10 | Interactive TUI acceptance: Windows Terminal / PowerShell / legacy Console, Shift+Enter, Ctrl+C, resize, scrolling, Japanese IME, SSH | P1 | Real terminals and Japanese IME | 20-30 min | Yes | NEEDS MANUAL (WT/ConPTY automated PASS incl. /lang, /catalog, differential redraw; IME/mouse/legacy Console NOT RUN) |
+| MVQ-11 | Shared language/context consistency: set `response_language` in Hub, verify `/lang` in TUI; explicit-message override; context meter near limit | P1 | CLI + Hub on one Windows profile | 10 min | Yes | NEEDS MANUAL (persistence/format automated; cross-client visual NOT RUN) |
 | MVQ-06 | Subjective output quality/Japanese generation on TinyLlama/Mistral, CPU and GPU, long prompt | P2 | Validated AMD machine + models | 15 min | Recommended | NEEDS MANUAL (Mistral Japanese/128-token smoke PASS; quality review pending) |
 | MVQ-07 | CI execution on a real runner (GitHub Actions or self-hosted) with artifacts and failed-test propagation | P1 | Remote repository/runner and push approval | 20-30 min | Yes | BLOCKED (hosted); local graph PASS |
 | MVQ-08 | NVIDIA/Intel/ARM64/Linux GPU, real multi-GPU, P2P multi-PC | P3 | Unavailable hardware/network | - | No (1.x scope) | CANCELLED |
@@ -166,24 +175,32 @@ REQUIRED, COMPLETED, CANCELLED.
 - **Why not automated:** Full-screen raw key handling, Shift+Enter detection,
   physical resize, Japanese IME candidate windows, Narrator announcements, and
   SSH terminal behavior require real terminal/OS input.
-- **Automatic fallback already done:** `nexus_cli_tui_tests` (12/12) covers
-  option and command parsing, session save/load/corruption, plain/screen
-  rendering, first-run guide, suggestion panels, no-color/small terminals, long
-  conversations, and Japanese text preservation.
+- **Automatic fallback already done:** `nexus_cli_tui_tests` (13/13) and
+  `nexus_shared_tests` (10/10) cover option/command parsing, session
+  save/load/corruption including `last-chat`, plain/screen rendering, first-run
+  guide, suggestion panels, no-color/small terminals, long conversations,
+  Japanese text preservation, language priority/persistence, context formatting,
+  and catalog search/recommendation.
   `verify-cli-tui.ps1` covers plain startup, ANSI-free output, model
   listing/loading, streaming, session save/open/rename/delete, commands,
   Japanese text, cancellation, JSON, stdin, invalid arguments, and legacy
   `nexus` no-argument behavior. `scripts/verify-tui-ux.py` (optional
   `pywinpty`/`pyte`) drives `/` suggestions, Tab/Shift+Tab, arrows, Enter, Esc,
   no-match text, `Ctrl+P` palette filtering/acceptance, model/backend/session/
-  settings argument completion, session delete confirmation, and a 40x12
-  no-color layout (35 PASS). `scripts/verify-tui-conpty.py` (optional
+  settings argument completion, session delete confirmation, `/lang`,
+  `/catalog` search/info/recommend, idle differential redraw, and a 40x12
+  no-color layout (44 PASS). `scripts/verify-tui-conpty.py` (optional
   `pywinpty`/`pyte`) passes startup, Enter-key command submission, prompt
   streaming/completion, and `/exit` through a Windows Pseudo Console (4/4).
   Phase 1 automated Windows Terminal smoke also passes startup, `/help`,
   Shift+Enter multiline input, Enter submission, Ctrl+C cancel, and Ctrl+D exit.
   The TUI now uses normal console input mode so Windows Terminal preserves
   Shift/Ctrl modifiers. Windows CPU/Vulkan and Linux builds pass.
+- **Hub fallback:** `HubUiTest` 9/9 plus `HubSurfaceTest` 1/1 cover page layout
+  at the minimum window, sidebar/nav controls, Chat model filter, context meter,
+  answer-language selector, and persistence to `preferences.ini`. Double
+  buffering, collapsed-rail icon font selection, tooltips, and EDIT/RichEdit
+  theming are source-verified and build/test-covered, not a human visual check.
 - **Known automation limits:** ConPTY verifies the state machine and the
   Windows input path; it cannot verify the real Japanese IME candidate window,
   Narrator speech, physical key labels on a specific keyboard, or a legacy
@@ -195,8 +212,33 @@ REQUIRED, COMPLETED, CANCELLED.
   ConPTY input path.
 - **Checklist:** run in Windows Terminal, Windows PowerShell console, and legacy
   Console; send/stop/newline; resize during streaming; scroll long output;
-  Japanese IME composition; SSH to a remote terminal; check N/A metrics are not
-  fabricated.
+  mouse-wheel scroll and native text selection/copy; `/lang` priority
+  (explicit English request while Japanese is preferred); `/catalog`
+  search/info/recommend; context meter accuracy near 100%; Japanese IME
+  composition; SSH to a remote terminal; check N/A metrics are not fabricated.
+  In Hub: collapse/expand the sidebar and verify tooltips/icons; switch every
+  workspace and watch for white flash or overlap; change UI language and
+  restart; select/answer language and confirm the CLI sees it; use the Chat
+  model filter; check the context meter; verify EDIT/scrollbar theming; try
+  Narrator and 100/125/150/200% DPI.
+
+### MVQ-11 - Shared language and context consistency
+
+- **Why not automated:** Cross-process visual confirmation (change Hub Settings,
+  run `nexus tui`, inspect `/lang`) and subjective near-limit context behavior
+  need a human session.
+- **Automatic fallback already done:** `nexus_shared_tests` verifies language
+  priority and `preferences.ini` round-trip; `verify-tui-ux.py` verifies `/lang`
+  output/persistence and the context status line; `HubSurfaceTest` verifies the
+  Hub selector writes `response_language=ja`; `HubUiTest` verifies layout.
+- **Checklist:** set Answer language = Japanese in Hub and save; open `nexus`;
+  `/lang` must show Japanese; ask in English and confirm the reply is Japanese
+  unless the message says "answer in English"; send that explicit request and
+  confirm it overrides; open a long conversation and check the context
+  used/max/percentage and near-limit warning; change back to Auto in either
+  client and confirm the other sees it.
+- **Impact if skipped:** A persistence-path or prompt-priority regression could
+  make the two clients disagree even though the unit tests pass.
 
 ### MVQ-05 / MVQ-06 / MVQ-07
 

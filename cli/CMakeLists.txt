@@ -5,6 +5,7 @@ add_library(nexus_tui STATIC
 target_link_libraries(nexus_tui
     PUBLIC
         NEXUS::Runtime
+        NEXUS::Shared
     PRIVATE
         nexus_warnings
 )

@@ -41,6 +41,7 @@ if(WIN32)
 endif()
 
 add_subdirectory(engine)
+add_subdirectory(shared)
 
 if(NEXUS_BUILD_SERVER AND WIN32)
     add_subdirectory(server)
