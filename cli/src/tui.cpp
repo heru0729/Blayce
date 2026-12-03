@@ -12,6 +12,7 @@
 #include "nexus/shared/preferences.h"
 #include "nexus/shared/model_catalog.h"
 #include "nexus/shared/context.h"
+#include "nexus/shared/hardware.h"
 
 #include <algorithm>
 #include <atomic>
@@ -2241,7 +2242,8 @@ private:
         }
         const std::uint32_t budget = info_.context_length;
         prepared.plan = shared::plan_context(
-            system_prompt, {}, history, budget, count_tokens);
+            system_prompt, {}, history, budget, count_tokens,
+            max_tokens_ + count_tokens(prompt) + 16);
         prepared.text = format_prepared_prompt(
             system_prompt, prepared.plan, prompt, true);
 
@@ -3598,6 +3600,47 @@ private:
         const VulkanDeviceInfo device = query_preferred_vulkan_device();
         emit_info(output, "Vulkan: " +
                               (device.available ? device.name : "N/A"));
+        if (engine_ && !model_path_.empty()) {
+            std::error_code size_error;
+            const std::uint64_t weights =
+                fs::file_size(model_path_, size_error);
+            if (!size_error) {
+                shared::HardwareProfile profile;
+                profile.logical_cores = cpu.logical_cores;
+                profile.ram_bytes = memory.total_physical_bytes;
+                profile.vram_bytes =
+                    budget.available ? budget.local_budget_bytes : 0;
+                shared::ModelFootprint footprint;
+                footprint.weights_bytes = weights;
+                footprint.context_length = info_.context_length;
+                footprint.layer_count = info_.layer_count;
+                footprint.kv_bytes_per_token =
+                    info_.context_length != 0
+                        ? info_.kv_cache_bytes / info_.context_length
+                        : 0;
+                const std::string backend =
+                    backend_ == BackendPreference::cpu
+                        ? "cpu"
+                        : backend_ == BackendPreference::vulkan ? "vulkan"
+                                                               : "auto";
+                const auto plan = shared::plan_hardware(
+                    profile, footprint, threads_, context_, backend, 0);
+                std::ostringstream recommendation;
+                recommendation
+                    << "Recommendation (estimated): threads " << plan.threads
+                    << " | backend " << plan.backend << " | context "
+                    << plan.context_length << " | gpu layers "
+                    << plan.gpu_layers << " | fits "
+                    << (plan.fits ? "yes" : "no");
+                emit_info(output, recommendation.str());
+                for (const auto& note : plan.notes) {
+                    emit_info(output, "  note: " + note);
+                }
+                emit_info(output,
+                          "Auto plan is advisory; /settings and /backend "
+                          "manual values are preserved.");
+            }
+        }
     }
 
     void handle_backend(const TuiCommand& command, std::ostream* output)

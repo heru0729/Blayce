@@ -200,6 +200,25 @@ TEST(HubUiNewSurfaceTest, FiltersModelsAndPersistsAnswerLanguage)
         return content.find("response_language=ja") != std::string::npos;
     }, 5000)) << "Answer-language preference was not persisted";
 
+    HWND models_nav = find_control_by_id(window, 158);
+    ASSERT_NE(models_nav, nullptr);
+    SendMessageW(models_nav, BM_CLICK, 0, 0);
+    HWND models_list = nullptr;
+    ASSERT_TRUE(wait_until([&] {
+        models_list = find_control_by_id(window, 118);
+        return models_list != nullptr && IsWindowVisible(models_list);
+    }, 3000));
+    HWND catalog = find_control_by_id(window, 199);
+    ASSERT_NE(catalog, nullptr) << "Catalog toggle was not created";
+    SendMessageW(catalog, BM_CLICK, 0, 0);
+    EXPECT_TRUE(wait_until([&] {
+        return SendMessageW(models_list, LVM_GETITEMCOUNT, 0, 0) >= 7;
+    }, 3000)) << "Catalog view did not populate";
+    SendMessageW(catalog, BM_CLICK, 0, 0);
+    EXPECT_TRUE(wait_until([&] {
+        return SendMessageW(models_list, LVM_GETITEMCOUNT, 0, 0) >= 1;
+    }, 3000)) << "Installed view did not restore";
+
     PostMessageW(window, WM_CLOSE, 0, 0);
     const DWORD wait = WaitForSingleObject(process.hProcess, 5000);
     if (wait != WAIT_OBJECT_0) {

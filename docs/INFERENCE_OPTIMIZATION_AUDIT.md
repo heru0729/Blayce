@@ -17,33 +17,48 @@ Scope: `engine/src/engine/engine.cpp`, KV cache, prefill/decode, GPU path.
 
 ## Implemented in this phase
 
-### CPU prompt-prefix reuse
+### CPU and full-GPU prefix reuse
 
 - `EngineOptions::prefix_cache` defaults to `true`.
-- After a successful CPU generation, the Engine retains the token ids whose KV
+- After a successful generation, the Engine retains the token ids whose KV
   entries are actually in the cache (`prompt + forwarded generated tokens`).
 - On the next generation, the new prompt token ids are compared with that
   cached prefix. A common prefix of at least 8 tokens is reused when at least
   one new token remains to be forwarded.
-- `KVCache::set_length(common)` keeps the pages; the suffix is prefilled and
-  writes the remaining positions. No new allocation is required for existing
-  pages.
-- Output tokens are unchanged because the retained KV entries belong to the
-  exact same token ids; the test compares against a fresh Engine.
+- CPU: `KVCache::set_length(common)` keeps pages; the suffix is prefilled.
+- Full-GPU Vulkan: `GpuLlama::rewind_kv_cache(common)` returns logical pages
+  beyond the requested length to the free list; the suffix is prefilled from
+  the new position. Flat KV needs no page-table change because addressing is by
+  absolute position.
+- Hybrid placement (some layers on GPU, some on CPU) currently falls back to a
+  full prefill; the CPU and GPU KV cannot be safely rewound as one unit yet.
+- Output tokens are unchanged; tests compare against an engine with
+  `prefix_cache=false`.
 - Exceptions/cancellations clear the reusable prefix so a later call cannot
   trust a partially modified cache.
 - `Engine::clear_prefix_cache()` drops the prefix explicitly.
+- `prefix_cache_max_tokens` bounds the retained prefix (0 = context). The first
+  `N` tokens are retained, so the next common prefix is still safe.
 
-Measured on `stories260K.gguf` (1.12 MiB weights), CPU, 5 turns, context 2048,
-greedy, `max_new_tokens=2`, 1,248-token final prompt:
+Measured on `stories260K.gguf` (1.12 MiB weights), greedy, `max_new_tokens=2`:
+
+CPU, context 2048, 5 turns, final prompt 1,248 tokens:
 
 | Configuration | Cached / prefilled | TTFT | Generation |
 |---|---:|---:|---:|
 | Prefix reuse | 998 / 250 (79%) | 498.3 ms | 447.7 tok/s |
 | No prefix reuse | 0 / 1,248 (0%) | 1,441.4 ms | 375.7 tok/s |
 
-This is a tiny model and prompt processing is dominated by CPU prefill. It is
-not a Mistral-7B claim.
+Full GPU Vulkan (AMD Radeon RX 9060 XT), context 1024, 3 turns, final prompt
+760 tokens:
+
+| Configuration | Cached / prefilled | TTFT | Generation |
+|---|---:|---:|---:|
+| Prefix reuse | 506 / 254 (66%) | 33.5 ms | 316.4 tok/s |
+| No prefix reuse | 0 / 760 (0%) | 54.7 ms | 498.0 tok/s |
+
+These are tiny-model measurements and are not extrapolated to Mistral-7B. GPU
+initialization is excluded from the per-turn TTFT shown by the TUI.
 
 ### Prefill cancellation
 
@@ -66,7 +81,7 @@ hit does not inflate the reported prefill speed.
 
 | Item | State | Constraint |
 |---|---|---|
-| GPU prefix reuse | Not implemented | Vulkan KV cache has reset/trim, no length rewind |
+| GPU prefix reuse | Implemented for full GPU | Paged KV rewind; hybrid falls back |
 | KV quantization | Not implemented | No F16/Q8/Q4 KV storage path |
 | Speculative decoding | Not implemented | Needs draft model/N-gram verification and measured win |
 | Explicit warmup API | Not implemented | First GPU use still pays initialization cost |

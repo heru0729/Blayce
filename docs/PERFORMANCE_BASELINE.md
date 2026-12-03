@@ -37,19 +37,33 @@ turns, `max_new_tokens=2`, CPU, greedy. Final prompt: 1,248 tokens.
 Relative TTFT improvement in this specific run: **65.4%**. This measures prompt
 reuse, not model quality. It is not extrapolated to Mistral.
 
-## Context compression: forced narrow window
+## GPU prefix cache: full Vulkan, 3 turns, context 1024
 
-Context 256, 4 long turns, extractive compression:
+AMD Radeon RX 9060 XT, `stories260K.gguf`, greedy, `max_new_tokens=2`, final
+prompt 760 tokens:
+
+| Configuration | Cached / prefilled | TTFT | Generation |
+|---|---:|---:|---:|
+| Prefix reuse | 506 / 254 (66%) | 33.5 ms | 316.4 tok/s |
+| `--no-prefix-cache` | 0 / 760 (0%) | 54.7 ms | 498.0 tok/s |
+
+GPU initialization is excluded from per-turn TUI TTFT. The test compares token
+outputs against a second engine with prefix cache disabled.
+
+## Context compression: reserve-aware policy
+
+Context 512, 5 long turns, extractive compression:
 
 - Policy: `rebuild`
-- original 1,248 -> planned 248 tokens (one current message; history removed)
-- summarized 8 turns
-- compression work: ~18 ms
-- final context: 250 / 256 (97%)
+- original 1,248 -> planned 311 tokens
+- summarized 7 turns
+- compression work: ~16 ms
+- final context: 313 / 512 (61%), leaving generation/next-turn headroom
 
-Context 1024, 5 turns triggered an earlier rebuild (1,248 -> 939, 3 turns
-summarized, ~24 ms) with 74% prefix reuse on the next measured turn. The exact
-plan varies with history and threshold timing.
+Context 320 with a 293-token current message correctly dropped history and
+still refused nothing; final context 295/320 (92%). This demonstrates the
+generation/current-message reserve: compression never merely packs history up to
+100%.
 
 ## Cancellation
 

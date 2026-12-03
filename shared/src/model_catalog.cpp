@@ -172,6 +172,18 @@ bool catalog_matches_local_name(const CatalogModel& model,
     return !developer.empty() && name.find(developer) != std::string::npos;
 }
 
+bool catalog_matches_query(const CatalogModel& model, std::string_view query)
+{
+    const std::string needle = lower_ascii(query);
+    if (needle.empty()) {
+        return true;
+    }
+    const std::string haystack = lower_ascii(
+        model.id + " " + model.name + " " + model.developer + " " +
+        model.family + " " + model.license + " " + model.quantization);
+    return haystack.find(needle) != std::string::npos;
+}
+
 std::string_view to_string(CatalogFit fit) noexcept
 {
     switch (fit) {

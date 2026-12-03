@@ -65,8 +65,11 @@ struct EngineOptions {
     // Compact GPU KV storage after generation, releasing unused pages.
     bool gpu_kv_trim_after_generation = true;
     // Reuse an identical token prefix from the previous CPU generation. GPU
-    // prefix reuse is not implemented and falls back to a full prefill.
+    // prefix reuse requires the Vulkan rewind path.
     bool prefix_cache = true;
+    // 0 = bounded by the configured context. Otherwise retain at most this
+    // many prefix tokens (the first tokens of the previous sequence).
+    std::uint32_t prefix_cache_max_tokens = 0;
     MemoryBudgetOptions memory_budget;
 };
 

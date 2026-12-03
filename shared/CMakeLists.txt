@@ -2,6 +2,7 @@ add_library(nexus_shared STATIC
     src/preferences.cpp
     src/model_catalog.cpp
     src/context.cpp
+    src/hardware.cpp
 )
 
 target_include_directories(nexus_shared

@@ -37,6 +37,9 @@ std::vector<const CatalogModel*> search_catalog(std::string_view query);
 bool catalog_matches_local_name(const CatalogModel& model,
                                 std::string_view local_name);
 
+// Case-insensitive ASCII search over id/name/developer/family/license/quant.
+bool catalog_matches_query(const CatalogModel& model, std::string_view query);
+
 enum class CatalogFit {
     fits_ram,
     offload_or_gpu,

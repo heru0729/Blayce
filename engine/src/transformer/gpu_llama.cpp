@@ -340,6 +340,7 @@ struct GpuLlama::Impl {
     bool ensure_kv_page(std::uint32_t position, std::string& error);
     bool grow_kv_cache(std::string& error);
     void reset_kv_cache() noexcept;
+    bool rewind_kv_cache(std::uint32_t length, std::string& error);
     bool trim_kv_cache(std::string& error);
     VkDeviceSize kv_page_offset(std::uint32_t position) const noexcept;
     bool rms_norm_batch(const GpuBuffer& input, const GpuBuffer& weight,
@@ -1309,6 +1310,47 @@ void GpuLlama::Impl::reset_kv_cache() noexcept
     kv_reuse_enabled = kv_reuse_enabled || kv_pages_used > 0;
     kv_pages_used = 0;
     info.kv_pages_used = 0;
+}
+
+bool GpuLlama::Impl::rewind_kv_cache(std::uint32_t length,
+                                     std::string& error)
+{
+    if (length > context) {
+        error = "GPU KV rewind length exceeds context";
+        return false;
+    }
+    if (!kv_paged) {
+        // Flat KV addresses by absolute position; the caller prefills from
+        // `length` and overwrites stale positions.
+        return true;
+    }
+    if (kv_page_table.mapped == nullptr) {
+        error = "GPU KV page table is not mapped";
+        return false;
+    }
+    auto* table = static_cast<std::uint32_t*>(kv_page_table.mapped);
+    const std::uint32_t keep_pages = std::max<std::uint32_t>(
+        1, (length + kv_page_size - 1) / kv_page_size);
+    for (std::uint32_t logical = keep_pages; logical < kv_max_pages;
+         ++logical) {
+        if (table[logical] != 0xFFFFFFFFU) {
+            kv_free_pages.push_back(table[logical]);
+            table[logical] = 0xFFFFFFFFU;
+        }
+    }
+    std::uint32_t used = 0;
+    for (std::uint32_t logical = 0; logical < kv_max_pages; ++logical) {
+        if (table[logical] != 0xFFFFFFFFU) {
+            ++used;
+        }
+    }
+    if (kv_pages_used > used) {
+        kv_reuse_enabled = true;
+    }
+    kv_pages_used = used;
+    info.kv_pages_used = used;
+    info.kv_page_reuses = kv_page_reuses;
+    return true;
 }
 
 bool GpuLlama::Impl::trim_kv_cache(std::string& error)
@@ -2366,6 +2408,11 @@ bool GpuLlama::read_logits(float* output, std::string& error)
 void GpuLlama::reset_kv_cache() noexcept
 {
     impl_->reset_kv_cache();
+}
+
+bool GpuLlama::rewind_kv_cache(std::uint32_t length, std::string& error)
+{
+    return impl_->rewind_kv_cache(length, error);
 }
 
 bool GpuLlama::trim_kv_cache(std::string& error)

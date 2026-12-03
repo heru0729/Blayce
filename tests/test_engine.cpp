@@ -171,6 +171,115 @@ TEST(EngineTest, ReusesCpuPromptPrefixWithoutChangingOutput)
     EXPECT_EQ(after_clear.token_ids, reference.token_ids);
 }
 
+TEST(EngineTest, PrefixCacheRespectsTokenLimit)
+{
+    TinyEngine tiny(6);
+    TempModelFile reference_file;
+    reference_file.write(build_tiny_llama(6));
+    EngineOptions limited_options = test_options();
+    limited_options.prefix_cache_max_tokens = 8;
+    auto limited = Engine::load(reference_file.path(), limited_options);
+    auto reference =
+        Engine::load(reference_file.path(), test_options());
+    const auto config = greedy_config(2);
+    const std::string base = [] {
+        std::string value;
+        for (int i = 0; i < 10; ++i) {
+            if (i != 0) value.push_back(' ');
+            value.push_back('a');
+        }
+        return value;
+    }();
+    const std::string extended = base + " a";
+    const auto expected = reference->generate(extended, config);
+    const auto first = limited->generate(base, config);
+    EXPECT_EQ(first.stats.cached_prompt_tokens, 0U);
+    const auto second = limited->generate(extended, config);
+    EXPECT_EQ(second.text, expected.text);
+    EXPECT_EQ(second.token_ids, expected.token_ids);
+    EXPECT_LE(second.stats.cached_prompt_tokens, 8U);
+    EXPECT_GT(second.stats.cached_prompt_tokens, 0U);
+}
+
+TEST(EngineTest, PrefixCacheIsClearedByCancellation)
+{
+    TinyEngine tiny(6);
+    TempModelFile reference_file;
+    reference_file.write(build_tiny_llama(6));
+    auto reference =
+        Engine::load(reference_file.path(), test_options());
+    const auto config = greedy_config(2);
+    const std::string base = [] {
+        std::string value;
+        for (int i = 0; i < 10; ++i) {
+            if (i != 0) value.push_back(' ');
+            value.push_back('a');
+        }
+        return value;
+    }();
+    const std::string extended = base + " a";
+    const auto expected = reference->generate(extended, config);
+
+    const auto first = tiny.engine->generate(base, config);
+    EXPECT_EQ(first.stats.cached_prompt_tokens, 0U);
+    std::atomic<bool> cancel{true};
+    const auto cancelled =
+        tiny.engine->generate(extended, config, {}, &cancel);
+    EXPECT_TRUE(cancelled.cancelled);
+    EXPECT_EQ(cancelled.stats.generated_tokens, 0U);
+
+    const auto after_cancel = tiny.engine->generate(extended, config);
+    EXPECT_EQ(after_cancel.stats.cached_prompt_tokens, 0U);
+    EXPECT_EQ(after_cancel.token_ids, expected.token_ids);
+}
+
+TEST(EngineTest, PrefixCacheSurvivesSamplingChangeForSameTokens)
+{
+    TinyEngine tiny(6);
+    const std::string base = [] {
+        std::string value;
+        for (int i = 0; i < 10; ++i) {
+            if (i != 0) value.push_back(' ');
+            value.push_back('a');
+        }
+        return value;
+    }();
+    const std::string extended = base + " a";
+    const auto first = tiny.engine->generate(base, greedy_config(2));
+    EXPECT_EQ(first.stats.cached_prompt_tokens, 0U);
+
+    auto sampled = greedy_config(2);
+    sampled.sampling.temperature = 0.7F;
+    sampled.sampling.top_k = 4;
+    sampled.sampling.top_p = 0.9F;
+    sampled.sampling.seed = 7;
+    const auto second = tiny.engine->generate(extended, sampled);
+    EXPECT_GT(second.stats.cached_prompt_tokens, 0U);
+    EXPECT_EQ(second.stats.prefill_tokens,
+              second.stats.prompt_tokens -
+                  second.stats.cached_prompt_tokens);
+}
+
+TEST(EngineTest, NewEngineDoesNotSharePrefixCache)
+{
+    TinyEngine first(6);
+    TinyEngine second(6);
+    const auto config = greedy_config(2);
+    const std::string base = [] {
+        std::string value;
+        for (int i = 0; i < 10; ++i) {
+            if (i != 0) value.push_back(' ');
+            value.push_back('a');
+        }
+        return value;
+    }();
+    const std::string extended = base + " a";
+    const auto warm = first.engine->generate(base, config);
+    EXPECT_EQ(warm.stats.cached_prompt_tokens, 0U);
+    const auto cold = second.engine->generate(extended, config);
+    EXPECT_EQ(cold.stats.cached_prompt_tokens, 0U);
+}
+
 TEST(EngineTest, PagedKvCacheMatchesAndReusesPages)
 {
     TempModelFile file;

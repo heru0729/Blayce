@@ -69,6 +69,13 @@ inspector, custom list/header rendering, and dark/light palettes. See
   quantization summary and structural readiness.
 - A search field filters the installed list by name, architecture, or
   quantization. The status line reports the visible/total count.
+- `Catalog` toggles the same list to the shared verified reference catalog.
+  Columns show name, size, family/quantization, local-possible/reference, and an
+  estimated RAM/VRAM fit. Details include developer, parameters, context,
+  license, source URL, runtime status, Japanese verification status, and local
+  match. `Use in Chat` only selects a locally present match; otherwise it states
+  that the GGUF must be downloaded from the source and imported. No catalog
+  download is started automatically.
 - Selecting a row shows the path, context, layer count, quantization and the
   exact readiness reason from the Runtime.
 - `Import...` copies a GGUF file into the models directory.
@@ -203,10 +210,10 @@ applied.
 - Japanese localization covers the core UI, but detailed runtime output,
   native file dialogs, and some dynamic diagnostic strings remain English.
   Japanese IME acceptance is still manual.
-- A searchable Chat model combo and installed-model list are implemented. The
-  verified reference catalog is available in the CLI (`/catalog`); a dedicated
-  Hub catalog page, one-click catalog downloads, per-message actions, chat
-  bubbles, and multi-agent chat are not implemented yet. See
+- The Models page has a Catalog view over the shared verified reference list,
+  but catalog downloads require the user to obtain the GGUF from the source URL
+  and import it; there is no one-click catalog download. Per-message actions,
+  chat bubbles, and multi-agent chat remain incomplete. See
   `docs/UI_UX_AUDIT.md`.
 - Download manager handles direct URLs only; no online model search/catalog.
 - Pause/resume depends on server Range support; otherwise the download restarts.

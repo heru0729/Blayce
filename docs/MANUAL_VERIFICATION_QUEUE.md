@@ -21,17 +21,17 @@ verification start; report commit follows):
 - Installed Server SHA-256 `8285357F81E8092890B0A8F0EBC46EC73DB36D82DE29057369FA97609A2589AB`.
 - Installed binaries match the development build; Start Menu/registry were
   restored and are preserved by the isolated installer tests.
-- Current source: CTest 237/237, Vulkan runtime 213/213, CPU runtime
+- Current source: CTest 250/250, Vulkan runtime 213/213, CPU runtime
   195 PASS/15 SKIP, Hub core 6 cases (4 passed/2 skipped), Hub UI 9/9, Hub
-  surface 1/1, CLI TUI 13/13, shared 14/14, UIA 54 PASS/1 warning,
+  surface 1/1, CLI TUI 13/13, shared 22/22, UIA 54 PASS/1 warning,
   installer/recovery/isolated-profile PASS.
 - Current ASAN/UBSAN: runtime 213/213 (unchanged runtime source), CLI TUI 13/13,
-  shared 14/14; the TUI UX run (56 checks) and ConPTY run (4 checks) also passed
+  shared 22/22; the TUI UX run (57 checks) and ConPTY run (4 checks) also passed
   with no sanitizer report. This rerun rebuilt the ASAN CLI, shared library, and
   TUI tests; it was not a full clean sanitizer rebuild.
 - Windows Terminal automated smoke: Shift+Enter multiline, Enter send, Ctrl+C
   cancel, Ctrl+D exit. This is not a human visual/IME acceptance.
-- ConPTY UX state machine: `verify-tui-ux.py` PASS (56 checks: `/` panel, Tab /
+- ConPTY UX state machine: `verify-tui-ux.py` PASS (57 checks: `/` panel, Tab /
   Shift+Tab, arrows, Enter, Esc, palette filtering/acceptance, argument
   completion, session delete confirm/cancel, `/lang`, `/catalog`
   search/info/recommend, idle differential redraw, 40x12 no-color). ConPTY
@@ -176,7 +176,7 @@ REQUIRED, COMPLETED, CANCELLED.
   physical resize, Japanese IME candidate windows, Narrator announcements, and
   SSH terminal behavior require real terminal/OS input.
 - **Automatic fallback already done:** `nexus_cli_tui_tests` (13/13) and
-  `nexus_shared_tests` (14/14) cover option/command parsing, session
+  `nexus_shared_tests` (22/22) cover option/command parsing, session
   save/load/corruption including `last-chat`, plain/screen rendering, first-run
   guide, suggestion panels, no-color/small terminals, long conversations,
   Japanese text preservation, language priority/persistence, context formatting,
@@ -189,7 +189,7 @@ REQUIRED, COMPLETED, CANCELLED.
   no-match text, `Ctrl+P` palette filtering/acceptance, model/backend/session/
   settings argument completion, session delete confirmation, `/lang`,
   `/catalog` search/info/recommend, idle differential redraw, and a 40x12
-  no-color layout (56 PASS). `scripts/verify-tui-conpty.py` (optional
+  no-color layout (57 PASS). `scripts/verify-tui-conpty.py` (optional
   `pywinpty`/`pyte`) passes startup, Enter-key command submission, prompt
   streaming/completion, and `/exit` through a Windows Pseudo Console (4/4).
   Phase 1 automated Windows Terminal smoke also passes startup, `/help`,
@@ -217,14 +217,16 @@ REQUIRED, COMPLETED, CANCELLED.
   mouse-wheel scroll and native text selection/copy; `/lang` priority
   (explicit English request while Japanese is preferred); `/catalog`
   search/info/recommend; context compression at 85%/95% with original history
-  retention; nonzero prefix-cache reuse on the second turn; context meter
-  accuracy near 100%; Japanese IME composition; SSH to a remote terminal;
-  check N/A metrics are not fabricated.
+  retention; nonzero prefix-cache reuse on the second turn on CPU and full-GPU
+  Vulkan; hardware recommendation output; context meter accuracy near 100%;
+  Japanese IME composition; SSH to a remote terminal; check N/A metrics are not
+  fabricated.
   In Hub: collapse/expand the sidebar and verify tooltips/icons; switch every
   workspace and watch for white flash or overlap; change UI language and
   restart; select/answer language and confirm the CLI sees it; use the Chat
-  model filter; check the context meter; verify EDIT/scrollbar theming; try
-  Narrator and 100/125/150/200% DPI.
+  model filter; toggle Models Catalog and verify reference/local/fit details;
+  check the context meter; verify EDIT/scrollbar theming; try Narrator and
+  100/125/150/200% DPI.
 
 ### MVQ-11 - Shared language and context consistency
 

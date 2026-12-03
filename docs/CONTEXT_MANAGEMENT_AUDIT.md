@@ -36,6 +36,24 @@ Shared implementation: `shared/include/nexus/shared/context.h`,
 
 Thresholds are configurable through `ContextPolicy`.
 
+### Generation and current-message reserve
+
+`plan_context` accepts an explicit `reserve_tokens` value. Clients pass:
+
+- the configured maximum new tokens, plus
+- the exact token count of the current user message, plus
+- a small template overhead allowance.
+
+The planner subtracts that reserve from the model context and plans history
+against the remainder. This keeps room for the current message and generation
+instead of merely making the old history fit. `plan.budget_tokens` exposes the
+usable budget, and `plan.fits=false` means even the protected system prompt or
+the newest message cannot fit; the client refuses before generation.
+
+The default post-compression target is 80% of the usable budget
+(`ContextPolicy::target_ratio`). It is configurable. This leaves additional
+headroom for the next user turn and sampling/template overhead.
+
 ### Compression rules
 
 - The client's full history is never mutated; only the planned request changes.
@@ -103,7 +121,8 @@ would be required for cross-request compression. This is explicitly P1.
 ## Verification
 
 - `nexus_shared_tests`: threshold actions, compression, constraint retention,
-  no mutation, unknown maximum.
+  no mutation, unknown maximum, reserve/target headroom, protected system prompt,
+  impossible single-message fit, and budgets 256/512/1024/2048/4096.
 - `verify-tui-ux.py`: forced compression shows `Context policy:` and
   `summarized`; nonzero prefix reuse appears in `/stats`.
 - Hub UI test with `NEXUS_TEST_MODEL`: two consecutive turns complete; the

@@ -17,6 +17,7 @@
 #include "nexus/runtime/version.h"
 #include "nexus/runtime/vulkan.h"
 #include "nexus/shared/preferences.h"
+#include "nexus/shared/model_catalog.h"
 #include "nexus/shared/context.h"
 
 #include <windows.h>
@@ -302,6 +303,7 @@ enum ControlId : int {
     id_chat_model_filter = 196,
     id_set_response_language = 197,
     id_models_filter = 198,
+    id_models_catalog = 199,
 };
 
 enum class ButtonKind { secondary, primary, danger, ghost };
@@ -2089,6 +2091,9 @@ private:
         models_folder_ = make_control(
             page, L"BUTTON", tr(L"Open Folder", L"フォルダーを開く"),
             BS_OWNERDRAW, id_models_folder);
+        models_catalog_ = make_control(
+            page, L"BUTTON", tr(L"Catalog", L"カタログ"),
+            BS_OWNERDRAW, id_models_catalog);
 
         models_section_details_ = make_section_label(
             page, tr(L"MODEL DETAILS", L"モデル詳細"), 0, 0, 300);
@@ -2860,8 +2865,9 @@ private:
         MoveWindow(models_delete_, x + 190, actions_y, 82, 30, TRUE);
         MoveWindow(models_use_, x + 280, actions_y, 104, 30, TRUE);
         MoveWindow(models_folder_, x + 392, actions_y, 104, 30, TRUE);
-        MoveWindow(models_status_, x + 506, actions_y + 5,
-                   std::max(80, width - 506), 22, TRUE);
+        MoveWindow(models_catalog_, x + 504, actions_y, 96, 30, TRUE);
+        MoveWindow(models_status_, x + 608, actions_y + 5,
+                   std::max(80, width - 608), 22, TRUE);
 
         const int details_label_y = actions_y + 42;
         MoveWindow(models_section_details_, x, details_label_y, 300, 18, TRUE);
@@ -3190,10 +3196,101 @@ private:
         update_context_meter();
     }
 
+    void update_models_view_controls()
+    {
+        if (models_catalog_ != nullptr) {
+            SetWindowTextW(models_catalog_,
+                           models_catalog_view_
+                               ? tr(L"Installed", L"インストール済み")
+                               : tr(L"Catalog", L"カタログ"));
+        }
+        if (models_import_ != nullptr) {
+            EnableWindow(models_import_, !models_catalog_view_);
+        }
+        if (models_delete_ != nullptr) {
+            EnableWindow(models_delete_, !models_catalog_view_);
+        }
+    }
+
     void populate_models_list()
     {
         const int previous = selected_index(models_list_);
         const std::wstring filter = control_filter_text(models_filter_);
+        if (models_catalog_view_) {
+            const auto& catalog = shared::builtin_catalog();
+            const MemoryInfo memory = query_memory_info();
+            const GpuMemoryBudgetInfo budget = query_gpu_memory_budget();
+            const std::uint64_t vram =
+                budget.available ? budget.local_budget_bytes : 0;
+            SendMessageW(models_list_, WM_SETREDRAW, FALSE, 0);
+            ListView_DeleteAllItems(models_list_);
+            int visible = 0;
+            int select_row = -1;
+            for (std::size_t index = 0; index < catalog.size(); ++index) {
+                const auto& model = catalog[index];
+                if (!shared::catalog_matches_query(model,
+                                                   narrow(filter))) {
+                    continue;
+                }
+                const auto local = std::find_if(
+                    models_.begin(), models_.end(),
+                    [&](const hub::ModelEntry& entry) {
+                        return shared::catalog_matches_local_name(
+                            model, entry.name);
+                    });
+                const std::wstring name = widen(model.name);
+                LVITEMW item{};
+                item.mask = LVIF_TEXT | LVIF_PARAM;
+                item.iItem = visible;
+                item.pszText = const_cast<wchar_t*>(name.c_str());
+                item.lParam = static_cast<LPARAM>(index);
+                const int row = ListView_InsertItem(models_list_, &item);
+                const std::wstring size =
+                    format_bytes(model.file_size_bytes);
+                const std::wstring family = widen(model.family + " " +
+                                                  model.quantization);
+                const std::wstring status =
+                    local != models_.end()
+                        ? tr(L"local possible", L"ローカル候補")
+                        : tr(L"reference", L"参照のみ");
+                ListView_SetItemText(models_list_, row, 1,
+                                     const_cast<wchar_t*>(size.c_str()));
+                ListView_SetItemText(models_list_, row, 2,
+                                     const_cast<wchar_t*>(family.c_str()));
+                ListView_SetItemText(models_list_, row, 3,
+                                     const_cast<wchar_t*>(status.c_str()));
+                const std::wstring fit = widen(std::string(
+                    shared::to_string(shared::estimate_fit(
+                        model, memory.total_physical_bytes, vram))));
+                ListView_SetItemText(models_list_, row, 4,
+                                     const_cast<wchar_t*>(fit.c_str()));
+                if (static_cast<int>(index) == previous) {
+                    select_row = row;
+                }
+                ++visible;
+            }
+            if (select_row < 0 && visible > 0) {
+                select_row = 0;
+            }
+            if (select_row >= 0) {
+                ListView_SetItemState(models_list_, select_row,
+                                      LVIS_SELECTED | LVIS_FOCUSED,
+                                      LVIS_SELECTED | LVIS_FOCUSED);
+            }
+            SendMessageW(models_list_, WM_SETREDRAW, TRUE, 0);
+            InvalidateRect(models_list_, nullptr, TRUE);
+            set_window_text(
+                models_status_,
+                tr(std::to_wstring(visible) + L" of " +
+                       std::to_wstring(catalog.size()) +
+                       L" catalog reference(s); not downloaded",
+                   std::to_wstring(visible) + L" / " +
+                       std::to_wstring(catalog.size()) +
+                       L" 件のカタログ参照（未ダウンロード）"));
+            show_selected_model_details();
+            update_models_view_controls();
+            return;
+        }
         SendMessageW(models_list_, WM_SETREDRAW, FALSE, 0);
         ListView_DeleteAllItems(models_list_);
         int visible = 0;
@@ -3248,6 +3345,7 @@ private:
                    std::to_wstring(models_.size()) + L" 個のモデル: " +
                    settings_.models_directory.wstring()));
         show_selected_model_details();
+        update_models_view_controls();
     }
 
     void refresh_models()
@@ -3669,6 +3767,49 @@ private:
     void show_selected_model_details()
     {
         const int index = selected_index(models_list_);
+        if (models_catalog_view_) {
+            const auto& catalog = shared::builtin_catalog();
+            if (index < 0 ||
+                static_cast<std::size_t>(index) >= catalog.size()) {
+                set_window_text(models_details_,
+                                L"Select a catalog entry to inspect it.");
+                return;
+            }
+            const auto& model = catalog[static_cast<std::size_t>(index)];
+            const MemoryInfo memory = query_memory_info();
+            const GpuMemoryBudgetInfo budget = query_gpu_memory_budget();
+            const std::uint64_t vram =
+                budget.available ? budget.local_budget_bytes : 0;
+            const auto local = std::find_if(
+                models_.begin(), models_.end(),
+                [&](const hub::ModelEntry& entry) {
+                    return shared::catalog_matches_local_name(model,
+                                                              entry.name);
+                });
+            std::wostringstream text;
+            text << L"Name: " << widen(model.name) << L"\r\n"
+                 << L"Developer: " << widen(model.developer) << L"\r\n"
+                 << L"Family: " << widen(model.family) << L"\r\n"
+                 << L"Parameters: " << std::fixed << std::setprecision(2)
+                 << model.parameters_billion << L"B\r\n"
+                 << L"Quantization: " << widen(model.quantization) << L"\r\n"
+                 << L"Size: " << format_bytes(model.file_size_bytes) << L"\r\n"
+                 << L"Context: " << model.context_length << L"\r\n"
+                 << L"License: " << widen(model.license) << L"\r\n"
+                 << L"Source: " << widen(model.source_url) << L"\r\n"
+                 << L"Runtime: " << widen(model.runtime_status) << L"\r\n"
+                 << L"Japanese: " << widen(model.japanese_status) << L"\r\n"
+                 << L"Local: "
+                 << (local != models_.end() ? L"possible match"
+                                            : L"not downloaded")
+                 << L"\r\n"
+                 << L"Fit: "
+                 << widen(std::string(shared::to_string(
+                        shared::estimate_fit(
+                            model, memory.total_physical_bytes, vram))));
+            set_window_text(models_details_, text.str());
+            return;
+        }
         if (index < 0 || static_cast<std::size_t>(index) >= models_.size()) {
             set_window_text(models_details_, L"Select a model to inspect it.");
             return;
@@ -3993,7 +4134,9 @@ private:
             const std::uint32_t context = engine->info().context_length;
             shared::ContextPlan plan =
                 shared::plan_context(system_text, {}, chat_history_,
-                                     context, count_tokens);
+                                     context, count_tokens,
+                                     config.max_new_tokens +
+                                         count_tokens(narrow(prompt)) + 16);
             framed = format(plan, true);
             std::uint32_t exact = exact_tokens(framed);
             if (plan.action != shared::ContextAction::none) {
@@ -5178,6 +5321,33 @@ private:
                 case id_models_refresh:
                     refresh_models();
                     return 0;
+                case id_models_catalog: {
+                    models_catalog_view_ = !models_catalog_view_;
+                    const wchar_t* columns[5] = {
+                        tr(L"Name", L"名前"),
+                        tr(L"Size", L"サイズ"),
+                        models_catalog_view_ ? tr(L"Family", L"ファミリー")
+                                             : tr(L"Architecture",
+                                                  L"アーキテクチャ"),
+                        models_catalog_view_ ? tr(L"Status", L"状態")
+                                             : tr(L"Quantization",
+                                                  L"量子化"),
+                        models_catalog_view_ ? tr(L"Fit", L"適合")
+                                             : tr(L"Ready", L"準備完了")};
+                    for (int column = 0; column < 5; ++column) {
+                        LVCOLUMNW info{};
+                        info.mask = LVCF_TEXT;
+                        info.pszText =
+                            const_cast<wchar_t*>(columns[column]);
+                        ListView_SetColumn(models_list_, column, &info);
+                    }
+                    if (models_catalog_view_) {
+                        populate_models_list();
+                    } else {
+                        refresh_models();
+                    }
+                    return 0;
+                }
                 case id_models_delete: {
                     const int index = selected_index(models_list_);
                     if (index < 0 ||
@@ -5206,11 +5376,41 @@ private:
                 case id_models_use: {
                     const int index = selected_index(models_list_);
                     if (index >= 0) {
+                        int local_index = index;
+                        if (models_catalog_view_) {
+                            const auto& catalog =
+                                shared::builtin_catalog();
+                            if (static_cast<std::size_t>(index) >=
+                                catalog.size()) {
+                                return 0;
+                            }
+                            const auto& model =
+                                catalog[static_cast<std::size_t>(index)];
+                            local_index = -1;
+                            for (std::size_t i = 0; i < models_.size();
+                                 ++i) {
+                                if (shared::catalog_matches_local_name(
+                                        model, models_[i].name)) {
+                                    local_index = static_cast<int>(i);
+                                    break;
+                                }
+                            }
+                            if (local_index < 0) {
+                                set_window_text(
+                                    models_status_,
+                                    tr(L"Catalog reference only. Download "
+                                       L"the GGUF from the source URL, then "
+                                       L"import it.",
+                                       L"カタログ参照のみです。配布元URLから"
+                                       L"GGUFを取得し、インポートしてください。"));
+                                return 0;
+                            }
+                        }
                         if (chat_model_filter_ != nullptr) {
                             SetWindowTextW(chat_model_filter_, L"");
                         }
                         populate_chat_model_combo();
-                        select_combo_model(chat_model_, index);
+                        select_combo_model(chat_model_, local_index);
                         show_tab(tab_chat);
                     }
                     return 0;
@@ -5426,6 +5626,7 @@ private:
     HWND page_subtitle_ = nullptr;
     bool sidebar_collapsed_ = false;
     bool painting_buffered_ = false;
+    bool models_catalog_view_ = false;
     std::array<HWND, kTabCount> nav_{};
     HWND nav_tooltip_ = nullptr;
     std::array<std::wstring, kTabCount> nav_tooltips_{};
@@ -5516,6 +5717,7 @@ private:
     HWND models_header_ = nullptr;
     HWND models_list_ = nullptr;
     HWND models_filter_ = nullptr;
+    HWND models_catalog_ = nullptr;
     HWND models_refresh_ = nullptr;
     HWND models_import_ = nullptr;
     HWND models_delete_ = nullptr;

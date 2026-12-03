@@ -26,6 +26,9 @@ struct ContextPolicy {
     // Fraction of the window reserved for recent verbatim turns and summary.
     double recent_budget = 0.60;
     double summary_budget = 0.20;
+    // Post-compression target as a fraction of the usable budget. The
+    // remainder is headroom for the next user input and sampling overhead.
+    double target_ratio = 0.80;
 };
 
 enum class ContextAction {
@@ -46,9 +49,14 @@ struct ContextPlan {
     std::uint32_t original_tokens = 0;
     std::uint32_t planned_tokens = 0;
     std::uint32_t max_tokens = 0;
+    // max_tokens minus the caller's generation/current-message reserve.
+    std::uint32_t budget_tokens = 0;
     std::size_t removed_messages = 0;
     ContextAction action = ContextAction::none;
     bool used_extractive_summary = false;
+    // False when the protected system prompt or a single message cannot fit
+    // even after compression. The caller must not send the request.
+    bool fits = true;
 };
 
 // A caller-supplied exact tokenizer. The shared library does not guess token
@@ -66,6 +74,7 @@ ContextPlan plan_context(std::string system_prompt,
                          const std::vector<ContextMessage>& history,
                          std::uint32_t max_tokens,
                          const TokenCounter& count_tokens,
+                         std::uint32_t reserve_tokens = 0,
                          const ContextPolicy& policy = {});
 
 // Conservative preflight: true when the full prompt should complete without

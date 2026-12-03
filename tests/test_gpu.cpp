@@ -261,6 +261,56 @@ TEST(TinyLlamaGpuTest, BatchedPrefillMatchesSequentialOnVulkan)
     EXPECT_EQ(actual.text, expected.text);
 }
 
+TEST(TinyLlamaGpuTest, FullGpuPrefixCacheMatchesReference)
+{
+    if (!vulkan_available()) {
+        GTEST_SKIP() << "Vulkan device unavailable";
+        return;
+    }
+    const char* generic = std::getenv("NEXUS_TEST_GPU_MODEL");
+    std::filesystem::path model;
+    if (generic != nullptr && *generic != '\0') {
+        model = generic;
+    } else {
+        const auto dir = tinyllama_dir();
+        if (!dir.empty()) {
+            model = dir / "tinyllama-1.1b-chat-v1.0.F32.gguf";
+        }
+    }
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_GPU_MODEL is not set";
+    }
+
+    EngineOptions options;
+    options.threads = 4;
+    options.context_length = 1024;
+    options.backend = BackendPreference::vulkan;
+    auto engine = Engine::load(model, options);
+    if (engine->info().gpu_layers != engine->info().layer_count) {
+        GTEST_SKIP() << "full GPU placement is not available";
+    }
+    EngineOptions reference_options = options;
+    reference_options.prefix_cache = false;
+    auto reference = Engine::load(model, reference_options);
+
+    const std::string base = [] {
+        std::string value;
+        for (int i = 0; i < 10; ++i) {
+            if (i != 0) value.push_back(' ');
+            value.push_back('a');
+        }
+        return value;
+    }();
+    const std::string extended = base + " a";
+    const auto expected = reference->generate(extended, greedy_twelve());
+    const auto first = engine->generate(base, greedy_twelve());
+    EXPECT_EQ(first.stats.cached_prompt_tokens, 0U);
+    const auto second = engine->generate(extended, greedy_twelve());
+    EXPECT_GT(second.stats.cached_prompt_tokens, 0U);
+    EXPECT_EQ(second.text, expected.text);
+    EXPECT_EQ(second.token_ids, expected.token_ids);
+}
+
 TEST(TinyLlamaGpuTest, PagedKvGrowsAndMatchesFlatOnVulkan)
 {
     if (!vulkan_available()) {

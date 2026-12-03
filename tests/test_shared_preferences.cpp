@@ -1,6 +1,7 @@
 #include "nexus/shared/preferences.h"
 #include "nexus/shared/model_catalog.h"
 #include "nexus/shared/context.h"
+#include "nexus/shared/hardware.h"
 
 #include <gtest/gtest.h>
 
@@ -299,4 +300,210 @@ TEST(SharedContextTest, UnknownMaximumKeepsEverything)
     EXPECT_EQ(plan.action, ContextAction::none);
     EXPECT_EQ(plan.messages.size(), 1U);
     EXPECT_EQ(plan.original_tokens, 0U);
+}
+
+TEST(SharedContextTest, ReservesGenerationAndCurrentMessageBudget)
+{
+    const auto counter = [](std::string_view text) {
+        std::istringstream stream{std::string(text)};
+        std::string word;
+        std::uint32_t count = 0;
+        while (stream >> word) {
+            ++count;
+        }
+        return count;
+    };
+    std::vector<ContextMessage> history;
+    for (int index = 0; index < 40; ++index) {
+        history.push_back({"user", "question with several words " +
+                                       std::to_string(index)});
+        history.push_back({"assistant", "answer with several words " +
+                                            std::to_string(index)});
+    }
+    const auto plan = plan_context("system prompt", {}, history, 256, counter,
+                                   64);
+    EXPECT_EQ(plan.budget_tokens, 192U);
+    EXPECT_TRUE(plan.fits);
+    EXPECT_LE(plan.planned_tokens, 192U);
+    EXPECT_LE(plan.planned_tokens,
+              static_cast<std::uint32_t>(192 * 0.80) + 1);
+    EXPECT_EQ(plan.messages.back().text,
+              history.back().text);
+}
+
+TEST(SharedContextTest, ProtectsSystemPromptAndReportsImpossibleFit)
+{
+    const auto counter = [](std::string_view text) {
+        std::istringstream stream{std::string(text)};
+        std::string word;
+        std::uint32_t count = 0;
+        while (stream >> word) {
+            ++count;
+        }
+        return count;
+    };
+    const std::string system =
+        "important system instruction that must be preserved";
+    std::vector<ContextMessage> history{{"user", "hello"}};
+    const auto plan = plan_context(system, {}, history, 8, counter, 2);
+    EXPECT_FALSE(plan.fits);
+    EXPECT_EQ(plan.action, ContextAction::rebuild);
+    EXPECT_EQ(plan.system_prompt, system);
+    EXPECT_FALSE(plan.used_extractive_summary);
+}
+
+TEST(SharedContextTest, RejectsLastMessageThatAloneExceedsBudget)
+{
+    const auto counter = [](std::string_view text) {
+        std::istringstream stream{std::string(text)};
+        std::string word;
+        std::uint32_t count = 0;
+        while (stream >> word) {
+            ++count;
+        }
+        return count;
+    };
+    std::vector<ContextMessage> history{
+        {"user", "this single message is deliberately far too large for the "
+                 "configured context budget and cannot be compressed away"}};
+    const auto plan = plan_context("", {}, history, 8, counter);
+    EXPECT_FALSE(plan.fits);
+    EXPECT_EQ(plan.messages.size(), 1U);
+    EXPECT_EQ(plan.messages.front().text, history.front().text);
+}
+
+TEST(SharedContextTest, ConfigurableTargetRatioLeavesHeadroom)
+{
+    const auto counter = [](std::string_view text) {
+        std::istringstream stream{std::string(text)};
+        std::string word;
+        std::uint32_t count = 0;
+        while (stream >> word) {
+            ++count;
+        }
+        return count;
+    };
+    std::vector<ContextMessage> history;
+    for (int index = 0; index < 60; ++index) {
+        history.push_back({"assistant",
+                           "reply text with a number " + std::to_string(index)});
+        history.push_back({"user",
+                           "question text with a number " +
+                               std::to_string(index)});
+    }
+    ContextPolicy policy;
+    policy.target_ratio = 0.50;
+    const auto plan =
+        plan_context("system", {}, history, 512, counter, 0, policy);
+    EXPECT_LE(plan.planned_tokens,
+              static_cast<std::uint32_t>(512 * 0.50) + 1);
+    EXPECT_TRUE(plan.fits);
+}
+
+TEST(SharedContextTest, ValidatesBudgetsFrom256To4096)
+{
+    const auto counter = [](std::string_view text) {
+        std::istringstream stream{std::string(text)};
+        std::string word;
+        std::uint32_t count = 0;
+        while (stream >> word) {
+            ++count;
+        }
+        return count;
+    };
+    for (const std::uint32_t budget :
+         {256U, 512U, 1024U, 2048U, 4096U}) {
+        std::vector<ContextMessage> history;
+        std::uint32_t estimated = 0;
+        int index = 0;
+        while (estimated < budget * 3) {
+            ContextMessage user{
+                "user",
+                "important constraint must remain visible " +
+                    std::to_string(index)};
+            ContextMessage assistant{
+                "assistant",
+                "decision and next step with several words " +
+                    std::to_string(index)};
+            estimated += counter(user.text) + 4;
+            estimated += counter(assistant.text) + 4;
+            history.push_back(std::move(user));
+            history.push_back(std::move(assistant));
+            ++index;
+        }
+        const auto plan = plan_context(
+            "system instruction", {}, history, budget, counter, budget / 8);
+        EXPECT_TRUE(plan.fits) << "budget=" << budget;
+        EXPECT_LE(plan.planned_tokens, budget - budget / 8)
+            << "budget=" << budget;
+        EXPECT_NE(plan.action, ContextAction::none) << "budget=" << budget;
+        EXPECT_GT(plan.removed_messages, 0U) << "budget=" << budget;
+        EXPECT_FALSE(plan.summary.empty()) << "budget=" << budget;
+        EXPECT_EQ(plan.messages.back().text, history.back().text)
+            << "budget=" << budget;
+    }
+}
+
+TEST(SharedHardwareTest, AutoPlanPreservesMemoryAndPrefersVulkan)
+{
+    HardwareProfile hardware;
+    hardware.logical_cores = 8;
+    hardware.ram_bytes = 32ULL * 1024 * 1024 * 1024;
+    hardware.vram_bytes = 8ULL * 1024 * 1024 * 1024;
+    ModelFootprint model;
+    model.weights_bytes = 4ULL * 1024 * 1024 * 1024;
+    model.kv_bytes_per_token = 256ULL * 1024;
+    model.context_length = 32768;
+    model.layer_count = 32;
+
+    const auto plan = plan_hardware(hardware, model);
+    EXPECT_EQ(plan.threads, 7U);
+    EXPECT_FALSE(plan.threads_manual);
+    EXPECT_EQ(plan.backend, "vulkan");
+    EXPECT_GT(plan.gpu_layers, 0U);
+    EXPECT_LE(plan.gpu_layers, model.layer_count);
+    EXPECT_LE(plan.context_length, model.context_length);
+    EXPECT_TRUE(plan.fits);
+    EXPECT_GT(plan.estimated_ram_bytes, 0U);
+    EXPECT_GT(plan.estimated_vram_bytes, 0U);
+}
+
+TEST(SharedHardwareTest, ManualValuesAreNeverReplaced)
+{
+    HardwareProfile hardware;
+    hardware.logical_cores = 16;
+    hardware.ram_bytes = 64ULL * 1024 * 1024 * 1024;
+    hardware.vram_bytes = 0;
+    ModelFootprint model;
+    model.weights_bytes = 2ULL * 1024 * 1024 * 1024;
+    model.kv_bytes_per_token = 1024;
+    model.context_length = 8192;
+    model.layer_count = 24;
+
+    const auto plan = plan_hardware(hardware, model, 3, 4096, "cpu", 0);
+    EXPECT_EQ(plan.threads, 3U);
+    EXPECT_TRUE(plan.threads_manual);
+    EXPECT_EQ(plan.context_length, 4096U);
+    EXPECT_TRUE(plan.context_manual);
+    EXPECT_EQ(plan.backend, "cpu");
+    EXPECT_TRUE(plan.backend_manual);
+    EXPECT_EQ(plan.gpu_layers, 0U);
+}
+
+TEST(SharedHardwareTest, ReportsWhenTheModelCannotFit)
+{
+    HardwareProfile hardware;
+    hardware.logical_cores = 4;
+    hardware.ram_bytes = 2ULL * 1024 * 1024 * 1024;
+    hardware.vram_bytes = 0;
+    ModelFootprint model;
+    model.weights_bytes = 8ULL * 1024 * 1024 * 1024;
+    model.kv_bytes_per_token = 1024;
+    model.context_length = 4096;
+    model.layer_count = 32;
+
+    const auto plan = plan_hardware(hardware, model);
+    EXPECT_FALSE(plan.fits);
+    EXPECT_EQ(plan.backend, "cpu");
+    EXPECT_FALSE(plan.notes.empty());
 }

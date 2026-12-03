@@ -182,11 +182,15 @@ compressed. The summary is labelled as extractive. If the current message plus
 `--max-tokens` alone exceeds the context, the TUI refuses before generation and
 restores the input so it can be shortened.
 
-The Runtime reuses an identical CPU prompt prefix from the previous generation.
+The Runtime reuses an identical prompt prefix from the previous generation on CPU and full-GPU Vulkan. Hybrid placement falls back to a full prefill.
 `/stats` reports `Prefix cache: reused N / prefill M`, and the status bar shows
-`Cache: N%`. Prefix reuse is currently CPU-only and is cleared on cancellation,
-model change, or explicit `Engine::clear_prefix_cache()`. Use
-`--no-prefix-cache` for a control run.
+`Cache: N%`. Prefix reuse is cleared on cancellation, model change, or explicit
+`Engine::clear_prefix_cache()`. Use `--no-prefix-cache` for a control run.
+
+`/hardware` shows measured CPU/RAM/GPU data and, when a model is loaded, an
+advisory `Recommendation (estimated)` for threads/backend/context/GPU layers.
+Manual `/settings` and `/backend` values are preserved; the plan is not applied
+automatically.
 
 ## Sessions and Hub interoperability
 
@@ -281,12 +285,12 @@ the manual items above.
 
 ## Current development verification (2026-12-04)
 
-- CTest: 237/237 passed.
-- `nexus_shared_tests`: 14/14; `nexus_cli_tui_tests`: 13/13.
-- `scripts/verify-tui-ux.py`: 56/56 checks passed on Windows Terminal ConPTY.
+- CTest: 250/250 passed.
+- `nexus_shared_tests`: 22/22; `nexus_cli_tui_tests`: 13/13.
+- `scripts/verify-tui-ux.py`: 57/57 checks passed on Windows Terminal ConPTY.
 - `scripts/verify-tui-conpty.py`: 4/4 passed, including streaming completion.
-- ASAN/UBSAN (`build-asan-clang64-full`): shared 14/14, TUI 13/13,
-  UX 56/56, and ConPTY 4/4 passed with no sanitizer report.
+- ASAN/UBSAN (`build-asan-clang64-full`): shared 22/22, TUI 13/13,
+  UX 57/57, and ConPTY 4/4 passed with no sanitizer report.
 - `scripts/verify-cli-tui.ps1`: PASS, including plain mode, sessions, Japanese
   input, cancellation, JSON, and legacy no-argument behavior.
 - Hub: `HubUiTest` 9/9 and `HubSurfaceTest` 1/1.

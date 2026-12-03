@@ -342,6 +342,10 @@ def main() -> int:
                                session.wait("Estimated fits", 5) or
                                session.wait("No catalog entry fits", 5),
                                session)
+            session.write("/hardware\r")
+            failures += expect("hardware recommendation is labelled estimated",
+                               session.wait("Recommendation (estimated)", 5),
+                               session)
             session.write("/lang auto\r")
             failures += expect("lang restores auto",
                                session.wait("Preferred answer language: Auto",

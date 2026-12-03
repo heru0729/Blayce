@@ -39,7 +39,7 @@ Baseline: `55c6861cfcda8f6c708fdd89ac6bb176891f824f`
 | REST management API | Native API | REST v0 load/unload/download/status | No load/unload REST endpoints | LM Studio docs index; NEXUS source |
 | Context usage meter | API stats | Rich stats | Exact used/max/percent in CLI/TUI/Hub | NEXUS shared formatter + tests |
 | Automatic context compression | Product-specific, not audited | Product-specific, not audited | Extractive compression policy in TUI/Hub | NEXUS source + tests |
-| KV prefix reuse | Runtime-dependent, not audited | Runtime-dependent, not audited | CPU identical-prefix reuse with stats | NEXUS Engine test + measured TTFT |
+| KV prefix reuse | Runtime-dependent, not audited | Runtime-dependent, not audited | CPU + full-GPU identical-prefix reuse with stats | NEXUS Engine/GPU tests + measured TTFT |
 | KV quantization | Runtime-dependent | Runtime-dependent | No | NEXUS source |
 | Speculative decoding | Runtime-dependent | Runtime-dependent | No | NEXUS source |
 | Model architectures | Broad | Broad | llama inference; qwen2/gemma2/phi3 metadata only | NEXUS architecture registry |
@@ -65,12 +65,12 @@ Baseline: `55c6861cfcda8f6c708fdd89ac6bb176891f824f`
 1. Model architecture coverage is narrow (llama-family inference; qwen2, gemma2,
    phi3 are inspectable only).
 2. No embeddings, tool calling, structured outputs, MCP, or SDK.
-3. No model catalog page or one-click catalog download in Hub.
+3. Hub has a catalog view, but no one-click catalog download; downloads require the source URL and import.
 4. No KV quantization or speculative decoding.
 5. No REST model-management endpoints (load/unload/download status).
 6. Context compression is extractive, not model-generated, and is not applied
    in the API Server request path.
-7. GPU prefix-cache reuse is not implemented; CPU only.
+7. GPU prefix reuse is implemented for full-GPU placement; hybrid placement still falls back to full prefill.
 
 ## Priority conclusion
 

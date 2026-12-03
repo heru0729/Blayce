@@ -18,7 +18,7 @@ does not mean real-terminal, real-IME, or competitor-equivalent acceptance.
 | Paged KV cache | A | KV tests, page reuse stats |
 | Prefill batching | A | Prefill tests |
 | CPU prompt-prefix reuse | A | `EngineTest.ReusesCpuPromptPrefixWithoutChangingOutput` |
-| GPU prompt-prefix reuse | D | CPU only; GPU resets KV |
+| GPU prompt-prefix reuse | A | Full-GPU paged KV rewind; hybrid falls back |
 | KV quantization (F16/Q8/Q4) | D | Not implemented |
 | Speculative decoding | D | Not implemented |
 | Warmup API | C | Implicit first-run cost; no explicit warmup/API |
@@ -55,8 +55,8 @@ does not mean real-terminal, real-IME, or competitor-equivalent acceptance.
 | Direct-URL download/resume/checksum | B | Implemented; server Range support varies |
 | Verified reference catalog | A | 7 entries, shared tests |
 | Catalog search/filter | A | CLI `/catalog`; Hub local-model filter only |
-| Hub catalog page / one-click catalog download | D | Not implemented |
-| Hardware fit estimate | A (estimated) | Shared fit function; labelled estimated |
+| Hub catalog view | A | Catalog toggle on Models; no one-click download |
+| Hardware fit estimate / auto plan | A (estimated) | Shared catalog fit + `plan_hardware`; advisory |
 | Model runtime support levels | A | Per-architecture status, catalog text |
 | Favorites/search history | D | Not implemented |
 | Model management REST endpoints | D | Only list/generate endpoints |

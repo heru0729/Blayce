@@ -13,8 +13,8 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 | qwen2/gemma2/phi3 inference | D | Metadata only |
 | Batched prefill | A | CPU/Vulkan paths |
 | Paged KV | A | CPU/Vulkan |
-| CPU prefix reuse | A | New; exact output equality test |
-| GPU prefix reuse | D | Needs KV rewind |
+| CPU prefix reuse | A | Exact output equality, token cap, cancellation test |
+| GPU prefix reuse | A | Full-GPU paged KV rewind; hybrid fallback |
 | KV quantization | D | - |
 | Speculative decoding | D | - |
 | Warmup API | C | First-run cost only |
@@ -28,11 +28,11 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 | Item | State | Notes |
 |---|---|---|
 | Answer language | A | `preferences.ini` |
-| Context plan/thresholds | A | Extractive compression |
+| Context plan/thresholds | A | Reserve-aware, target ratio, extractive |
 | Context metrics | A | Used/max/percent/near-limit |
 | Model catalog metadata | A | 7 verified references |
-| Catalog Hub UI | D | CLI only |
-| Hardware fit estimate | A/B | Estimated, not a guarantee |
+| Catalog Hub UI | A | Models page Catalog toggle; no one-click DL |
+| Hardware auto plan | A/B | Shared `plan_hardware`; advisory/estimated |
 
 ## Clients
 
@@ -56,10 +56,10 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 
 ## Verification snapshot
 
-- CTest: 237/237.
-- Shared tests: 14 (preferences/catalog/context).
+- CTest: 250/250.
+- Shared tests: 22 (preferences/catalog/context/hardware).
 - TUI tests: 13.
-- TUI ConPTY UX: 56/56 checks.
+- TUI ConPTY UX: 57/57 checks.
 - Hub: 9 UI + 1 surface; model-dependent two-turn test passed manually with
   `NEXUS_TEST_MODEL`.
 - ASAN/UBSAN: changed targets only.

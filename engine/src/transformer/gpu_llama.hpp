@@ -79,6 +79,11 @@ public:
     // reuse. No-op in flat KV mode.
     void reset_kv_cache() noexcept;
 
+    // Rewinds the sequence to `length` positions. In paged mode, logical pages
+    // beyond the requested length are returned to the free list. In flat mode
+    // no page table exists; the caller simply prefills from the new position.
+    bool rewind_kv_cache(std::uint32_t length, std::string& error);
+
     // Compacts paged GPU KV storage to the pages used by the last sequence,
     // releasing unused driver allocations. No-op in flat mode.
     bool trim_kv_cache(std::string& error);

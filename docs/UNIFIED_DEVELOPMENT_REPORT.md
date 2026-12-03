@@ -285,3 +285,93 @@ speculative-decoding measurement was made.
 - Hub catalog page and approval-gated catalog download.
 - qwen2/gemma2/phi3 inference.
 - Full clean sanitizer rebuild, Linux rerun, installer PATH E2E, soak.
+
+## 15. Context reliability / GPU prefix / Hub catalog (2026-12-04)
+
+Baseline: `0273cd5c28d17bfa2c0c6f73f75780205f0164ee`.
+Implementation commit for this slice is the commit that adds this section.
+
+### Context reliability
+
+- `plan_context` now accepts `reserve_tokens` for the current user message plus
+  generation headroom. Clients pass `max_new_tokens + current prompt tokens +
+  template allowance`.
+- Added `budget_tokens`, `fits`, and configurable `target_ratio` (default 0.80).
+- The protected system prompt is never rewritten. If it alone cannot fit, the
+  plan reports `fits=false` and the client refuses before generation.
+- Compression failures never mutate the original history; only the request is
+  planned. The newest message is never removed by the planner; if it alone is
+  too large, the client asks the user to shorten it.
+- Tests cover 256/512/1024/2048/4096 budgets, reserve headroom, target ratio,
+  protected system prompt, impossible single-message fit, and no mutation.
+
+Measured context 512, 5 long turns: 1,248 -> 311 tokens, 7 turns summarized,
+~16 ms, final 313/512 (61%). Context 320 with a 293-token current message
+correctly dropped history and finished at 295/320 (92%), demonstrating the
+reserve instead of packing to 100%.
+
+### Prefix cache reliability
+
+- `prefix_cache_max_tokens` bounds retained prefix (0 = context).
+- Tests: exact output equality, token cap, cancellation clears cache, sampling
+  change does not invalidate KV, new Engine does not share cache.
+- CLI/Hub are separate processes; caches are process-local by design and are not
+  shared across model files, tokenizers, templates, or engines.
+- Full-GPU Vulkan now has `GpuLlama::rewind_kv_cache`; logical pages beyond the
+  prefix are returned to the free list. Hybrid placement falls back to full
+  prefill.
+
+Measured full AMD RX 9060 XT Vulkan, tiny model, context 1024, 3 turns:
+- reuse: 506 cached / 254 prefilled (66%), TTFT 33.5 ms
+- no reuse: 0 / 760, TTFT 54.7 ms
+Outputs matched a reference engine with cache disabled.
+
+### Hub Model Hub
+
+- Models page gained a `Catalog` toggle using the shared verified catalog.
+- Shows name/size/family/quantization/local-possible/reference/fit.
+- Details show developer, parameters, context, license, source URL, runtime
+  status, Japanese verification status, local state, and estimated fit.
+- `Use in Chat` selects a locally matching file; otherwise it tells the user to
+  download from the source and import. No automatic download.
+
+### Hardware planner
+
+- Added shared `plan_hardware`: auto threads/backend/context/GPU layers, memory
+  estimates, manual-value preservation, and fit/warning notes.
+- `/hardware` shows an advisory `Recommendation (estimated)`.
+- Manual settings are not changed automatically.
+
+### Developer platform design
+
+Added `docs/DEVELOPER_PLATFORM.md` covering embeddings, tool calling,
+structured outputs, stateful sessions, SDK, MCP, and agent dependencies. These
+features are design-only and explicitly not implemented.
+
+### Developer platform design
+
+Added `docs/DEVELOPER_PLATFORM.md` covering embeddings, tool calling,
+structured outputs, stateful sessions, SDK, MCP, and agent dependencies. These
+features are design-only and explicitly not implemented.
+
+### Verification
+
+- CTest: **250/250**.
+- Shared: **22/22**; TUI: **13/13**.
+- `verify-tui-ux.py`: **57/57**; ConPTY: **4/4**.
+- Hub: `HubUiTest` 9/9, `HubSurfaceTest` 1/1 (includes Catalog toggle), and the
+  model-dependent two-turn test.
+- GPU prefix test: passed on AMD Radeon RX 9060 XT.
+- ASAN/UBSAN: shared 22/22, TUI 13/13, UX 57/57, ConPTY 4/4, no report.
+- Mistral-7B: **not present**, not measured. No Mistral claim is made.
+
+### Remaining
+
+- Mistral-7B real measurement.
+- KV quantization and speculative decoding.
+- GPU prefix reuse for hybrid placement.
+- One-click catalog download (must remain explicit/approval-gated).
+- Embeddings/tools/structured/stateful/SDK/MCP/agents.
+- qwen2/gemma2/phi3 inference.
+- Full clean sanitizer, Linux rerun, installer PATH E2E, soak, manual IME/DPI/
+  Narrator/legacy Console.

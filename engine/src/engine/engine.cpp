@@ -248,6 +248,7 @@ struct Engine::Impl {
     std::uint32_t prefill_batch_size = 0;
     bool gpu_kv_trim_after_generation = true;
     bool prefix_cache = true;
+    std::uint32_t prefix_cache_max_tokens = 0;
     std::vector<std::int32_t> reusable_tokens;
     EngineInfo info;
     bool add_bos = true;
@@ -375,6 +376,7 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
     impl.gpu_kv_trim_after_generation =
         options.gpu_kv_trim_after_generation;
     impl.prefix_cache = options.prefix_cache;
+    impl.prefix_cache_max_tokens = options.prefix_cache_max_tokens;
     if (options.prefill_batch_size != 0) {
         impl.prefill_batch_size =
             std::min(options.prefill_batch_size, context);
@@ -767,11 +769,16 @@ GenerationResult Engine::generate(std::string_view prompt,
     }
 
     bool gpu_active = false;
+    bool full_gpu = false;
 #if defined(NEXUS_HAS_VULKAN)
-    gpu_active = impl_->gpu != nullptr && impl_->gpu_layers != 0;
+    if (impl_->gpu != nullptr) {
+        gpu_active = impl_->gpu_layers != 0;
+        full_gpu = impl_->gpu_has_head &&
+                   impl_->gpu_layers == impl_->model->config().layer_count;
+    }
 #endif
     std::uint32_t cached_prefix = 0;
-    if (impl_->prefix_cache && !gpu_active &&
+    if (impl_->prefix_cache && (!gpu_active || full_gpu) &&
         !impl_->reusable_tokens.empty()) {
         const std::size_t limit =
             std::min(prompt_tokens.size(), impl_->reusable_tokens.size());
@@ -797,6 +804,18 @@ GenerationResult Engine::generate(std::string_view prompt,
 #endif
     } else {
         impl_->cache->set_length(cached_prefix);
+#if defined(NEXUS_HAS_VULKAN)
+        if (full_gpu) {
+            std::string rewind_error;
+            if (!impl_->gpu->rewind_kv_cache(cached_prefix, rewind_error)) {
+                log_warn("GPU KV rewind failed, using full prefill: " +
+                         rewind_error);
+                cached_prefix = 0;
+                impl_->cache->reset();
+                impl_->gpu->reset_kv_cache();
+            }
+        }
+#endif
     }
     const auto prefill_start = Clock::now();
     const Tensor* logits = nullptr;
@@ -805,16 +824,16 @@ GenerationResult Engine::generate(std::string_view prompt,
         return cancel != nullptr && cancel->load();
     };
 #if defined(NEXUS_HAS_VULKAN)
-    if (!prefill_cancelled && cached_prefix == 0 && impl_->gpu &&
-        impl_->gpu_has_head &&
-        impl_->gpu_layers == impl_->model->config().layer_count &&
-        impl_->prefill_batch_size > 1 && prompt_tokens.size() > 1) {
+    if (!prefill_cancelled && full_gpu &&
+        impl_->prefill_batch_size > 1 &&
+        prompt_tokens.size() > cached_prefix) {
         const auto& model_config = impl_->model->config();
         const std::size_t hidden = model_config.embedding_length;
         const std::size_t batch_limit = std::min<std::size_t>(
-            impl_->prefill_batch_size, prompt_tokens.size());
+            impl_->prefill_batch_size,
+            prompt_tokens.size() - cached_prefix);
         impl_->gpu_prefill_hidden.resize(batch_limit * hidden);
-        std::size_t offset = 0;
+        std::size_t offset = cached_prefix;
         while (offset < prompt_tokens.size()) {
             if (cancel_requested()) {
                 prefill_cancelled = true;
@@ -1037,10 +1056,16 @@ GenerationResult Engine::generate(std::string_view prompt,
     }
     result.cancelled = result.cancelled ||
                        result.finish_reason == FinishReason::cancelled;
-    if (impl_->prefix_cache && !gpu_active && !result.cancelled &&
-        generated > 0) {
+    if (impl_->prefix_cache && (!gpu_active || full_gpu) &&
+        !result.cancelled && generated > 0) {
+        std::size_t limit = impl_->cache->capacity();
+        if (impl_->prefix_cache_max_tokens != 0) {
+            limit = std::min<std::size_t>(
+                limit, impl_->prefix_cache_max_tokens);
+        }
         const std::size_t reusable = std::min<std::size_t>(
-            history.size(), impl_->cache->length());
+            std::min<std::size_t>(history.size(), impl_->cache->length()),
+            limit);
         impl_->reusable_tokens.assign(history.begin(),
                                       history.begin() +
                                           static_cast<std::ptrdiff_t>(

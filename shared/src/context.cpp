@@ -172,6 +172,10 @@ ContextPolicy sanitize(ContextPolicy policy)
     }
     policy.recent_budget = clamp(policy.recent_budget, 0.60);
     policy.summary_budget = clamp(policy.summary_budget, 0.20);
+    policy.target_ratio = clamp(policy.target_ratio, 0.80);
+    if (policy.target_ratio < 0.10) {
+        policy.target_ratio = 0.10;
+    }
     return policy;
 }
 
@@ -206,6 +210,7 @@ ContextPlan plan_context(std::string system_prompt,
                          const std::vector<ContextMessage>& history,
                          std::uint32_t max_tokens,
                          const TokenCounter& count_tokens,
+                         std::uint32_t reserve_tokens,
                          const ContextPolicy& policy_in)
 {
     ContextPlan plan;
@@ -220,27 +225,36 @@ ContextPlan plan_context(std::string system_prompt,
     }
 
     const ContextPolicy policy = sanitize(policy_in);
+    const std::uint32_t budget =
+        reserve_tokens < max_tokens ? max_tokens - reserve_tokens : 0;
+    plan.budget_tokens = budget;
     plan.original_tokens =
         joined_tokens(plan.system_prompt, plan.existing_summary, history,
                       count_tokens);
     plan.planned_tokens = plan.original_tokens;
+    if (budget == 0) {
+        plan.fits = false;
+        return plan;
+    }
     const double ratio =
-        static_cast<double>(plan.original_tokens) / max_tokens;
+        static_cast<double>(plan.original_tokens) / budget;
     if (ratio < policy.warning) {
+        plan.fits = plan.original_tokens <= budget;
         return plan;
     }
     if (ratio < policy.prepare) {
         plan.action = ContextAction::warning;
+        plan.fits = plan.original_tokens <= budget;
         return plan;
     }
-    if (ratio < policy.compress && plan.original_tokens <= max_tokens) {
+    if (ratio < policy.compress && plan.original_tokens <= budget) {
         plan.action = ContextAction::prepare;
         return plan;
     }
 
     // Keep a contiguous newest window, then summarize the removed prefix.
     const std::uint32_t recent_limit = std::max<std::uint32_t>(
-        1, static_cast<std::uint32_t>(max_tokens * policy.recent_budget));
+        1, static_cast<std::uint32_t>(budget * policy.recent_budget));
     std::size_t keep_from = history.size();
     std::uint32_t recent_tokens = 0;
     if (!history.empty()) {
@@ -266,7 +280,7 @@ ContextPlan plan_context(std::string system_prompt,
     plan.removed_messages = removed.size();
 
     const std::uint32_t summary_budget = std::max<std::uint32_t>(
-        32, static_cast<std::uint32_t>(max_tokens * policy.summary_budget));
+        32, static_cast<std::uint32_t>(budget * policy.summary_budget));
     plan.summary = build_summary(plan.existing_summary, removed,
                                  summary_budget, count_tokens);
     plan.used_extractive_summary = !plan.summary.empty();
@@ -274,19 +288,40 @@ ContextPlan plan_context(std::string system_prompt,
     plan.planned_tokens =
         joined_tokens(plan.system_prompt, plan.summary, plan.messages,
                       count_tokens);
-    if (plan.planned_tokens > max_tokens) {
-        // Shrink the summary first, then drop older verbatim turns while always
-        // keeping the newest message.
+    const std::uint32_t target = std::max<std::uint32_t>(
+        1, static_cast<std::uint32_t>(budget * policy.target_ratio));
+    const auto trim_to = [&](std::uint32_t limit) {
+        if (plan.planned_tokens <= limit) {
+            return;
+        }
         const std::uint32_t reserved =
             joined_tokens(plan.system_prompt, {}, plan.messages, count_tokens);
         const std::uint32_t available =
-            reserved < max_tokens ? max_tokens - reserved : 0;
+            reserved < limit ? limit - reserved : 0;
         plan.summary =
             truncate_to_tokens(std::move(plan.summary), available, count_tokens);
         plan.planned_tokens =
             joined_tokens(plan.system_prompt, plan.summary, plan.messages,
                           count_tokens);
-        while (plan.planned_tokens > max_tokens && plan.messages.size() > 1) {
+        while (plan.planned_tokens > limit && plan.messages.size() > 1) {
+            plan.messages.erase(plan.messages.begin());
+            ++plan.removed_messages;
+            plan.planned_tokens =
+                joined_tokens(plan.system_prompt, plan.summary, plan.messages,
+                              count_tokens);
+        }
+    };
+    // First reach the configurable post-compression target, then enforce the
+    // hard budget. The newest message is never removed here; if it alone does
+    // not fit, the plan reports fits=false and the caller refuses.
+    trim_to(target);
+    if (plan.planned_tokens > budget) {
+        plan.summary.clear();
+        plan.used_extractive_summary = false;
+        plan.planned_tokens =
+            joined_tokens(plan.system_prompt, plan.summary, plan.messages,
+                          count_tokens);
+        while (plan.planned_tokens > budget && plan.messages.size() > 1) {
             plan.messages.erase(plan.messages.begin());
             ++plan.removed_messages;
             plan.planned_tokens =
@@ -294,7 +329,8 @@ ContextPlan plan_context(std::string system_prompt,
                               count_tokens);
         }
     }
-    if (ratio >= policy.rebuild || plan.planned_tokens > plan.original_tokens) {
+    plan.fits = plan.planned_tokens <= budget;
+    if (ratio >= policy.rebuild || !plan.fits) {
         plan.action = ContextAction::rebuild;
     } else {
         plan.action = ContextAction::compress;
