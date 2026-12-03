@@ -1,5 +1,27 @@
 # Changelog
 
+## Phase 1 installed-build verification (development branch)
+
+### Fixed
+- TUI full-screen input no longer enables `ENABLE_VIRTUAL_TERMINAL_INPUT`;
+  Windows Terminal now delivers Shift+Enter and Ctrl modifiers correctly.
+  ConPTY verification still passes.
+- Hub icon resource `IDI_ICON1` is now numeric ID 1, so `LoadImageW` and
+  `WM_SETICON` install the multi-size big/small icons.
+- Installer verification scripts back up and restore the real Start Menu,
+  Desktop shortcut, and NEXUS registry keys; temporary installs can no longer
+  remove the user's actual shortcuts/registration.
+- Hub UI test timeout raised to 90 seconds for loaded verification hosts.
+
+### Verification
+- Installed Hub/CLI/server hashes match the development build.
+- Windows Terminal automated smoke covers Shift+Enter, Enter, Ctrl+C, Ctrl+D.
+- Hub core 5/5, Hub UI 9/9, CTest 220/220, CPU runtime 195 PASS/15 SKIP,
+  Vulkan runtime 213/213.
+- ASAN/UBSAN: runtime 213/213, Hub core 5/5, Hub UI 9/9, CLI TUI 8/8.
+- Local installer and installer recovery/isolated-profile verification pass.
+- Manual visual/IME/DPI/Narrator checks remain NEEDS MANUAL.
+
 ## Hub UX and installation correction (development branch)
 
 ### Fixed

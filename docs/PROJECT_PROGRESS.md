@@ -38,16 +38,14 @@ New components:
 - `path_from_utf8` / `path_to_utf8` for Windows Unicode paths.
 - Linux CPU build and Clang/libFuzzer harnesses (`fuzz/`).
 
-Actual gtest counts on this branch:
-- Windows Vulkan runtime, all fixtures: 212 passed, 0 skipped (212 total;
-  separate GGUF fuzz smoke 1/1).
-- Windows Vulkan runtime, no model fixture: 179 passed, 33 skipped.
-- Windows CPU-only runtime: 194 passed, 15 skipped (209 total).
-- Linux CPU: 164 passed, 26 skipped (190 total).
+Phase 1 counts on this branch:
+- Windows Vulkan runtime, all fixtures: 213 passed, 0 skipped.
+- Windows Vulkan runtime, no model fixture: NOT RUN in Phase 1.
+- Windows CPU-only runtime: 195 passed, 15 skipped (210 total).
+- Linux CPU: 164 passed, 26 skipped (190 total; not rebuilt in Phase 1).
 - Hub core: 5/5; Hub UI automation: 9/9 (two invoke real model fixtures;
-  includes Japanese core-label coverage).
-- Windows Clang64 ASAN/UBSAN: 213/213 including fuzz, Hub core 5/5, Hub UI
-  8/8 at that run (current development 9/9), CLI TUI 8/8.
+  includes Japanese labels, icon handles, and unload).
+- Windows Clang64 ASAN/UBSAN: 213/213, Hub core 5/5, Hub UI 9/9, CLI TUI 8/8.
 - Host-only virtual LAN/TLS: 27/27 checks.
 - Isolated-profile installer E2E: 25/25; installer recovery: 13/13.
 - 30-minute API stress: 14,144 health + 354 generations, 0 errors, RSS 11.5–11.8 MiB.

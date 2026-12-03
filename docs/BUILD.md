@@ -262,8 +262,8 @@ $env:UBSAN_OPTIONS = "halt_on_error=1:print_stacktrace=1"
 .\build-asan\hub\nexus_hub_ui_tests.exe --gtest_brief=1
 ```
 
-Verified result: 212/212 runtime tests including Vulkan, Hub core 5/5, Hub UI
-8/8, plus the separate GGUF fuzz smoke 1/1 (213 total); no ASAN/UBSAN report. Windows LeakSanitizer is
+Verified Phase 1 result: 213/213 runtime tests including Vulkan, Hub core 5/5,
+Hub UI 9/9, CLI TUI 8/8; no ASAN/UBSAN report. Windows LeakSanitizer is
 unsupported, so Linux ASAN/Valgrind remain the leak-detection evidence. This is
 the LLVM MinGW-w64 Clang64 ABI, not MSVC/clang-cl; an MSVC-ABI run is still a
 separate gap.

@@ -39,10 +39,10 @@ release. No `v1.0.0` tag is created.
 
 | Build | Passed | Skipped |
 |---|---:|---:|
-| Windows Vulkan runtime, all fixtures | 212 | 0 |
-| Windows Vulkan runtime, no model fixture | 179 | 33 |
-| Windows CPU-only runtime | 194 | 15 |
-| Windows Clang64 ASAN/UBSAN runtime | 212 | 0 |
+| Windows Vulkan runtime, all fixtures | 213 | 0 |
+| Windows Vulkan runtime, no model fixture | NOT RUN | - |
+| Windows CPU-only runtime | 195 | 15 |
+| Windows Clang64 ASAN/UBSAN runtime | 213 | 0 |
 | Linux CPU (GCC, no Windows server tests) | 164 | 26 |
 | Hub core tests (TinyLlama env) | 5 | 0 |
 | Hub UI automation (TinyLlama env) | 8 | 0 |
@@ -94,7 +94,7 @@ external user-data retention, uninstall, reinstall, and second uninstall.
 | libFuzzer JSON, 60 s | 3,348,308 executions, no crash |
 | libFuzzer GGUF, 60 s | 449,046 executions, no crash |
 | Cppcheck static analysis | No critical findings; minor style/performance suggestions |
-| Windows ASAN+UBSAN (Clang64) | **PASS** — 212 runtime tests including Vulkan, Hub core 5/5, Hub UI 8/8 at that run (current development 9/9), CLI TUI 8/8, plus separate fuzz smoke 1/1 (213 runtime total); LeakSanitizer unsupported on Windows |
+| Windows ASAN+UBSAN (Clang64) | **PASS** — Phase 1 current run: 213 runtime tests including Vulkan, Hub core 5/5, Hub UI 9/9, CLI TUI 8/8; no sanitizer report. Windows LeakSanitizer unsupported |
 | MSVC-ABI ASAN/UBSAN | **BLOCKED** — no MSVC CRT/SDK or MSVC sanitizer runtime |
 | Virtual LAN/TLS | **PASS** — 27/27 checks on a host-only adapter; real LAN/public CA not tested |
 | 30-minute API stress | **PASS** — 14,144 health + 354 generations, 0 errors, RSS 11.5–11.8 MiB |
@@ -139,12 +139,14 @@ these artifacts. RC.4–RC.8 artifacts are unchanged. Post-RC.9 commits include 
 server error-path fix (reliable 429/503 delivery), a Hub keyboard-accessibility
 fix, the CLI TUI, and the current Hub localization/chat/memory work.
 
-The latest local development installer, rebuilt after the Hub changes for
-verification only, is 2,060,376 bytes with SHA-256
-`2518AC17E2403A9511D4EF10576675F0104876C308F8878853BD73E51CE3D2AD`.
+The latest local development installer, rebuilt after the Phase 1 TUI/icon
+fixes for verification only, is 2,058,266 bytes with SHA-256
+`738B3BC6B7A10F6DB952A7CA709BD06AB38EC195AFE495E9DD6EFCC73A3B4AC5`.
 `verify-installer.ps1` (install, CPU/Vulkan CLI, API, Hub smoke, uninstall,
-reinstall, user-data retention) and `verify-installer-recovery.ps1` passed with
-this local build. The RC.9 Setup and SDK bytes remain:
+reinstall, user-data retention), `verify-installer-recovery.ps1`, and
+`verify-isolated-profile.ps1` passed with this local build. The installer
+scripts now preserve the real Start Menu/Desktop shortcuts and registry.
+The RC.9 Setup and SDK bytes remain:
 `6D34554694D05B39F0EBC8A8B5C0994BFE7D8BC0F826CC1B259EE2D67DE33007` and
 `22BC233431396180AF5C0EDF4E023D800123F8FAD2B5776251FE7804B83195FE`.
 A final `v1.0.0` build must be regenerated after the remaining manual gates.

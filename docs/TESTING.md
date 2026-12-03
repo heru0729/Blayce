@@ -14,8 +14,8 @@ ctest --test-dir build --output-on-failure
 Set `NEXUS_TEST_MODEL` to the `stories260K.gguf` checkpoint for a complete
 Windows run. The three hard-coded reference fixtures use that model; if it is
 unset they SKIP. SKIP is never counted as PASS. With all fixtures configured the
-Vulkan suite is 212/212 PASS; the CPU-only build is 194 PASS / 15 GPU SKIP.
-The separate GGUF fuzz smoke adds 1/1 PASS (213 total when included).
+Vulkan suite is 213/213 PASS; the CPU-only build is 195 PASS / 15 GPU SKIP.
+The separate GGUF fuzz smoke adds 1/1 PASS where the fuzz harness is available.
 
 ## Linux CPU
 
@@ -64,14 +64,13 @@ $env:UBSAN_OPTIONS = "halt_on_error=1:print_stacktrace=1"
 .\build-asan\hub\nexus_hub_ui_tests.exe --gtest_brief=1
 ```
 
-Result: 212/212 runtime tests including Vulkan, Hub core 5/5, Hub UI 8/8 at
-that run (current development 9/9), CLI TUI 8/8, plus the separate GGUF fuzz
-smoke 1/1 (213 runtime total), with no sanitizer report. The installer and
+Phase 1 current result: 213/213 runtime tests including Vulkan, Hub core 5/5,
+Hub UI 9/9, CLI TUI 8/8, with no sanitizer report. The installer and
 isolated-profile scripts suppress native CLI stderr from being reported as a
 PowerShell `NativeCommandError` so their PASS/FAIL result and process exit code
-agree. LeakSanitizer is unavailable on
-Windows (`detect_leaks=0`); Linux ASAN and Valgrind provide leak detection.
-This is the Clang64 MinGW-w64 ABI, not an MSVC/clang-cl ABI run.
+agree. Windows LeakSanitizer remains unavailable; Linux ASAN and Valgrind
+provide leak detection. This is the Clang64 MinGW-w64 ABI, not an MSVC/clang-cl
+ABI run.
 
 ## Valgrind
 

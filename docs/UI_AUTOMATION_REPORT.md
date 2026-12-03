@@ -16,7 +16,10 @@ Runtime generation, API Server, and Japanese-language checks, it verifies:
 - every visible tab stop is enabled/visible and every button has a non-empty
   accessible name;
 - the tab chain remains non-empty on Models, Hardware, Benchmarks, Settings,
-  History, and API Server.
+  History, and API Server;
+- the big and small `WM_GETICON` handles are non-null (numeric icon resource);
+- Japanese core labels and the empty prompt work under `NEXUS_HUB_LANG=ja`;
+- Hardware `Unload Model` releases the engine and disables itself.
 
 `verify-uia.ps1` checks the UI Automation tree:
 

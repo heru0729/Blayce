@@ -12,22 +12,26 @@ Automated support scripts: `scripts/verify-cli.ps1`,
 `scripts/verify_workflow.py`, plus `HubUiTest`,
 ASAN/UBSAN/Valgrind and libFuzzer harnesses.
 
-Automated evidence completed for RC.9 and the post-RC.9 expansion: Windows
-Vulkan/CPU gtests, Windows Clang64 ASAN/UBSAN (runtime 212/212 plus fuzz 1/1,
-Hub core 5/5, Hub UI 8/8 at that time; current development Hub UI 9/9),
-Linux CPU gtests, Hub core/UI tests (including
-seven-page minimum layout, synthetic 125/150/200% DPI, onboarding, long
-transcript/model names, tab-chain structure, and real Hub inference), CLI smoke,
-installer install/offline/Hub/API/uninstall, SDK link probe, Valgrind, Cppcheck,
-JSON/GGUF fuzzing, Python and Caddy TLS reverse-proxy smoke, host-only virtual
-LAN/TLS (27 checks), isolated-profile installer E2E (25 checks), installer
-recovery (13 checks), a 30-minute API stress (14,144 health + 354 generations,
-0 errors), CLI TUI unit/plain-mode checks (34 PASS), Japanese quality test set, a 2-hour
-four-phase TinyLlama/Mistral model-switch soak (12270 + 3247 generations, 0
-errors), and a 1-hour mixed CPU/Vulkan/low-VRAM stress (6191 iterations, 0
-errors). Manual items below remain. The Hub API page start/stop path was
-exercised against the installed server; health 200, no-key 401, and key 200
-were observed.
+Phase 1 installed-build snapshot (2026-12-04, development HEAD `b945960` at
+verification start; report commit follows):
+
+- Installed CLI SHA-256 `BCEB8A815B0117540638F92E807B0E5ECB574CA033C0738EC446B2C58394FD5B`.
+- Installed Hub SHA-256 `267E4AC54892B294ACB65ECAA7323374FBE1439BDACF1AD8E72C2E495F3390B6`.
+- Installed Server SHA-256 `7CB25966FD4CE325C800F51700E288579937002BA695AF394BCEF252EFF72BD6`.
+- Installed binaries match the development build; Start Menu/registry were
+  restored and are preserved by the isolated installer tests.
+- Current source: CTest 220/220, Vulkan runtime 213/213, CPU runtime
+  195 PASS/15 SKIP, Hub core 5/5, Hub UI 9/9, CLI TUI 8/8, UIA 54 PASS/1
+  warning, installer/recovery/isolated-profile PASS.
+- Current ASAN/UBSAN: runtime 213/213, Hub core 5/5, Hub UI 9/9, CLI TUI 8/8.
+- Windows Terminal automated smoke: Shift+Enter multiline, Enter send, Ctrl+C
+  cancel, Ctrl+D exit. This is not a human visual/IME acceptance.
+- Manual visual inspection is still required for scrollbars, input appearance,
+  selection bars, chat readability, IME, Narrator, physical DPI, and legacy
+  Console.
+
+Earlier RC.9/post-RC.9 evidence remains in the referenced reports. Manual items
+below remain.
 
 New automation scripts: `verify-uia.ps1`, `verify-virtual-lan.ps1`,
 `verify-isolated-profile.ps1`, `verify-installer-recovery.ps1`,
@@ -35,18 +39,19 @@ New automation scripts: `verify-uia.ps1`, `verify-virtual-lan.ps1`,
 `docs/UI_AUTOMATION_REPORT.md`, `docs/VIRTUAL_LAN_VERIFICATION.md`, and
 `docs/CLEAN_ENVIRONMENT_AND_INSTALLER_RECOVERY.md`.
 
-Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
+Status values: PASS, FAIL, NEEDS MANUAL, NOT RUN, BLOCKED, PENDING, READY,
+REQUIRED, COMPLETED, CANCELLED.
 
 | ID | Verification | Priority | Environment | Estimated | Release required | Status |
 |---|---|---|---|---|---|---|
-| MVQ-01 | Clean Windows 11 VM end-to-end: install, Hub launch, model load/inference, CLI, API Server, update, uninstall, user-data retention, Japanese/space paths | P0 | Clean Windows 11 x64 VM, no MinGW/Vulkan SDK | 30-45 min | Yes | READY (clean VM NOT RUN) |
-| MVQ-02 | Windows-specific memory-safety run: ASAN/UBSAN covering Win32, Winsock, Hub, Server/API, and Vulkan | P1 | Windows with Clang64 ASAN/UBSAN runtime | 30-60 min | Yes | COMPLETED (Clang64) |
+| MVQ-01 | Clean Windows 11 VM end-to-end: install, Hub launch, model load/inference, CLI, API Server, update, uninstall, user-data retention, Japanese/space paths | P0 | Clean Windows 11 x64 VM, no MinGW/Vulkan SDK | 30-45 min | Yes | NOT RUN (clean VM unavailable) |
+| MVQ-02 | Windows-specific memory-safety run: ASAN/UBSAN covering Win32, Winsock, Hub, Server/API, and Vulkan | P1 | Windows with Clang64 ASAN/UBSAN runtime | 30-60 min | Yes | PASS (Clang64 current source) |
 | MVQ-02b | MSVC-ABI ASAN/UBSAN run | P2 | MSVC Build Tools/Windows SDK + MSVC sanitizer runtime | 30-60 min | Recommended | BLOCKED |
-| MVQ-03 | Hub visual/DPI/accessibility acceptance: 100/125/150/200% scaling, resize, keyboard focus, Markdown/code styling, History open/delete/new, copy/regenerate/edit-last | P1 | Windows desktop, 1080p and high-DPI display | 20-30 min | Yes | READY (automated partial) |
-| MVQ-04 | TLS reverse-proxy/LAN security: certificate validation, API key, SSE unbuffered, 401/429/503, client disconnect/cancel, multiple clients | P1 | Second machine or LAN + Caddy/nginx + certificate | 20-30 min | Yes if LAN is supported | READY (virtual LAN PASS) |
-| MVQ-05 | Code signing / SmartScreen / Defender scan of Setup and executables | P2 | Signing certificate and clean Windows VM | 15 min | Recommended | PENDING |
-| MVQ-10 | Interactive TUI acceptance: Windows Terminal / PowerShell / legacy Console, Shift+Enter, Ctrl+C, resize, scrolling, Japanese IME, SSH | P1 | Real terminals and Japanese IME | 20-30 min | Yes | READY (plain + ConPTY PASS) |
-| MVQ-06 | Subjective output quality/Japanese generation on TinyLlama/Mistral, CPU and GPU, long prompt | P2 | Validated AMD machine + models | 15 min | Recommended | READY |
+| MVQ-03 | Hub visual/DPI/accessibility acceptance: 100/125/150/200% scaling, resize, keyboard focus, Markdown/code styling, History open/delete/new, copy/regenerate/edit-last | P1 | Windows desktop, 1080p and high-DPI display | 20-30 min | Yes | NEEDS MANUAL (automated 9/9 PASS) |
+| MVQ-04 | TLS reverse-proxy/LAN security: certificate validation, API key, SSE unbuffered, 401/429/503, client disconnect/cancel, multiple clients | P1 | Second machine or LAN + Caddy/nginx + certificate | 20-30 min | Yes if LAN is supported | NEEDS MANUAL (virtual LAN PASS; real LAN NOT RUN) |
+| MVQ-05 | Code signing / SmartScreen / Defender scan of Setup and executables | P2 | Signing certificate and clean Windows VM | 15 min | Recommended | NOT RUN |
+| MVQ-10 | Interactive TUI acceptance: Windows Terminal / PowerShell / legacy Console, Shift+Enter, Ctrl+C, resize, scrolling, Japanese IME, SSH | P1 | Real terminals and Japanese IME | 20-30 min | Yes | NEEDS MANUAL (WT automated smoke PASS; IME/scroll/legacy Console NOT RUN) |
+| MVQ-06 | Subjective output quality/Japanese generation on TinyLlama/Mistral, CPU and GPU, long prompt | P2 | Validated AMD machine + models | 15 min | Recommended | NEEDS MANUAL (Mistral Japanese/128-token smoke PASS; quality review pending) |
 | MVQ-07 | CI execution on a real runner (GitHub Actions or self-hosted) with artifacts and failed-test propagation | P1 | Remote repository/runner and push approval | 20-30 min | Yes | BLOCKED (hosted); local graph PASS |
 | MVQ-08 | NVIDIA/Intel/ARM64/Linux GPU, real multi-GPU, P2P multi-PC | P3 | Unavailable hardware/network | - | No (1.x scope) | CANCELLED |
 | MVQ-09 | Final release approval: confirm manual results, authorize `v1.0.0` tag and any push/publication | P0 | User decision | Review report and approve | 5 min | Yes | PENDING |
@@ -84,10 +89,9 @@ Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
 ### MVQ-02 - Windows sanitizers
 
 - **Automated result:** Windows Clang64 21.1.8 ASAN+UBSAN build completed.
-  Sanitizer-instrumented runtime tests: 212/212 PASS including Vulkan; Hub core:
-  5/5 PASS; Hub UI automation: 8/8 PASS at the time of that run (current
-  development 9/9); separate GGUF fuzz smoke: 1/1 PASS.
-  The virtual-LAN/TLS suite (27 checks) also passes against the ASAN server.
+  Phase 1 current run: runtime 213/213 PASS including Vulkan; Hub core 5/5;
+  Hub UI 9/9; CLI TUI 8/8. Earlier runs also passed the separate GGUF fuzz
+  smoke 1/1 and the virtual-LAN/TLS suite (27 checks) against the ASAN server.
   No ASAN/UBSAN report was produced.
 - **Leak detection:** LeakSanitizer is not supported on Windows
   (`detect_leaks=0`); Linux ASAN/UBSAN and Valgrind remain the leak evidence.
@@ -114,8 +118,10 @@ Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
   `verify-uia.ps1` checks window/control names and AutomationIds, the transcript
   `Document`, the `Start chatting` CommandLink, dialog dismissal, and
   `first_run=1`. Dark/light captures were inspected at 1440x900 and 1100x720;
-  Japanese captures were inspected at 1440x900. Narrator quality and Japanese
-  IME candidate-window behavior remain manual.
+  Japanese captures were inspected at 1440x900. Phase 1 additionally verified
+  the installed Hub title, minimize/maximize/restore/close, nonzero big/small
+  icon handles, the numeric icon resource, and persisted en/ja startup labels.
+  Narrator quality and Japanese IME candidate-window behavior remain manual.
 - **UIA warning:** the scripted session reported the prompt's UIA `Name` as the
   empty-state text; Win32 text, AutomationId, and class were correct, and a
   direct probe in another session matched. Narrator semantics remain manual.
@@ -160,7 +166,10 @@ Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
   `nexus` no-argument behavior. `scripts/verify-tui-conpty.py` (optional
   `pywinpty`/`pyte`) passes startup, Enter-key command submission, prompt
   streaming/completion, and `/exit` through a Windows Pseudo Console.
-  Windows CPU/Vulkan and Linux builds pass.
+  Phase 1 automated Windows Terminal smoke also passes startup, `/help`,
+  Shift+Enter multiline input, Enter submission, Ctrl+C cancel, and Ctrl+D exit.
+  The TUI now uses normal console input mode so Windows Terminal preserves
+  Shift/Ctrl modifiers. Windows CPU/Vulkan and Linux builds pass.
 - **Impact if skipped:** A terminal-host-specific key or rendering issue and
   Japanese IME behavior may remain despite the tested TUI state machine and
   ConPTY input path.

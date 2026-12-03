@@ -68,7 +68,7 @@ full path.
 1. Backed up the old installed CLI to the temporary directory.
 2. Replaced the installed `nexus.exe` with the current development build, then
    refreshed it again after the TUI input/ConPTY fix (2,063,194 bytes, SHA-256
-   `F223C4832C35E2A6D154555856D0676CE52803AEFDEBE5982057E88A7AADDC1A`).
+   `BCEB8A815B0117540638F92E807B0E5ECB574CA033C0738EC446B2C58394FD5B`).
 3. Verified the installed binary:
 
 ```text
@@ -92,6 +92,28 @@ The existing `%LOCALAPPDATA%\NEXUS` user data was not deleted or rewritten.
 - Missing runtime DLLs: installed CLI starts and reads `--version`.
 - Model path: default/space/Japanese paths were tested separately.
 
+## TUI input regression found during Phase 1
+
+The first ConPTY fix enabled `ENABLE_VIRTUAL_TERMINAL_INPUT`. A real Windows
+Terminal test showed that this mode collapses Shift+Enter and Ctrl+J into a bare
+`Enter`/newline character with no modifier state. The TUI therefore sent a
+multi-line prompt on Shift+Enter and could not use Ctrl+J.
+
+Fix: use the normal console input mode
+(`ENABLE_EXTENDED_FLAGS | ENABLE_WINDOW_INPUT`) and let `ReadConsoleInputW`
+provide `VK_RETURN`, `SHIFT_PRESSED`, and Ctrl state. After the change:
+
+- ConPTY verification still passes 4/4.
+- Windows Terminal automated key injection produced `L1`, Shift+Enter, `L2` as
+  two input lines; Enter sent both lines to the model.
+- Ctrl+C cancelled a real TinyLlama CPU generation (`finish: cancelled`,
+  generated 0).
+- Ctrl+D exited the TUI.
+- TUI unit tests remain 8/8 and `verify-cli-tui.ps1` remains 34/34.
+
+Japanese IME composition, physical scroll/selection, cursor-restoration
+visuals, and legacy Console behavior remain manual.
+
 ## Diagnosis support added
 
 `nexus tui` now appends startup diagnostics to
@@ -107,14 +129,18 @@ and the remaining real-terminal checks.
 
 ## Remaining verification
 
-- Actual full-screen key handling in Windows Terminal, PowerShell, and legacy
-  Console is still manual (MVQ-10).
-- ConPTY automation now passes with `scripts/verify-tui-conpty.py`
+- Actual human visual/keyboard acceptance in Windows Terminal, Windows
+  PowerShell console, and legacy Console is still manual (MVQ-10). Automated
+  key injection is not a substitute for physical keyboard/IME testing.
+- ConPTY automation passes with `scripts/verify-tui-conpty.py`
   (`pywinpty` + `pyte`): startup, `/help` + Enter, prompt submission,
-  streamed completion, and `/exit`. This covers a Pseudo Console, not a
-  physical console host; Windows Terminal/PowerShell/legacy Console and
-  Japanese IME still require manual acceptance.
-- `nexus` bare command is not on PATH; the Start Menu shortcut is the supported
-  entry point in this environment.
+  streamed completion, and `/exit`.
+- Automated Windows Terminal smoke passes startup, `/help`, Shift+Enter
+  multiline input, Enter submission, Ctrl+C cancellation, and Ctrl+D exit.
+- Japanese IME composition, scrollbar/selection acceptance, and cursor-state
+  restoration remain manual.
+- `nexus` bare command is not on PATH; the Start Menu `NEXUS CLI` shortcut is
+  the supported entry point in this environment and points to the updated
+  installed executable.
 - The final v1.0.0 installer must be rebuilt from the final source after manual
   gates; RC.9 artifacts remain immutable.

@@ -85,6 +85,12 @@ Invalid commands and arguments are reported without leaving the TUI.
 - Tab: command, model, and saved-session completion.
 - Esc: close transient info.
 
+The Windows full-screen TUI uses the normal console input mode
+(`ENABLE_WINDOW_INPUT`, without `ENABLE_VIRTUAL_TERMINAL_INPUT`) so
+`ReadConsoleInputW` retains `SHIFT_PRESSED` and Ctrl state. Enabling VT input
+made Shift+Enter indistinguishable from Enter in Windows Terminal. ConPTY
+verification still passes with the normal mode.
+
 ## Sessions and Hub interoperability
 
 The TUI uses the same data directory as the Hub:
@@ -132,6 +138,9 @@ Automated:
   and `/exit`. It uses `ReadConsoleInputW` via a Pseudo Console, so it validates
   the Windows input path but not a specific physical terminal host.
 - Windows CPU/Vulkan and Linux builds.
+- Phase 1 Windows Terminal automated smoke: startup/header, `/help`, Shift+Enter
+  multiline input, Enter submission, Ctrl+C cancellation, and Ctrl+D exit.
+- `verify-tui-conpty.py`: 4/4 PASS on the normal console input mode.
 
 Manual / hardware-dependent:
 

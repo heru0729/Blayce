@@ -107,7 +107,9 @@ Automated, final development build:
   - long Japanese model filename and model-delete confirmation;
   - keyboard tab chain excludes static labels and includes the prompt, Clear,
     and API Server navigation controls;
-  - Japanese core Chat labels and empty prompt under `NEXUS_HUB_LANG=ja`.
+  - numeric big/small icon handles are installed;
+  - Japanese core Chat labels and empty prompt under `NEXUS_HUB_LANG=ja`;
+  - Hardware Unload releases the engine.
 - Visual inspection: dark and light captures at 1440x900; dark capture at
   1100x720. The API page start/stop path was exercised against the installed
   server process; health 200, no-key 401, key 200 were observed.
