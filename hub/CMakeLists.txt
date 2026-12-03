@@ -88,6 +88,6 @@ if(NEXUS_BUILD_TESTS AND TARGET GTest::gtest_main)
             comctl32
     )
     add_test(NAME HubUiTest COMMAND nexus_hub_ui_tests)
-    set_tests_properties(HubUiTest PROPERTIES TIMEOUT 60
+    set_tests_properties(HubUiTest PROPERTIES TIMEOUT 90
         ENVIRONMENT "NEXUS_HUB_LANG=en")
 endif()

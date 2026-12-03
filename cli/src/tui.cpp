@@ -937,8 +937,7 @@ public:
             !GetConsoleMode(output_, &old_output_mode_)) {
             return false;
         }
-        DWORD input_mode = ENABLE_EXTENDED_FLAGS | ENABLE_WINDOW_INPUT |
-                           ENABLE_VIRTUAL_TERMINAL_INPUT;
+        DWORD input_mode = ENABLE_EXTENDED_FLAGS | ENABLE_WINDOW_INPUT;
         DWORD output_mode = old_output_mode_ |
                             ENABLE_PROCESSED_OUTPUT |
                             ENABLE_WRAP_AT_EOL_OUTPUT |

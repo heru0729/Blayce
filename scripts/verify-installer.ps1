@@ -15,6 +15,68 @@ function Check([string]$Name, [bool]$Condition) {
     }
 }
 
+$script:shellBackup = Join-Path $env:TEMP ("nexus-shell-backup-" +
+    [guid]::NewGuid().ToString("N"))
+$script:startMenu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\NEXUS"
+$script:startMenuBackup = Join-Path $script:shellBackup "StartMenuNEXUS"
+$script:desktopShortcut = Join-Path ([Environment]::GetFolderPath("Desktop")) "NEXUS Hub.lnk"
+$script:desktopBackup = Join-Path $script:shellBackup "NEXUS Hub.lnk"
+$script:softwareKey = "HKCU\Software\NEXUS"
+$script:softwareBackup = Join-Path $script:shellBackup "software-nexus.reg"
+$script:uninstallKey = "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\NEXUS"
+$script:uninstallBackup = Join-Path $script:shellBackup "uninstall-nexus.reg"
+$script:hadStartMenu = $false
+$script:hadDesktop = $false
+$script:hadSoftwareKey = $false
+$script:hadUninstallKey = $false
+
+function Backup-NexusShellState {
+    New-Item -ItemType Directory -Force $script:shellBackup | Out-Null
+    if (Test-Path $script:startMenu) {
+        Copy-Item $script:startMenu $script:startMenuBackup -Recurse -Force
+        $script:hadStartMenu = $true
+    }
+    if (Test-Path $script:desktopShortcut) {
+        Copy-Item $script:desktopShortcut $script:desktopBackup -Force
+        $script:hadDesktop = $true
+    }
+    if (Test-Path "Registry::$script:softwareKey") {
+        & reg.exe export $script:softwareKey $script:softwareBackup /y | Out-Null
+        $script:hadSoftwareKey = $true
+    }
+    if (Test-Path "Registry::$script:uninstallKey") {
+        & reg.exe export $script:uninstallKey $script:uninstallBackup /y | Out-Null
+        $script:hadUninstallKey = $true
+    }
+}
+
+function Restore-NexusShellState {
+    Remove-Item $script:startMenu -Recurse -Force -ErrorAction SilentlyContinue
+    if ($script:hadStartMenu -and (Test-Path $script:startMenuBackup)) {
+        Copy-Item $script:startMenuBackup $script:startMenu -Recurse -Force
+    }
+    Remove-Item $script:desktopShortcut -Force -ErrorAction SilentlyContinue
+    if ($script:hadDesktop -and (Test-Path $script:desktopBackup)) {
+        Copy-Item $script:desktopBackup $script:desktopShortcut -Force
+    }
+    Remove-Item "Registry::$script:softwareKey" -Recurse -Force -ErrorAction SilentlyContinue
+    if ($script:hadSoftwareKey -and (Test-Path $script:softwareBackup)) {
+        & reg.exe import $script:softwareBackup | Out-Null
+    }
+    Remove-Item "Registry::$script:uninstallKey" -Recurse -Force -ErrorAction SilentlyContinue
+    if ($script:hadUninstallKey -and (Test-Path $script:uninstallBackup)) {
+        & reg.exe import $script:uninstallBackup | Out-Null
+    }
+    Remove-Item $script:shellBackup -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+Backup-NexusShellState
+trap {
+    Restore-NexusShellState
+    Write-Host "FAIL  unexpected error: $_"
+    exit 1
+}
+
 if (Test-Path $InstallDirectory) {
     Remove-Item -Recurse -Force $InstallDirectory
 }
@@ -150,6 +212,7 @@ Start-Sleep -Seconds 1
 Check "second install directory removed" (-not (Test-Path $InstallDirectory))
 Check "user data survives reinstall" (Test-Path $retentionMarker)
 Remove-Item -Recurse -Force $retention -ErrorAction SilentlyContinue
+Restore-NexusShellState
 
 if ($failures -ne 0) {
     Write-Host "INSTALLER VERIFICATION FAILED ($failures)"

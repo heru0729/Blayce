@@ -458,6 +458,14 @@ TEST(HubUiTest, LayoutFitsMinimumWindowOnEveryPage)
         GTEST_SKIP() << "Hub window was not created in this session";
     }
     MoveWindow(window, 20, 20, 1100, 720, TRUE);
+    EXPECT_NE(reinterpret_cast<HICON>(
+                  SendMessageW(window, WM_GETICON, ICON_BIG, 0)),
+              nullptr)
+        << "Hub did not install its big window icon";
+    EXPECT_NE(reinterpret_cast<HICON>(
+                  SendMessageW(window, WM_GETICON, ICON_SMALL, 0)),
+              nullptr)
+        << "Hub did not install its small window icon";
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     EXPECT_TRUE(visible_control_bounds_inside(window))
         << "A visible control is outside the client area at minimum size";
