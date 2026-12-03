@@ -9,6 +9,7 @@ Automated support scripts: `scripts/verify-cli.ps1`,
 `scripts/verify-isolated-profile.ps1`, `scripts/verify-sdk.ps1`,
 `scripts/verify-uia.ps1`, `scripts/verify-virtual-lan.ps1`,
 `scripts/verify-api-stress.ps1`, `scripts/verify-cli-tui.ps1`,
+`scripts/verify-tui-conpty.py`, `scripts/verify-tui-ux.py`,
 `scripts/verify_workflow.py`, plus `HubUiTest`,
 ASAN/UBSAN/Valgrind and libFuzzer harnesses.
 
@@ -21,11 +22,18 @@ verification start; report commit follows):
 - Installed binaries match the development build; Start Menu/registry were
   restored and are preserved by the isolated installer tests.
 - Current source: CTest 220/220, Vulkan runtime 213/213, CPU runtime
-  195 PASS/15 SKIP, Hub core 5/5, Hub UI 9/9, CLI TUI 8/8, UIA 54 PASS/1
+  195 PASS/15 SKIP, Hub core 5/5, Hub UI 9/9, CLI TUI 12/12, UIA 54 PASS/1
   warning, installer/recovery/isolated-profile PASS.
-- Current ASAN/UBSAN: runtime 213/213, Hub core 5/5, Hub UI 9/9, CLI TUI 8/8.
+- Current ASAN/UBSAN: runtime 213/213 (unchanged runtime source), Hub core 5/5,
+  Hub UI 9/9, CLI TUI 12/12; the redesigned TUI UX run (35 checks) and ConPTY
+  run (4 checks) also passed with no sanitizer report. This rerun rebuilt the
+  ASAN CLI and TUI tests; it was not a full clean sanitizer rebuild.
 - Windows Terminal automated smoke: Shift+Enter multiline, Enter send, Ctrl+C
   cancel, Ctrl+D exit. This is not a human visual/IME acceptance.
+- ConPTY UX state machine: `verify-tui-ux.py` PASS (35 checks: `/` panel, Tab /
+  Shift+Tab, arrows, Enter, Esc, palette filtering/acceptance, argument
+  completion, session delete confirm/cancel, 40x12 no-color). ConPTY streaming:
+  4/4 PASS.
 - Manual visual inspection is still required for scrollbars, input appearance,
   selection bars, chat readability, IME, Narrator, physical DPI, and legacy
   Console.
@@ -158,18 +166,30 @@ REQUIRED, COMPLETED, CANCELLED.
 - **Why not automated:** Full-screen raw key handling, Shift+Enter detection,
   physical resize, Japanese IME candidate windows, Narrator announcements, and
   SSH terminal behavior require real terminal/OS input.
-- **Automatic fallback already done:** `nexus_cli_tui_tests` covers option and
-  command parsing, session save/load/corruption, and plain/screen rendering.
+- **Automatic fallback already done:** `nexus_cli_tui_tests` (12/12) covers
+  option and command parsing, session save/load/corruption, plain/screen
+  rendering, first-run guide, suggestion panels, no-color/small terminals, long
+  conversations, and Japanese text preservation.
   `verify-cli-tui.ps1` covers plain startup, ANSI-free output, model
   listing/loading, streaming, session save/open/rename/delete, commands,
   Japanese text, cancellation, JSON, stdin, invalid arguments, and legacy
-  `nexus` no-argument behavior. `scripts/verify-tui-conpty.py` (optional
+  `nexus` no-argument behavior. `scripts/verify-tui-ux.py` (optional
+  `pywinpty`/`pyte`) drives `/` suggestions, Tab/Shift+Tab, arrows, Enter, Esc,
+  no-match text, `Ctrl+P` palette filtering/acceptance, model/backend/session/
+  settings argument completion, session delete confirmation, and a 40x12
+  no-color layout (35 PASS). `scripts/verify-tui-conpty.py` (optional
   `pywinpty`/`pyte`) passes startup, Enter-key command submission, prompt
-  streaming/completion, and `/exit` through a Windows Pseudo Console.
+  streaming/completion, and `/exit` through a Windows Pseudo Console (4/4).
   Phase 1 automated Windows Terminal smoke also passes startup, `/help`,
   Shift+Enter multiline input, Enter submission, Ctrl+C cancel, and Ctrl+D exit.
   The TUI now uses normal console input mode so Windows Terminal preserves
   Shift/Ctrl modifiers. Windows CPU/Vulkan and Linux builds pass.
+- **Known automation limits:** ConPTY verifies the state machine and the
+  Windows input path; it cannot verify the real Japanese IME candidate window,
+  Narrator speech, physical key labels on a specific keyboard, or a legacy
+  Console host. Verifying that generated conversation turns remain visible
+  after a large `/help` dump is covered by the interleaved-transient render fix
+  and the ConPTY streaming check.
 - **Impact if skipped:** A terminal-host-specific key or rendering issue and
   Japanese IME behavior may remain despite the tested TUI state machine and
   ConPTY input path.

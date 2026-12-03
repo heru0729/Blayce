@@ -100,15 +100,33 @@ struct TuiCommand {
 
 TuiCommand parse_tui_command(std::string_view line);
 
+struct TuiSuggestion {
+    std::string label;
+    std::string description;
+    std::string usage;
+    std::string completion;
+};
+
 struct TuiRenderState {
     std::string version;
     std::string model;
     std::string backend;
     std::string status;
+    std::string session;
+    std::string model_state;
+    std::string models_directory;
+    std::size_t model_count = 0;
+    bool welcome = false;
     std::vector<TuiMessage> messages;
     std::vector<std::string> status_items;
     std::string input;
     std::size_t scroll = 0;
+    bool suggestions_visible = false;
+    std::string suggestions_title;
+    std::string suggestions_query;
+    std::string suggestions_empty;
+    std::vector<TuiSuggestion> suggestions;
+    std::size_t suggestion_selected = 0;
 };
 
 struct TuiRenderOptions {

@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -232,4 +233,111 @@ TEST(CliTuiRenderTest, ScreenRenderingAndWidthAreBounded)
     EXPECT_NE(screen.find("```"), std::string::npos);
     EXPECT_NE(screen.find("| int x = 1;"), std::string::npos);
     EXPECT_NE(screen.find("> typed"), std::string::npos);
+}
+
+TEST(CliTuiRenderTest, ScreenShowsWelcomeAndCommandSuggestions)
+{
+    TuiRenderState state;
+    state.version = "1.0.0-test";
+    state.model = "tiny.gguf";
+    state.backend = "NEXUS CPU Backend";
+    state.status = "Ready";
+    state.session = "demo";
+    state.model_state = "loaded";
+    state.model_count = 3;
+    state.welcome = true;
+    state.suggestions_visible = true;
+    state.suggestions_title = "Commands";
+    state.suggestions = {
+        {"/help", "Show categorized help", "/help", "/help"},
+        {"/model", "Load or change the active model",
+         "/model <name>", "/model "},
+    };
+    state.input = "/";
+    state.status_items = {"RAM: 1/2 GiB", "Context: 0/2048",
+                          "Backend: NEXUS CPU Backend"};
+    const std::string screen =
+        render_tui_screen(state, {100, 30, true, true});
+    EXPECT_NE(screen.find("Welcome to NEXUS TUI"), std::string::npos);
+    EXPECT_NE(screen.find("Commands"), std::string::npos);
+    EXPECT_NE(screen.find("/model"), std::string::npos);
+    EXPECT_NE(screen.find("Message"), std::string::npos);
+    EXPECT_NE(screen.find("State: Ready"), std::string::npos);
+    EXPECT_NE(screen.find("session: demo"), std::string::npos);
+    EXPECT_NE(screen.find("Ctrl+P palette"), std::string::npos);
+}
+
+TEST(CliTuiRenderTest, ScreenNoColorAndSmallTerminalStayUsable)
+{
+    TuiRenderState state;
+    state.version = "1.0.0-test";
+    state.model = "tiny.gguf";
+    state.backend = "CPU";
+    state.status = "Ready";
+    state.model_state = "not loaded";
+    state.suggestions_visible = true;
+    state.suggestions_title = "Commands";
+    state.suggestions_empty = "No matching commands (候補がありません).";
+    state.input = "/zz";
+    state.status_items = {"RAM: 1/2 GiB"};
+    const std::string screen =
+        render_tui_screen(state, {40, 12, false, true});
+    EXPECT_EQ(screen.find("\x1b[7m"), std::string::npos);
+    EXPECT_EQ(screen.find("\x1b[36m"), std::string::npos);
+    EXPECT_EQ(screen.find("\x1b[32m"), std::string::npos);
+    EXPECT_NE(screen.find("NEXUS TUI"), std::string::npos);
+    EXPECT_NE(screen.find("No matching commands"), std::string::npos);
+    EXPECT_NE(screen.find("Message"), std::string::npos);
+    EXPECT_NE(screen.find("Ctrl+P"), std::string::npos);
+    EXPECT_LE(std::count(screen.begin(), screen.end(), '\n'), 12);
+}
+
+TEST(CliTuiRenderTest, ScreenHandlesLongConversationAndManySuggestions)
+{
+    TuiRenderState state;
+    state.version = "1.0.0-test";
+    state.model = "tiny.gguf";
+    state.backend = "CPU";
+    state.status = "Ready";
+    for (int index = 0; index < 40; ++index) {
+        state.messages.push_back(
+            {TuiMessage::Role::user, "question " + std::to_string(index)});
+        state.messages.push_back(
+            {TuiMessage::Role::assistant, "answer " + std::to_string(index)});
+    }
+    state.suggestions_visible = true;
+    state.suggestions_title = "Commands";
+    for (int index = 0; index < 50; ++index) {
+        state.suggestions.push_back(
+            {"/command" + std::to_string(index), "description",
+             "/command", "/command"});
+    }
+    state.suggestion_selected = 42;
+    state.input = "/command";
+    const std::string screen =
+        render_tui_screen(state, {80, 20, true, true});
+    EXPECT_FALSE(screen.empty());
+    EXPECT_NE(screen.find("NEXUS TUI"), std::string::npos);
+    EXPECT_NE(screen.find("question"), std::string::npos);
+    EXPECT_NE(screen.find("/command"), std::string::npos);
+}
+
+TEST(CliTuiRenderTest, ScreenPreservesJapaneseText)
+{
+    TuiRenderState state;
+    state.version = "1.0.0-test";
+    state.model = "テスト.gguf";
+    state.backend = "CPU";
+    state.status = "Ready";
+    state.messages = {
+        {TuiMessage::Role::user, "こんにちは、今日は何をしましょうか？"},
+        {TuiMessage::Role::assistant, "日本語の回答です。\n```\nprintf(\"ok\");\n```"},
+    };
+    state.input = "続けてください";
+    const std::string screen =
+        render_tui_screen(state, {80, 24, false, true});
+    EXPECT_EQ(screen.find("\xEF\xBF\xBD"), std::string::npos);
+    EXPECT_NE(screen.find("こんにちは"), std::string::npos);
+    EXPECT_NE(screen.find("日本語の回答"), std::string::npos);
+    EXPECT_NE(screen.find("続けてください"), std::string::npos);
 }

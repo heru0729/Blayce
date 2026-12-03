@@ -75,6 +75,17 @@ std::string lower_ascii(std::string value)
     return value;
 }
 
+void pop_last_utf8(std::string& text)
+{
+    while (!text.empty() &&
+           (static_cast<unsigned char>(text.back()) & 0xc0) == 0x80) {
+        text.pop_back();
+    }
+    if (!text.empty()) {
+        text.pop_back();
+    }
+}
+
 std::string human_bytes(std::uint64_t bytes)
 {
     constexpr double kKB = 1024.0;
@@ -407,6 +418,284 @@ std::vector<std::string> render_message_lines(const TuiMessage& message,
     return output;
 }
 
+struct ScreenLine {
+    std::string text;
+    const char* color = nullptr;
+};
+
+std::string fit_display(std::string text, int width)
+{
+    text = truncate_width(text, width);
+    const int used = display_width(text);
+    if (used < width) {
+        text.append(static_cast<std::size_t>(width - used), ' ');
+    }
+    return text;
+}
+
+std::string frame_top(const std::string& title, int width, bool fancy)
+{
+    const std::string horizontal_text =
+        fancy ? "\xE2\x94\x80" : "-";
+    const std::string left = fancy ? "\xE2\x94\x8C" : "+";
+    const std::string right = fancy ? "\xE2\x94\x90" : "+";
+    const std::string label = title.empty() ? "" : " " + title + " ";
+    const int inner = std::max(1, width - 2);
+    const std::string clipped = truncate_width(label, std::max(1, inner - 2));
+    std::string line = left + horizontal_text;
+    line += clipped;
+    const int used = display_width(line);
+    for (int i = used; i < width - 1; ++i) {
+        line += horizontal_text;
+    }
+    line += right;
+    return line;
+}
+
+std::string frame_bottom(const std::string& title, int width, bool fancy)
+{
+    const std::string horizontal = fancy ? "\xE2\x94\x80" : "-";
+    const std::string left = fancy ? "\xE2\x94\x94" : "+";
+    const std::string right = fancy ? "\xE2\x94\x98" : "+";
+    const std::string label = title.empty() ? "" : " " + title + " ";
+    const int inner = std::max(1, width - 2);
+    std::string content = label;
+    if (display_width(content) > inner) {
+        content = truncate_width(content, std::max(1, inner - 2));
+    }
+    std::string line = left + horizontal;
+    line += content;
+    const int used = display_width(line);
+    for (int i = used; i < width - 1; ++i) {
+        line += horizontal;
+    }
+    line += right;
+    return line;
+}
+
+std::string frame_line(const std::string& content, int width, bool fancy)
+{
+    const std::string vertical = fancy ? "\xE2\x94\x82" : "|";
+    return vertical + " " + fit_display(content, std::max(1, width - 4)) +
+           " " + vertical;
+}
+
+std::vector<std::string> wrap_text_lines(const std::string& text, int width)
+{
+    std::vector<std::string> lines;
+    std::istringstream input(text);
+    std::string line;
+    while (std::getline(input, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        const auto wrapped = wrap_line(line, std::max(8, width));
+        lines.insert(lines.end(), wrapped.begin(), wrapped.end());
+    }
+    if (lines.empty()) {
+        lines.emplace_back();
+    }
+    return lines;
+}
+
+std::string split_input_line(const std::string& input, std::size_t index)
+{
+    std::size_t begin = 0;
+    for (std::size_t line = 0; line < index; ++line) {
+        const std::size_t next = input.find('\n', begin);
+        if (next == std::string::npos) {
+            return {};
+        }
+        begin = next + 1;
+    }
+    const std::size_t end = input.find('\n', begin);
+    return input.substr(begin, end == std::string::npos ? std::string::npos
+                                                       : end - begin);
+}
+
+std::size_t input_line_count(const std::string& input)
+{
+    if (input.empty()) {
+        return 1;
+    }
+    return 1 + static_cast<std::size_t>(
+                   std::count(input.begin(), input.end(), '\n'));
+}
+
+std::vector<ScreenLine> make_input_lines(const TuiRenderState& state,
+                                         int width, bool fancy)
+{
+    std::vector<ScreenLine> lines;
+    const bool palette = state.suggestions_visible &&
+                         state.suggestions_title == "Command Palette";
+    const int content_width = std::max(1, width - 4);
+    const int max_content_lines = std::min<int>(
+        3, std::max<int>(1, static_cast<int>(input_line_count(state.input))));
+    lines.push_back({frame_top("Message", width, fancy), "\x1b[1;36m"});
+    if (state.input.empty()) {
+        const std::string placeholder =
+            palette ? "Type to filter commands..."
+                    : "Type a message...  / commands  Ctrl+P palette";
+        lines.push_back(
+            {frame_line("> " + truncate_width(placeholder, content_width - 2),
+                        width, fancy),
+             "\x1b[90m"});
+    } else {
+        const std::size_t count = input_line_count(state.input);
+        for (std::size_t index = 0;
+             index < count &&
+             index < static_cast<std::size_t>(max_content_lines);
+             ++index) {
+            std::string text = split_input_line(state.input, index);
+            if (index + 1 == count && text.size() < 8192) {
+                text += fancy ? "\xE2\x96\x8C" : "|";
+            }
+            lines.push_back(
+                {frame_line((index == 0 ? "> " : "  ") + text, width, fancy),
+                 index == 0 ? "\x1b[1;37m" : nullptr});
+        }
+        if (count > static_cast<std::size_t>(max_content_lines)) {
+            lines.push_back({frame_line("  ...", width, fancy), "\x1b[90m"});
+        }
+    }
+    std::string footer;
+    if (state.suggestions_visible && state.suggestions_title == "Command Palette") {
+        footer = width < 52 ? "Enter select | Esc close"
+                            : "Enter select | Up/Down move | Esc close";
+    } else if (width < 52) {
+        footer = "Enter send | / commands | Ctrl+P";
+    } else {
+        footer = "Enter send | Shift+Enter newline | Tab complete | "
+                 "Ctrl+P palette";
+    }
+    lines.push_back({frame_bottom(footer, width, fancy), "\x1b[90m"});
+    return lines;
+}
+
+std::vector<ScreenLine> make_suggestion_lines(const TuiRenderState& state,
+                                               int width, int max_height,
+                                               bool fancy)
+{
+    std::vector<ScreenLine> lines;
+    if (!state.suggestions_visible || max_height < 3) {
+        return lines;
+    }
+    std::string title = state.suggestions_title;
+    if (state.suggestions_title == "Command Palette" &&
+        !state.suggestions_query.empty()) {
+        title += "  " + state.suggestions_query;
+    }
+    lines.push_back({frame_top(title, width, fancy), "\x1b[1;36m"});
+    const int visible = std::max(1, max_height - 2);
+    int first = 0;
+    if (static_cast<int>(state.suggestion_selected) >= visible) {
+        first = static_cast<int>(state.suggestion_selected) - visible + 1;
+    }
+    if (state.suggestions.empty()) {
+        lines.push_back({frame_line(state.suggestions_empty, width, fancy),
+                         "\x1b[33m"});
+    } else {
+        for (int row = 0; row < visible; ++row) {
+            const int index = first + row;
+            if (index >= static_cast<int>(state.suggestions.size())) {
+                break;
+            }
+            const auto& item = state.suggestions[static_cast<std::size_t>(index)];
+            std::ostringstream text;
+            text << (index == static_cast<int>(state.suggestion_selected)
+                         ? "> "
+                         : "  ")
+                 << item.label;
+            if (!item.description.empty()) {
+                text << "  " << item.description;
+            }
+            if (!item.usage.empty() && item.usage != item.label) {
+                text << "  [" << item.usage << "]";
+            }
+            const bool selected =
+                index == static_cast<int>(state.suggestion_selected);
+            lines.push_back(
+                {frame_line(truncate_width(text.str(), width - 4), width, fancy),
+                 selected ? "\x1b[7m" : nullptr});
+        }
+    }
+    lines.push_back({frame_bottom(
+                         width < 60 ? "Tab/Enter select | Esc close"
+                                    : "Tab/Enter select | Up/Down move | Esc close",
+                         width, fancy),
+                     "\x1b[90m"});
+    return lines;
+}
+
+std::vector<ScreenLine> make_status_lines(const TuiRenderState& state,
+                                          int width)
+{
+    (void)width;
+    std::vector<ScreenLine> lines;
+    const std::string backend =
+        state.backend.empty() ? "N/A" : state.backend;
+    const auto item = [&](std::string_view prefix) -> std::string {
+        for (const auto& value : state.status_items) {
+            if (value.rfind(prefix, 0) == 0) {
+                return value;
+            }
+        }
+        return std::string(prefix) + " N/A";
+    };
+    const std::string context = item("Context:");
+    lines.push_back(
+        {"State: " + state.status + " | Backend: " + backend + " | " + context,
+         state.status == "Ready" ? "\x1b[32m"
+         : (state.status.find("failed") != std::string::npos ||
+            state.status == "Error")
+             ? "\x1b[31m"
+             : "\x1b[33m"});
+    lines.push_back({item("RAM:") + " | " + item("VRAM(proc):") + " | " +
+                         item("CPU:") + " | " + item("GPU:") + " | " +
+                         item("Tok/s:"),
+                     "\x1b[90m"});
+    return lines;
+}
+
+std::vector<ScreenLine> make_empty_lines(const TuiRenderState& state,
+                                         int width)
+{
+    std::vector<ScreenLine> lines;
+    const std::string model = state.model.empty() ? "none" : state.model;
+    const std::string backend =
+        state.backend.empty() ? "N/A" : state.backend;
+    if (state.welcome) {
+        const std::string text =
+            "Welcome to NEXUS TUI\n"
+            "Run local GGUF models without a server or cloud account.\n\n"
+            "Backend: " + backend + "\n"
+            "Models: " + std::to_string(state.model_count) + " available\n"
+            "Model state: " + state.model_state + "\n"
+            "Models directory: " + state.models_directory + "\n\n"
+            "Start:\n"
+            "  1. Type a message and press Enter.\n"
+            "  2. Type / to browse commands; use Tab to complete.\n"
+            "  3. Press Ctrl+P for the command palette.\n"
+            "  4. Use /models and /model <name> to load a model.\n"
+            "  5. Use /help for keys and command descriptions.\n\n"
+            "Your conversations stay on this PC.";
+        for (const auto& line : wrap_text_lines(text, std::max(8, width - 2))) {
+            lines.push_back({line, "\x1b[37m"});
+        }
+    } else {
+        const std::string text =
+            "Ready for a local conversation.\n"
+            "Model: " + model + "   Backend: " + backend +
+            "   Model state: " + state.model_state + "\n"
+            "Type a message and press Enter. Type / for commands. "
+            "Ctrl+P opens the command palette. /help shows all keys.";
+        for (const auto& line : wrap_text_lines(text, std::max(8, width - 2))) {
+            lines.push_back({line, "\x1b[37m"});
+        }
+    }
+    return lines;
+}
+
 std::string render_plain_state(const TuiRenderState& state,
                                const TuiRenderOptions& options)
 {
@@ -447,73 +736,145 @@ std::string render_screen_state(const TuiRenderState& state,
     }
     const int width = std::max(20, options.width);
     const int height = std::max(10, options.height);
-    std::vector<std::string> chat;
-    for (const TuiMessage& message : state.messages) {
-        const auto lines = render_message_lines(message, width);
-        chat.insert(chat.end(), lines.begin(), lines.end());
+    const bool fancy = options.color;
+    std::vector<ScreenLine> header;
+    const std::string model = state.model.empty() ? "none" : state.model;
+    const std::string backend =
+        state.backend.empty() ? "N/A" : state.backend;
+    if (height < 18) {
+        header.push_back({"NEXUS TUI " + state.version + " | " + backend +
+                              " | " + state.model_state,
+                          "\x1b[1;36m"});
+        header.push_back({"model: " + model + " | session: " + state.session,
+                          "\x1b[90m"});
+    } else {
+        header.push_back({frame_top("NEXUS TUI", width, fancy),
+                          "\x1b[1;36m"});
+        header.push_back(
+            {frame_line("NEXUS TUI " + state.version + "   backend: " +
+                            backend + "   state: " + state.model_state,
+                        width, fancy),
+             nullptr});
+        header.push_back(
+            {frame_line("model: " + model + "   session: " + state.session +
+                            "   models: " + std::to_string(state.model_count),
+                        width, fancy),
+             "\x1b[90m"});
+        header.push_back({frame_bottom("", width, fancy), "\x1b[1;36m"});
     }
-    const int chat_height = std::max(1, height - 6);
-    std::size_t first = 0;
-    if (chat.size() > static_cast<std::size_t>(chat_height)) {
-        const std::size_t bottom =
-            chat.size() - static_cast<std::size_t>(chat_height);
-        const std::size_t offset = std::min(state.scroll, bottom);
-        first = bottom - offset;
-    }
-    std::ostringstream output;
-    const auto color = [&](std::string_view code) {
-        if (options.color) {
-            output << code;
+
+    const std::vector<ScreenLine> input =
+        make_input_lines(state, width, fancy);
+    const std::vector<ScreenLine> status = make_status_lines(state, width);
+    const int fixed = static_cast<int>(header.size() + input.size() +
+                                       status.size());
+    int suggestion_height = 0;
+    if (state.suggestions_visible) {
+        const int comfortable = std::max(3, height / 3);
+        suggestion_height = std::min(
+            12, std::max(3, static_cast<int>(state.suggestions.size()) + 2));
+        suggestion_height = std::min(suggestion_height, comfortable);
+        suggestion_height = std::min(
+            suggestion_height, std::max(0, height - fixed - 1));
+        if (suggestion_height < 3) {
+            suggestion_height = 0;
         }
-    };
-    output << "\x1b[H\x1b[2J";
-    color("\x1b[1;36m");
-    output << "NEXUS " << state.version << " TUI";
-    color("\x1b[0m");
-    output << "  model: " << (state.model.empty() ? "none" : state.model)
-           << "  backend: " << (state.backend.empty() ? "N/A" : state.backend)
-           << "\r\n";
-    color("\x1b[90m");
-    output << std::string(static_cast<std::size_t>(width), '-') << "\r\n";
-    color("\x1b[0m");
-    for (int i = 0; i < chat_height; ++i) {
-        const std::size_t index = first + static_cast<std::size_t>(i);
-        if (index < chat.size()) {
-            const std::string& line = chat[index];
-            if (line.rfind("You> ", 0) == 0) {
-                color("\x1b[36m");
-            } else if (line.rfind("NEXUS> ", 0) == 0) {
-                color("\x1b[32m");
-            } else if (line.rfind("[error]", 0) == 0) {
-                color("\x1b[31m");
-            } else if (line.rfind("[i]", 0) == 0) {
-                color("\x1b[90m");
+    }
+    const int body_height = std::max(1, height - fixed - suggestion_height);
+    std::vector<ScreenLine> body;
+    bool has_conversation = false;
+    for (const auto& message : state.messages) {
+        if (message.role == TuiMessage::Role::user ||
+            message.role == TuiMessage::Role::assistant) {
+            has_conversation = true;
+            break;
+        }
+    }
+    if (has_conversation) {
+        for (const auto& message : state.messages) {
+            const auto lines = render_message_lines(message, width);
+            for (const auto& line : lines) {
+                const char* color_code = nullptr;
+                if (line.rfind("You> ", 0) == 0) {
+                    color_code = "\x1b[36m";
+                } else if (line.rfind("NEXUS> ", 0) == 0) {
+                    color_code = "\x1b[32m";
+                } else if (line.rfind("[error]", 0) == 0) {
+                    color_code = "\x1b[31m";
+                } else if (line.rfind("[i]", 0) == 0) {
+                    color_code = "\x1b[90m";
+                }
+                body.push_back({line, color_code});
             }
-            output << truncate_width(line, width);
-            color("\x1b[0m");
+            body.push_back({"", nullptr});
+        }
+    } else {
+        body = make_empty_lines(state, width);
+        for (const auto& message : state.messages) {
+            if (message.role != TuiMessage::Role::info &&
+                message.role != TuiMessage::Role::error) {
+                continue;
+            }
+            const auto lines = render_message_lines(message, width);
+            for (const auto& line : lines) {
+                body.push_back({line, message.role == TuiMessage::Role::error
+                                         ? "\x1b[31m"
+                                         : "\x1b[90m"});
+            }
+        }
+    }
+    if (static_cast<int>(body.size()) > body_height) {
+        const int max_first = std::max(
+            0, static_cast<int>(body.size()) - body_height);
+        const int first =
+            std::max(0, max_first - static_cast<int>(std::min(
+                                      state.scroll,
+                                      static_cast<std::size_t>(max_first))));
+        body.erase(body.begin(), body.begin() + first);
+        if (static_cast<int>(body.size()) > body_height) {
+            body.resize(static_cast<std::size_t>(body_height));
+        }
+    } else {
+        while (static_cast<int>(body.size()) < body_height) {
+            body.push_back({"", nullptr});
+        }
+    }
+    const auto suggestions =
+        make_suggestion_lines(state, width, suggestion_height, fancy);
+
+    std::ostringstream output;
+    output << "\x1b[H\x1b[2J";
+    const auto render_line = [&](const ScreenLine& line) {
+        if (options.color && line.color != nullptr) {
+            output << line.color;
+        }
+        output << truncate_width(line.text, width);
+        if (options.color && line.color != nullptr) {
+            output << "\x1b[0m";
         }
         output << "\x1b[K\r\n";
+    };
+    for (const auto& line : header) {
+        render_line(line);
     }
-    color("\x1b[34m");
-    output << "> ";
-    color("\x1b[0m");
-    output << truncate_width(state.input, width - 2) << "\x1b[K\r\n";
-    std::ostringstream status;
-    for (std::size_t i = 0; i < state.status_items.size(); ++i) {
-        if (i != 0) {
-            status << " | ";
-        }
-        status << state.status_items[i];
+    for (const auto& line : body) {
+        render_line(line);
     }
-    if (options.color) {
-        output << "\x1b[7m";
+    for (const auto& line : suggestions) {
+        render_line(line);
     }
-    output << truncate_width(status.str(), width);
-    if (options.color) {
-        output << "\x1b[0m";
+    for (const auto& line : input) {
+        render_line(line);
     }
-    output << "\x1b[K";
-    return output.str();
+    for (const auto& line : status) {
+        render_line(line);
+    }
+    std::string result = output.str();
+    if (result.size() >= 2 &&
+        result.compare(result.size() - 2, 2, "\r\n") == 0) {
+        result.resize(result.size() - 2);
+    }
+    return result;
 }
 
 } // namespace
@@ -905,11 +1266,13 @@ struct KeyEvent {
         page_up,
         page_down,
         tab,
+        shift_tab,
         escape,
         ctrl_c,
         ctrl_d,
         ctrl_l,
         ctrl_j,
+        ctrl_p,
         resize,
     };
     Type type = Type::none;
@@ -1093,6 +1456,9 @@ private:
                 continue;
             }
             const KEY_EVENT_RECORD& key = record.Event.KeyEvent;
+            if (key.wVirtualKeyCode == VK_PROCESSKEY) {
+                continue;
+            }
             const DWORD control = key.dwControlKeyState;
             const bool ctrl = (control & (LEFT_CTRL_PRESSED |
                                           RIGHT_CTRL_PRESSED)) != 0;
@@ -1110,6 +1476,9 @@ private:
             } else if (ctrl &&
                        (key.wVirtualKeyCode == 'J' || character == 10)) {
                 event.type = KeyEvent::Type::ctrl_j;
+            } else if (ctrl &&
+                       (key.wVirtualKeyCode == 'P' || character == 16)) {
+                event.type = KeyEvent::Type::ctrl_p;
             } else {
                 switch (key.wVirtualKeyCode) {
                 case VK_RETURN:
@@ -1147,7 +1516,8 @@ private:
                     event.type = KeyEvent::Type::page_down;
                     break;
                 case VK_TAB:
-                    event.type = KeyEvent::Type::tab;
+                    event.type = shift ? KeyEvent::Type::shift_tab
+                                       : KeyEvent::Type::tab;
                     break;
                 case VK_ESCAPE:
                     event.type = KeyEvent::Type::escape;
@@ -1218,6 +1588,7 @@ private:
         if (byte == 4) return {KeyEvent::Type::ctrl_d, {}};
         if (byte == 12) return {KeyEvent::Type::ctrl_l, {}};
         if (byte == 10) return {KeyEvent::Type::ctrl_j, {}};
+        if (byte == 16) return {KeyEvent::Type::ctrl_p, {}};
         if (byte == 9) return {KeyEvent::Type::tab, {}};
         if (byte == 127 || byte == 8) return {KeyEvent::Type::backspace, {}};
         if (byte == '\r') return {KeyEvent::Type::enter, {}};
@@ -1246,6 +1617,7 @@ private:
             case '6':
                 (void)read_byte(10);
                 return {KeyEvent::Type::page_down, {}};
+            case 'Z': return {KeyEvent::Type::shift_tab, {}};
             default: return {KeyEvent::Type::escape, {}};
             }
         }
@@ -1365,6 +1737,52 @@ struct ModelEntry {
     std::string error;
 };
 
+std::vector<TuiSuggestion> slash_command_suggestions()
+{
+    return {
+        {"/help", "Show categorized help and key bindings",
+         "/help", "/help"},
+        {"/model", "Load or change the active model",
+         "/model <name|index|path>", "/model "},
+        {"/models", "List available GGUF models", "/models", "/models"},
+        {"/session", "Manage saved sessions",
+         "/session <list|new|save|open|rename|delete>", "/session "},
+        {"/sessions", "List saved sessions", "/sessions", "/sessions"},
+        {"/clear", "Clear the current conversation", "/clear", "/clear"},
+        {"/history", "Show the current conversation", "/history",
+         "/history"},
+        {"/stats", "Show last generation and context stats", "/stats",
+         "/stats"},
+        {"/hardware", "Show CPU, RAM, GPU and Vulkan information",
+         "/hardware", "/hardware"},
+        {"/backend", "Show or change the backend preference",
+         "/backend <auto|cpu|vulkan>", "/backend "},
+        {"/settings", "Show or change TUI settings",
+         "/settings <threads|context|max-tokens|backend|welcome>",
+         "/settings "},
+        {"/benchmark", "Run a measured benchmark on the loaded model",
+         "/benchmark", "/benchmark"},
+        {"/cancel", "Cancel the running generation", "/cancel", "/cancel"},
+        {"/exit", "Exit the TUI (alias /quit)", "/exit", "/exit"},
+    };
+}
+
+std::vector<TuiSuggestion> command_palette_suggestions()
+{
+    return slash_command_suggestions();
+}
+
+std::string session_display_name(const TuiSession& session)
+{
+    if (!session.name.empty()) {
+        return session.name;
+    }
+    if (!session.path.empty()) {
+        return path_to_utf8(session.path.stem());
+    }
+    return "unsaved";
+}
+
 std::string template_name(ChatTemplateKind kind)
 {
     switch (kind) {
@@ -1391,6 +1809,7 @@ public:
         , max_tokens_(options_.max_new_tokens)
     {
         load_settings();
+        show_welcome_ = !welcome_shown_;
         if (!options_.models_directory.empty()) {
             models_directory_ = options_.models_directory;
         }
@@ -1490,6 +1909,8 @@ private:
                           std::stoul(value)); } catch (...) {}
             } else if (key == "last_model" && !value.empty()) {
                 last_model_ = path_from_utf8(value);
+            } else if (key == "welcome_shown") {
+                welcome_shown_ = value == "1";
             }
         }
         // Hub settings are read-only here so a TUI session does not rewrite
@@ -1537,7 +1958,8 @@ private:
                << "threads=" << threads_ << "\n"
                << "context=" << context_ << "\n"
                << "max_tokens=" << max_tokens_ << "\n"
-               << "last_model=" << path_to_utf8(last_model_) << "\n";
+               << "last_model=" << path_to_utf8(last_model_) << "\n"
+               << "welcome_shown=" << (welcome_shown_ ? 1 : 0) << "\n";
         output.flush();
         if (!output) {
             return;
@@ -1600,6 +2022,7 @@ private:
             model_path_ = path;
             last_model_ = path;
             status_ = "Ready";
+            status_cache_.clear();
             add_info("Loaded " + path_to_utf8(path.filename()) + " | " +
                      info_.backend_name + " | " +
                      template_name(info_.chat_template));
@@ -1662,6 +2085,11 @@ private:
 
     std::vector<std::string> status_items()
     {
+        const auto now = std::chrono::steady_clock::now();
+        if (!status_cache_.empty() &&
+            now - status_sampled_at_ < std::chrono::seconds(1)) {
+            return status_cache_;
+        }
         std::vector<std::string> items;
         const double cpu = cpu_.sample();
         items.push_back(cpu < 0.0
@@ -1703,6 +2131,8 @@ private:
             items.push_back("Context: N/A");
         }
         items.push_back("Backend: " + backend_label());
+        status_cache_ = items;
+        status_sampled_at_ = now;
         return items;
     }
 
@@ -1713,15 +2143,433 @@ private:
         return stream.str();
     }
 
+    static std::string relative_time(std::filesystem::file_time_type time)
+    {
+        const auto now = std::filesystem::file_time_type::clock::now();
+        if (time > now) {
+            return "just now";
+        }
+        const auto minutes = std::chrono::duration_cast<std::chrono::minutes>(
+                                 now - time)
+                                 .count();
+        if (minutes < 1) {
+            return "just now";
+        }
+        if (minutes < 60) {
+            return std::to_string(minutes) + "m ago";
+        }
+        const auto hours = minutes / 60;
+        if (hours < 24) {
+            return std::to_string(hours) + "h ago";
+        }
+        return std::to_string(hours / 24) + "d ago";
+    }
+
+    static std::size_t count_session_messages(const fs::path& path)
+    {
+        std::ifstream input(path, std::ios::binary);
+        std::string line;
+        std::size_t count = 0;
+        while (std::getline(input, line)) {
+            if (line.rfind("You:", 0) == 0 ||
+                line.rfind("NEXUS:", 0) == 0 ||
+                line.rfind("Assistant:", 0) == 0) {
+                ++count;
+            }
+        }
+        return count;
+    }
+
+    void refresh_session_choices()
+    {
+        session_choices_.clear();
+        std::string error;
+        const auto sessions = store_.list(error);
+        if (!error.empty()) {
+            return;
+        }
+        for (const auto& session : sessions) {
+            TuiSuggestion item;
+            item.label = session.name;
+            item.description =
+                std::to_string(count_session_messages(session.path)) +
+                " messages | " + human_bytes(session.bytes) + " | " +
+                relative_time(session.modified);
+            session_choices_.push_back(std::move(item));
+        }
+    }
+
+    std::vector<TuiSuggestion> model_choices(
+        const std::string& query) const
+    {
+        std::vector<TuiSuggestion> items;
+        const std::string needle = lower_ascii(query);
+        for (std::size_t index = 0; index < models_.size(); ++index) {
+            const auto& model = models_[index];
+            if (!needle.empty() &&
+                lower_ascii(model.name).find(needle) == std::string::npos) {
+                continue;
+            }
+            std::ostringstream description;
+            description << (index + 1) << " | " << human_bytes(model.bytes);
+            if (!model.quantization.empty()) {
+                description << " | " << model.quantization;
+            }
+            if (!model.architecture.empty()) {
+                description << " | " << model.architecture;
+            }
+            if (!model.error.empty()) {
+                description << " | error";
+            }
+            if (!model_path_.empty()) {
+                std::error_code equivalent_error;
+                if (fs::equivalent(model.path, model_path_,
+                                   equivalent_error) &&
+                    !equivalent_error) {
+                    description << " | current";
+                }
+            }
+            TuiSuggestion item;
+            item.label = model.name;
+            item.description = description.str();
+            item.usage = "/model <name|index|path>";
+            item.completion = "/model " + std::to_string(index + 1);
+            items.push_back(std::move(item));
+        }
+        return items;
+    }
+
+    std::vector<TuiSuggestion> session_argument_choices(
+        const std::string& query, const std::string& action) const
+    {
+        std::vector<TuiSuggestion> items;
+        const std::string needle = lower_ascii(query);
+        for (const auto& choice : session_choices_) {
+            if (!needle.empty() &&
+                lower_ascii(choice.label).find(needle) == std::string::npos) {
+                continue;
+            }
+            TuiSuggestion item = choice;
+            item.usage = "/session " + action + " <name>";
+            item.completion = "/session " + action + " " + choice.label;
+            items.push_back(std::move(item));
+        }
+        return items;
+    }
+
+    void refresh_suggestions()
+    {
+        suggestions_.clear();
+        suggestions_visible_ = false;
+        suggestions_empty_.clear();
+        if (palette_open_) {
+            suggestions_visible_ = true;
+            suggestions_title_ = "Command Palette";
+            const std::string query = lower_ascii(trim(palette_query_));
+            for (const auto& item : command_palette_suggestions()) {
+                if (query.empty() ||
+                    lower_ascii(item.label).find(query) != std::string::npos ||
+                    lower_ascii(item.description).find(query) !=
+                        std::string::npos) {
+                    suggestions_.push_back(item);
+                }
+            }
+            suggestions_empty_ =
+                "No matching commands (候補がありません).";
+            if (suggestions_.empty()) {
+                suggestion_index_ = 0;
+            } else if (suggestion_index_ >= suggestions_.size()) {
+                suggestion_index_ = suggestions_.size() - 1;
+            }
+            return;
+        }
+        if (suggestions_dismissed_ || input_.empty() || input_[0] != '/' ||
+            input_.find('\n') != std::string::npos) {
+            return;
+        }
+        suggestions_visible_ = true;
+        const std::size_t space = input_.find(' ');
+        const std::string command =
+            lower_ascii(space == std::string::npos
+                            ? input_
+                            : input_.substr(0, space));
+        const std::string rest =
+            space == std::string::npos ? "" : trim(input_.substr(space + 1));
+        const std::string needle = lower_ascii(rest);
+
+        if (space == std::string::npos) {
+            suggestions_title_ = "Commands";
+            for (const auto& item : slash_command_suggestions()) {
+                if (command == "/" ||
+                    lower_ascii(item.label).find(command) == 0) {
+                    suggestions_.push_back(item);
+                }
+            }
+            suggestions_empty_ = "No matching commands (候補がありません).";
+        } else if (command == "/model") {
+            suggestions_title_ = "Models";
+            suggestions_ = model_choices(rest);
+            suggestions_empty_ = models_.empty()
+                                     ? "No models found in " +
+                                           path_to_utf8(models_directory_)
+                                     : "No matching models (候補がありません).";
+        } else if (command == "/backend") {
+            suggestions_title_ = "Backends";
+            std::vector<std::string> values{"auto"};
+            for (const auto& backend : enumerate_backends()) {
+                if (!backend.available) {
+                    continue;
+                }
+                const std::string name(runtime::to_string(backend.kind));
+                if (name == "cpu" || name == "vulkan") {
+                    values.push_back(name);
+                }
+            }
+            for (const auto& text : values) {
+                if (!needle.empty() &&
+                    text.find(needle) == std::string::npos) {
+                    continue;
+                }
+                TuiSuggestion item;
+                item.label = text;
+                item.description =
+                    text == "auto" ? "Choose GPU when it fits, otherwise CPU"
+                                   : text + " backend preference";
+                item.usage = "/backend <auto|cpu|vulkan>";
+                item.completion = "/backend " + text;
+                suggestions_.push_back(std::move(item));
+            }
+            suggestions_empty_ = "No matching backends.";
+        } else if (command == "/session") {
+            suggestions_title_ = "Sessions";
+            const std::size_t sub_space = rest.find(' ');
+            const std::string sub =
+                lower_ascii(sub_space == std::string::npos
+                                ? rest
+                                : rest.substr(0, sub_space));
+            const std::string sub_query =
+                sub_space == std::string::npos ? "" : trim(rest.substr(sub_space + 1));
+            if (sub_space != std::string::npos && sub != "open" &&
+                sub != "delete") {
+                suggestions_visible_ = false;
+                return;
+            }
+            if (sub == "open" || sub == "delete") {
+                if (!sub_query.empty()) {
+                    const auto stem = [](std::string value) {
+                        if (value.size() > 4 &&
+                            lower_ascii(value.substr(value.size() - 4)) ==
+                                ".txt") {
+                            value.resize(value.size() - 4);
+                        }
+                        return lower_ascii(value);
+                    };
+                    const std::string exact = stem(sub_query);
+                    for (const auto& choice : session_choices_) {
+                        if (stem(choice.label) == exact) {
+                            suggestions_visible_ = false;
+                            return;
+                        }
+                    }
+                }
+                suggestions_ = session_argument_choices(sub_query, sub);
+                suggestions_empty_ = session_choices_.empty()
+                                         ? "No saved sessions."
+                                         : "No matching sessions.";
+            } else {
+                struct Subcommand {
+                    const char* name;
+                    const char* description;
+                };
+                const Subcommand subcommands[] = {
+                    {"show", "Show the current session"},
+                    {"list", "List saved sessions"},
+                    {"new", "Start an unsaved session"},
+                    {"save", "Save with an optional name"},
+                    {"open", "Open a saved session"},
+                    {"rename", "Rename the current session"},
+                    {"delete", "Delete a saved session"},
+                };
+                for (const auto& item : subcommands) {
+                    const std::string name = item.name;
+                    if (!sub.empty() &&
+                        name.find(sub) != 0) {
+                        continue;
+                    }
+                    TuiSuggestion choice;
+                    choice.label = "/session " + name;
+                    choice.description = item.description;
+                    choice.usage = std::string("/session ") + name +
+                                   " [name]";
+                    choice.completion = std::string("/session ") + name;
+                    if (name == "save" || name == "open" ||
+                        name == "rename" || name == "delete") {
+                        choice.completion += " ";
+                    }
+                    suggestions_.push_back(std::move(choice));
+                }
+                suggestions_empty_ = "No matching session subcommands.";
+            }
+        } else if (command == "/settings") {
+            suggestions_title_ = "Settings";
+            const std::size_t sub_space = rest.find(' ');
+            const std::string sub =
+                lower_ascii(sub_space == std::string::npos
+                                ? rest
+                                : rest.substr(0, sub_space));
+            const std::string sub_query =
+                sub_space == std::string::npos ? "" : trim(rest.substr(sub_space + 1));
+            if (sub == "backend") {
+                if (sub_query == "auto" || sub_query == "cpu" ||
+                    sub_query == "vulkan") {
+                    suggestions_visible_ = false;
+                    return;
+                }
+                for (const char* value : {"auto", "cpu", "vulkan"}) {
+                    const std::string text = value;
+                    if (!sub_query.empty() &&
+                        text.find(sub_query) == std::string::npos) {
+                        continue;
+                    }
+                    TuiSuggestion choice;
+                    choice.label = text;
+                    choice.description = text == "auto"
+                                             ? "Choose GPU when it fits"
+                                             : text + " backend preference";
+                    choice.usage = "/settings backend <auto|cpu|vulkan>";
+                    choice.completion = "/settings backend " + text;
+                    suggestions_.push_back(std::move(choice));
+                }
+            } else if (sub == "welcome") {
+                if (sub_query == "reset") {
+                    suggestions_visible_ = false;
+                    return;
+                }
+                if (sub_query.empty() ||
+                    std::string("reset").find(sub_query) == 0) {
+                    suggestions_.push_back(
+                        {"reset", "Show the first-run guide again",
+                         "/settings welcome reset",
+                         "/settings welcome reset"});
+                }
+            } else {
+                if (sub_space != std::string::npos) {
+                    suggestions_visible_ = false;
+                    return;
+                }
+                struct Setting {
+                    const char* name;
+                    const char* description;
+                };
+                const Setting settings[] = {
+                    {"threads", "CPU thread count (0=auto)"},
+                    {"context", "Context length (0=model)"},
+                    {"max-tokens", "Generation limit"},
+                    {"backend", "Backend preference"},
+                    {"welcome", "Re-enable the first-run guide"},
+                    {"save", "Write tui-settings.ini"},
+                };
+                for (const auto& item : settings) {
+                    const std::string name = item.name;
+                    if (!needle.empty() &&
+                        name.find(needle) != 0) {
+                        continue;
+                    }
+                    TuiSuggestion choice;
+                    choice.label = "/settings " + name;
+                    choice.description = item.description;
+                    choice.usage = std::string("/settings ") + name + " [value]";
+                    choice.completion = std::string("/settings ") + name;
+                    if (name != "save" && name != "welcome") {
+                        choice.completion += " ";
+                    }
+                    suggestions_.push_back(std::move(choice));
+                }
+            }
+            suggestions_empty_ = "No matching settings.";
+        } else {
+            suggestions_title_ = "Arguments";
+            suggestions_empty_ = "No argument suggestions for " + command + ".";
+        }
+        if (suggestions_.empty()) {
+            suggestion_index_ = 0;
+        } else if (suggestion_index_ >= suggestions_.size()) {
+            suggestion_index_ = suggestions_.size() - 1;
+        }
+    }
+
+    void accept_suggestion(bool commit)
+    {
+        if (suggestions_.empty() || suggestion_index_ >= suggestions_.size()) {
+            return;
+        }
+        const std::string completion = suggestions_[suggestion_index_].completion;
+        const bool palette = palette_open_;
+        const bool exact = !palette && commit && completion == input_;
+        palette_open_ = false;
+        palette_query_.clear();
+        input_ = completion;
+        suggestions_dismissed_ = false;
+        if (!palette && !completion.empty() && completion.back() != ' ') {
+            suggestions_dismissed_ = true;
+        }
+        refresh_suggestions();
+        if ((palette || exact) && !completion.empty() &&
+            completion.back() != ' ') {
+            submit_input();
+        }
+    }
+
+    void open_palette()
+    {
+        palette_open_ = true;
+        palette_query_.clear();
+        suggestion_index_ = 0;
+        suggestions_dismissed_ = false;
+        refresh_suggestions();
+    }
+
+    void close_palette()
+    {
+        palette_open_ = false;
+        palette_query_.clear();
+        suggestion_index_ = 0;
+        refresh_suggestions();
+    }
+
+    void move_suggestion(int delta)
+    {
+        if (!suggestions_visible_ || suggestions_.empty()) {
+            return;
+        }
+        const int count = static_cast<int>(suggestions_.size());
+        int index = static_cast<int>(suggestion_index_) + delta;
+        if (index < 0) {
+            index = count - 1;
+        } else if (index >= count) {
+            index = 0;
+        }
+        suggestion_index_ = static_cast<std::size_t>(index);
+    }
+
+    struct TransientMessage {
+        std::size_t anchor = 0;
+        TuiMessage message;
+    };
+
     void add_info(std::string text)
     {
-        transient_.push_back({TuiMessage::Role::info, std::move(text)});
+        transient_.push_back(
+            {session_.messages.size(),
+             {TuiMessage::Role::info, std::move(text)}});
         trim_transient();
     }
 
     void add_error(std::string text)
     {
-        transient_.push_back({TuiMessage::Role::error, std::move(text)});
+        transient_.push_back(
+            {session_.messages.size(),
+             {TuiMessage::Role::error, std::move(text)}});
         trim_transient();
     }
 
@@ -1744,9 +2592,31 @@ private:
         state.model = model_label();
         state.backend = backend_label();
         state.status = status_;
-        state.messages = session_.messages;
-        state.messages.insert(state.messages.end(), transient_.begin(),
-                              transient_.end());
+        state.session = session_display_name(session_);
+        state.model_state = engine_ != nullptr
+                                ? "loaded"
+                                : (status_ == "Load failed" ? "failed"
+                                                            : "not loaded");
+        state.models_directory = path_to_utf8(models_directory_);
+        state.model_count = models_.size();
+        state.welcome = show_welcome_ && session_.messages.empty() &&
+                        input_.empty();
+        state.messages.clear();
+        {
+            std::size_t transient = 0;
+            for (std::size_t index = 0; index <= session_.messages.size();
+                 ++index) {
+                while (transient < transient_.size() &&
+                       transient_[transient].anchor <= index) {
+                    state.messages.push_back(
+                        transient_[transient].message);
+                    ++transient;
+                }
+                if (index < session_.messages.size()) {
+                    state.messages.push_back(session_.messages[index]);
+                }
+            }
+        }
         if (worker_running_) {
             std::lock_guard lock(mutex_);
             TuiMessage message{TuiMessage::Role::assistant, streaming_};
@@ -1756,8 +2626,14 @@ private:
             state.messages.push_back(std::move(message));
         }
         state.status_items = const_cast<TuiApp*>(this)->status_items();
-        state.input = input_;
+        state.input = palette_open_ ? palette_query_ : input_;
         state.scroll = scroll_;
+        state.suggestions_visible = suggestions_visible_;
+        state.suggestions_title = suggestions_title_;
+        state.suggestions_empty = suggestions_empty_;
+        state.suggestions_query = palette_open_ ? palette_query_ : "";
+        state.suggestions = suggestions_;
+        state.suggestion_selected = suggestion_index_;
         return state;
     }
 
@@ -1893,14 +2769,29 @@ private:
     {
         switch (command.kind) {
         case TuiCommandKind::help:
+            emit_info(output, "NEXUS TUI help");
             emit_info(output,
-                      "/help /exit /quit /model /models /session /sessions "
+                      "Commands: /help /model /models /session /sessions "
                       "/clear /history /stats /hardware /backend /settings "
-                      "/benchmark /cancel");
+                      "/benchmark /cancel /exit");
             emit_info(output,
-                      "Keys: Enter send, Shift+Enter newline (Ctrl+J fallback), "
-                      "Ctrl+C stop, Ctrl+D exit, Ctrl+L clear, Up/Down history, "
-                      "Tab complete, Esc close info.");
+                      "Start: type a message and press Enter. Type / for "
+                      "commands, Ctrl+P for the command palette.");
+            emit_info(output,
+                      "Input: Enter send | Shift+Enter newline | Tab complete | "
+                      "Shift+Tab previous candidate | Esc close panel");
+            emit_info(output,
+                      "Keys: Up/Down history or candidate | Ctrl+C stop | "
+                      "Ctrl+D exit | Ctrl+L redraw");
+            emit_info(output,
+                      "Models: /models list | /model <name|index> load | "
+                      "/backend [auto|cpu|vulkan]");
+            emit_info(output,
+                      "Sessions: /sessions list | /session new|save|open|"
+                      "rename|delete");
+            emit_info(output,
+                      "Runtime: /hardware | /stats | /benchmark | /settings");
+            emit_info(output, "Other: /clear | /history | /cancel | /exit");
             break;
         case TuiCommandKind::exit:
             exit_requested_ = true;
@@ -1983,9 +2874,13 @@ private:
                  << " | "
                  << (model.quantization.empty() ? "?" : model.quantization)
                  << " | " << human_bytes(model.bytes);
-            if (!model_path_.empty() &&
-                fs::equivalent(model.path, model_path_)) {
-                line << " | current";
+            if (!model_path_.empty()) {
+                std::error_code equivalent_error;
+                if (fs::equivalent(model.path, model_path_,
+                                   equivalent_error) &&
+                    !equivalent_error) {
+                    line << " | current";
+                }
             }
             if (!model.error.empty()) {
                 line << " | error: " << model.error;
@@ -2066,13 +2961,50 @@ private:
         emit_info(output, "Saved sessions:");
         for (const auto& session : sessions) {
             std::ostringstream line;
-            line << session.name << " | " << human_bytes(session.bytes);
+            line << session.name << " | "
+                 << count_session_messages(session.path) << " messages | "
+                 << human_bytes(session.bytes) << " | "
+                 << relative_time(session.modified);
             if (!session_.path.empty() &&
                 fs::equivalent(session.path, session_.path)) {
                 line << " | current";
             }
             emit_info(output, line.str());
         }
+        refresh_session_choices();
+    }
+
+    void delete_session_now(const std::string& name, std::ostream* output)
+    {
+        std::string error;
+        if (!store_.remove(name, error)) {
+            emit_error(output, "Delete failed: " + error);
+        } else {
+            if (!session_.path.empty() &&
+                lower_ascii(path_to_utf8(session_.path.filename())) ==
+                    lower_ascii(name + ".txt")) {
+                session_ = TuiSession{};
+            }
+            emit_info(output, "Deleted " + name);
+        }
+        confirm_delete_ = false;
+        confirm_name_.clear();
+        status_ = "Ready";
+        refresh_session_choices();
+        refresh_suggestions();
+    }
+
+    void request_session_delete(const std::string& name, std::ostream* output)
+    {
+        if (plain_mode()) {
+            delete_session_now(name, output);
+            return;
+        }
+        confirm_delete_ = true;
+        confirm_name_ = name;
+        status_ = "Confirm delete";
+        add_info("Delete session \"" + name +
+                 "\"? Press Enter or y to confirm, Esc or n to cancel.");
     }
 
     void handle_session(const TuiCommand& command, std::ostream* output)
@@ -2090,6 +3022,7 @@ private:
             transient_.clear();
             status_ = "Ready";
             emit_info(output, "New session.");
+            refresh_suggestions();
             return;
         }
         if (subcommand == "save") {
@@ -2100,6 +3033,8 @@ private:
                 emit_error(output, "Save failed: " + error);
             } else {
                 emit_info(output, "Saved " + path_to_utf8(session_.path.filename()));
+                refresh_session_choices();
+                refresh_suggestions();
             }
             return;
         }
@@ -2117,6 +3052,8 @@ private:
                 transient_.clear();
                 status_ = "Ready";
                 emit_info(output, "Opened " + session_.name);
+                refresh_session_choices();
+                refresh_suggestions();
             }
             return;
         }
@@ -2130,6 +3067,8 @@ private:
                 emit_error(output, "Rename failed: " + error);
             } else {
                 emit_info(output, "Renamed to " + session_.name);
+                refresh_session_choices();
+                refresh_suggestions();
             }
             return;
         }
@@ -2138,18 +3077,7 @@ private:
                 emit_error(output, "Usage: /session delete <name>");
                 return;
             }
-            std::string error;
-            const std::string name = command.arguments[1];
-            if (!store_.remove(name, error)) {
-                emit_error(output, "Delete failed: " + error);
-            } else {
-                if (!session_.path.empty() &&
-                    lower_ascii(path_to_utf8(session_.path.filename())) ==
-                        lower_ascii(name + ".txt")) {
-                    session_ = TuiSession{};
-                }
-                emit_info(output, "Deleted " + name);
-            }
+            request_session_delete(command.arguments[1], output);
             return;
         }
         if (subcommand == "list") {
@@ -2298,13 +3226,20 @@ private:
                 if (value == "cpu") backend_ = BackendPreference::cpu;
                 else if (value == "vulkan") backend_ = BackendPreference::vulkan;
                 else backend_ = BackendPreference::automatic;
+            } else if (key == "welcome") {
+                welcome_shown_ = false;
+                show_welcome_ = true;
+                save_settings();
+                emit_info(output,
+                          "First-run guide re-enabled; clear or restart to see it.");
+                return;
             } else if (key == "save") {
                 save_settings();
                 emit_info(output, "Settings saved.");
                 return;
             } else {
                 emit_error(output, "Unknown setting. Use threads, context, "
-                                   "max-tokens, backend, or save.");
+                                   "max-tokens, backend, welcome, or save.");
                 return;
             }
             save_settings();
@@ -2464,11 +3399,14 @@ private:
         const TuiCommand command = parse_tui_command(input_);
         std::string submitted = input_;
         input_.clear();
+        suggestions_dismissed_ = false;
         if (command.kind != TuiCommandKind::none) {
             handle_command(command, nullptr);
+            refresh_suggestions();
             return;
         }
         start_generation(submitted);
+        refresh_suggestions();
     }
 
     void complete_input()
@@ -2589,6 +3527,12 @@ private:
     int run_interactive()
     {
         refresh_models();
+        refresh_session_choices();
+        refresh_suggestions();
+        if (!welcome_shown_) {
+            welcome_shown_ = true;
+            save_settings();
+        }
         terminal_.alternate_screen(true);
         terminal_.clear_screen();
         bool running = true;
@@ -2600,38 +3544,84 @@ private:
             terminal_.write(render_tui_screen(
                 state, {width_, height_, !options_.no_color, true}));
             const KeyEvent key = terminal_.read_key(50);
+            if (confirm_delete_ && key.type != KeyEvent::Type::none) {
+                const bool accept =
+                    key.type == KeyEvent::Type::enter ||
+                    (key.type == KeyEvent::Type::character &&
+                     (key.text == "y" || key.text == "Y"));
+                const bool cancel =
+                    key.type == KeyEvent::Type::escape ||
+                    key.type == KeyEvent::Type::ctrl_c ||
+                    (key.type == KeyEvent::Type::character &&
+                     (key.text == "n" || key.text == "N"));
+                if (accept) {
+                    const std::string name = confirm_name_;
+                    delete_session_now(name, nullptr);
+                } else if (cancel) {
+                    confirm_delete_ = false;
+                    confirm_name_.clear();
+                    status_ = "Ready";
+                    add_info("Delete cancelled.");
+                    refresh_suggestions();
+                }
+                continue;
+            }
             switch (key.type) {
             case KeyEvent::Type::character:
-                if (input_.size() < 8192) {
+                if (palette_open_) {
+                    if (palette_query_.size() < 1024) {
+                        palette_query_ += key.text;
+                        suggestion_index_ = 0;
+                    }
+                } else if (input_.size() < 8192) {
                     input_ += key.text;
+                    suggestions_dismissed_ = false;
+                    suggestion_index_ = 0;
                 }
                 break;
             case KeyEvent::Type::enter:
-                if (!input_.empty()) {
-                    input_history_.push_back(input_);
-                    history_index_ = input_history_.size();
+                if (palette_open_ ||
+                    (suggestions_visible_ && !suggestions_.empty())) {
+                    accept_suggestion(true);
+                } else {
+                    if (!input_.empty()) {
+                        input_history_.push_back(input_);
+                        history_index_ = input_history_.size();
+                    }
+                    submit_input();
                 }
-                submit_input();
                 break;
             case KeyEvent::Type::shift_enter:
             case KeyEvent::Type::ctrl_j:
-                input_ += "\n";
+                if (!palette_open_) {
+                    input_ += "\n";
+                    suggestions_dismissed_ = false;
+                    suggestion_index_ = 0;
+                }
                 break;
             case KeyEvent::Type::backspace:
-                while (!input_.empty() &&
-                       (static_cast<unsigned char>(input_.back()) & 0xc0) ==
-                           0x80) {
-                    input_.pop_back();
-                }
-                if (!input_.empty()) {
-                    input_.pop_back();
+                if (palette_open_) {
+                    pop_last_utf8(palette_query_);
+                    suggestion_index_ = 0;
+                } else {
+                    pop_last_utf8(input_);
+                    suggestions_dismissed_ = false;
+                    suggestion_index_ = 0;
                 }
                 break;
             case KeyEvent::Type::up:
-                history_previous();
+                if (suggestions_visible_ && !suggestions_.empty()) {
+                    move_suggestion(-1);
+                } else {
+                    history_previous();
+                }
                 break;
             case KeyEvent::Type::down:
-                history_next();
+                if (suggestions_visible_ && !suggestions_.empty()) {
+                    move_suggestion(1);
+                } else {
+                    history_next();
+                }
                 break;
             case KeyEvent::Type::page_up:
                 scroll_ += static_cast<std::size_t>(
@@ -2645,21 +3635,49 @@ private:
                               : 0;
                 break;
             case KeyEvent::Type::tab:
-                complete_input();
+                if (suggestions_visible_ && !suggestions_.empty()) {
+                    accept_suggestion(false);
+                } else {
+                    complete_input();
+                }
+                break;
+            case KeyEvent::Type::shift_tab:
+                if (suggestions_visible_ && !suggestions_.empty()) {
+                    move_suggestion(-1);
+                }
                 break;
             case KeyEvent::Type::escape:
-                transient_.clear();
+                if (palette_open_) {
+                    close_palette();
+                } else if (suggestions_visible_) {
+                    suggestions_dismissed_ = true;
+                    suggestions_visible_ = false;
+                } else {
+                    transient_.clear();
+                }
+                break;
+            case KeyEvent::Type::ctrl_p:
+                if (palette_open_) {
+                    close_palette();
+                } else {
+                    open_palette();
+                }
                 break;
             case KeyEvent::Type::ctrl_c:
                 if (worker_running_) {
                     cancel_.store(true);
                     status_ = "Stopping...";
                 } else {
+                    if (palette_open_) {
+                        close_palette();
+                    }
                     input_.clear();
+                    suggestions_dismissed_ = false;
+                    suggestion_index_ = 0;
                 }
                 break;
             case KeyEvent::Type::ctrl_d:
-                if (input_.empty()) {
+                if (input_.empty() && !palette_open_) {
                     running = false;
                 }
                 break;
@@ -2675,6 +3693,10 @@ private:
             case KeyEvent::Type::end:
             case KeyEvent::Type::none:
                 break;
+            }
+            if (key.type != KeyEvent::Type::none &&
+                key.type != KeyEvent::Type::resize) {
+                refresh_suggestions();
             }
             if (exit_requested_) {
                 running = false;
@@ -2693,7 +3715,7 @@ private:
     fs::path data_directory_;
     TuiSessionStore store_;
     TuiSession session_;
-    std::vector<TuiMessage> transient_;
+    std::vector<TransientMessage> transient_;
     std::vector<ModelEntry> models_;
     std::unique_ptr<Engine> engine_;
     EngineInfo info_;
@@ -2710,8 +3732,23 @@ private:
     std::vector<std::string> input_history_;
     std::size_t history_index_ = 0;
     std::size_t scroll_ = 0;
+    std::vector<TuiSuggestion> suggestions_;
+    std::vector<TuiSuggestion> session_choices_;
+    std::string suggestions_title_;
+    std::string suggestions_empty_;
+    std::size_t suggestion_index_ = 0;
+    bool suggestions_visible_ = false;
+    bool suggestions_dismissed_ = false;
+    bool palette_open_ = false;
+    std::string palette_query_;
+    bool confirm_delete_ = false;
+    std::string confirm_name_;
+    bool welcome_shown_ = false;
+    bool show_welcome_ = true;
     GenerationStats last_stats_;
     bool has_stats_ = false;
+    std::vector<std::string> status_cache_;
+    std::chrono::steady_clock::time_point status_sampled_at_{};
     CpuSampler cpu_;
     Terminal terminal_;
     int width_ = 0;
@@ -2750,8 +3787,9 @@ std::string tui_help()
         "  /help /exit /quit /model /models /session /sessions /clear\n"
         "  /history /stats /hardware /backend /settings /benchmark /cancel\n\n"
         "Keys:\n"
-        "  Enter send; Shift+Enter newline (Ctrl+J fallback); Ctrl+C stop;\n"
-        "  Ctrl+D exit; Ctrl+L clear; Up/Down history; Tab complete; Esc close.\n";
+        "  Enter send/select; Shift+Enter newline (Ctrl+J fallback);\n"
+        "  Tab complete; Shift+Tab previous candidate; Up/Down history/candidate;\n"
+        "  Ctrl+P command palette; Ctrl+C stop; Ctrl+D exit; Ctrl+L clear; Esc close.\n";
 }
 
 } // namespace
