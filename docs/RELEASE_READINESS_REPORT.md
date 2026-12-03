@@ -136,9 +136,18 @@ Silent install to a Japanese/space-containing path, restricted-PATH CLI,
 offline verification, Hub launch/resize, installed-server
 API-key/generation, SDK compile/link, reinstall, and uninstall were re-run with
 these artifacts. RC.4–RC.8 artifacts are unchanged. Post-RC.9 commits include a
-server error-path fix (reliable 429/503 delivery) and a Hub keyboard-accessibility
-fix, but the RC.9 Setup and SDK bytes remain unchanged. A final `v1.0.0` build
-must be regenerated after the remaining manual gates.
+server error-path fix (reliable 429/503 delivery), a Hub keyboard-accessibility
+fix, the CLI TUI, and the current Hub localization/chat/memory work.
+
+The latest local development installer, rebuilt after the Hub changes for
+verification only, is 2,060,376 bytes with SHA-256
+`2518AC17E2403A9511D4EF10576675F0104876C308F8878853BD73E51CE3D2AD`.
+`verify-installer.ps1` (install, CPU/Vulkan CLI, API, Hub smoke, uninstall,
+reinstall, user-data retention) and `verify-installer-recovery.ps1` passed with
+this local build. The RC.9 Setup and SDK bytes remain:
+`6D34554694D05B39F0EBC8A8B5C0994BFE7D8BC0F826CC1B259EE2D67DE33007` and
+`22BC233431396180AF5C0EDF4E023D800123F8FAD2B5776251FE7804B83195FE`.
+A final `v1.0.0` build must be regenerated after the remaining manual gates.
 
 ## Supported declaration (current, conservative)
 
