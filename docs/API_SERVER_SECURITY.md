@@ -13,7 +13,9 @@ TLS reverse proxy and a network access policy.
   deprecated and does not bypass authentication.
 - Request body limit: 1 MiB. Header limit: 64 KiB.
 - Bounded client worker pool (`--workers`, `--max-queue`), HTTP 503 when full,
-  and a global token-bucket rate limit (`--rate-limit`, HTTP 429).
+  and a global token-bucket rate limit (`--rate-limit`, HTTP 429). Error
+  responses half-close and drain unread request bytes before close so Windows
+  does not turn 429/503 into a TCP reset.
 - Socket read/write timeout (`--request-timeout-ms`, default 120000 ms).
 - Generation is serialized by the Engine. SSE clients can disconnect; a failed
   send cancels the active generation.
@@ -122,4 +124,8 @@ RC.9 rechecked the refusal path: `--host 0.0.0.0` without a key exited 1 with
 - No external security audit or code signing.
 - Windows ASAN/UBSAN (Clang64) and Linux CPU ASAN/UBSAN/Valgrind runs are
   recorded in `docs/RELEASE_READINESS_REPORT.md`. Windows LeakSanitizer is
-  unavailable; Linux ASAN/Valgrind cover leak detection.
+  unavailable; Linux ASAN/Valgrind cover leak detection. MSVC-ABI sanitizers
+  are BLOCKED by the missing MSVC CRT/SDK/runtime.
+- Host-only virtual-LAN/TLS tests (27 checks) pass, including 429/503,
+  disconnect/reconnect, and untrusted certificate rejection. A real second
+  host, public CA, and production reverse-proxy policy remain manual.

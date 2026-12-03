@@ -158,10 +158,17 @@ working in UI, CLI output, documentation, or release notes.
   `docs/JAPANESE_QUALITY_REPORT.md`; native-speaker review remains manual.
 - Windows ASAN/UBSAN passes with the MSYS2 Clang64 toolchain. Windows
   LeakSanitizer and Valgrind are unavailable; Linux ASAN/UBSAN and Valgrind
-  were run for leak detection.
+  were run for leak detection. MSVC-ABI ASAN/UBSAN is **BLOCKED** because the
+  MSVC CRT/SDK and MSVC sanitizer runtime are not installed; see
+  `docs/MSVC_ABI_SANITIZER.md`.
 - A 2-hour four-phase TinyLlama/Mistral soak passed, but no several-hour
   thermal/fragmentation soak was run. Mistral 7B completed 256 tokens on GPU;
-  CPU context 16384 was loaded/generated.
+  CPU context 16384 was loaded/generated. A 30-minute API client stress
+  (14,144 health + 354 generations, 0 errors) passed after the server error-path
+  fix; it is CPU-only and does not measure GPU/KV/thermal behavior.
+- Host-only virtual-LAN/TLS tests pass (27 checks), including 429/503 delivery,
+  SSE, disconnect/reconnect, and certificate rejection. A real second host,
+  public CA, and production proxy deployment remain untested.
 - Vulkan KV is flat and fully preallocated; CPU KV is paged. GPU context 8192
   was validated; CPU long context works.
 - CPU temperature is not reported; no supported sensor API is wired.
@@ -173,7 +180,10 @@ working in UI, CLI output, documentation, or release notes.
   machines without them.
 - Benchmark tests use the small stories model, not a 1.1B model every run.
 - No fuzzing of GGUF metadata or shader inputs.
-- Hub settings/model-store tests and seven UI automation tests exist, including
-  minimum-size bounds, onboarding, and real model inference. Installer tests
-  cover install, Hub launch/resize, installed API generation, offline
-  verification, and uninstall, but not every dialog or a clean VM.
+- Hub settings/model-store tests and eight UI automation tests exist, including
+  minimum-size bounds, onboarding, tab-chain structure, and real model
+  inference. Installer tests cover install, Hub launch/resize, installed API
+  generation, offline verification, uninstall, isolated-profile data paths,
+  interrupted install/uninstall, corrupted-file repair, invalid paths, and
+  ACL-denied targets. Physical per-monitor DPI, Narrator, Japanese IME, and a
+  clean Windows VM remain manual/NOT RUN.

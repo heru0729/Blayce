@@ -10,6 +10,7 @@ import argparse
 import http.client
 import http.server
 import socket
+import socketserver
 import ssl
 import sys
 import threading
@@ -132,6 +133,14 @@ class ProxyServer(http.server.ThreadingHTTPServer):
         self.tls_context = context
         self.upstream_host, self.upstream_port = upstream
         super().__init__(address, handler)
+
+    def server_bind(self):
+        # Avoid HTTPServer's reverse-DNS lookup; a host-only address can block
+        # startup for a long time on Windows.
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = host
+        self.server_port = port
 
     def get_request(self):
         sock, address = super().get_request()

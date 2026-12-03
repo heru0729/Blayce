@@ -8,7 +8,7 @@ installer, TLS, and verification tooling).
 
 | Tool | Status |
 |---|---|
-| ASAN+UBSAN (Windows, Clang64 21.1.8) | **PASS** — 212 runtime tests including Vulkan, Hub core 5/5, Hub UI 7/7, plus separate fuzz smoke 1/1; no sanitizer report |
+| ASAN+UBSAN (Windows, Clang64 21.1.8) | **PASS** — 212 runtime tests including Vulkan, Hub core 5/5, Hub UI 8/8, plus separate fuzz smoke 1/1; no sanitizer report |
 | ASAN leak detection (Windows) | **NOT AVAILABLE** — LeakSanitizer is unsupported on Windows |
 | Valgrind (Windows) | **NOT AVAILABLE** |
 | ASAN+UBSAN (Linux/WSL, Clang 21) | **PASS** — 164 synthetic tests + real quantized-model inference |
@@ -16,7 +16,11 @@ installer, TLS, and verification tooling).
 | Compiler warnings | PASS — `-Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor -Werror` |
 | Coverage-guided fuzzing | **PASS (60 s each)** — JSON 3.35M runs, GGUF 449k runs, no crash |
 | API TLS/load smoke | **PASS** — Python and Caddy TLS proxies + 24 health/4 generation clients |
+| Virtual LAN/auth/TLS | **PASS** — host-only adapter, 27 checks including 429/503, SSE, disconnect/reconnect, trusted/untrusted TLS |
+| API stress | **PASS** — 30 min, 14,144 health + 354 generations, 0 errors, RSS 11.5–11.8 MiB |
 | Cppcheck (engine/server, warning/performance/portability) | **PASS** — no critical defect; only minor style/performance suggestions |
+| MSVC-ABI ASAN/UBSAN | **BLOCKED** — no MSVC CRT/SDK or MSVC sanitizer runtime; see `docs/MSVC_ABI_SANITIZER.md` |
+| Clean Windows 11 VM | **NOT RUN** — no Sandbox/Hyper-V management/Windows ISO |
 | GitHub Actions | **NOT RUN** — workflow exists but no hosted runner execution |
 
 Windows ASAN/UBSAN was executed with the MSYS2 Clang64 toolchain. The
@@ -40,6 +44,9 @@ Implemented in `server/src/http_server.cpp`:
 - No request body/prompt logging. No telemetry.
 - Error responses do not echo stack traces or file paths.
 - `Connection: close` per request; no keep-alive state confusion.
+- 429/503 error paths half-close and drain unread request bytes before close so
+  Windows does not turn the response into a TCP reset; verified by concurrent
+  clients and the virtual-LAN test.
 
 Tests:
 - `ServerHttpTest` covers valid GET/POST, oversized body, malformed request,
@@ -81,7 +88,9 @@ Tests:
   conversion; Japanese/space path smoke tests passed. Hub data paths use the
   Unicode environment API.
 - Hub file-dialog import is not automated; model delete, Hub inference,
-  onboarding, seven-page layout, and API key authentication are automated.
+  onboarding, eight UI automation tests, seven-page layout, UIA tree probes,
+  and API key authentication are automated. Narrator, physical per-monitor DPI,
+  and Japanese IME remain manual.
 
 ## Conclusion
 
@@ -89,6 +98,6 @@ No crash was found in bounded tests, fuzzing, Windows/Linux ASAN/UBSAN, or
 Linux Valgrind runs. The API server defaults to loopback, refuses LAN bind
 without a key, does not log keys, and supports
 `--api-key-file`/`NEXUS_API_KEY` to keep secrets out of shell history. TLS
-termination was exercised with a local proxy and Caddy. A clean-VM install,
-public CA/production proxy deployment, code signing, and an external audit
-remain open.
+termination was exercised with a local proxy, a host-only virtual LAN, and
+Caddy. A clean-VM install, public CA/production proxy deployment, MSVC-ABI
+sanitizers, code signing, and an external audit remain open.

@@ -22,7 +22,15 @@ Date: 2026-12-03
   gtest execution.
 - `GgufFuzzSmokeTest` runs in the normal suite when a test model is available.
 - HubUiTest is registered in CTest for the Windows Hub build.
-- The workflow passes `actionlint` 1.7.12 and PyYAML parsing locally.
+- The workflow passes `actionlint` 1.7.12, PyYAML parsing, and
+  `scripts/verify_workflow.py` (job graph, triggers, permissions, concurrency,
+  timeouts, sanitizer steps, and artifact wiring).
+- `act -l` (nektos/act 0.2.98) lists all six jobs and their triggers. `act -n`
+  cannot run because this Windows host has no Docker engine/Desktop; the WSL
+  Docker daemon is not exposed to the Windows `act` binary.
+- The workflow has no matrix and no `needs` edges; all six jobs are independent
+  and start at stage 0. Each job has a timeout. Artifact uploads use
+  `if: always()` and `if-no-files-found: warn`.
 - CI-equivalent Windows CPU and Vulkan builds were run locally from the same
   commands; no GitHub-hosted runner execution is claimed. The Windows CPU
   runtime/Hub commands were also run through Bash with `--gtest_output=xml`
@@ -40,7 +48,7 @@ Date: 2026-12-03
 | Windows CPU-only runtime | 209 | 194 | 15 |
 | Linux CPU (GCC, no Windows server tests) | 190 | 164 | 26 |
 | Hub core tests (TinyLlama env) | 5 | 5 | 0 |
-| Hub UI automation (TinyLlama env) | 7 | 7 | 0 |
+| Hub UI automation (TinyLlama env) | 8 | 8 | 0 |
 
 The all-fixture Windows run sets `NEXUS_TEST_MODEL=stories260K.gguf` plus the
 TinyLlama and quant directories; the three hard-coded reference fixtures use
@@ -52,8 +60,10 @@ direct gtest output and is authoritative.
 ## Not done
 
 - GitHub Actions workflow has **not been executed on GitHub** (no remote/runner
-  in this environment). Local workflow lint and CI-equivalent builds passed,
-  but hosted CI success is not claimed.
+  in this environment). Local workflow lint, graph validation, `act -l`, and
+  CI-equivalent builds passed, but hosted CI success is not claimed. A local
+  `act` execution is also **NOT RUN** because no Docker engine is available to
+  the Windows `act` binary.
 - Windows ASAN/UBSAN is available through the MSYS2 Clang64 toolchain and
   passed locally; Windows LeakSanitizer is unsupported. Linux CPU
   ASAN/UBSAN/Valgrind and libFuzzer smoke were also executed locally (see below).
@@ -67,7 +77,7 @@ direct gtest output and is authoritative.
 
 | Check | Command | Result |
 |---|---|---|
-| ASAN+UBSAN (Windows Clang64) | Clang 21, `-fsanitize=address,undefined` | 212 PASS plus fuzz 1/1, Hub core 5 PASS, Hub UI 7 PASS, no report |
+| ASAN+UBSAN (Windows Clang64) | Clang 21, `-fsanitize=address,undefined` | 212 PASS plus fuzz 1/1, Hub core 5 PASS, Hub UI 8 PASS, no report |
 | ASAN+UBSAN (Linux) | Clang 21, `-fsanitize=address,undefined` | 164 PASS / 26 SKIP, no report |
 | ASAN models | TinyLlama K-quants + stories15M | PASS |
 | Valgrind | engine/KV/quant + stories15M | 0 errors, 0 definite/indirect leaks |

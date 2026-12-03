@@ -212,8 +212,8 @@ Acceptance: benchmark results survive restart and match the Runtime API values.
 | 15 Multi-GPU | PARTIAL (1.x) | detection + planning simulation; no multi-device execution/hardware |
 | 16 Performance/Memory | PARTIAL | paged/trimmed Vulkan KV, process-wide reservation, VRAM/RAM budgets, DXGI shared display; 2-hour soak passed, several-hour/fragmentation stress open |
 | 17 Cross-platform/Model | PARTIAL | Windows x64 GPU/CPU + Linux CPU; no GPT-2/Qwen/Gemma/ARM/Linux GPU |
-| 18 Security/QA | PARTIAL | ASAN/UBSAN (Windows Clang64 + Linux), Valgrind (Linux), Cppcheck, fuzz, TLS/API load smoke, CI workflow; hosted CI execution missing |
-| 19 Hub UI/UX | PARTIAL | dark theme/sidebar, copy/regenerate, History/export, basic Markdown, HubUiTest, per-monitor DPI; visual/accessibility automation open |
+| 18 Security/QA | PARTIAL | ASAN/UBSAN (Windows Clang64 + Linux), Valgrind (Linux), virtual-LAN/TLS (27 checks), Cppcheck, fuzz, CI graph validation; hosted CI and MSVC-ABI sanitizers missing |
+| 19 Hub UI/UX | PARTIAL | dark theme/sidebar, copy/regenerate, History/export, Markdown, 8 HubUiTest tests, UIA/tab-order probes; physical DPI/Narrator manual |
 | 20 Distributed | PARTIAL (1.x) | local API server + SSE + rate limit; P2P is 1.x |
 | 21 Integration | PARTIAL | RC.9 Setup/SDK built/tested; final 1.0.0 gated by manual queue |
 

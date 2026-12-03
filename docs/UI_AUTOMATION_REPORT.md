@@ -1,0 +1,66 @@
+# UI Automation and Accessibility Verification
+
+Date: 2026-12-03
+Build: current development Hub (`NEXUSHub.exe`).
+Scripts: `scripts/verify-uia.ps1`, `hub/tests/test_hub_ui.cpp`.
+
+## Automated checks
+
+`HubUiTest` now has eight tests. In addition to the previous navigation,
+minimum-size layout, synthetic DPI, long transcript/model-name, onboarding,
+Runtime generation, and API Server tests, it verifies:
+
+- the top-level Hub is a `WS_EX_CONTROLPARENT` control parent;
+- the tab chain contains the prompt, Clear, and API Server navigation controls;
+- static labels are not tab stops;
+- every visible tab stop is enabled/visible and every button has a non-empty
+  accessible name;
+- the tab chain remains non-empty on Models, Hardware, Benchmarks, Settings,
+  History, and API Server.
+
+`verify-uia.ps1` checks the UI Automation tree:
+
+- window name/type and minimum size;
+- `AutomationId` and accessible `Name` for the model combo, Browse, Send, Clear,
+  Save Chat, all seven navigation buttons, and the API Server button;
+- the transcript is exposed as a `Document` control and is keyboard-focusable;
+- the first-run TaskDialog exposes `CommandLink_1001` with the name
+  `Start chatting`; the command link is focusable and dismisses the dialog;
+- after dismissal, the Hub is alive and `settings.ini` records `first_run=1`.
+
+Result: **PASS with one warning** (see below).
+
+## Accessibility fixes
+
+The investigation found two gaps:
+
+1. The custom top-level window did not route Tab through the dialog manager, so
+   keyboard users could not rely on standard Tab traversal.
+2. `make_control()` added `WS_TABSTOP` to every control, including static
+   empty-state labels.
+
+Changes:
+
+- `hub/src/main.cpp` now sends `VK_TAB` through `IsDialogMessageW()` and uses
+  `WS_EX_CONTROLPARENT` on the top-level window. Only Tab is intercepted, so
+  `Ctrl+Enter` and `Escape` keep their existing behavior.
+- Static controls are created without `WS_TABSTOP`.
+
+The eight UI tests pass on the Windows Vulkan, CPU-only, and ASAN/UBSAN builds.
+
+## Warning and remaining manual checks
+
+The scripted UIA session reported the prompt editor's UIA `Name` as
+`Load a model, then ask anything.` even though its Win32 text and
+`AutomationId`/class were correct; a direct `AutomationElement.FromHandle` probe
+in a separate session returned `Once upon a time`. This is recorded as a
+warning, not a PASS for Narrator semantics.
+
+Still manual:
+
+- Narrator reading quality and focus announcements.
+- Physical per-monitor DPI transitions and visual clipping on real displays.
+- Japanese IME composition and candidate window behavior.
+- Contrast, font rendering, and subjective Markdown/code readability.
+
+These are not claimed as automated PASS.

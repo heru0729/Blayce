@@ -19,6 +19,12 @@ CMakeCache.txt
 # Logs
 *.log
 
+# Python cache
+__pycache__/
+
+# Windows curl `-o NUL` can leave a literal file in the working directory
+/NUL
+
 # IDE
 .vs/
 .vscode/

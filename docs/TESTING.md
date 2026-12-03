@@ -64,7 +64,7 @@ $env:UBSAN_OPTIONS = "halt_on_error=1:print_stacktrace=1"
 .\build-asan\hub\nexus_hub_ui_tests.exe --gtest_brief=1
 ```
 
-Result: 212/212 runtime tests including Vulkan, Hub core 5/5, Hub UI 7/7, plus
+Result: 212/212 runtime tests including Vulkan, Hub core 5/5, Hub UI 8/8, plus
 the separate GGUF fuzz smoke 1/1 (213 total), with no sanitizer report. LeakSanitizer is unavailable on
 Windows (`detect_leaks=0`); Linux ASAN and Valgrind provide leak detection.
 This is the Clang64 MinGW-w64 ABI, not an MSVC/clang-cl ABI run.
@@ -95,13 +95,16 @@ cmake --build build-fuzz
 build\hub\nexus_hub_ui_tests.exe
 ```
 
-The UI tests launch `NEXUSHub.exe` and cover RichEdit/History navigation,
+The eight UI tests launch `NEXUSHub.exe` and cover RichEdit/History navigation,
 long transcripts, minimum-size bounds on all seven pages, synthetic
 125/150/200% DPI, first-run onboarding, real model loading/generation, API
-Server page start/stop, long Unicode model names, and model deletion. Set `NEXUS_TEST_MODEL` for the two
-model-dependent tests; they SKIP without it. Physical per-monitor visual,
-Narrator, and Japanese IME checks are manual; see
-[`MANUAL_VERIFICATION_QUEUE.md`](MANUAL_VERIFICATION_QUEUE.md).
+Server page start/stop, long Unicode model names, model deletion, and the
+keyboard tab chain. Set `NEXUS_TEST_MODEL` for the two model-dependent tests;
+they SKIP without it. `scripts/verify-uia.ps1` additionally checks UI
+Automation names/AutomationIds, the transcript `Document`, and the welcome
+dialog. Physical per-monitor visual, Narrator, and Japanese IME checks are
+manual; see [`MANUAL_VERIFICATION_QUEUE.md`](MANUAL_VERIFICATION_QUEUE.md) and
+[`UI_AUTOMATION_REPORT.md`](UI_AUTOMATION_REPORT.md).
 
 ## Japanese generation quality
 
@@ -135,10 +138,35 @@ powershell -ExecutionPolicy Bypass -File scripts\verify-api-load.ps1 `
   -Server build\server\nexus-server.exe -Model C:\models\tinyllama.gguf
 ```
 
-Starts a CPU server with 4 workers and rate limiting disabled, then verifies 24
-concurrent health clients and 4 concurrent generation requests. Generation is
-serialized by the Engine; this checks accept/worker/queue behavior, not parallel
-decode.
+Starts a CPU server with 8 workers, a 24-client queue, and rate limiting
+disabled, then verifies 24 concurrent health clients and 4 concurrent
+generation requests. Generation is serialized by the Engine; this checks
+accept/worker/queue behavior, not parallel decode.
+
+## API stress
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\verify-api-stress.ps1 `
+  -Server build\server\nexus-server.exe -Model C:\models\stories260K.gguf `
+  -Minutes 30
+```
+
+Runs concurrent health/generation clients, records RSS/private bytes each
+10 seconds, and fails on any request error or server exit. The 30-minute
+post-RC.9 run is recorded in `docs/RELEASE_READINESS_REPORT.md`.
+
+## Virtual LAN / TLS
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\verify-virtual-lan.ps1 `
+  -Server build\server\nexus-server.exe `
+  -Model C:\models\stories260K.gguf
+```
+
+Uses a host-only adapter (not a real LAN), tests auth, SSE, 16 concurrent
+clients, 4 separate processes, 429/503, timeout, trusted/untrusted
+certificates, wrong hostname, and disconnect/reconnect. See
+[`VIRTUAL_LAN_VERIFICATION.md`](VIRTUAL_LAN_VERIFICATION.md).
 
 ## TLS reverse proxy smoke
 
@@ -183,6 +211,34 @@ powershell -ExecutionPolicy Bypass -File scripts\verify-upgrade.ps1 `
 The verification installs silently, checks binaries/runtime DLLs/docs, runs the
 installed CLI and server versions, runs `verify-offline.ps1`, checks a
 Unicode/space model path, uninstalls, and verifies the directory is removed.
+
+Additional installer coverage:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\verify-isolated-profile.ps1 `
+  -Setup release\rc9\NEXUS-1.0.0-rc.9-Setup.exe `
+  -ModelPath C:\models\stories260K.gguf
+powershell -ExecutionPolicy Bypass -File scripts\verify-installer-recovery.ps1 `
+  -Setup release\rc9\NEXUS-1.0.0-rc.9-Setup.exe
+```
+
+The isolated-profile test redirects `USERPROFILE`/`LOCALAPPDATA`/`APPDATA`/
+`TEMP`, verifies the real `%LOCALAPPDATA%\NEXUS` is untouched, and covers
+install/CLI/Hub/API/corrupted settings/invalid model/uninstall/reinstall. The
+recovery test covers interrupted install/uninstall, truncated files, invalid
+paths, ACL-denied targets, and final cleanup.
+
+## Workflow validation
+
+```powershell
+actionlint .github\workflows\ci.yml
+python scripts\verify_workflow.py .github\workflows\ci.yml
+act -l
+```
+
+`act -l` lists the six jobs. `act -n`/local execution requires Docker, which is
+not available to the Windows `act` binary in this environment; hosted runner
+execution is **NOT RUN**.
 
 ## Reporting
 

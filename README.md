@@ -258,12 +258,20 @@ ctest --test-dir build --output-on-failure
   （15件はCPUビルドでは実行しないVulkan/GPUテスト）
 - Linux CPU: 190 tests / 164 PASS / 26 SKIP（ASAN/UBSAN/Valgrind も実行）
 - Windows Clang64 ASAN/UBSAN: 212 tests / 212 PASS（Vulkan含む、fuzz別1件PASS）、
-  Hub core 5/5、Hub UI 7/7（LeakSanitizerはWindows非対応）
-- Hub: core 5件 + UI automation 7件 PASS
+  Hub core 5/5、Hub UI 8/8（LeakSanitizerはWindows非対応）
+- Hub: core 5件 + UI automation 8件 PASS（タブ順・静的表紙の除外を含む）
+- UIA: 名前/AutomationId/ウェルカムダイアログ PASS（プロンプト名に1警告、
+  Narrator実機確認は手動）
+- ホストオンリー仮想LAN/TLS: 27/27 PASS（認証、SSE、同時接続、429/503、
+  タイムアウト、証明書拒否、切断/再接続。実LAN・公開CAは未実施）
+- 隔離プロファイルInstaller E2E: 25/25 PASS（実`%LOCALAPPDATA%\NEXUS`は不変）
+- Installer異常系/復旧: 13/13 PASS（中断、破損修復、権限拒否、再インストール）
+- 30分API Stress: 14,144 health + 354 generation、0 errors、RSS 11.5–11.8 MiB
+  （詳細は [`docs/API_STRESS_REPORT.md`](docs/API_STRESS_REPORT.md)）
 - 2時間Soak + 1時間CPU/Vulkan/低VRAMストレス: 0 errors（詳細は
   [`docs/MEMORY_OPTIMIZATION_REPORT.md`](docs/MEMORY_OPTIMIZATION_REPORT.md)）
 - 内訳: CPU・量子化・K-quant・エンジン、Vulkan デバイス/Compute、GPU Llama、
-  paged/trim KV、GPU sampling、API Server/SSE/キュー、UTF-8/日本語パス、Hub 5件+UI automation 7件
+  paged/trim KV、GPU sampling、API Server/SSE/キュー、UTF-8/日本語パス、Hub 5件+UI automation 8件
 - SKIP は PASS に含めていません。
 
 ## ドキュメント
@@ -274,6 +282,11 @@ ctest --test-dir build --output-on-failure
 - [`docs/FINAL_QUALITY_REPORT.md`](docs/FINAL_QUALITY_REPORT.md) — 1.0.0最終品質/達成マトリクス
 - [`docs/RELEASE_NOTES_1.0.0_RC9.md`](docs/RELEASE_NOTES_1.0.0_RC9.md) — 1.0.0-rc.9 リリースノート
 - [`docs/UI_REDESIGN_REPORT.md`](docs/UI_REDESIGN_REPORT.md) — Hub UI監査・全面改修
+- [`docs/UI_AUTOMATION_REPORT.md`](docs/UI_AUTOMATION_REPORT.md) — UIA / タブ順 / アクセシビリティ自動検証
+- [`docs/VIRTUAL_LAN_VERIFICATION.md`](docs/VIRTUAL_LAN_VERIFICATION.md) — 仮想LAN / TLS / 429・503検証
+- [`docs/API_STRESS_REPORT.md`](docs/API_STRESS_REPORT.md) — 30分API Stress / RSS推移
+- [`docs/CLEAN_ENVIRONMENT_AND_INSTALLER_RECOVERY.md`](docs/CLEAN_ENVIRONMENT_AND_INSTALLER_RECOVERY.md) — クリーン環境調査 / 隔離プロファイル / Installer復旧
+- [`docs/MSVC_ABI_SANITIZER.md`](docs/MSVC_ABI_SANITIZER.md) — MSVC-ABI ASAN/UBSANのBLOCKED根拠
 - [`docs/JAPANESE_QUALITY_REPORT.md`](docs/JAPANESE_QUALITY_REPORT.md) — 日本語生成品質
 - [`docs/CODE_SIGNING.md`](docs/CODE_SIGNING.md) — 署名/SmartScreen/Defender状況
 - [`docs/PHASE_14_REPORT.md`](docs/PHASE_14_REPORT.md) — RC.4 推論高速化
@@ -297,7 +310,7 @@ ctest --test-dir build --output-on-failure
 - [`docs/QUICKSTART.md`](docs/QUICKSTART.md) — クイックスタート
 - [`docs/TESTING.md`](docs/TESTING.md) — テスト / ASAN / Valgrind / Fuzz
 - [`docs/MANUAL_VERIFICATION_QUEUE.md`](docs/MANUAL_VERIFICATION_QUEUE.md) — 手動検証キュー
-- [`scripts/verify-cli.ps1`](scripts/verify-cli.ps1), [`scripts/verify-installer.ps1`](scripts/verify-installer.ps1), [`scripts/verify-hub-smoke.ps1`](scripts/verify-hub-smoke.ps1), [`scripts/verify-sdk.ps1`](scripts/verify-sdk.ps1), [`scripts/verify-tls.ps1`](scripts/verify-tls.ps1), [`scripts/verify-caddy.ps1`](scripts/verify-caddy.ps1), [`scripts/verify-api-load.ps1`](scripts/verify-api-load.ps1), [`scripts/verify-japanese.ps1`](scripts/verify-japanese.ps1), [`scripts/verify-upgrade.ps1`](scripts/verify-upgrade.ps1), [`scripts/build-sdk.ps1`](scripts/build-sdk.ps1) — 自動検証・配布スクリプト
+- [`scripts/verify-cli.ps1`](scripts/verify-cli.ps1), [`scripts/verify-installer.ps1`](scripts/verify-installer.ps1), [`scripts/verify-installer-recovery.ps1`](scripts/verify-installer-recovery.ps1), [`scripts/verify-isolated-profile.ps1`](scripts/verify-isolated-profile.ps1), [`scripts/verify-hub-smoke.ps1`](scripts/verify-hub-smoke.ps1), [`scripts/verify-uia.ps1`](scripts/verify-uia.ps1), [`scripts/verify-sdk.ps1`](scripts/verify-sdk.ps1), [`scripts/verify-tls.ps1`](scripts/verify-tls.ps1), [`scripts/verify-caddy.ps1`](scripts/verify-caddy.ps1), [`scripts/verify-virtual-lan.ps1`](scripts/verify-virtual-lan.ps1), [`scripts/verify-api-load.ps1`](scripts/verify-api-load.ps1), [`scripts/verify-api-stress.ps1`](scripts/verify-api-stress.ps1), [`scripts/verify-japanese.ps1`](scripts/verify-japanese.ps1), [`scripts/verify-upgrade.ps1`](scripts/verify-upgrade.ps1), [`scripts/verify_workflow.py`](scripts/verify_workflow.py), [`scripts/build-sdk.ps1`](scripts/build-sdk.ps1) — 自動検証・配布スクリプト
 - [`docs/INSTALL.md`](docs/INSTALL.md) — インストーラー / アンインストール
 - [`docs/PHASE_4_REPORT.md`](docs/PHASE_4_REPORT.md) — Vulkan / GPU Transformer
 - [`docs/VULKAN_BACKEND.md`](docs/VULKAN_BACKEND.md) — GPU バックエンド設計

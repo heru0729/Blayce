@@ -2,18 +2,33 @@
 
 ## Post-RC.9 verification (development branch)
 
+### Fixed
+- The API server now half-closes and drains unread request bytes before closing
+  429/503 error responses. This prevents Windows from turning rate-limit and
+  queue-overflow responses into TCP resets under concurrent clients.
+- Hub keyboard navigation routes `VK_TAB` through `IsDialogMessageW` and uses
+  `WS_EX_CONTROLPARENT`; static labels are no longer tab stops.
+
 ### Added / verification
 - Windows MSYS2 Clang64 ASAN+UBSAN build: 212/212 runtime tests including
-  Vulkan, Hub core 5/5, Hub UI 7/7, and GGUF fuzz smoke 1/1; no sanitizer
+  Vulkan, Hub core 5/5, Hub UI 8/8, and GGUF fuzz smoke 1/1; no sanitizer
   report. Windows LeakSanitizer is unsupported; Linux ASAN/Valgrind remain the
   leak-detection evidence.
 - `windows-asan` GitHub Actions job using the same Clang64 configuration.
 - Q6_K comparison tolerances account for Clang FMA contraction differences.
+- Host-only virtual-LAN/TLS verification (27 checks), isolated-profile
+  installer E2E (25 checks), installer interruption/recovery tests (13 checks),
+  UIA/tab-chain verification, and a 30-minute API stress (14,144 health + 354
+  generations, 0 errors, RSS 11.5–11.8 MiB).
+- `verify_workflow.py`, `actionlint`, and `act -l` workflow validation.
+- MSVC-ABI sanitizer investigation is BLOCKED by missing MSVC CRT/SDK/runtime;
+  this is separate from the Clang64 PASS. Clean Windows VM remains NOT RUN.
 
 ### Documentation
 - Release readiness, security audit, CI, testing, build, limitations, roadmap,
   technical debt, and manual verification queue updated for the Clang64
-  sanitizer result. RC.9 tag and artifacts are unchanged.
+  sanitizer and automation-expansion results. RC.9 tag and artifacts are
+  unchanged.
 
 ## 1.0.0-rc.9 — development branch (after RC.8)
 

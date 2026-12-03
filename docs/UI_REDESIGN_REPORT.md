@@ -77,7 +77,8 @@ The audit used 1440x900 and 1100x720 window captures in a live desktop session.
 - Chat has a real empty state (“Start a conversation”).
 - All interactive controls are native child windows with text labels and
   keyboard tab stops; no custom hit-testing-only buttons were introduced.
-- `Ctrl+Enter` sends, `Escape` requests stop, and standard Tab traversal remains.
+- `Ctrl+Enter` sends, `Escape` requests stop, and Tab traversal is routed
+  through `IsDialogMessageW` for the custom top-level window.
 - Long model names and paths are clipped or wrapped without changing layout.
 - First run uses a TaskDialog with “Start chatting” and “Choose model folders”
   actions instead of a blocking information-only message.
@@ -88,7 +89,7 @@ Automated, final development build:
 
 - `HubSettingsTest`: 5/5 PASS, including dark/light round-trip and Unicode
   `NEXUS_HUB_DATA_DIR`.
-- `HubUiTest`: 7/7 PASS:
+- `HubUiTest`: 8/8 PASS:
   - navigation/history open/delete and transcript control;
   - minimum-window bounds on all seven pages;
   - synthetic 125/150/200% DPI changes;
@@ -96,7 +97,9 @@ Automated, final development build:
   - first-run onboarding dialog;
   - real model load and generation through the Hub Runtime;
   - API Server page start/stop with generated key and status transitions;
-  - long Japanese model filename and model-delete confirmation.
+  - long Japanese model filename and model-delete confirmation;
+  - keyboard tab chain excludes static labels and includes the prompt, Clear,
+    and API Server navigation controls.
 - Visual inspection: dark and light captures at 1440x900; dark capture at
   1100x720. The API page start/stop path was exercised against the installed
   server process; health 200, no-key 401, key 200 were observed.
