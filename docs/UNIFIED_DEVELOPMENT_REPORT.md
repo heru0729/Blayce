@@ -168,9 +168,9 @@ Ctrl+C immediately after Enter:
   the user PATH (backup in `%TEMP%`), and `where.exe nexus` plus
   `nexus --version` resolve.
 - Installed binaries were replaced after backups:
-  - CLI `5F4A48E8F4FFF0F1D65267FD154226157DA3D6A3B5B60A570E6FE02528574CE1`
-  - Hub `4FD378E0E3C863F29E74B757724F514D0452609B0FA916B48B614028483DBAC0`
-  - Server `8285357F81E8092890B0A8F0EBC46EC73DB36D82DE29057369FA97609A2589AB`
+  - CLI `1FDE33E45DD06391A57631BEC100A2B05C1488F1896CB6B5AA33592FB1233668`
+  - Hub `89EE0372A6A7674912699E878F659FFAD6FB7032647FBCDD60E64311F8B56C19`
+  - Server `E767C8F01D8CBD4CBFF319F600D7C6D49B3F3B30F12BFCEB46D35085421C644B`
 - Backup directory: `%TEMP%\nexus-unified-backup-20261204-032329`.
 - Installed CLI passed the 44-check UX suite.
 
@@ -216,7 +216,9 @@ Use `docs/MANUAL_VERIFICATION_QUEUE.md`, especially:
 1. `34ae5ce` Unified CLI/Hub: shared language, context metering, and UI fixes.
 2. `55c6861` docs: record unified CLI/Hub development and manual verification.
 3. `666055b` Runtime: add CPU prefix cache and shared context compression.
-4. The docs/status commit containing the advanced audit/report updates.
+4. `0273cd5` docs: record prefix cache, context compression, and competitive audit.
+5. `cec7f5a` Runtime: harden context budgets, GPU prefix cache, and Hub catalog.
+6. The docs/status commit containing the final hashes and this section.
 
 ## 14. Advanced inference/context follow-up (2026-12-04)
 
@@ -289,7 +291,8 @@ speculative-decoding measurement was made.
 ## 15. Context reliability / GPU prefix / Hub catalog (2026-12-04)
 
 Baseline: `0273cd5c28d17bfa2c0c6f73f75780205f0164ee`.
-Implementation commit for this slice is the commit that adds this section.
+Implementation commit for this slice: `cec7f5a` (`Runtime: harden context
+budgets, GPU prefix cache, and Hub catalog`). The docs/status commit follows.
 
 ### Context reliability
 
@@ -364,6 +367,9 @@ features are design-only and explicitly not implemented.
 - GPU prefix test: passed on AMD Radeon RX 9060 XT.
 - ASAN/UBSAN: shared 22/22, TUI 13/13, UX 57/57, ConPTY 4/4, no report.
 - Mistral-7B: **not present**, not measured. No Mistral claim is made.
+- Installed binaries were refreshed after this slice. Backup:
+  `%TEMP%\nexus-phase4-backup-20261204-084912`. Installed CLI passed the
+  57-check UX suite; `where.exe nexus` and `nexus --version` resolve.
 
 ### Remaining
 
