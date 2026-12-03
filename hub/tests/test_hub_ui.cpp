@@ -11,6 +11,7 @@
 #include <fstream>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace {
 
@@ -468,6 +469,127 @@ TEST(HubUiTest, LayoutFitsMinimumWindowOnEveryPage)
         SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR",
                                 std::wstring(previous_data, previous_length)
                                     .c_str());
+    }
+    std::filesystem::remove_all(data, cleanup_error);
+}
+
+TEST(HubUiTest, KeyboardTabChainSkipsStaticLabels)
+{
+    const std::filesystem::path hub = executable_directory() / L"NEXUSHub.exe";
+    if (!std::filesystem::exists(hub)) {
+        GTEST_SKIP() << "NEXUSHub.exe is not next to the UI test binary";
+    }
+    const std::filesystem::path data =
+        std::filesystem::temp_directory_path() /
+        (L"nexus-hub-tab-" + std::to_wstring(GetCurrentProcessId()));
+    std::error_code cleanup_error;
+    std::filesystem::remove_all(data, cleanup_error);
+    std::filesystem::create_directories(data);
+    wchar_t previous_data[32768]{};
+    const DWORD previous_length = GetEnvironmentVariableW(
+        L"NEXUS_HUB_DATA_DIR", previous_data, 32768);
+    SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", data.wstring().c_str());
+    SetEnvironmentVariableW(L"NEXUS_HUB_SKIP_WELCOME", L"1");
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    std::wstring command = L"\"" + hub.wstring() + L"\"";
+    ASSERT_TRUE(CreateProcessW(hub.c_str(), command.data(), nullptr, nullptr,
+                               FALSE, 0, nullptr, nullptr, &startup, &process))
+        << GetLastError();
+    CloseHandle(process.hThread);
+    HWND window = wait_for_window(process.dwProcessId, 10000);
+    if (window == nullptr) {
+        TerminateProcess(process.hProcess, 1);
+        CloseHandle(process.hProcess);
+        GTEST_SKIP() << "Hub window was not created in this session";
+    }
+
+    EXPECT_NE(GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_CONTROLPARENT, 0)
+        << "Hub must be a control parent for keyboard traversal";
+    HWND api_nav = nullptr;
+    for (int attempt = 0; attempt < 50 && api_nav == nullptr; ++attempt) {
+        api_nav = find_control_by_id(window, 181);
+        if (api_nav == nullptr) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+    ASSERT_NE(api_nav, nullptr) << "API Server navigation was not created";
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+
+    auto tab_chain = [&]() {
+        std::vector<HWND> stops;
+        HWND first = GetNextDlgTabItem(window, nullptr, FALSE);
+        HWND current = first;
+        for (int guard = 0; current != nullptr && guard < 256; ++guard) {
+            stops.push_back(current);
+            HWND next = GetNextDlgTabItem(window, current, FALSE);
+            if (next == nullptr || next == first) {
+                break;
+            }
+            current = next;
+        }
+        return stops;
+    };
+
+    const std::vector<HWND> stops = tab_chain();
+    EXPECT_GE(stops.size(), 20U);
+    bool has_prompt = false;
+    bool has_clear = false;
+    bool has_api_nav = false;
+    for (HWND control : stops) {
+        wchar_t class_name[64]{};
+        GetClassNameW(control, class_name, 64);
+        EXPECT_NE(_wcsicmp(class_name, L"STATIC"), 0)
+            << "static label must not be a tab stop";
+        EXPECT_TRUE(IsWindowVisible(control));
+        EXPECT_NE(GetWindowLongPtrW(control, GWL_STYLE) & WS_TABSTOP, 0);
+        if (GetDlgCtrlID(control) == 113) {
+            has_prompt = true;
+        }
+        if (GetDlgCtrlID(control) == 116) {
+            has_clear = true;
+        }
+        if (GetDlgCtrlID(control) == 181) {
+            has_api_nav = true;
+        }
+        if (_wcsicmp(class_name, L"BUTTON") == 0) {
+            EXPECT_FALSE(window_text(control).empty())
+                << "button " << GetDlgCtrlID(control)
+                << " has no accessible name";
+        }
+    }
+    EXPECT_TRUE(has_prompt) << "prompt editor is missing from tab order";
+    EXPECT_TRUE(has_clear) << "Clear button is missing from tab order";
+    EXPECT_TRUE(has_api_nav) << "API Server navigation is missing from tab order";
+
+    for (const wchar_t* tab : {L"Models", L"Hardware", L"Benchmarks",
+                               L"Settings", L"History", L"API Server"}) {
+        HWND button = find_child_window(window, L"BUTTON", tab);
+        ASSERT_NE(button, nullptr) << tab;
+        SendMessageW(button, BM_CLICK, 0, 0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        const std::vector<HWND> page_stops = tab_chain();
+        EXPECT_FALSE(page_stops.empty()) << tab;
+        for (HWND control : page_stops) {
+            wchar_t class_name[64]{};
+            GetClassNameW(control, class_name, 64);
+            EXPECT_NE(_wcsicmp(class_name, L"STATIC"), 0)
+                << "static label on " << tab;
+        }
+    }
+
+    PostMessageW(window, WM_CLOSE, 0, 0);
+    if (WaitForSingleObject(process.hProcess, 5000) != WAIT_OBJECT_0) {
+        TerminateProcess(process.hProcess, 1);
+    }
+    CloseHandle(process.hProcess);
+    if (previous_length == 0) {
+        SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", nullptr);
+    } else {
+        SetEnvironmentVariableW(
+            L"NEXUS_HUB_DATA_DIR",
+            std::wstring(previous_data, previous_length).c_str());
     }
     std::filesystem::remove_all(data, cleanup_error);
 }

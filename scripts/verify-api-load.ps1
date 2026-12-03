@@ -18,8 +18,8 @@ $log = Join-Path $env:TEMP "nexus-api-load.log"
 $process = Start-Process -FilePath $Server `
     -ArgumentList @("--model", $Model, "--host", "127.0.0.1",
                     "--port", $Port, "--backend", "cpu", "--threads", "4",
-                    "--api-key", $ApiKey, "--workers", "4",
-                    "--max-queue", "8", "--rate-limit", "0") `
+                    "--api-key", $ApiKey, "--workers", "8",
+                    "--max-queue", "24", "--rate-limit", "0") `
     -RedirectStandardOutput $log -RedirectStandardError "$log.err" -PassThru
 try {
     Start-Sleep -Seconds 2

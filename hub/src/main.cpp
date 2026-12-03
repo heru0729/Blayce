@@ -960,7 +960,7 @@ public:
         const std::wstring window_title =
             L"NEXUS Hub " + widen(std::string(runtime::kVersionString));
         hwnd_ = CreateWindowExW(
-            0, L"NEXUSHubWindow", window_title.c_str(),
+            WS_EX_CONTROLPARENT, L"NEXUSHubWindow", window_title.c_str(),
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT,
             CW_USEDEFAULT, ui_px(1320), ui_px(860), nullptr, nullptr,
             instance_, this);
@@ -1001,6 +1001,13 @@ public:
     {
         MSG message{};
         while (GetMessageW(&message, nullptr, 0, 0) > 0) {
+            // The Hub is a custom top-level window, not a dialog. Process Tab
+            // through the dialog manager so keyboard users can traverse the
+            // WS_TABSTOP controls without changing Enter/Escape shortcuts.
+            if (message.message == WM_KEYDOWN && message.wParam == VK_TAB &&
+                IsDialogMessageW(hwnd_, &message)) {
+                continue;
+            }
             TranslateMessage(&message);
             DispatchMessageW(&message);
         }
@@ -1083,9 +1090,11 @@ private:
                       const wchar_t* text, DWORD style, int id,
                       DWORD extended_style = 0)
     {
+        const DWORD tab_style =
+            _wcsicmp(class_name, L"STATIC") == 0 ? 0 : WS_TABSTOP;
         HWND control = CreateWindowExW(
             extended_style, class_name, text,
-            WS_CHILD | WS_VISIBLE | WS_TABSTOP | style, 0, 0, 10, 10, hwnd_,
+            WS_CHILD | WS_VISIBLE | tab_style | style, 0, 0, 10, 10, hwnd_,
             reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), instance_,
             nullptr);
         if (control != nullptr) {

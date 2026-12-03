@@ -284,6 +284,22 @@ bool send_all(SOCKET socket, std::string_view data)
     return true;
 }
 
+// Send a terminal error before the request has been consumed.  A plain
+// closesocket() can turn the response into a TCP reset when unread request
+// bytes remain, so half-close and briefly drain before the worker returns.
+void send_error_and_close(SOCKET socket, const HttpResponse& response)
+{
+    (void)send_all(socket, serialize_http_response(response));
+    (void)shutdown(socket, SD_SEND);
+    DWORD drain_timeout = 100;
+    setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO,
+               reinterpret_cast<const char*>(&drain_timeout),
+               sizeof(drain_timeout));
+    char drain[512];
+    while (recv(socket, drain, sizeof(drain), 0) > 0) {
+    }
+}
+
 struct ApiServer::Impl {
     Impl(nexus::runtime::Engine& engine_value, std::string model,
          Config config)
@@ -475,10 +491,8 @@ void ApiServer::Impl::accept_loop()
             }
         }
         if (!accepted) {
-            (void)send_all(
-                client,
-                serialize_http_response(
-                    json_error(503, "server is at its client limit")));
+            send_error_and_close(
+                client, json_error(503, "server is at its client limit"));
             closesocket(client);
             continue;
         }
@@ -535,10 +549,8 @@ bool ApiServer::Impl::allow_request()
 void ApiServer::Impl::serve_client(SOCKET client)
 {
     if (!allow_request()) {
-        (void)send_all(
-            client,
-            serialize_http_response(
-                json_error(429, "request rate limit exceeded")));
+        send_error_and_close(
+            client, json_error(429, "request rate limit exceeded"));
         return;
     }
     DWORD timeout = settings.request_timeout_ms;
