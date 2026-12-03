@@ -255,19 +255,28 @@ the manual items above.
 
 ## Current development verification (2026-12-04)
 
-- CTest: 220/220 passed.
-- `nexus_cli_tui_tests`: 12/12 passed.
-- `scripts/verify-tui-ux.py`: 35/35 checks passed on Windows Terminal ConPTY.
+- CTest: 232/232 passed.
+- `nexus_shared_tests`: 10/10; `nexus_cli_tui_tests`: 13/13.
+- `scripts/verify-tui-ux.py`: 44/44 checks passed on Windows Terminal ConPTY.
 - `scripts/verify-tui-conpty.py`: 4/4 passed, including streaming completion.
-- ASAN/UBSAN (`build-asan-clang64-full`): TUI unit tests 12/12, the 35-check UX
-  run, and the 4-check ConPTY run passed with no sanitizer report.
+- ASAN/UBSAN (`build-asan-clang64-full`): shared 10/10, TUI 13/13, the 44-check
+  UX run, and the 4-check ConPTY run passed with no sanitizer report.
 - `scripts/verify-cli-tui.ps1`: PASS, including plain mode, sessions, Japanese
   input, cancellation, JSON, and legacy no-argument behavior.
-- Installed development CLI
-  `%LOCALAPPDATA%\Programs\NEXUS\nexus.exe` was replaced with the
-  `build-verify-vk` binary after a backup in `%TEMP%`; SHA-256
-  `ADE57C977EE1FD03F75FC29A6D9BFC2208BE6068B883A45E4B4DBD367435DA3A`.
-  RC.7/RC.8/RC.9 artifacts, `dist/stage`, user data, and tags were not changed.
+- Hub: `HubUiTest` 9/9 and `HubSurfaceTest` 1/1.
+- Installed development binaries were replaced with the `build-verify-vk`
+  builds after a backup in `%TEMP%`:
+  - CLI SHA-256 `839886AE4477CA24F2F1363E405986DCBFC400633CE1CFFA6FFF94CA1402EEBF`
+  - Hub SHA-256 `B5E3AEAEA2540B47595B5B27D24D7F3F21FD3FD7E42F521EEE9673C39BFC55FA`
+  - Server SHA-256 `ADBA8D981B400FB86448301444B8C7D6F5E9548F3B3D7D73CAA29B71FF59459B`
+- `%LOCALAPPDATA%\Programs\NEXUS` was added once to the per-user PATH (backup in
+  `%TEMP%`); `where.exe nexus` and `nexus --version` resolve. Machine PATH was
+  not changed and the installer now contains the same add/remove logic.
+- RC.7/RC.8/RC.9 artifacts, `dist/stage`, user data, and tags were not changed.
+- The Mistral-7B measurement baseline could not be reproduced because that model
+  is not present locally. Only the tiny test model was measured; no Mistral
+  before/after speed claim is made.
 
 These are automated results only. Japanese IME, Narrator, legacy Console,
-physical DPI transitions, mouse selection, and SSH remain manual.
+physical DPI transitions, mouse selection, Hub visual whitespace/flash, and SSH
+remain manual.
