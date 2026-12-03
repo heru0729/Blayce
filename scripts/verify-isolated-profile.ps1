@@ -107,9 +107,12 @@ try {
     $configInfo = & $cli config 2>&1 | Out-String
     Check "isolated CLI data directory uses temp profile" `
         ($configInfo -match [regex]::Escape($localAppData))
+    $previousErrorAction = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
     & $cli generate $ModelPath --prompt "Once upon a time" `
         --max-new-tokens 2 --temperature 0 --threads 2 --context 128 `
-        --backend cpu | Out-Null
+        --backend cpu 2>&1 | Out-Null
+    $ErrorActionPreference = $previousErrorAction
     Check "isolated CLI CPU generation" ($LASTEXITCODE -eq 0)
 
     $envErrorAction = $ErrorActionPreference

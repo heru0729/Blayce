@@ -31,6 +31,9 @@
 - Hub core 5/5, Hub UI 9/9, CTest 220/220.
 - TUI unit 8/8, `verify-cli-tui.ps1` 34/34, ConPTY 4/4.
 - `verify-uia.ps1` 54 PASS / 1 Narrator warning.
+- Local installer, installer recovery, and isolated-profile E2E pass; the
+  installer scripts now keep CLI stderr info logs from producing a false
+  PowerShell failure exit code.
 
 ## CLI Interactive TUI (development branch)
 

@@ -55,17 +55,23 @@ if ($ModelPath -ne "" -and (Test-Path $ModelPath)) {
     & $cli models info $ModelPath | Out-Null
     Check "Unicode/space model path" ($LASTEXITCODE -eq 0)
 
+    $previousErrorAction = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
     & $cli generate $ModelPath --prompt "Once upon a time" `
         --max-new-tokens 2 --temperature 0 --threads 2 --context 128 `
-        --backend cpu | Out-Null
+        --backend cpu 2>&1 | Out-Null
+    $ErrorActionPreference = $previousErrorAction
     Check "CLI CPU inference" ($LASTEXITCODE -eq 0)
 
     $gpuInfo = (& $cli gpu info 2>&1 | Out-String)
     Check "GPU info runs" ($LASTEXITCODE -eq 0)
     if ($gpuInfo -match "Compute queue: yes") {
+        $previousErrorAction = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
         & $cli generate $ModelPath --prompt "Once upon a time" `
             --max-new-tokens 2 --temperature 0 --threads 2 --context 128 `
-            --backend vulkan | Out-Null
+            --backend vulkan 2>&1 | Out-Null
+        $ErrorActionPreference = $previousErrorAction
         Check "CLI Vulkan inference" ($LASTEXITCODE -eq 0)
     } else {
         Write-Host "SKIP  CLI Vulkan inference (no compute device)"

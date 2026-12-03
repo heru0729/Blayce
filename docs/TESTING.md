@@ -66,7 +66,10 @@ $env:UBSAN_OPTIONS = "halt_on_error=1:print_stacktrace=1"
 
 Result: 212/212 runtime tests including Vulkan, Hub core 5/5, Hub UI 8/8 at
 that run (current development 9/9), CLI TUI 8/8, plus the separate GGUF fuzz
-smoke 1/1 (213 runtime total), with no sanitizer report. LeakSanitizer is unavailable on
+smoke 1/1 (213 runtime total), with no sanitizer report. The installer and
+isolated-profile scripts suppress native CLI stderr from being reported as a
+PowerShell `NativeCommandError` so their PASS/FAIL result and process exit code
+agree. LeakSanitizer is unavailable on
 Windows (`detect_leaks=0`); Linux ASAN and Valgrind provide leak detection.
 This is the Clang64 MinGW-w64 ABI, not an MSVC/clang-cl ABI run.
 
