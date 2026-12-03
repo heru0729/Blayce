@@ -44,7 +44,7 @@ Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
 | MVQ-03 | Hub visual/DPI/accessibility acceptance: 100/125/150/200% scaling, resize, keyboard focus, Markdown/code styling, History open/delete/new, copy/regenerate/edit-last | P1 | Windows desktop, 1080p and high-DPI display | 20-30 min | Yes | READY (automated partial) |
 | MVQ-04 | TLS reverse-proxy/LAN security: certificate validation, API key, SSE unbuffered, 401/429/503, client disconnect/cancel, multiple clients | P1 | Second machine or LAN + Caddy/nginx + certificate | 20-30 min | Yes if LAN is supported | READY (virtual LAN PASS) |
 | MVQ-05 | Code signing / SmartScreen / Defender scan of Setup and executables | P2 | Signing certificate and clean Windows VM | 15 min | Recommended | PENDING |
-| MVQ-10 | Interactive TUI acceptance: Windows Terminal / PowerShell / legacy Console, Shift+Enter, Ctrl+C, resize, scrolling, Japanese IME, SSH | P1 | Real terminals and Japanese IME | 20-30 min | Yes | READY (automated plain PASS) |
+| MVQ-10 | Interactive TUI acceptance: Windows Terminal / PowerShell / legacy Console, Shift+Enter, Ctrl+C, resize, scrolling, Japanese IME, SSH | P1 | Real terminals and Japanese IME | 20-30 min | Yes | READY (plain + ConPTY PASS) |
 | MVQ-06 | Subjective output quality/Japanese generation on TinyLlama/Mistral, CPU and GPU, long prompt | P2 | Validated AMD machine + models | 15 min | Recommended | READY |
 | MVQ-07 | CI execution on a real runner (GitHub Actions or self-hosted) with artifacts and failed-test propagation | P1 | Remote repository/runner and push approval | 20-30 min | Yes | BLOCKED (hosted); local graph PASS |
 | MVQ-08 | NVIDIA/Intel/ARM64/Linux GPU, real multi-GPU, P2P multi-PC | P3 | Unavailable hardware/network | - | No (1.x scope) | CANCELLED |
@@ -152,9 +152,13 @@ Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
   `verify-cli-tui.ps1` covers plain startup, ANSI-free output, model
   listing/loading, streaming, session save/open/rename/delete, commands,
   Japanese text, cancellation, JSON, stdin, invalid arguments, and legacy
-  `nexus` no-argument behavior. Windows CPU/Vulkan and Linux builds pass.
-- **Impact if skipped:** A terminal-specific key or rendering issue may remain
-  despite the tested TUI state machine.
+  `nexus` no-argument behavior. `scripts/verify-tui-conpty.py` (optional
+  `pywinpty`/`pyte`) passes startup, Enter-key command submission, prompt
+  streaming/completion, and `/exit` through a Windows Pseudo Console.
+  Windows CPU/Vulkan and Linux builds pass.
+- **Impact if skipped:** A terminal-host-specific key or rendering issue and
+  Japanese IME behavior may remain despite the tested TUI state machine and
+  ConPTY input path.
 - **Checklist:** run in Windows Terminal, Windows PowerShell console, and legacy
   Console; send/stop/newline; resize during streaming; scroll long output;
   Japanese IME composition; SSH to a remote terminal; check N/A metrics are not

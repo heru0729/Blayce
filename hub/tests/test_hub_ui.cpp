@@ -515,7 +515,21 @@ TEST(HubUiTest, KeyboardTabChainSkipsStaticLabels)
         }
     }
     ASSERT_NE(api_nav, nullptr) << "API Server navigation was not created";
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    // Window creation completes before the initial page switch and layout.
+    // Wait for the Chat controls (model combo and Browse) to become visible so
+    // the tab-chain sample does not race startup on a loaded machine.
+    bool chat_ready = false;
+    for (int attempt = 0; attempt < 100 && !chat_ready; ++attempt) {
+        HWND model = find_control_by_id(window, 101);
+        HWND browse = find_control_by_id(window, 102);
+        chat_ready = model != nullptr && browse != nullptr &&
+                     IsWindowVisible(model) && IsWindowVisible(browse);
+        if (!chat_ready) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+    ASSERT_TRUE(chat_ready)
+        << "Chat page did not become visible before the tab-chain check";
 
     auto tab_chain = [&]() {
         std::vector<HWND> stops;
@@ -542,7 +556,9 @@ TEST(HubUiTest, KeyboardTabChainSkipsStaticLabels)
         GetClassNameW(control, class_name, 64);
         EXPECT_NE(_wcsicmp(class_name, L"STATIC"), 0)
             << "static label must not be a tab stop";
-        EXPECT_TRUE(IsWindowVisible(control));
+        EXPECT_TRUE(IsWindowVisible(control))
+            << "tab stop id=" << GetDlgCtrlID(control)
+            << " class=" << class_name;
         EXPECT_NE(GetWindowLongPtrW(control, GWL_STYLE) & WS_TABSTOP, 0);
         if (GetDlgCtrlID(control) == 113) {
             has_prompt = true;
@@ -670,12 +686,6 @@ TEST(HubUiTest, LoadsModelAndGeneratesThroughRuntime)
         }
     }
     ASSERT_GE(selected, 0) << "Model combo was not populated";
-    HWND load = find_child_window(window, L"BUTTON", L"Load");
-    ASSERT_NE(load, nullptr);
-    SendMessageW(load, BM_CLICK, 0, 0);
-    ASSERT_TRUE(wait_for_text(transcript, L"Loaded ", 30000))
-        << "status=" << window_text(find_control_by_id(window, 117))
-        << " transcript=" << window_text(transcript);
 
     HWND max_tokens = find_control_by_id(window, 110);
     HWND prompt = find_control_by_id(window, 113);
@@ -683,11 +693,24 @@ TEST(HubUiTest, LoadsModelAndGeneratesThroughRuntime)
     ASSERT_NE(max_tokens, nullptr);
     ASSERT_NE(prompt, nullptr);
     ASSERT_NE(send, nullptr);
+    EXPECT_TRUE(IsWindowEnabled(send));
     SetWindowTextW(max_tokens, L"4");
-    SetWindowTextW(prompt, L"Once upon a time");
+    EXPECT_TRUE(IsWindow(prompt));
+    EXPECT_TRUE(IsWindowEnabled(prompt));
+    EXPECT_EQ(GetWindowTextLengthW(prompt), 0)
+        << "prompt must start empty instead of containing a default sentence";
+    for (const wchar_t character : std::wstring(L"Once upon a time")) {
+        SendMessageW(prompt, WM_CHAR, static_cast<WPARAM>(character), 1);
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
     SendMessageW(send, BM_CLICK, 0, 0);
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    EXPECT_EQ(GetWindowTextLengthW(prompt), 0)
+        << "prompt was not cleared after send";
     ASSERT_TRUE(wait_for_text(transcript, L"finish:", 30000))
-        << window_text(transcript);
+        << window_text(transcript)
+        << " status=" << window_text(find_control_by_id(window, 117));
+    EXPECT_NE(window_text(transcript).find(L"Loaded "), std::wstring::npos);
     EXPECT_NE(window_text(transcript).find(L"generated:"),
               std::wstring::npos);
 

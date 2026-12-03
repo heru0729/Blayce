@@ -937,7 +937,8 @@ public:
             !GetConsoleMode(output_, &old_output_mode_)) {
             return false;
         }
-        DWORD input_mode = ENABLE_EXTENDED_FLAGS | ENABLE_WINDOW_INPUT;
+        DWORD input_mode = ENABLE_EXTENDED_FLAGS | ENABLE_WINDOW_INPUT |
+                           ENABLE_VIRTUAL_TERMINAL_INPUT;
         DWORD output_mode = old_output_mode_ |
                             ENABLE_PROCESSED_OUTPUT |
                             ENABLE_WRAP_AT_EOL_OUTPUT |
@@ -1064,6 +1065,11 @@ private:
 #if defined(_WIN32)
     KeyEvent read_key_windows(int timeout_ms)
     {
+        if (!pending_keys_.empty()) {
+            KeyEvent event = std::move(pending_keys_.front());
+            pending_keys_.pop_front();
+            return event;
+        }
         const DWORD wait = WaitForSingleObject(input_,
                                                static_cast<DWORD>(timeout_ms));
         if (wait != WAIT_OBJECT_0) {
@@ -1079,9 +1085,9 @@ private:
         for (DWORD i = 0; i < count; ++i) {
             const INPUT_RECORD& record = records[i];
             if (record.EventType == WINDOW_BUFFER_SIZE_EVENT) {
-                KeyEvent event;
-                event.type = KeyEvent::Type::resize;
-                return event;
+                pending_keys_.push_back(
+                    {KeyEvent::Type::resize, {}});
+                continue;
             }
             if (record.EventType != KEY_EVENT ||
                 !record.Event.KeyEvent.bKeyDown) {
@@ -1091,70 +1097,100 @@ private:
             const DWORD control = key.dwControlKeyState;
             const bool ctrl = (control & (LEFT_CTRL_PRESSED |
                                           RIGHT_CTRL_PRESSED)) != 0;
-            if (ctrl && key.wVirtualKeyCode == 'C') {
-                return {KeyEvent::Type::ctrl_c, {}};
+            const bool shift = (control & SHIFT_PRESSED) != 0;
+            const wchar_t character = key.uChar.UnicodeChar;
+            KeyEvent event;
+            if (ctrl && (key.wVirtualKeyCode == 'C' || character == 3)) {
+                event.type = KeyEvent::Type::ctrl_c;
+            } else if (ctrl &&
+                       (key.wVirtualKeyCode == 'D' || character == 4)) {
+                event.type = KeyEvent::Type::ctrl_d;
+            } else if (ctrl &&
+                       (key.wVirtualKeyCode == 'L' || character == 12)) {
+                event.type = KeyEvent::Type::ctrl_l;
+            } else if (ctrl &&
+                       (key.wVirtualKeyCode == 'J' || character == 10)) {
+                event.type = KeyEvent::Type::ctrl_j;
+            } else {
+                switch (key.wVirtualKeyCode) {
+                case VK_RETURN:
+                    event.type = shift ? KeyEvent::Type::shift_enter
+                                       : KeyEvent::Type::enter;
+                    break;
+                case VK_BACK:
+                    event.type = KeyEvent::Type::backspace;
+                    break;
+                case VK_DELETE:
+                    event.type = KeyEvent::Type::delete_key;
+                    break;
+                case VK_LEFT:
+                    event.type = KeyEvent::Type::left;
+                    break;
+                case VK_RIGHT:
+                    event.type = KeyEvent::Type::right;
+                    break;
+                case VK_UP:
+                    event.type = KeyEvent::Type::up;
+                    break;
+                case VK_DOWN:
+                    event.type = KeyEvent::Type::down;
+                    break;
+                case VK_HOME:
+                    event.type = KeyEvent::Type::home;
+                    break;
+                case VK_END:
+                    event.type = KeyEvent::Type::end;
+                    break;
+                case VK_PRIOR:
+                    event.type = KeyEvent::Type::page_up;
+                    break;
+                case VK_NEXT:
+                    event.type = KeyEvent::Type::page_down;
+                    break;
+                case VK_TAB:
+                    event.type = KeyEvent::Type::tab;
+                    break;
+                case VK_ESCAPE:
+                    event.type = KeyEvent::Type::escape;
+                    break;
+                default:
+                    if (character == 13) {
+                        event.type = shift ? KeyEvent::Type::shift_enter
+                                           : KeyEvent::Type::enter;
+                    } else if (character == 8 || character == 127) {
+                        event.type = KeyEvent::Type::backspace;
+                    } else if (character == 9) {
+                        event.type = KeyEvent::Type::tab;
+                    } else if (character == 27) {
+                        event.type = KeyEvent::Type::escape;
+                    } else if (character >= 32) {
+                        wchar_t wide[2]{character, 0};
+                        if (character >= 0xd800 && character <= 0xdbff) {
+                            pending_high_ = character;
+                            continue;
+                        }
+                        if (character >= 0xdc00 && character <= 0xdfff &&
+                            pending_high_ != 0) {
+                            wide[0] = static_cast<wchar_t>(pending_high_);
+                            wide[1] = character;
+                            pending_high_ = 0;
+                        }
+                        event.type = KeyEvent::Type::character;
+                        event.text = utf8_from_wide(wide);
+                    }
+                    break;
+                }
             }
-            if (ctrl && key.wVirtualKeyCode == 'D') {
-                return {KeyEvent::Type::ctrl_d, {}};
+            if (event.type != KeyEvent::Type::none) {
+                pending_keys_.push_back(std::move(event));
             }
-            if (ctrl && key.wVirtualKeyCode == 'L') {
-                return {KeyEvent::Type::ctrl_l, {}};
-            }
-            if (ctrl && key.wVirtualKeyCode == 'J') {
-                return {KeyEvent::Type::ctrl_j, {}};
-            }
-            switch (key.wVirtualKeyCode) {
-            case VK_RETURN:
-                return {(control & SHIFT_PRESSED) != 0
-                            ? KeyEvent::Type::shift_enter
-                            : KeyEvent::Type::enter,
-                        {}};
-            case VK_BACK:
-                return {KeyEvent::Type::backspace, {}};
-            case VK_DELETE:
-                return {KeyEvent::Type::delete_key, {}};
-            case VK_LEFT:
-                return {KeyEvent::Type::left, {}};
-            case VK_RIGHT:
-                return {KeyEvent::Type::right, {}};
-            case VK_UP:
-                return {KeyEvent::Type::up, {}};
-            case VK_DOWN:
-                return {KeyEvent::Type::down, {}};
-            case VK_HOME:
-                return {KeyEvent::Type::home, {}};
-            case VK_END:
-                return {KeyEvent::Type::end, {}};
-            case VK_PRIOR:
-                return {KeyEvent::Type::page_up, {}};
-            case VK_NEXT:
-                return {KeyEvent::Type::page_down, {}};
-            case VK_TAB:
-                return {KeyEvent::Type::tab, {}};
-            case VK_ESCAPE:
-                return {KeyEvent::Type::escape, {}};
-            default:
-                break;
-            }
-            if (key.uChar.UnicodeChar == 0) {
-                continue;
-            }
-            wchar_t wide[2]{static_cast<wchar_t>(key.uChar.UnicodeChar), 0};
-            if (key.uChar.UnicodeChar >= 0xd800 &&
-                key.uChar.UnicodeChar <= 0xdbff) {
-                pending_high_ = key.uChar.UnicodeChar;
-                continue;
-            }
-            if (key.uChar.UnicodeChar >= 0xdc00 &&
-                key.uChar.UnicodeChar <= 0xdfff &&
-                pending_high_ != 0) {
-                wide[0] = static_cast<wchar_t>(pending_high_);
-                wide[1] = static_cast<wchar_t>(key.uChar.UnicodeChar);
-                pending_high_ = 0;
-            }
-            return {KeyEvent::Type::character, utf8_from_wide(wide)};
         }
-        return {};
+        if (pending_keys_.empty()) {
+            return {};
+        }
+        KeyEvent event = std::move(pending_keys_.front());
+        pending_keys_.pop_front();
+        return event;
     }
 
     HANDLE input_ = INVALID_HANDLE_VALUE;
@@ -1162,6 +1198,7 @@ private:
     DWORD old_input_mode_ = 0;
     DWORD old_output_mode_ = 0;
     wchar_t pending_high_ = 0;
+    std::deque<KeyEvent> pending_keys_;
 #else
     KeyEvent read_key_posix(int timeout_ms)
     {
@@ -1363,21 +1400,47 @@ public:
         }
         width_ = options_.width;
         height_ = options_.height;
+        if (const auto custom = environment_path("NEXUS_TUI_LOG");
+            !custom.empty()) {
+            log_path_ = custom;
+        } else {
+            std::error_code ec;
+            log_path_ = fs::temp_directory_path(ec) / "nexus-tui.log";
+        }
+    }
+
+    void log(const std::string& message)
+    {
+        std::ofstream output(log_path_, std::ios::binary | std::ios::app);
+        if (output) {
+            output << now_display() << " " << message << "\n";
+        }
     }
 
     int run()
     {
+        log("start plain=" + std::string(plain_mode() ? "yes" : "no") +
+            " tty=" + std::string(is_console_tty() ? "yes" : "no") +
+            " data=" + path_to_utf8(data_directory_) +
+            " models=" + path_to_utf8(models_directory_));
         if (!options_.model.empty()) {
             if (!load_model(path_from_utf8(options_.model))) {
                 startup_error_ = "Model load failed; use /models and /model.";
+                log("startup model load failed");
             }
         }
         if (!plain_mode()) {
             if (!terminal_.initialize(false)) {
+                log("terminal initialize failed; falling back to plain mode");
                 return run_plain();
             }
+            log("terminal initialized ansi=" +
+                std::string(terminal_.ansi() ? "yes" : "no") +
+                " size=" + std::to_string(terminal_.width()) + "x" +
+                std::to_string(terminal_.height()));
             return run_interactive();
         }
+        log("running in plain mode");
         return run_plain();
     }
 
@@ -1541,12 +1604,17 @@ private:
             add_info("Loaded " + path_to_utf8(path.filename()) + " | " +
                      info_.backend_name + " | " +
                      template_name(info_.chat_template));
+            log("model loaded " + path_to_utf8(path) + " backend=" +
+                info_.backend_name + " context=" +
+                std::to_string(info_.context_length));
             save_settings();
             return true;
         } catch (const std::exception& exception) {
             engine_.reset();
             status_ = "Load failed";
             add_error(std::string("Model load failed: ") + exception.what());
+            log("model load failed " + path_to_utf8(path) + " error=" +
+                exception.what());
             return false;
         }
     }
@@ -2379,6 +2447,13 @@ private:
         has_stats_ = true;
         status_ = result.cancelled ? "Cancelled" : "Ready";
         save_last_chat();
+        std::ostringstream finish;
+        finish << "finish: " << to_string(result.finish_reason)
+               << " | generated " << result.stats.generated_tokens
+               << " | "
+               << format_rate(result.stats.generation_tokens_per_second)
+               << " tok/s";
+        add_info(finish.str());
     }
 
     void submit_input()
@@ -2644,6 +2719,7 @@ private:
     int height_ = 0;
     bool exit_requested_ = false;
     std::string startup_error_;
+    fs::path log_path_;
     std::thread worker_;
     mutable std::mutex mutex_;
     std::string streaming_;
@@ -2699,8 +2775,19 @@ int run_tui(int argc, char** argv)
         std::cout << tui_help();
         return 0;
     }
-    TuiApp app(std::move(options));
-    return app.run();
+    try {
+        TuiApp app(std::move(options));
+        return app.run();
+    } catch (const std::exception& exception) {
+        std::error_code ec;
+        const fs::path log = fs::temp_directory_path(ec) / "nexus-tui.log";
+        std::ofstream output(log, std::ios::binary | std::ios::app);
+        if (output) {
+            output << now_display() << " fatal: " << exception.what() << "\n";
+        }
+        std::cerr << "tui: " << exception.what() << '\n';
+        return 1;
+    }
 }
 
 } // namespace nexus::cli

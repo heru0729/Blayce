@@ -20,6 +20,7 @@
 #include <windows.h>
 #include <commctrl.h>
 #include <commdlg.h>
+#include <imm.h>
 #include <objbase.h>
 #include <richedit.h>
 #include <shlobj.h>
@@ -35,6 +36,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <cwchar>
+#include <cwctype>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -881,6 +883,14 @@ public:
     {
         cancel_.store(true);
         join_worker();
+        if (icon_big_ != nullptr) {
+            DestroyIcon(icon_big_);
+            icon_big_ = nullptr;
+        }
+        if (icon_small_ != nullptr) {
+            DestroyIcon(icon_small_);
+            icon_small_ = nullptr;
+        }
         download_.cancel();
         if (api_process_ != nullptr) {
             TerminateProcess(api_process_, 0);
@@ -986,6 +996,22 @@ public:
         startup_log(L"hardware: ok");
         update_settings_fields();
         show_tab(tab_chat);
+        icon_big_ = static_cast<HICON>(LoadImageW(
+            instance_, MAKEINTRESOURCEW(1), IMAGE_ICON,
+            GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON),
+            LR_DEFAULTCOLOR));
+        icon_small_ = static_cast<HICON>(LoadImageW(
+            instance_, MAKEINTRESOURCEW(1), IMAGE_ICON,
+            GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON),
+            LR_DEFAULTCOLOR));
+        if (icon_big_ != nullptr) {
+            SendMessageW(hwnd_, WM_SETICON, ICON_BIG,
+                         reinterpret_cast<LPARAM>(icon_big_));
+        }
+        if (icon_small_ != nullptr) {
+            SendMessageW(hwnd_, WM_SETICON, ICON_SMALL,
+                         reinterpret_cast<LPARAM>(icon_small_));
+        }
         ShowWindow(hwnd_, SW_SHOW);
         InvalidateRect(hwnd_, nullptr, TRUE);
         UpdateWindow(hwnd_);
@@ -1579,6 +1605,33 @@ private:
         create_api_controls();
     }
 
+    static bool ime_is_composing(HWND window)
+    {
+        HIMC context = ImmGetContext(window);
+        if (context == nullptr) {
+            return false;
+        }
+        const LONG length =
+            ImmGetCompositionStringW(context, GCS_COMPSTR, nullptr, 0);
+        ImmReleaseContext(window, context);
+        return length > 0;
+    }
+
+    static std::wstring trim_prompt(std::wstring value)
+    {
+        const auto is_space = [](wchar_t character) {
+            return iswspace(character) != 0;
+        };
+        while (!value.empty() && is_space(value.back())) {
+            value.pop_back();
+        }
+        std::size_t start = 0;
+        while (start < value.size() && is_space(value[start])) {
+            ++start;
+        }
+        return value.substr(start);
+    }
+
     static LRESULT CALLBACK prompt_subclass(HWND window, UINT message,
                                              WPARAM wparam, LPARAM lparam,
                                              UINT_PTR subclass_id,
@@ -1587,8 +1640,13 @@ private:
         (void)subclass_id;
         auto* app = reinterpret_cast<HubApp*>(reference);
         if (message == WM_KEYDOWN && app != nullptr) {
-            if (wparam == VK_RETURN &&
-                (GetKeyState(VK_CONTROL) & 0x8000) != 0) {
+            if (wparam == VK_PROCESSKEY || ime_is_composing(window)) {
+                return DefSubclassProc(window, message, wparam, lparam);
+            }
+            if (wparam == VK_RETURN) {
+                if ((GetKeyState(VK_SHIFT) & 0x8000) != 0) {
+                    return DefSubclassProc(window, message, wparam, lparam);
+                }
                 PostMessageW(app->hwnd_, WM_COMMAND,
                              MAKEWPARAM(id_chat_send, BN_CLICKED), 0);
                 return 0;
@@ -1698,14 +1756,14 @@ private:
         label_surfaces_[chat_empty_title_] = 0;
         label_surfaces_[chat_empty_text_] = 0;
         chat_prompt_ = make_control(
-            page, L"EDIT", L"Once upon a time",
+            page, L"EDIT", L"",
             ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL,
             id_chat_prompt, WS_EX_CLIENTEDGE);
         SetWindowSubclass(chat_prompt_, prompt_subclass, 1,
                           reinterpret_cast<DWORD_PTR>(this));
         SendMessageW(chat_prompt_, EM_SETCUEBANNER, TRUE,
                      reinterpret_cast<LPARAM>(
-                         L"Message NEXUS  •  Ctrl+Enter to send"));
+                         L"Type a message - Enter to send, Shift+Enter for newline"));
         chat_send_ = make_control(page, L"BUTTON", L"Send",
                                   BS_OWNERDRAW, id_chat_send);
         chat_stop_ = make_control(page, L"BUTTON", L"Stop", BS_OWNERDRAW,
@@ -2762,6 +2820,9 @@ private:
                             settings_.models_directory.wstring());
         populate_model_combos();
         show_selected_model_details();
+        if (!chat_busy_) {
+            set_chat_busy(false);
+        }
     }
 
     void refresh_history()
@@ -3093,15 +3154,16 @@ private:
         EnableWindow(chat_template_, !busy);
         EnableWindow(chat_system_, !busy);
         EnableWindow(chat_prompt_, !busy);
-        EnableWindow(chat_send_, !busy && engine_ != nullptr);
+        const bool has_model = !model_path_for_combo(chat_model_).empty();
+        EnableWindow(chat_send_, !busy && has_model);
         EnableWindow(chat_stop_, busy && generating);
         EnableWindow(chat_clear_, !busy);
         EnableWindow(chat_save_, !busy);
         EnableWindow(chat_copy_, !busy && !last_reply_.empty());
         EnableWindow(chat_regenerate_,
-                     !busy && engine_ != nullptr && !last_prompt_.empty());
+                     !busy && has_model && !last_prompt_.empty());
         EnableWindow(chat_edit_,
-                     !busy && engine_ != nullptr && !last_prompt_.empty());
+                     !busy && has_model && !last_prompt_.empty());
         EnableWindow(chat_copy_code_, !busy && !last_reply_.empty());
     }
 
@@ -3169,15 +3231,41 @@ private:
         });
     }
 
+    void request_send()
+    {
+        if (chat_busy_) {
+            return;
+        }
+        const std::wstring prompt =
+            trim_prompt(get_window_text(chat_prompt_));
+        if (prompt.empty()) {
+            return;
+        }
+        if (engine_ == nullptr) {
+            pending_prompt_ = prompt;
+            send_after_load_ = true;
+            set_window_text(
+                chat_status_,
+                L"Loading the selected model for the first message...");
+            start_load();
+            return;
+        }
+        set_window_text(chat_prompt_, prompt);
+        start_generation();
+    }
+
     void start_generation()
     {
         if (chat_busy_ || engine_ == nullptr) {
             return;
         }
-        const std::wstring prompt = get_window_text(chat_prompt_);
+        const std::wstring prompt =
+            trim_prompt(get_window_text(chat_prompt_));
         if (prompt.empty()) {
             return;
         }
+        set_window_text(chat_prompt_, L"");
+        SetFocus(chat_prompt_);
         last_prompt_ = prompt;
         last_reply_.clear();
         const auto config = generation_config_from_ui();
@@ -3681,11 +3769,22 @@ private:
         set_status(chat_status_, *payload, g_palette.success);
         append_text(chat_transcript_, L"\r\n" + *payload + L"\r\n");
         set_chat_busy(false);
+        if (send_after_load_) {
+            send_after_load_ = false;
+            const std::wstring pending = std::move(pending_prompt_);
+            pending_prompt_.clear();
+            if (!pending.empty()) {
+                set_window_text(chat_prompt_, pending);
+                start_generation();
+            }
+        }
     }
 
     void handle_load_failed(std::wstring* text)
     {
         std::unique_ptr<std::wstring> payload(text);
+        send_after_load_ = false;
+        pending_prompt_.clear();
         set_status(chat_status_, L"Load failed", g_palette.danger);
         set_chat_busy(false);
         MessageBoxW(hwnd_, payload->c_str(), L"NEXUS Hub - load failed",
@@ -4024,6 +4123,21 @@ private:
         case WM_COMMAND: {
             const int id = LOWORD(wparam);
             const int code = HIWORD(wparam);
+            if (id == id_chat_model && code == CBN_SELCHANGE) {
+                if (!chat_busy_) {
+                    {
+                        std::lock_guard lock(engine_mutex_);
+                        engine_.reset();
+                    }
+                    send_after_load_ = false;
+                    pending_prompt_.clear();
+                    set_neutral_status(
+                        chat_status_,
+                        L"Model selected; it will load on the next Send.");
+                    set_chat_busy(false);
+                }
+                return 0;
+            }
             if (id == id_set_theme && code == CBN_SELCHANGE) {
                 const bool dark =
                     SendMessageW(settings_theme_, CB_GETCURSEL, 0, 0) != 1;
@@ -4090,7 +4204,7 @@ private:
                     start_load();
                     return 0;
                 case id_chat_send:
-                    start_generation();
+                    request_send();
                     return 0;
                 case id_chat_stop:
                     if (!chat_busy_) {
@@ -4132,7 +4246,7 @@ private:
                         return 0;
                     }
                     set_window_text(chat_prompt_, last_prompt_);
-                    start_generation();
+                    request_send();
                     return 0;
                 case id_chat_edit:
                     if (chat_busy_ || last_prompt_.empty()) {
@@ -4327,6 +4441,8 @@ private:
 
     HINSTANCE instance_ = nullptr;
     HWND hwnd_ = nullptr;
+    HICON icon_big_ = nullptr;
+    HICON icon_small_ = nullptr;
     HWND tab_ = nullptr;
     HFONT font_ = nullptr;
     HFONT small_font_ = nullptr;
@@ -4517,6 +4633,8 @@ private:
     std::unique_ptr<runtime::Engine> engine_;
     std::mutex engine_mutex_;
     std::thread worker_;
+    std::wstring pending_prompt_;
+    bool send_after_load_ = false;
     std::atomic<bool> cancel_{false};
     std::atomic<bool> chat_busy_{false};
     hub::DownloadManager download_;

@@ -34,6 +34,7 @@ target_link_libraries(nexus_hub
         nexus_hub_core
         comctl32
         comdlg32
+        imm32
         shell32
         shlwapi
         uxtheme

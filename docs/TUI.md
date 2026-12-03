@@ -102,6 +102,10 @@ rename. A malformed line is shown as informational text rather than crashing.
 The TUI stores its own `tui-settings.ini`; it reads the Hub `settings.ini` for
 models/backend/last-model defaults but does not rewrite the Hub file.
 
+Startup diagnostics are appended to `%TEMP%\nexus-tui.log`; set
+`NEXUS_TUI_LOG` to choose another path. The log records TTY/plain mode, terminal
+initialization, dimensions, model load result, backend, and fatal exceptions.
+
 ## Architecture boundary
 
 - The TUI links only the public `nexus_runtime` API (`Engine`, `Tokenizer`,
@@ -122,6 +126,11 @@ Automated:
   listing/loading, streaming generation, session save/open/rename/delete,
   commands, Japanese input, cancellation, JSON, stdin, invalid arguments, and
   legacy no-argument behavior.
+- `scripts/verify-tui-conpty.py`: optional ConPTY acceptance using
+  `pywinpty` and `pyte` (not bundled). It drives the full-screen TUI, checks
+  startup, `/help` + Enter, prompt submission, streamed completion with stats,
+  and `/exit`. It uses `ReadConsoleInputW` via a Pseudo Console, so it validates
+  the Windows input path but not a specific physical terminal host.
 - Windows CPU/Vulkan and Linux builds.
 
 Manual / hardware-dependent:
