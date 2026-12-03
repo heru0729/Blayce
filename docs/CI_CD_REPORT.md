@@ -5,11 +5,11 @@ Date: 2026-12-03
 ## Added
 
 - `.github/workflows/ci.yml` with:
-  - Windows MSYS2 CPU-only build, server, and gtest.
+  - Windows MSYS2 CPU-only build, server, gtest, and CLI TUI unit tests.
   - Windows MSYS2 Vulkan build, server, and gtest (GPU tests may skip without a device).
-  - Windows MSYS2 Clang64 ASAN/UBSAN build, runtime, Hub core, and Hub UI tests.
-  - Ubuntu CPU-only build and gtest.
-  - Ubuntu Clang ASAN/UBSAN build and gtest (with `allocator_may_return_null`).
+  - Windows MSYS2 Clang64 ASAN/UBSAN build, runtime, Hub core/UI, and CLI TUI tests.
+  - Ubuntu CPU-only build, gtest, and CLI TUI unit tests.
+  - Ubuntu Clang ASAN/UBSAN build and gtest + CLI TUI tests (with `allocator_may_return_null`).
   - Linux Clang libFuzzer smoke jobs for JSON and GGUF.
   - `pipefail` so a failing gtest cannot be hidden by `tee`.
   - gtest/fuzz logs and XML output uploaded as artifacts.
@@ -31,6 +31,8 @@ Date: 2026-12-03
 - The workflow has no matrix and no `needs` edges; all six jobs are independent
   and start at stage 0. Each job has a timeout. Artifact uploads use
   `if: always()` and `if-no-files-found: warn`.
+- CLI TUI unit tests run in the Windows CPU and Windows ASAN jobs and the
+  Linux CPU/ASAN jobs; artifacts include `cli-tui*.txt/xml`.
 - CI-equivalent Windows CPU and Vulkan builds were run locally from the same
   commands; no GitHub-hosted runner execution is claimed. The Windows CPU
   runtime/Hub commands were also run through Bash with `--gtest_output=xml`
@@ -49,6 +51,7 @@ Date: 2026-12-03
 | Linux CPU (GCC, no Windows server tests) | 190 | 164 | 26 |
 | Hub core tests (TinyLlama env) | 5 | 5 | 0 |
 | Hub UI automation (TinyLlama env) | 8 | 8 | 0 |
+| CLI TUI unit tests | 8 | 8 | 0 |
 
 The all-fixture Windows run sets `NEXUS_TEST_MODEL=stories260K.gguf` plus the
 TinyLlama and quant directories; the three hard-coded reference fixtures use
@@ -77,7 +80,7 @@ direct gtest output and is authoritative.
 
 | Check | Command | Result |
 |---|---|---|
-| ASAN+UBSAN (Windows Clang64) | Clang 21, `-fsanitize=address,undefined` | 212 PASS plus fuzz 1/1, Hub core 5 PASS, Hub UI 8 PASS, no report |
+| ASAN+UBSAN (Windows Clang64) | Clang 21, `-fsanitize=address,undefined` | 212 PASS plus fuzz 1/1, Hub core 5 PASS, Hub UI 8 PASS, CLI TUI 8 PASS, no report |
 | ASAN+UBSAN (Linux) | Clang 21, `-fsanitize=address,undefined` | 164 PASS / 26 SKIP, no report |
 | ASAN models | TinyLlama K-quants + stories15M | PASS |
 | Valgrind | engine/KV/quant + stories15M | 0 errors, 0 definite/indirect leaks |

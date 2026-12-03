@@ -101,6 +101,8 @@ See `docs/API_SERVER.md` and `docs/API_SERVER_SECURITY.md`.
 ## ABI/API compatibility
 
 - Public structs are additive; new fields are appended.
+- `chat_template.h` exposes `format_chat_prompt` and the additive
+  `format_chat_messages` helper for multi-turn clients.
 - `Engine::load`, `generate`, tokenizer, sampling, GGUF, and memory APIs remain
   source-compatible with RC.4.
 - The library is static; rebuild consumers when changing compiler ABI.

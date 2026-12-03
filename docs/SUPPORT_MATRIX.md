@@ -150,15 +150,15 @@ Implemented:
 - `nexus runtime info`, `runtime selftest`
 - `nexus backend list`, `backend test`
 - `nexus models list`, `models import`, `models info`, `models verify`
-- `nexus generate <model> --prompt ... [--backend auto|cpu|vulkan] [--gpu-layers N] [--chat] [--system TEXT] [--chat-template NAME]`
+- `nexus generate <model> --prompt ... [--backend auto|cpu|vulkan] [--gpu-layers N] [--chat] [--system TEXT] [--chat-template NAME] [--json] [--prompt -|--stdin]`
+- `nexus tui` interactive terminal UI (full-screen or `--plain`); model/session selection, streaming, commands, status/metrics
 - `nexus benchmark <model>` (single-run measured values; same backend options)
 - `nexus hardware` (CPU/RAM/Vulkan device)
 - `nexus gpu info|selftest|benchmark`
 
 Not implemented in the CLI:
 
-- `models remove/load/unload` (Hub provides delete/load)
-- interactive `chat` command (Hub provides chat; CLI has `--chat` formatting)
+- `models remove/unload` commands (Hub/TUI provides session load/delete; Hub provides model delete)
 - download manager (Hub provides direct-URL downloads)
 - Benchmark Center persistence/comparison (Hub provides it)
 - Engine Manager diagnostics beyond info

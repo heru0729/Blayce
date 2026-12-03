@@ -216,6 +216,7 @@ Acceptance: benchmark results survive restart and match the Runtime API values.
 | 19 Hub UI/UX | PARTIAL | dark theme/sidebar, copy/regenerate, History/export, Markdown, 8 HubUiTest tests, UIA/tab-order probes; physical DPI/Narrator manual |
 | 20 Distributed | PARTIAL (1.x) | local API server + SSE + rate limit; P2P is 1.x |
 | 21 Integration | PARTIAL | RC.9 Setup/SDK built/tested; final 1.0.0 gated by manual queue |
+| 22 CLI TUI | PARTIAL | `nexus tui` full-screen/plain, streaming, models, sessions, JSON/stdin; real terminal/IME/Narrator acceptance open |
 
 ## Cross-cutting constraints
 

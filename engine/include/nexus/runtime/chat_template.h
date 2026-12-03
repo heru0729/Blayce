@@ -2,6 +2,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace nexus::runtime {
 
@@ -34,5 +35,22 @@ ChatTemplateInfo detect_chat_template(std::string_view metadata,
 std::string format_chat_prompt(ChatTemplateKind kind,
                                std::string_view system_prompt,
                                std::string_view user_prompt);
+
+enum class ChatRole {
+    system,
+    user,
+    assistant,
+};
+
+struct ChatTurn {
+    ChatRole role = ChatRole::user;
+    std::string content;
+};
+
+// Formats a multi-turn conversation and, when add_generation_prompt is true,
+// leaves the assistant prefix open for the next generated turn.
+std::string format_chat_messages(ChatTemplateKind kind,
+                                 const std::vector<ChatTurn>& turns,
+                                 bool add_generation_prompt = true);
 
 } // namespace nexus::runtime

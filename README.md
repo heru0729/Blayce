@@ -129,9 +129,12 @@ per-user インストール（管理者不要）、Start Menu/Desktop ショー�
 アンインストーラー、オフライン検証スクリプトを含みます。
 詳細: [`docs/HUB.md`](docs/HUB.md) / [`docs/INSTALL.md`](docs/INSTALL.md)
 
-## CLI
+## CLI / Interactive TUI
 
 ```text
+nexus                         # 対話コンソールではTUI、リダイレクト時はusage
+nexus tui --model model.gguf  # 明示的なTUI起動
+nexus tui --plain             # パイプ/ANSI非対応向けライン表示
 nexus --help
 nexus --version
 nexus runtime info
@@ -140,12 +143,24 @@ nexus models list [directory]
 nexus models info <file.gguf> [--tensors]
 nexus models verify <file.gguf> [--checksum]
 nexus generate <file.gguf> --prompt TEXT [options]
+nexus generate <file.gguf> --prompt - --json   # stdin / JSON
 nexus benchmark <file.gguf> [options]
 nexus hardware
 nexus gpu info
 nexus gpu selftest
 nexus gpu benchmark [--size N --runs N]
 ```
+
+TUIはHeader / Chat / Input / Status Bar、ストリーミング、モデル選択、
+セッション、`/help`等のコマンド、Markdown/コードブロック、Tab補完、
+Ctrl+C停止に対応します。Hubと同じ`%LOCALAPPDATA%\NEXUS\conversations`の
+`You:`/`NEXUS:`形式を共有します。
+
+```powershell
+nexus tui --model model.gguf
+```
+
+詳細: [`docs/TUI.md`](docs/TUI.md)
 
 推論バックエンド指定:
 
@@ -163,7 +178,8 @@ nexus gpu benchmark [--size N --runs N]
 .\build\cli\nexus.exe benchmark model.gguf --backend vulkan --gpu-layers 8
 ```
 
-`generate` は生の completion です。Chat Template は未実装です。
+`generate` は`--chat`/`--system`/`--chat-template`でChat Templateを適用できます。
+TUIは複数ターンの会話をRuntimeの公開Chat Template APIで構築します。
 `benchmark` は単一実行の実測値を表示し、推定値は表示しません。
 
 ## 実測性能
@@ -260,6 +276,8 @@ ctest --test-dir build --output-on-failure
 - Windows Clang64 ASAN/UBSAN: 212 tests / 212 PASS（Vulkan含む、fuzz別1件PASS）、
   Hub core 5/5、Hub UI 8/8（LeakSanitizerはWindows非対応）
 - Hub: core 5件 + UI automation 8件 PASS（タブ順・静的表紙の除外を含む）
+- CLI TUI: unit 8件 + plain-mode 34チェック PASS（モデル/セッション/JSON/stdin/
+  日本語/キャンセル。フルスクリーン実機・IME・Narratorは手動）
 - UIA: 名前/AutomationId/ウェルカムダイアログ PASS（プロンプト名に1警告、
   Narrator実機確認は手動）
 - ホストオンリー仮想LAN/TLS: 27/27 PASS（認証、SSE、同時接続、429/503、
@@ -282,6 +300,7 @@ ctest --test-dir build --output-on-failure
 - [`docs/FINAL_QUALITY_REPORT.md`](docs/FINAL_QUALITY_REPORT.md) — 1.0.0最終品質/達成マトリクス
 - [`docs/RELEASE_NOTES_1.0.0_RC9.md`](docs/RELEASE_NOTES_1.0.0_RC9.md) — 1.0.0-rc.9 リリースノート
 - [`docs/UI_REDESIGN_REPORT.md`](docs/UI_REDESIGN_REPORT.md) — Hub UI監査・全面改修
+- [`docs/TUI.md`](docs/TUI.md) — CLI対話TUI / キー / セッション / JSON
 - [`docs/UI_AUTOMATION_REPORT.md`](docs/UI_AUTOMATION_REPORT.md) — UIA / タブ順 / アクセシビリティ自動検証
 - [`docs/VIRTUAL_LAN_VERIFICATION.md`](docs/VIRTUAL_LAN_VERIFICATION.md) — 仮想LAN / TLS / 429・503検証
 - [`docs/API_STRESS_REPORT.md`](docs/API_STRESS_REPORT.md) — 30分API Stress / RSS推移
@@ -310,7 +329,7 @@ ctest --test-dir build --output-on-failure
 - [`docs/QUICKSTART.md`](docs/QUICKSTART.md) — クイックスタート
 - [`docs/TESTING.md`](docs/TESTING.md) — テスト / ASAN / Valgrind / Fuzz
 - [`docs/MANUAL_VERIFICATION_QUEUE.md`](docs/MANUAL_VERIFICATION_QUEUE.md) — 手動検証キュー
-- [`scripts/verify-cli.ps1`](scripts/verify-cli.ps1), [`scripts/verify-installer.ps1`](scripts/verify-installer.ps1), [`scripts/verify-installer-recovery.ps1`](scripts/verify-installer-recovery.ps1), [`scripts/verify-isolated-profile.ps1`](scripts/verify-isolated-profile.ps1), [`scripts/verify-hub-smoke.ps1`](scripts/verify-hub-smoke.ps1), [`scripts/verify-uia.ps1`](scripts/verify-uia.ps1), [`scripts/verify-sdk.ps1`](scripts/verify-sdk.ps1), [`scripts/verify-tls.ps1`](scripts/verify-tls.ps1), [`scripts/verify-caddy.ps1`](scripts/verify-caddy.ps1), [`scripts/verify-virtual-lan.ps1`](scripts/verify-virtual-lan.ps1), [`scripts/verify-api-load.ps1`](scripts/verify-api-load.ps1), [`scripts/verify-api-stress.ps1`](scripts/verify-api-stress.ps1), [`scripts/verify-japanese.ps1`](scripts/verify-japanese.ps1), [`scripts/verify-upgrade.ps1`](scripts/verify-upgrade.ps1), [`scripts/verify_workflow.py`](scripts/verify_workflow.py), [`scripts/build-sdk.ps1`](scripts/build-sdk.ps1) — 自動検証・配布スクリプト
+- [`scripts/verify-cli.ps1`](scripts/verify-cli.ps1), [`scripts/verify-installer.ps1`](scripts/verify-installer.ps1), [`scripts/verify-installer-recovery.ps1`](scripts/verify-installer-recovery.ps1), [`scripts/verify-isolated-profile.ps1`](scripts/verify-isolated-profile.ps1), [`scripts/verify-hub-smoke.ps1`](scripts/verify-hub-smoke.ps1), [`scripts/verify-uia.ps1`](scripts/verify-uia.ps1), [`scripts/verify-sdk.ps1`](scripts/verify-sdk.ps1), [`scripts/verify-tls.ps1`](scripts/verify-tls.ps1), [`scripts/verify-caddy.ps1`](scripts/verify-caddy.ps1), [`scripts/verify-virtual-lan.ps1`](scripts/verify-virtual-lan.ps1), [`scripts/verify-api-load.ps1`](scripts/verify-api-load.ps1), [`scripts/verify-api-stress.ps1`](scripts/verify-api-stress.ps1), [`scripts/verify-cli-tui.ps1`](scripts/verify-cli-tui.ps1), [`scripts/verify-japanese.ps1`](scripts/verify-japanese.ps1), [`scripts/verify-upgrade.ps1`](scripts/verify-upgrade.ps1), [`scripts/verify_workflow.py`](scripts/verify_workflow.py), [`scripts/build-sdk.ps1`](scripts/build-sdk.ps1) — 自動検証・配布スクリプト
 - [`docs/INSTALL.md`](docs/INSTALL.md) — インストーラー / アンインストール
 - [`docs/PHASE_4_REPORT.md`](docs/PHASE_4_REPORT.md) — Vulkan / GPU Transformer
 - [`docs/VULKAN_BACKEND.md`](docs/VULKAN_BACKEND.md) — GPU バックエンド設計

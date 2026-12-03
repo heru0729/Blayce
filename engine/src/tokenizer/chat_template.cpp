@@ -151,4 +151,172 @@ std::string format_chat_prompt(ChatTemplateKind kind,
     return result;
 }
 
+std::string format_chat_messages(ChatTemplateKind kind,
+                                 const std::vector<ChatTurn>& turns,
+                                 bool add_generation_prompt)
+{
+    if (turns.empty()) {
+        return {};
+    }
+    if (turns.size() == 2 && turns[0].role == ChatRole::system &&
+        turns[1].role == ChatRole::user) {
+        return format_chat_prompt(kind, turns[0].content, turns[1].content);
+    }
+
+    const auto is_system = [](const ChatTurn& turn) {
+        return turn.role == ChatRole::system;
+    };
+    const auto is_user = [](const ChatTurn& turn) {
+        return turn.role == ChatRole::user;
+    };
+    const auto is_assistant = [](const ChatTurn& turn) {
+        return turn.role == ChatRole::assistant;
+    };
+    std::string system;
+    for (const ChatTurn& turn : turns) {
+        if (is_system(turn)) {
+            if (!system.empty()) {
+                system += "\n\n";
+            }
+            system += turn.content;
+        }
+    }
+    const auto last_role = turns.back().role;
+
+    std::string result;
+    switch (kind) {
+    case ChatTemplateKind::mistral: {
+        bool first_instruction = true;
+        for (const ChatTurn& turn : turns) {
+            if (is_system(turn)) {
+                continue;
+            }
+            if (is_user(turn)) {
+                result += "[INST] ";
+                if (first_instruction && !system.empty()) {
+                    result += system;
+                    result += "\n\n";
+                }
+                result += turn.content;
+                result += " [/INST]";
+                first_instruction = false;
+            } else if (is_assistant(turn)) {
+                result += " ";
+                result += turn.content;
+                result += "</s>";
+            }
+        }
+        break;
+    }
+    case ChatTemplateKind::chatml: {
+        if (!system.empty()) {
+            result += "<|im_start|>system\n";
+            result += system;
+            result += "<|im_end|>\n";
+        }
+        for (const ChatTurn& turn : turns) {
+            if (is_user(turn)) {
+                result += "<|im_start|>user\n";
+                result += turn.content;
+                result += "<|im_end|>\n";
+            } else if (is_assistant(turn)) {
+                result += "<|im_start|>assistant\n";
+                result += turn.content;
+                result += "<|im_end|>\n";
+            }
+        }
+        break;
+    }
+    case ChatTemplateKind::llama3: {
+        if (!system.empty()) {
+            result += "<|start_header_id|>system<|end_header_id|>\n\n";
+            result += system;
+            result += "<|eot_id|>";
+        }
+        for (const ChatTurn& turn : turns) {
+            if (is_user(turn)) {
+                result += "<|start_header_id|>user<|end_header_id|>\n\n";
+                result += turn.content;
+                result += "<|eot_id|>";
+            } else if (is_assistant(turn)) {
+                result += "<|start_header_id|>assistant<|end_header_id|>\n\n";
+                result += turn.content;
+                result += "<|eot_id|>";
+            }
+        }
+        break;
+    }
+    case ChatTemplateKind::gemma: {
+        bool first_user = true;
+        for (const ChatTurn& turn : turns) {
+            if (is_system(turn)) {
+                continue;
+            }
+            if (is_user(turn)) {
+                result += "<start_of_turn>user\n";
+                if (first_user && !system.empty()) {
+                    result += system;
+                    result += "\n\n";
+                }
+                result += turn.content;
+                result += "<end_of_turn>\n";
+                first_user = false;
+            } else if (is_assistant(turn)) {
+                result += "<start_of_turn>model\n";
+                result += turn.content;
+                result += "<end_of_turn>\n";
+            }
+        }
+        break;
+    }
+    case ChatTemplateKind::none: {
+        if (!system.empty()) {
+            result += system;
+            result += "\n\n";
+        }
+        for (const ChatTurn& turn : turns) {
+            if (is_user(turn)) {
+                result += "User: ";
+                result += turn.content;
+                result += "\n";
+            } else if (is_assistant(turn)) {
+                result += "Assistant: ";
+                result += turn.content;
+                result += "\n";
+            }
+        }
+        break;
+    }
+    }
+
+    if (add_generation_prompt) {
+        switch (kind) {
+        case ChatTemplateKind::chatml:
+            if (last_role != ChatRole::assistant) {
+                result += "<|im_start|>assistant\n";
+            }
+            break;
+        case ChatTemplateKind::llama3:
+            if (last_role != ChatRole::assistant) {
+                result +=
+                    "<|start_header_id|>assistant<|end_header_id|>\n\n";
+            }
+            break;
+        case ChatTemplateKind::gemma:
+            if (last_role != ChatRole::assistant) {
+                result += "<start_of_turn>model\n";
+            }
+            break;
+        case ChatTemplateKind::none:
+            if (last_role != ChatRole::assistant) {
+                result += "Assistant:";
+            }
+            break;
+        case ChatTemplateKind::mistral:
+            break;
+        }
+    }
+    return result;
+}
+
 } // namespace nexus::runtime

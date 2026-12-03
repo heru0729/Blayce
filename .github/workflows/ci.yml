@@ -58,6 +58,12 @@ jobs:
           set -o pipefail;
           ./build-ci-cpu/hub/nexus_hub_ui_tests.exe --gtest_brief=1
           --gtest_output=xml:hub-ui.xml | tee hub-ui.txt
+      - name: Test CLI TUI unit suite
+        shell: msys2 {0}
+        run: >
+          set -o pipefail;
+          ./build-ci-cpu/tests/nexus_cli_tui_tests.exe --gtest_brief=1
+          --gtest_output=xml:cli-tui.xml | tee cli-tui.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -70,6 +76,8 @@ jobs:
             hub-core.xml
             hub-ui.txt
             hub-ui.xml
+            cli-tui.txt
+            cli-tui.xml
 
   windows-vulkan:
     runs-on: windows-latest
@@ -190,6 +198,15 @@ jobs:
           set -o pipefail;
           ./build-ci-asan-clang64/hub/nexus_hub_ui_tests.exe --gtest_brief=1
           --gtest_output=xml:hub-ui-windows-asan.xml | tee hub-ui-windows-asan.txt
+      - name: Test CLI TUI under ASAN/UBSAN
+        shell: msys2 {0}
+        env:
+          ASAN_OPTIONS: detect_leaks=0:allocator_may_return_null=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: >
+          set -o pipefail;
+          ./build-ci-asan-clang64/tests/nexus_cli_tui_tests.exe --gtest_brief=1
+          --gtest_output=xml:cli-tui-windows-asan.xml | tee cli-tui-windows-asan.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -202,6 +219,8 @@ jobs:
             hub-windows-asan.xml
             hub-ui-windows-asan.txt
             hub-ui-windows-asan.xml
+            cli-tui-windows-asan.txt
+            cli-tui-windows-asan.xml
 
   linux-cpu:
     runs-on: ubuntu-latest
@@ -224,6 +243,11 @@ jobs:
           set -o pipefail;
           ./build-ci-linux/tests/nexus_runtime_tests --gtest_brief=1
           --gtest_output=xml:gtest-linux.xml | tee gtest-linux.txt
+      - name: CLI TUI unit suite
+        run: >
+          set -o pipefail;
+          ./build-ci-linux/tests/nexus_cli_tui_tests --gtest_brief=1
+          --gtest_output=xml:cli-tui-linux.xml | tee cli-tui-linux.txt
       - name: CLI smoke
         run: |
           ./build-ci-linux/cli/nexus --version
@@ -236,6 +260,8 @@ jobs:
           path: |
             gtest-linux.txt
             gtest-linux.xml
+            cli-tui-linux.txt
+            cli-tui-linux.xml
 
   linux-asan:
     runs-on: ubuntu-latest
@@ -265,6 +291,14 @@ jobs:
           set -o pipefail;
           ./build-ci-asan/tests/nexus_runtime_tests --gtest_brief=1
           --gtest_output=xml:gtest-asan.xml | tee gtest-asan.txt
+      - name: CLI TUI with sanitizers
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1:allocator_may_return_null=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: >
+          set -o pipefail;
+          ./build-ci-asan/tests/nexus_cli_tui_tests --gtest_brief=1
+          --gtest_output=xml:cli-tui-asan.xml | tee cli-tui-asan.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -273,6 +307,8 @@ jobs:
           path: |
             gtest-asan.txt
             gtest-asan.xml
+            cli-tui-asan.txt
+            cli-tui-asan.xml
 
   linux-fuzz-smoke:
     runs-on: ubuntu-latest

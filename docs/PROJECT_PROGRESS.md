@@ -23,6 +23,7 @@ cross-vendor claim is made.
 | 17 Cross-platform/Model | PARTIAL | richer Vulkan capabilities; Windows x64 only validated; no GPT-2/Qwen/Gemma |
 | 18 Security/QA/Maintainability | PARTIAL | API server hardening, reliable 429/503 error delivery, fuzz smoke, Windows Clang64 ASAN/UBSAN, Linux ASAN/UBSAN/Valgrind, host-only virtual-LAN/TLS, CI graph validation; **hosted CI and MSVC-ABI sanitizers open** |
 | 19 Hub UI/UX | PARTIAL | native dark/light redesign, seven pages, responsive Chat inspector, custom list headers/rows/buttons, empty state, onboarding, History/Models, API Server management, 8 HubUiTest tests, tab-order/UIA probes; physical per-monitor DPI and Narrator acceptance open |
+| 22 CLI TUI | PARTIAL | `nexus tui` full-screen/plain modes, streaming, models, sessions, commands, status/metrics, JSON/stdin generation; real terminal/IME/Narrator acceptance open |
 | 20 Distributed | PARTIAL | local API server + SSE streaming + `/v1/node` + Hub start/stop page; **no P2P discovery/auth/scheduler** |
 | 21 Product Integration | PARTIAL | server built/tested; `NEXUS-1.0.0-rc.9` Setup/SDK produced and smoke-tested |
 
@@ -44,10 +45,11 @@ Actual gtest counts on this branch:
 - Windows CPU-only runtime: 194 passed, 15 skipped (209 total).
 - Linux CPU: 164 passed, 26 skipped (190 total).
 - Hub core: 5/5; Hub UI automation: 8/8 (two invoke real model fixtures).
-- Windows Clang64 ASAN/UBSAN: 213/213 including fuzz, Hub core 5/5, Hub UI 8/8.
+- Windows Clang64 ASAN/UBSAN: 213/213 including fuzz, Hub core 5/5, Hub UI 8/8, CLI TUI 8/8.
 - Host-only virtual LAN/TLS: 27/27 checks.
 - Isolated-profile installer E2E: 25/25; installer recovery: 13/13.
 - 30-minute API stress: 14,144 health + 354 generations, 0 errors, RSS 11.5–11.8 MiB.
+- CLI TUI: 8 unit tests + 34 plain-mode checks; Windows CPU/Vulkan and Linux build.
 - Workflow graph validator: PASS; `act -l`: 6 jobs. Hosted runner execution: NOT RUN.
 - MSVC-ABI ASAN/UBSAN: BLOCKED (no MSVC CRT/SDK/runtime).
 - Clean Windows 11 VM: NOT RUN.
@@ -232,6 +234,7 @@ are implemented. Unavailable backends report reasons and are not selectable.
 - `docs/VULKAN_BACKEND.md`
 - `docs/BENCHMARK_REPORT.md`
 - `docs/HUB.md`
+- `docs/TUI.md`
 - `docs/INSTALL.md`
 - `docs/LIMITATIONS.md`
 - `docs/SUPPORT_MATRIX.md`

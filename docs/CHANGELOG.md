@@ -1,5 +1,31 @@
 # Changelog
 
+## CLI Interactive TUI (development branch)
+
+### Added
+- `nexus tui` interactive terminal UI with header, chat viewport, multi-line
+  input, status bar, streaming generation, model selection, sessions, settings,
+  hardware, backend, stats, and benchmark commands.
+- `nexus` with no arguments launches the TUI only on an interactive console;
+  redirected/non-interactive invocation keeps the existing usage output.
+- `--plain` line mode for pipes, dumb terminals, and automated tests.
+- JSON output and stdin prompt input for non-interactive generation:
+  `--json`, `--prompt -`, `--stdin`.
+- Hub-compatible conversation files under
+  `%LOCALAPPDATA%\NEXUS\conversations` using the `You:`/`NEXUS:` format.
+- Multi-turn chat formatting in the public Runtime API
+  (`format_chat_messages`).
+- CLI TUI unit tests and `scripts/verify-cli-tui.ps1`.
+
+### Changed
+- CLI links a testable `nexus_tui` static library; Runtime inference and
+  cancellation remain the only generation path.
+- `generate` help now documents JSON/stdin output.
+
+### Not changed
+- RC.7/RC.8/RC.9 tags and artifacts are unchanged. No push or release tag was
+  created.
+
 ## Post-RC.9 verification (development branch)
 
 ### Fixed

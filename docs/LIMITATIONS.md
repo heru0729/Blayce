@@ -169,6 +169,9 @@ working in UI, CLI output, documentation, or release notes.
 - Host-only virtual-LAN/TLS tests pass (27 checks), including 429/503 delivery,
   SSE, disconnect/reconnect, and certificate rejection. A real second host,
   public CA, and production proxy deployment remain untested.
+- CLI TUI plain mode is automated; full-screen physical terminal behavior,
+  Shift+Enter differences, resize, Japanese IME, Narrator, and SSH terminals
+  remain manual. See `docs/TUI.md` and MVQ-10 in the manual queue.
 - Vulkan KV is flat and fully preallocated; CPU KV is paged. GPU context 8192
   was validated; CPU long context works.
 - CPU temperature is not reported; no supported sensor API is wired.

@@ -64,8 +64,9 @@ $env:UBSAN_OPTIONS = "halt_on_error=1:print_stacktrace=1"
 .\build-asan\hub\nexus_hub_ui_tests.exe --gtest_brief=1
 ```
 
-Result: 212/212 runtime tests including Vulkan, Hub core 5/5, Hub UI 8/8, plus
-the separate GGUF fuzz smoke 1/1 (213 total), with no sanitizer report. LeakSanitizer is unavailable on
+Result: 212/212 runtime tests including Vulkan, Hub core 5/5, Hub UI 8/8,
+CLI TUI 8/8, plus the separate GGUF fuzz smoke 1/1 (213 runtime total), with no
+sanitizer report. LeakSanitizer is unavailable on
 Windows (`detect_leaks=0`); Linux ASAN and Valgrind provide leak detection.
 This is the Clang64 MinGW-w64 ABI, not an MSVC/clang-cl ABI run.
 
@@ -105,6 +106,32 @@ Automation names/AutomationIds, the transcript `Document`, and the welcome
 dialog. Physical per-monitor visual, Narrator, and Japanese IME checks are
 manual; see [`MANUAL_VERIFICATION_QUEUE.md`](MANUAL_VERIFICATION_QUEUE.md) and
 [`UI_AUTOMATION_REPORT.md`](UI_AUTOMATION_REPORT.md).
+
+## CLI TUI
+
+```powershell
+build\cli\nexus.exe tui --plain --data-dir "$env:TEMP\nexus-tui" `
+  --model C:\models\stories260K.gguf --max-tokens 2
+```
+
+Non-interactive TUI unit tests:
+
+```powershell
+build\tests\nexus_cli_tui_tests.exe
+```
+
+Full TUI verification:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\verify-cli-tui.ps1 `
+  -Nexus build\cli\nexus.exe -ModelPath C:\models\stories260K.gguf
+```
+
+Coverage includes help, plain startup, ANSI-free output, model listing/loading,
+streaming, session save/open/rename/delete, commands, Japanese input,
+cancellation, JSON, stdin, invalid arguments, and legacy no-argument behavior.
+Full-screen raw-terminal visual/IME/Narrator checks are manual; see
+[`TUI.md`](TUI.md) and [`MANUAL_VERIFICATION_QUEUE.md`](MANUAL_VERIFICATION_QUEUE.md).
 
 ## Japanese generation quality
 

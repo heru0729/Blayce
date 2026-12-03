@@ -33,6 +33,7 @@ release. No `v1.0.0` tag is created.
 | 19 Hub UI/UX | PARTIAL | full native redesign: dark/light palette, seven pages, custom list headers/rows/buttons, responsive Chat inspector, empty state, TaskDialog onboarding, API Server management, themed History/Models; 8 UI automation tests, tab-order and UIA probes; physical per-monitor DPI and Narrator acceptance open |
 | 20 Distributed | PARTIAL (out of 1.0 scope) | local API server + SSE + rate limit + bounded client pool + Hub start/stop page; P2P is a 1.x candidate |
 | 21 Product integration | PARTIAL | RC.9 Setup/SDK built and smoke-tested; installer includes server; API page starts installed server; docs updated |
+| 22 CLI TUI | PARTIAL | `nexus tui` full-screen/plain modes, streaming, models, sessions, commands, status/metrics, JSON/stdin generation; real terminal/IME/Narrator acceptance open |
 
 ## Test counts
 
@@ -45,6 +46,7 @@ release. No `v1.0.0` tag is created.
 | Linux CPU (GCC, no Windows server tests) | 164 | 26 |
 | Hub core tests (TinyLlama env) | 5 | 0 |
 | Hub UI automation (TinyLlama env) | 8 | 0 |
+| CLI TUI unit tests (new) | 8 | 0 |
 | GGUF fuzz smoke (separate run) | 1 | 0 |
 
 Actual gtest counts; CTest's "passed" summary counts skips as passed. The
@@ -53,7 +55,7 @@ TinyLlama and quant directories, so the three hard-coded reference fixtures run
 rather than skip. The CPU-only build skips the 15 Vulkan/GPU tests by design.
 The GGUF fuzz smoke was run separately and passed. See
 `docs/MEMORY_OPTIMIZATION_REPORT.md` for Mistral measurements. CTest aggregate
-on the same Vulkan build was **219/219 passed** (CTest counts SKIP as passed;
+on the same Vulkan build was **220/220 passed** (CTest counts SKIP as passed;
 the direct gtest table above is authoritative).
 
 RC.9 also passed an RC.8→RC.9 in-place upgrade test with preserved settings and
@@ -73,6 +75,9 @@ external user-data retention, uninstall, reinstall, and second uninstall.
 | 30-minute API stress (4 clients, health + generation) | **PASS** — 14,144 health / 354 generations / 0 errors; RSS 11.5–11.8 MiB |
 | UI Automation tree, names/IDs, welcome dialog | **54 PASS, 1 warning** |
 | Keyboard tab-chain test | **PASS** (8 UI tests total) |
+| CLI TUI unit tests | **8/8 PASS** |
+| CLI TUI plain-mode verification | **34/34 PASS** |
+| Locally rebuilt installer contains `nexus tui` | **PASS** (staged install/help/uninstall; not a release artifact) |
 | Workflow static graph/permissions/timeouts/artifacts | **PASS** |
 | `act -l` job graph | **PASS** (6 jobs); execution blocked by no Docker |
 | MSVC-ABI ASAN/UBSAN | **BLOCKED** (no MSVC CRT/SDK/runtime) |
@@ -89,7 +94,7 @@ external user-data retention, uninstall, reinstall, and second uninstall.
 | libFuzzer JSON, 60 s | 3,348,308 executions, no crash |
 | libFuzzer GGUF, 60 s | 449,046 executions, no crash |
 | Cppcheck static analysis | No critical findings; minor style/performance suggestions |
-| Windows ASAN+UBSAN (Clang64) | **PASS** — 212 runtime tests including Vulkan, Hub core 5/5, Hub UI 8/8, plus separate fuzz smoke 1/1 (213 total); LeakSanitizer unsupported on Windows |
+| Windows ASAN+UBSAN (Clang64) | **PASS** — 212 runtime tests including Vulkan, Hub core 5/5, Hub UI 8/8, CLI TUI 8/8, plus separate fuzz smoke 1/1 (213 runtime total); LeakSanitizer unsupported on Windows |
 | MSVC-ABI ASAN/UBSAN | **BLOCKED** — no MSVC CRT/SDK or MSVC sanitizer runtime |
 | Virtual LAN/TLS | **PASS** — 27/27 checks on a host-only adapter; real LAN/public CA not tested |
 | 30-minute API stress | **PASS** — 14,144 health + 354 generations, 0 errors, RSS 11.5–11.8 MiB |
@@ -111,7 +116,7 @@ Linux ASAN/Valgrind because Windows LeakSanitizer is unavailable.
 | Hub UI major functions work | Chat/settings/nav/copy/regenerate/edit-last/code-copy, History open/delete, model delete, onboarding, minimum-size layout, and real Hub inference automated; visual/per-monitor DPI/Narrator acceptance manual |
 | CPU/Vulkan inference | Yes on Windows AMD hardware; CPU inference also built and tested on Linux |
 | SDK usable | Yes (RC.4–RC.9 SDK link probes; static ABI) |
-| CLI usable | Yes, including UTF-8/Japanese/space paths |
+| CLI usable | Yes, including UTF-8/Japanese/space paths; interactive TUI and JSON/stdin modes added, terminal/IME acceptance manual |
 | Installer/uninstaller | RC.9 Setup silently installed to a Japanese/space path, Hub first launch/resize, installed API key/generation, reinstall, data retention, and uninstall passed; isolated-profile, interrupted install/uninstall, corrupted-file repair, ACL-denied, and invalid-path recovery passed |
 | Security critical issues | API server hardened for local use, bounded pool, reliable 429/503 delivery, mandatory LAN key, virtual-LAN/TLS and Caddy smoke; no built-in TLS/external audit |
 | License accuracy | `LICENSES.md` updated for RC.9; models are not redistributed |

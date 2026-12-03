@@ -1,0 +1,235 @@
+#include "tui.h"
+
+#include "nexus/runtime/chat_template.h"
+
+#include <gtest/gtest.h>
+
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#if defined(_WIN32)
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
+
+using namespace nexus::cli;
+
+namespace {
+
+std::filesystem::path test_directory()
+{
+#if defined(_WIN32)
+    const int pid = _getpid();
+#else
+    const int pid = static_cast<int>(getpid());
+#endif
+    return std::filesystem::temp_directory_path() /
+           ("nexus-cli-tui-test-" + std::to_string(pid));
+}
+
+} // namespace
+
+TEST(CliTuiOptionsTest, ParsesSupportedOptions)
+{
+    TuiOptions options;
+    std::string error;
+    ASSERT_TRUE(parse_tui_options(
+        {"--plain", "--no-color", "--model", "model.gguf", "--backend", "cpu",
+         "--threads", "4", "--context", "2048", "--max-tokens", "32",
+         "--width", "100"},
+        options, error))
+        << error;
+    EXPECT_TRUE(options.plain);
+    EXPECT_TRUE(options.no_color);
+    EXPECT_EQ(options.model, "model.gguf");
+    EXPECT_EQ(options.backend, nexus::runtime::BackendPreference::cpu);
+    EXPECT_EQ(options.threads, 4U);
+    EXPECT_EQ(options.context_length, 2048U);
+    EXPECT_EQ(options.max_new_tokens, 32U);
+    EXPECT_EQ(options.width, 100);
+}
+
+TEST(CliTuiOptionsTest, RejectsUnknownOrInvalidOptions)
+{
+    TuiOptions options;
+    std::string error;
+    EXPECT_FALSE(parse_tui_options({"--backend", "metal"}, options, error));
+    EXPECT_FALSE(error.empty());
+    error.clear();
+    EXPECT_FALSE(parse_tui_options({"--unknown"}, options, error));
+    EXPECT_FALSE(error.empty());
+    error.clear();
+    EXPECT_FALSE(parse_tui_options({"--threads"}, options, error));
+    EXPECT_FALSE(error.empty());
+}
+
+TEST(CliTuiCommandTest, ParsesCommandsAndArguments)
+{
+    EXPECT_EQ(parse_tui_command("/help").kind, TuiCommandKind::help);
+    EXPECT_EQ(parse_tui_command("/exit").kind, TuiCommandKind::exit);
+    EXPECT_EQ(parse_tui_command("/quit").kind, TuiCommandKind::exit);
+    EXPECT_EQ(parse_tui_command("/models").kind, TuiCommandKind::models);
+    EXPECT_EQ(parse_tui_command("hello").kind, TuiCommandKind::none);
+
+    const TuiCommand model = parse_tui_command("/model 2");
+    EXPECT_EQ(model.kind, TuiCommandKind::model);
+    ASSERT_EQ(model.arguments.size(), 1U);
+    EXPECT_EQ(model.arguments[0], "2");
+
+    const TuiCommand session =
+        parse_tui_command("/session save \"my session\"");
+    EXPECT_EQ(session.kind, TuiCommandKind::session);
+    ASSERT_EQ(session.arguments.size(), 2U);
+    EXPECT_EQ(session.arguments[0], "save");
+    EXPECT_EQ(session.arguments[1], "my session");
+
+    const TuiCommand unknown = parse_tui_command("/wat");
+    EXPECT_EQ(unknown.kind, TuiCommandKind::unknown);
+    EXPECT_FALSE(unknown.error.empty());
+}
+
+TEST(CliTuiSessionTest, SavesLoadsListsRenamesAndRemoves)
+{
+    const auto directory = test_directory();
+    std::error_code ec;
+    std::filesystem::remove_all(directory, ec);
+    TuiSessionStore store(directory);
+    TuiSession session;
+    session.name = "demo";
+    session.messages = {
+        {TuiMessage::Role::user, "こんにちは"},
+        {TuiMessage::Role::assistant, "Hello\nwith a second line"},
+    };
+    std::string error;
+    ASSERT_TRUE(store.save(session, "demo", error)) << error;
+    ASSERT_TRUE(std::filesystem::exists(session.path));
+    ASSERT_TRUE(std::filesystem::exists(
+        store.conversations_directory() / "last-chat.txt"));
+
+    TuiSession loaded;
+    ASSERT_TRUE(store.load("demo", loaded, error)) << error;
+    ASSERT_EQ(loaded.messages.size(), 2U);
+    EXPECT_EQ(loaded.messages[0].text, "こんにちは");
+    EXPECT_EQ(loaded.messages[1].text, "Hello\nwith a second line");
+
+    const auto sessions = store.list(error);
+    EXPECT_FALSE(sessions.empty());
+    ASSERT_TRUE(store.rename(loaded, "renamed", error)) << error;
+    EXPECT_TRUE(std::filesystem::exists(
+        store.conversations_directory() / "renamed.txt"));
+    ASSERT_TRUE(store.remove("renamed", error)) << error;
+    EXPECT_FALSE(std::filesystem::exists(
+        store.conversations_directory() / "renamed.txt"));
+    std::filesystem::remove_all(directory, ec);
+}
+
+TEST(CliTuiSessionTest, HandlesCorruptOrUnknownText)
+{
+    const auto directory = test_directory();
+    std::error_code ec;
+    std::filesystem::remove_all(directory, ec);
+    std::filesystem::create_directories(directory / "conversations");
+    {
+        std::ofstream output(directory / "conversations" / "corrupt.txt",
+                             std::ios::binary);
+        output << "random preamble\nYou: hi\ncontinuation\nNEXUS: ok\n";
+    }
+    TuiSessionStore store(directory);
+    TuiSession session;
+    std::string error;
+    ASSERT_TRUE(store.load("corrupt", session, error)) << error;
+    ASSERT_GE(session.messages.size(), 3U);
+    EXPECT_EQ(session.messages[0].role, TuiMessage::Role::info);
+    EXPECT_EQ(session.messages[1].role, TuiMessage::Role::user);
+    EXPECT_EQ(session.messages[1].text, "hi\ncontinuation");
+    EXPECT_EQ(session.messages[2].role, TuiMessage::Role::assistant);
+    EXPECT_EQ(session.messages[2].text, "ok");
+    std::filesystem::remove_all(directory, ec);
+}
+
+TEST(CliTuiChatTemplateTest, FormatsMultiTurnConversation)
+{
+    using namespace nexus::runtime;
+    const std::vector<ChatTurn> turns = {
+        {ChatRole::system, "Be brief."},
+        {ChatRole::user, "Hi"},
+        {ChatRole::assistant, "Hello"},
+        {ChatRole::user, "Again"},
+    };
+    const std::string chatml =
+        format_chat_messages(ChatTemplateKind::chatml, turns);
+    EXPECT_NE(chatml.find("<|im_start|>system\nBe brief.<|im_end|>"),
+              std::string::npos);
+    EXPECT_NE(chatml.find("<|im_start|>user\nHi<|im_end|>"),
+              std::string::npos);
+    EXPECT_NE(chatml.find("<|im_start|>assistant\nHello<|im_end|>"),
+              std::string::npos);
+    EXPECT_NE(chatml.find("<|im_start|>user\nAgain<|im_end|>"),
+              std::string::npos);
+    EXPECT_EQ(chatml.rfind("<|im_start|>assistant\n"),
+              chatml.size() - std::string("<|im_start|>assistant\n").size());
+
+    const std::string mistral =
+        format_chat_messages(ChatTemplateKind::mistral, turns);
+    EXPECT_NE(mistral.find("[INST] Be brief.\n\nHi [/INST]"),
+              std::string::npos);
+    EXPECT_NE(mistral.find(" Hello</s>[INST] Again [/INST]"),
+              std::string::npos);
+
+    const std::string raw =
+        format_chat_messages(ChatTemplateKind::none, turns);
+    EXPECT_NE(raw.find("User: Hi"), std::string::npos);
+    EXPECT_NE(raw.find("Assistant: Hello"), std::string::npos);
+    EXPECT_NE(raw.find("Assistant:"), std::string::npos);
+}
+
+TEST(CliTuiRenderTest, PlainRenderingHasNoAnsiAndIncludesState)
+{
+    TuiRenderState state;
+    state.version = "1.0.0-test";
+    state.model = "tiny.gguf";
+    state.backend = "CPU";
+    state.status = "Ready";
+    state.messages = {
+        {TuiMessage::Role::user, "hello"},
+        {TuiMessage::Role::assistant, "hi there"},
+        {TuiMessage::Role::info, "info line"},
+    };
+    state.status_items = {"RAM: 1/2 GiB", "Tok/s: N/A"};
+    state.input = "typed";
+    const std::string output =
+        render_tui_plain(state, {40, 24, true, false});
+    EXPECT_EQ(output.find('\x1b'), std::string::npos);
+    EXPECT_NE(output.find("tiny.gguf"), std::string::npos);
+    EXPECT_NE(output.find("You> hello"), std::string::npos);
+    EXPECT_NE(output.find("NEXUS> hi there"), std::string::npos);
+    EXPECT_NE(output.find("RAM: 1/2 GiB"), std::string::npos);
+    EXPECT_NE(output.find("> typed"), std::string::npos);
+}
+
+TEST(CliTuiRenderTest, ScreenRenderingAndWidthAreBounded)
+{
+    TuiRenderState state;
+    state.version = "1.0.0-test";
+    state.model = "tiny.gguf";
+    state.backend = "CPU";
+    state.status = "Ready";
+    state.messages = {
+        {TuiMessage::Role::user,
+         "This is a long line that should wrap at the requested width."},
+        {TuiMessage::Role::assistant, "```cpp\nint x = 1;\n```"},
+    };
+    state.status_items = {"RAM: 1/2 GiB"};
+    state.input = "typed";
+    const std::string screen =
+        render_tui_screen(state, {40, 20, false, true});
+    EXPECT_NE(screen.find("NEXUS"), std::string::npos);
+    EXPECT_NE(screen.find("tiny.gguf"), std::string::npos);
+    EXPECT_NE(screen.find("RAM: 1/2 GiB"), std::string::npos);
+    EXPECT_NE(screen.find("```"), std::string::npos);
+    EXPECT_NE(screen.find("| int x = 1;"), std::string::npos);
+    EXPECT_NE(screen.find("> typed"), std::string::npos);
+}

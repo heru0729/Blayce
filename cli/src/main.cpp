@@ -13,6 +13,8 @@
 #include "nexus/runtime/vulkan.h"
 #include "nexus/runtime/vulkan_compute.h"
 
+#include "tui.h"
+
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -34,7 +36,10 @@
 
 #if defined(_WIN32)
 #include <windows.h>
+#include <io.h>
 #include <shellapi.h>
+#else
+#include <unistd.h>
 #endif
 
 namespace fs = std::filesystem;
@@ -100,6 +105,32 @@ std::string human_bytes(std::uint64_t bytes)
     return stream.str();
 }
 
+std::string json_escape(std::string_view text)
+{
+    std::ostringstream output;
+    for (const unsigned char character : text) {
+        switch (character) {
+        case '"': output << "\\\""; break;
+        case '\\': output << "\\\\"; break;
+        case '\b': output << "\\b"; break;
+        case '\f': output << "\\f"; break;
+        case '\n': output << "\\n"; break;
+        case '\r': output << "\\r"; break;
+        case '\t': output << "\\t"; break;
+        default:
+            if (character < 0x20) {
+                output << "\\u" << std::hex << std::setw(4)
+                       << std::setfill('0') << static_cast<int>(character)
+                       << std::dec;
+            } else {
+                output << static_cast<char>(character);
+            }
+            break;
+        }
+    }
+    return output.str();
+}
+
 BackendPreference parse_backend_preference(std::string_view value)
 {
     if (value == "auto" || value == "automatic") {
@@ -158,6 +189,8 @@ int print_usage()
         << "                               --gpu-kv-trim 0|1 (compact GPU KV after generation)\n"
         << "                               --vram-budget-mib N (cap Vulkan placement)\n"
         << "                               --ram-budget-mib N (enforce estimated RAM use)\n"
+        << "                               --json prints one JSON result object\n"
+        << "                               --prompt - or --stdin reads the prompt from stdin\n"
         << "  benchmark <file.gguf> [options]\n"
         << "                               Measure load, TTFT, prompt/generation speed, RAM, CPU\n"
         << "  hardware                     Show real CPU and memory information\n"
@@ -168,6 +201,8 @@ int print_usage()
         << "  backend list                 Show compiled/available inference backends\n"
         << "  backend test [--threads N]    Run CPU and available GPU self-tests\n"
         << "  server [options]              Launch nexus-server with the same options\n"
+        << "  tui [options]                 Interactive terminal UI (nexus with no\n"
+        << "                               arguments on an interactive console)\n"
         << "  config                       Show local paths and backend defaults\n"
         << "  --version                    Show version\n"
         << "  --help                       Show this help\n\n"
@@ -796,6 +831,7 @@ int generate_command(int argc, char** argv)
     std::string prompt;
     bool prompt_set = false;
     bool stream_output = true;
+    bool json_output = false;
     EngineOptions engine_options;
     GenerationConfig config;
     bool chat_mode = false;
@@ -812,7 +848,20 @@ int generate_command(int argc, char** argv)
         };
         if (option == "--prompt") {
             prompt = require_value("--prompt");
+            if (prompt == "-") {
+                std::ostringstream input;
+                input << std::cin.rdbuf();
+                prompt = input.str();
+            }
             prompt_set = true;
+        } else if (option == "--stdin") {
+            std::ostringstream input;
+            input << std::cin.rdbuf();
+            prompt = input.str();
+            prompt_set = true;
+        } else if (option == "--json") {
+            json_output = true;
+            stream_output = false;
         } else if (option == "--max-new-tokens") {
             config.max_new_tokens =
                 static_cast<std::uint32_t>(std::stoul(require_value("--max-new-tokens")));
@@ -953,6 +1002,24 @@ int generate_command(int argc, char** argv)
             }
             return true;
         });
+    if (json_output) {
+        std::cout << "{"
+                  << "\"model\":\"" << json_escape(info.model_path) << "\","
+                  << "\"text\":\"" << json_escape(result.text) << "\","
+                  << "\"finish_reason\":\""
+                  << to_string(result.finish_reason) << "\","
+                  << "\"cancelled\":" << (result.cancelled ? "true" : "false")
+                  << ",\"prompt_tokens\":" << result.stats.prompt_tokens
+                  << ",\"generated_tokens\":" << result.stats.generated_tokens
+                  << ",\"ttft_ms\":" << result.stats.ttft_ms
+                  << ",\"prefill_ms\":" << result.stats.prefill_ms
+                  << ",\"decode_ms\":" << result.stats.decode_ms
+                  << ",\"generation_tokens_per_second\":"
+                  << result.stats.generation_tokens_per_second
+                  << ",\"kv_cache_bytes\":" << result.stats.kv_cache_bytes
+                  << "}\n";
+        return 0;
+    }
     if (stream_output) {
         std::cout << '\n';
     } else {
@@ -1356,10 +1423,23 @@ int server_command(int argc, char** argv)
 int run(int argc, char** argv)
 {
     if (argc <= 1) {
+#if defined(_WIN32)
+        const bool interactive =
+            _isatty(_fileno(stdin)) != 0 && _isatty(_fileno(stdout)) != 0;
+#else
+        const bool interactive =
+            isatty(STDIN_FILENO) != 0 && isatty(STDOUT_FILENO) != 0;
+#endif
+        if (interactive) {
+            return nexus::cli::run_tui(0, nullptr);
+        }
         return print_usage();
     }
 
     std::string command = argv[1];
+    if (command == "tui") {
+        return nexus::cli::run_tui(argc - 2, argv + 2);
+    }
     if (command == "--help" || command == "-h" || command == "help") {
         return print_usage();
     }

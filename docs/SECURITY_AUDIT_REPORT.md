@@ -8,7 +8,7 @@ installer, TLS, and verification tooling).
 
 | Tool | Status |
 |---|---|
-| ASAN+UBSAN (Windows, Clang64 21.1.8) | **PASS** — 212 runtime tests including Vulkan, Hub core 5/5, Hub UI 8/8, plus separate fuzz smoke 1/1; no sanitizer report |
+| ASAN+UBSAN (Windows, Clang64 21.1.8) | **PASS** — 212 runtime tests including Vulkan, Hub core 5/5, Hub UI 8/8, CLI TUI 8/8, plus separate fuzz smoke 1/1; no sanitizer report |
 | ASAN leak detection (Windows) | **NOT AVAILABLE** — LeakSanitizer is unsupported on Windows |
 | Valgrind (Windows) | **NOT AVAILABLE** |
 | ASAN+UBSAN (Linux/WSL, Clang 21) | **PASS** — 164 synthetic tests + real quantized-model inference |

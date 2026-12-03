@@ -37,6 +37,19 @@ if(TARGET nexus_api)
     target_link_libraries(nexus_runtime_tests PRIVATE nexus_api ws2_32)
 endif()
 
+if(TARGET nexus_tui)
+    add_executable(nexus_cli_tui_tests test_cli_tui.cpp)
+    target_link_libraries(nexus_cli_tui_tests
+        PRIVATE
+            nexus_tui
+            GTest::gtest
+            GTest::gtest_main
+            nexus_warnings
+    )
+    add_test(NAME CliTuiTest COMMAND nexus_cli_tui_tests)
+    set_tests_properties(CliTuiTest PROPERTIES TIMEOUT 60)
+endif()
+
 target_link_libraries(nexus_runtime_tests
     PRIVATE
         NEXUS::Runtime

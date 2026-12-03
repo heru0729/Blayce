@@ -4,6 +4,21 @@
 bundle models. Use `nexus-server.exe` for the HTTP API and `NEXUSHub.exe` for the
 GUI.
 
+## Interactive TUI
+
+```powershell
+nexus                         # TUI on an interactive console
+nexus tui --model model.gguf
+nexus tui --plain             # line-oriented mode for pipes/dumb terminals
+nexus tui --help
+```
+
+The TUI provides a header, chat viewport, multi-line input, streaming output,
+status bar, model picker commands, sessions, and a command line. It uses the
+public Runtime API and shares the Hub conversations directory and `You:`/
+`NEXUS:` text format. See [`TUI.md`](TUI.md) for keys, commands, sessions, and
+manual boundaries.
+
 ## Global
 
 ```powershell
@@ -75,10 +90,24 @@ Common options:
 | `--no-stream` | disable token streaming output |
 | `--no-bos`, `--no-parse-special` | tokenizer controls |
 | `--stop TEXT` | stop sequence (repeatable) |
+| `--json` | print one machine-readable JSON object |
+| `--prompt -`, `--stdin` | read the prompt from standard input |
 
 Exit status is non-zero on load/generation errors. The CLI prints measured TTFT,
 prefill/decode time, token rates, KV bytes, and process memory; it does not print
 estimated performance values.
+
+JSON output:
+
+```powershell
+nexus generate model.gguf --prompt "Once upon a time" --max-new-tokens 2 --json
+"Once upon a time" | nexus generate model.gguf --prompt - --max-new-tokens 2 --json
+```
+
+The JSON object contains `model`, `text`, `finish_reason`, `cancelled`,
+`prompt_tokens`, `generated_tokens`, `ttft_ms`, `prefill_ms`, `decode_ms`,
+`generation_tokens_per_second`, and `kv_cache_bytes`. Model diagnostics remain on
+stderr; stdout is the JSON object.
 
 ## Benchmark
 
