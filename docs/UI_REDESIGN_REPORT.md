@@ -77,8 +77,9 @@ The audit used 1440x900 and 1100x720 window captures in a live desktop session.
 - Chat has a real empty state (“Start a conversation”).
 - All interactive controls are native child windows with text labels and
   keyboard tab stops; no custom hit-testing-only buttons were introduced.
-- `Ctrl+Enter` sends, `Escape` requests stop, and Tab traversal is routed
-  through `IsDialogMessageW` for the custom top-level window.
+- `Enter` sends, `Shift+Enter` inserts a newline, `Escape` requests stop, and
+  Tab traversal is routed through `IsDialogMessageW` for the custom top-level
+  window. Enter is ignored while an IME composition is active.
 - Long model names and paths are clipped or wrapped without changing layout.
 - First run uses a TaskDialog with “Start chatting” and “Choose model folders”
   actions instead of a blocking information-only message.

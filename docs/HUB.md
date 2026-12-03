@@ -20,6 +20,8 @@ inspector, custom list/header rendering, and dark/light palettes. See
   split (reduced if it does not fit).
 - Threads, context, temperature, top-p, max tokens, seed, template and system
   prompt are in the Generation inspector.
+- The prompt starts empty. The selected model loads on the first Send; changing
+  the model releases the loaded engine and the next Send loads the new model.
 - Generation streams tokens on a worker thread; the UI stays responsive.
 - The conversation card shows a real empty state when no transcript exists.
 - `Stop` cancels between tokens. The result reports finish reason, TTFT,
@@ -30,8 +32,10 @@ inspector, custom list/header rendering, and dark/light palettes. See
   prompt (it appends a new turn to the transcript).
 - `Edit Last` puts the last prompt back in the editor; `Copy Code` copies the
   contents of fenced code blocks from the last reply.
-- Keyboard: `Ctrl+Enter` sends from the prompt editor, `Escape` requests stop,
-  and standard Tab focus navigation remains available.
+- Keyboard: `Enter` sends from the prompt editor, `Shift+Enter` inserts a
+  newline, `Escape` requests stop, and standard Tab focus navigation remains
+  available. Enter during an active IME composition is passed to the IME and
+  does not send.
 - System-DPI-aware manifest and layout scaling; per-monitor DPI transitions and
   visual acceptance remain a manual check.
 - Basic Markdown styling is applied when generation completes: headings, bold
@@ -146,8 +150,10 @@ applied.
 - Full Markdown/HTML rendering, per-monitor DPI transitions, and a virtualized
   long-chat transcript remain incomplete. Message edit is limited to loading
   the last prompt.
-- No theme switcher.
-- Download manager handles direct URLs only; no model search/catalog.
+- Japanese localization, a searchable model picker, a model catalog, a memory
+  manager, and multi-agent chat are not implemented yet. See
+  `docs/UI_UX_AUDIT.md`.
+- Download manager handles direct URLs only; no online model search/catalog.
 - Pause/resume depends on server Range support; otherwise the download restarts.
 - No model checksum verification except optional download SHA-256.
 - GPU quantized weights use direct packed storage; activations remain F32. See

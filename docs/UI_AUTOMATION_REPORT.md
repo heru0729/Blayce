@@ -43,18 +43,18 @@ Changes:
 
 - `hub/src/main.cpp` now sends `VK_TAB` through `IsDialogMessageW()` and uses
   `WS_EX_CONTROLPARENT` on the top-level window. Only Tab is intercepted, so
-  `Ctrl+Enter` and `Escape` keep their existing behavior.
+  `Enter`/`Shift+Enter`, IME composition, and `Escape` keep their existing
+  behavior.
 - Static controls are created without `WS_TABSTOP`.
 
 The eight UI tests pass on the Windows Vulkan, CPU-only, and ASAN/UBSAN builds.
 
 ## Warning and remaining manual checks
 
-The scripted UIA session reported the prompt editor's UIA `Name` as
-`Load a model, then ask anything.` even though its Win32 text and
-`AutomationId`/class were correct; a direct `AutomationElement.FromHandle` probe
-in a separate session returned `Once upon a time`. This is recorded as a
-warning, not a PASS for Narrator semantics.
+The scripted UIA session reported the prompt editor's UIA `Name` as the empty
+state text even though its Win32 text and `AutomationId`/class were correct.
+The prompt now starts empty, so this warning is retained for the next
+Narrator/UIA pass rather than claimed as a PASS.
 
 Still manual:
 
