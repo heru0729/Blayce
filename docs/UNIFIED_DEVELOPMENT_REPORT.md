@@ -168,9 +168,9 @@ Ctrl+C immediately after Enter:
   the user PATH (backup in `%TEMP%`), and `where.exe nexus` plus
   `nexus --version` resolve.
 - Installed binaries were replaced after backups:
-  - CLI `839886AE4477CA24F2F1363E405986DCBFC400633CE1CFFA6FFF94CA1402EEBF`
-  - Hub `B5E3AEAEA2540B47595B5B27D24D7F3F21FD3FD7E42F521EEE9673C39BFC55FA`
-  - Server `ADBA8D981B400FB86448301444B8C7D6F5E9548F3B3D7D73CAA29B71FF59459B`
+  - CLI `5F4A48E8F4FFF0F1D65267FD154226157DA3D6A3B5B60A570E6FE02528574CE1`
+  - Hub `4FD378E0E3C863F29E74B757724F514D0452609B0FA916B48B614028483DBAC0`
+  - Server `8285357F81E8092890B0A8F0EBC46EC73DB36D82DE29057369FA97609A2589AB`
 - Backup directory: `%TEMP%\nexus-unified-backup-20261204-032329`.
 - Installed CLI passed the 44-check UX suite.
 
@@ -214,11 +214,15 @@ Use `docs/MANUAL_VERIFICATION_QUEUE.md`, especially:
 ## 13. Commit list (this phase)
 
 1. `34ae5ce` Unified CLI/Hub: shared language, context metering, and UI fixes.
-2. The docs/report commit containing this file.
+2. `55c6861` docs: record unified CLI/Hub development and manual verification.
+3. `666055b` Runtime: add CPU prefix cache and shared context compression.
+4. The docs/status commit containing the advanced audit/report updates.
 
 ## 14. Advanced inference/context follow-up (2026-12-04)
 
 Baseline for this slice: `55c6861cfcda8f6c708fdd89ac6bb176891f824f`.
+Implementation commit for this slice: `666055b` (`Runtime: add CPU prefix
+cache and shared context compression`). The docs/status commit follows it.
 
 ### Implemented
 
@@ -267,6 +271,11 @@ speculative-decoding measurement was made.
 - API: `ServerApiTest.HealthIsOpenAndOtherRoutesRequireKey` passed, including
   `GET /v1/models/{id}` and 404 handling.
 - ASAN/UBSAN: shared 14/14, TUI 13/13, UX 56/56, ConPTY 4/4, no report.
+
+- `%LOCALAPPDATA%\Programs\NEXUS` remains on the per-user PATH; the installed
+  CLI passed the 56-check UX suite. Installed binary backup for this slice:
+  `%TEMP%\nexus-adv-backup-20261204-081805`.
+- RC.7/RC.8/RC.9 artifacts, `dist/stage`, user data, and tags were not changed.
 
 ### Remaining high-priority work
 

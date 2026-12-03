@@ -16,9 +16,9 @@ ASAN/UBSAN/Valgrind and libFuzzer harnesses.
 Phase 1 installed-build snapshot (2026-12-04, development HEAD `b945960` at
 verification start; report commit follows):
 
-- Installed CLI SHA-256 `839886AE4477CA24F2F1363E405986DCBFC400633CE1CFFA6FFF94CA1402EEBF`.
-- Installed Hub SHA-256 `B5E3AEAEA2540B47595B5B27D24D7F3F21FD3FD7E42F521EEE9673C39BFC55FA`.
-- Installed Server SHA-256 `ADBA8D981B400FB86448301444B8C7D6F5E9548F3B3D7D73CAA29B71FF59459B`.
+- Installed CLI SHA-256 `5F4A48E8F4FFF0F1D65267FD154226157DA3D6A3B5B60A570E6FE02528574CE1`.
+- Installed Hub SHA-256 `4FD378E0E3C863F29E74B757724F514D0452609B0FA916B48B614028483DBAC0`.
+- Installed Server SHA-256 `8285357F81E8092890B0A8F0EBC46EC73DB36D82DE29057369FA97609A2589AB`.
 - Installed binaries match the development build; Start Menu/registry were
   restored and are preserved by the isolated installer tests.
 - Current source: CTest 237/237, Vulkan runtime 213/213, CPU runtime
@@ -198,9 +198,11 @@ REQUIRED, COMPLETED, CANCELLED.
   Shift/Ctrl modifiers. Windows CPU/Vulkan and Linux builds pass.
 - **Hub fallback:** `HubUiTest` 9/9 plus `HubSurfaceTest` 1/1 cover page layout
   at the minimum window, sidebar/nav controls, Chat model filter, context meter,
-  answer-language selector, and persistence to `preferences.ini`. Double
-  buffering, collapsed-rail icon font selection, tooltips, and EDIT/RichEdit
-  theming are source-verified and build/test-covered, not a human visual check.
+  answer-language selector, and persistence to `preferences.ini`. The
+  model-dependent two-turn test verifies that Hub sends prior conversation
+  context and records cache reuse. Double buffering, collapsed-rail icon font
+  selection, tooltips, and EDIT/RichEdit theming are source-verified and
+  build/test-covered, not a human visual check.
 - **Known automation limits:** ConPTY verifies the state machine and the
   Windows input path; it cannot verify the real Japanese IME candidate window,
   Narrator speech, physical key labels on a specific keyboard, or a legacy
@@ -214,8 +216,10 @@ REQUIRED, COMPLETED, CANCELLED.
   Console; send/stop/newline; resize during streaming; scroll long output;
   mouse-wheel scroll and native text selection/copy; `/lang` priority
   (explicit English request while Japanese is preferred); `/catalog`
-  search/info/recommend; context meter accuracy near 100%; Japanese IME
-  composition; SSH to a remote terminal; check N/A metrics are not fabricated.
+  search/info/recommend; context compression at 85%/95% with original history
+  retention; nonzero prefix-cache reuse on the second turn; context meter
+  accuracy near 100%; Japanese IME composition; SSH to a remote terminal;
+  check N/A metrics are not fabricated.
   In Hub: collapse/expand the sidebar and verify tooltips/icons; switch every
   workspace and watch for white flash or overlap; change UI language and
   restart; select/answer language and confirm the CLI sees it; use the Chat
