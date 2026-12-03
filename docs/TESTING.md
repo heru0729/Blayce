@@ -64,9 +64,9 @@ $env:UBSAN_OPTIONS = "halt_on_error=1:print_stacktrace=1"
 .\build-asan\hub\nexus_hub_ui_tests.exe --gtest_brief=1
 ```
 
-Result: 212/212 runtime tests including Vulkan, Hub core 5/5, Hub UI 8/8,
-CLI TUI 8/8, plus the separate GGUF fuzz smoke 1/1 (213 runtime total), with no
-sanitizer report. LeakSanitizer is unavailable on
+Result: 212/212 runtime tests including Vulkan, Hub core 5/5, Hub UI 8/8 at
+that run (current development 9/9), CLI TUI 8/8, plus the separate GGUF fuzz
+smoke 1/1 (213 runtime total), with no sanitizer report. LeakSanitizer is unavailable on
 Windows (`detect_leaks=0`); Linux ASAN and Valgrind provide leak detection.
 This is the Clang64 MinGW-w64 ABI, not an MSVC/clang-cl ABI run.
 

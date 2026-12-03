@@ -74,7 +74,7 @@ external user-data retention, uninstall, reinstall, and second uninstall.
 | Installer corruption/interruption/ACL recovery | **13/13 PASS** |
 | 30-minute API stress (4 clients, health + generation) | **PASS** — 14,144 health / 354 generations / 0 errors; RSS 11.5–11.8 MiB |
 | UI Automation tree, names/IDs, welcome dialog | **54 PASS, 1 warning** |
-| Keyboard tab-chain test | **PASS** (8 UI tests total) |
+| Hub UI tests (including tab chain and Japanese labels) | **PASS** (9 UI tests total) |
 | CLI TUI unit tests | **8/8 PASS** |
 | CLI TUI plain-mode verification | **34/34 PASS** |
 | Locally rebuilt installer contains `nexus tui` | **PASS** (staged install/help/uninstall; not a release artifact) |
@@ -94,7 +94,7 @@ external user-data retention, uninstall, reinstall, and second uninstall.
 | libFuzzer JSON, 60 s | 3,348,308 executions, no crash |
 | libFuzzer GGUF, 60 s | 449,046 executions, no crash |
 | Cppcheck static analysis | No critical findings; minor style/performance suggestions |
-| Windows ASAN+UBSAN (Clang64) | **PASS** — 212 runtime tests including Vulkan, Hub core 5/5, Hub UI 8/8, CLI TUI 8/8, plus separate fuzz smoke 1/1 (213 runtime total); LeakSanitizer unsupported on Windows |
+| Windows ASAN+UBSAN (Clang64) | **PASS** — 212 runtime tests including Vulkan, Hub core 5/5, Hub UI 8/8 at that run (current development 9/9), CLI TUI 8/8, plus separate fuzz smoke 1/1 (213 runtime total); LeakSanitizer unsupported on Windows |
 | MSVC-ABI ASAN/UBSAN | **BLOCKED** — no MSVC CRT/SDK or MSVC sanitizer runtime |
 | Virtual LAN/TLS | **PASS** — 27/27 checks on a host-only adapter; real LAN/public CA not tested |
 | 30-minute API stress | **PASS** — 14,144 health + 354 generations, 0 errors, RSS 11.5–11.8 MiB |

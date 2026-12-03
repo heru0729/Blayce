@@ -16,6 +16,7 @@ struct Settings {
     int threads = 0;
     int context_length = 0;
     bool dark_theme = true;
+    std::string language = "auto";
     bool first_run_complete = false;
 };
 

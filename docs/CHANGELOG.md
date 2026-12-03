@@ -1,5 +1,37 @@
 # Changelog
 
+## Hub UX and installation correction (development branch)
+
+### Fixed
+- The Start Menu-installed `nexus.exe` was an RC.9 build that predated the TUI
+  command. It was backed up and replaced with the current build; `nexus tui`
+  now works from the installed path.
+- Hub Chat now starts with an empty prompt, sends on Enter, preserves
+  Shift+Enter, ignores Enter during IME composition, loads the selected model
+  on the first Send, and clears the prompt immediately.
+- Changing the Hub model releases the loaded engine and reloads on the next
+  Send.
+- Hub now uses a multi-size 16-256 px ICO and explicit small/big window icons.
+- TUI Windows input no longer drops pending key records; completion stats are
+  shown in the full-screen transcript.
+
+### Added
+- Japanese/English Hub UI setting (`auto`, `en`, `ja`) with Windows auto
+  detection and restart-safe persistence.
+- `NEXUS_HUB_LANG` deterministic test override.
+- Hardware `Unload Model` action for releasing the loaded engine.
+- Japanese localization for core Hub pages, labels, buttons, statuses, empty
+  states, and common dialogs.
+- `HubUiTest.JapaneseLanguageLocalizesCoreChatControls`; Hub UI suite is 9/9.
+- `scripts/verify-tui-conpty.py` (optional `pywinpty`/`pyte`) and
+  `docs/CLI_FAILURE_ANALYSIS.md`.
+- `docs/LEARNING_REFERENCE_ANALYSIS.md` and `docs/UI_UX_AUDIT.md`.
+
+### Verification
+- Hub core 5/5, Hub UI 9/9, CTest 220/220.
+- TUI unit 8/8, `verify-cli-tui.ps1` 34/34, ConPTY 4/4.
+- `verify-uia.ps1` 54 PASS / 1 Narrator warning.
+
 ## CLI Interactive TUI (development branch)
 
 ### Added

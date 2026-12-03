@@ -83,9 +83,11 @@ Read-only, real values only:
 - Vulkan device name, API version, driver, device-local VRAM, compute queue
 - Windows DXGI local VRAM and non-local shared GPU budgets (process usage)
 - loaded model backend, GPU layers, weight bytes and KV cache
+- `Unload Model` releases the loaded engine; the next Chat Send reloads it
 - CPU temperature is shown as unavailable (no supported sensor API is wired)
 
-The page refreshes every two seconds while visible.
+The page refreshes every two seconds while visible. Unload is disabled while a
+generation, import, or benchmark is running.
 
 ### Benchmarks
 
@@ -107,9 +109,18 @@ The page refreshes every two seconds while visible.
 - Threads (0 = automatic)
 - Context length (0 = model metadata)
 - Dark or light appearance, persisted across launches
+- Language: Auto / English / 日本語, persisted as `language=auto|en|ja`.
+  Auto follows the Windows UI language. A changed language is applied after a
+  Hub restart and the Settings page states that explicitly.
+- Core shell, Chat, Models, Hardware, Benchmarks, Settings, History, and API
+  Server labels are localized. Detailed runtime reports and some dynamic
+  diagnostics remain in English; model IDs, API paths, and units are not
+  translated.
 - Settings are stored atomically at `%LOCALAPPDATA%\NEXUS\settings.ini`.
 - `NEXUS_HUB_DATA_DIR` can override the data directory for portable/testing use.
   The override accepts Unicode/space paths.
+- `NEXUS_HUB_LANG=en|ja` overrides the saved language for automated UI tests
+  without rewriting the user's settings.
 - First launch shows a TaskDialog with “Start chatting” and “Choose model
   folders” actions.
 
@@ -150,9 +161,12 @@ applied.
 - Full Markdown/HTML rendering, per-monitor DPI transitions, and a virtualized
   long-chat transcript remain incomplete. Message edit is limited to loading
   the last prompt.
-- Japanese localization, a searchable model picker, a model catalog, a memory
-  manager, and multi-agent chat are not implemented yet. See
-  `docs/UI_UX_AUDIT.md`.
+- Japanese localization covers the core UI, but detailed runtime output,
+  native file dialogs, and some dynamic diagnostic strings remain English.
+  Japanese IME acceptance is still manual.
+- A searchable model picker, a model catalog, a full memory manager, chat
+  bubbles/per-message actions, and multi-agent chat are not implemented yet.
+  See `docs/UI_UX_AUDIT.md`.
 - Download manager handles direct URLs only; no online model search/catalog.
 - Pause/resume depends on server Range support; otherwise the download restarts.
 - No model checksum verification except optional download SHA-256.

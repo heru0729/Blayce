@@ -14,7 +14,8 @@ ASAN/UBSAN/Valgrind and libFuzzer harnesses.
 
 Automated evidence completed for RC.9 and the post-RC.9 expansion: Windows
 Vulkan/CPU gtests, Windows Clang64 ASAN/UBSAN (runtime 212/212 plus fuzz 1/1,
-Hub core 5/5, Hub UI 8/8), Linux CPU gtests, Hub core/UI tests (including
+Hub core 5/5, Hub UI 8/8 at that time; current development Hub UI 9/9),
+Linux CPU gtests, Hub core/UI tests (including
 seven-page minimum layout, synthetic 125/150/200% DPI, onboarding, long
 transcript/model names, tab-chain structure, and real Hub inference), CLI smoke,
 installer install/offline/Hub/API/uninstall, SDK link probe, Valgrind, Cppcheck,
@@ -84,7 +85,8 @@ Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
 
 - **Automated result:** Windows Clang64 21.1.8 ASAN+UBSAN build completed.
   Sanitizer-instrumented runtime tests: 212/212 PASS including Vulkan; Hub core:
-  5/5 PASS; Hub UI automation: 8/8 PASS; separate GGUF fuzz smoke: 1/1 PASS.
+  5/5 PASS; Hub UI automation: 8/8 PASS at the time of that run (current
+  development 9/9); separate GGUF fuzz smoke: 1/1 PASS.
   The virtual-LAN/TLS suite (27 checks) also passes against the ASAN server.
   No ASAN/UBSAN report was produced.
 - **Leak detection:** LeakSanitizer is not supported on Windows
@@ -103,14 +105,17 @@ Status values: PENDING, READY, REQUIRED, COMPLETED, BLOCKED, CANCELLED.
   navigation, tab-chain structure, and bounds, but it cannot judge clipping,
   contrast, Narrator speech, physical per-monitor DPI transitions, or Japanese
   IME composition.
-- **Automatic fallback already done:** 8 UI tests cover seven-page minimum
+- **Automatic fallback already done:** 9 UI tests cover seven-page minimum
   bounds, synthetic 125/150/200% DPI, onboarding, long transcript/model names,
-  model load/generation, API page start/stop, and keyboard tab-chain structure
-  (static labels excluded; prompt/Clear/API navigation included). The Hub now
-  routes `VK_TAB` through `IsDialogMessageW` and uses `WS_EX_CONTROLPARENT`.
+  model load/generation, API page start/stop, keyboard tab-chain structure
+  (static labels excluded; prompt/Clear/API navigation included), and Japanese
+  core Chat labels under `NEXUS_HUB_LANG=ja`. The Hub now routes `VK_TAB`
+  through `IsDialogMessageW` and uses `WS_EX_CONTROLPARENT`.
   `verify-uia.ps1` checks window/control names and AutomationIds, the transcript
   `Document`, the `Start chatting` CommandLink, dialog dismissal, and
-  `first_run=1`. Dark/light captures were inspected at 1440x900 and 1100x720.
+  `first_run=1`. Dark/light captures were inspected at 1440x900 and 1100x720;
+  Japanese captures were inspected at 1440x900. Narrator quality and Japanese
+  IME candidate-window behavior remain manual.
 - **UIA warning:** the scripted session reported the prompt's UIA `Name` as the
   empty-state text; Win32 text, AutomationId, and class were correct, and a
   direct probe in another session matched. Narrator semantics remain manual.

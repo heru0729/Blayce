@@ -294,6 +294,8 @@ enum ControlId : int {
     id_api_stop = 190,
     id_api_status = 191,
     id_api_info = 192,
+    id_set_language = 193,
+    id_hardware_unload = 194,
 };
 
 enum class ButtonKind { secondary, primary, danger, ghost };
@@ -312,6 +314,7 @@ bool button_on_background(int id)
     case id_history_new:
     case id_history_export:
     case id_hardware_refresh:
+    case id_hardware_unload:
         return true;
     default:
         return false;
@@ -382,6 +385,72 @@ std::string narrow(const std::wstring& value)
                         static_cast<int>(value.size()), result.data(), length,
                         nullptr, nullptr);
     return result;
+}
+
+enum class UiLanguage { english, japanese };
+
+UiLanguage g_ui_language = UiLanguage::english;
+
+UiLanguage resolve_ui_language(const std::string& preference)
+{
+    wchar_t override_value[16]{};
+    const DWORD length = GetEnvironmentVariableW(
+        L"NEXUS_HUB_LANG", override_value,
+        static_cast<DWORD>(std::size(override_value)));
+    if (length > 0 && length < std::size(override_value)) {
+        const std::wstring value(override_value, length);
+        if (value == L"ja" || value == L"japanese") {
+            return UiLanguage::japanese;
+        }
+        if (value == L"en" || value == L"english") {
+            return UiLanguage::english;
+        }
+    }
+    if (preference == "ja" || preference == "japanese") {
+        return UiLanguage::japanese;
+    }
+    if (preference == "en" || preference == "english") {
+        return UiLanguage::english;
+    }
+    return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_JAPANESE
+               ? UiLanguage::japanese
+               : UiLanguage::english;
+}
+
+bool japanese_ui()
+{
+    return g_ui_language == UiLanguage::japanese;
+}
+
+const wchar_t* tr(const wchar_t* english, const wchar_t* japanese)
+{
+    return japanese_ui() ? japanese : english;
+}
+
+[[maybe_unused]] std::wstring tr(const std::wstring& english,
+                                const std::wstring& japanese)
+{
+    return japanese_ui() ? japanese : english;
+}
+
+std::string language_preference_from_index(int index)
+{
+    switch (index) {
+    case 1: return "en";
+    case 2: return "ja";
+    default: return "auto";
+    }
+}
+
+int language_preference_index(const std::string& value)
+{
+    if (value == "en" || value == "english") {
+        return 1;
+    }
+    if (value == "ja" || value == "japanese") {
+        return 2;
+    }
+    return 0;
 }
 
 bool copy_text_to_clipboard(HWND owner, const std::wstring& text)
@@ -930,6 +999,9 @@ public:
     bool create()
     {
         startup_log(L"create: begin");
+        g_ui_language = resolve_ui_language(settings_.language);
+        startup_log(std::wstring(L"language: ") +
+                    (japanese_ui() ? L"ja" : L"en"));
         set_dark_theme(settings_.dark_theme);
         apply_app_theme_mode(g_dark_theme);
         background_brush_ = CreateSolidBrush(g_palette.background);
@@ -1495,14 +1567,15 @@ private:
         SendMessageW(sidebar_brand_, WM_SETFONT,
                      reinterpret_cast<WPARAM>(heading_font_), TRUE);
         sidebar_subtitle_ = CreateWindowExW(
-            0, L"STATIC", L"Local AI runtime", WS_CHILD | WS_VISIBLE | SS_LEFT,
-            24, 48, kSidebarWidth - 48, 20, hwnd_, nullptr, instance_,
-            nullptr);
+            0, L"STATIC", tr(L"Local AI runtime", L"ローカルAIランタイム"),
+            WS_CHILD | WS_VISIBLE | SS_LEFT, 24, 48, kSidebarWidth - 48, 20,
+            hwnd_, nullptr, instance_, nullptr);
         SendMessageW(sidebar_subtitle_, WM_SETFONT,
                      reinterpret_cast<WPARAM>(small_font_), TRUE);
         sidebar_section_ = CreateWindowExW(
-            0, L"STATIC", L"WORKSPACE", WS_CHILD | WS_VISIBLE | SS_LEFT, 24,
-            88, kSidebarWidth - 48, 18, hwnd_, nullptr, instance_, nullptr);
+            0, L"STATIC", tr(L"WORKSPACE", L"ワークスペース"),
+            WS_CHILD | WS_VISIBLE | SS_LEFT, 24, 88, kSidebarWidth - 48, 18,
+            hwnd_, nullptr, instance_, nullptr);
         SendMessageW(sidebar_section_, WM_SETFONT,
                      reinterpret_cast<WPARAM>(small_font_), TRUE);
         sidebar_toggle_ = CreateWindowExW(
@@ -1515,8 +1588,11 @@ private:
                      reinterpret_cast<WPARAM>(icon_font_), TRUE);
 
         const wchar_t* labels[kTabCount] = {
-            L"Chat", L"Models", L"Hardware", L"Benchmarks",
-            L"Settings", L"History", L"API Server"};
+            tr(L"Chat", L"チャット"), tr(L"Models", L"モデル"),
+            tr(L"Hardware", L"ハードウェア"),
+            tr(L"Benchmarks", L"ベンチマーク"),
+            tr(L"Settings", L"設定"), tr(L"History", L"履歴"),
+            tr(L"API Server", L"APIサーバー")};
         const int ids[kTabCount] = {
             id_nav_chat, id_nav_models, id_nav_hardware, id_nav_benchmarks,
             id_nav_settings, id_nav_history, id_nav_api};
@@ -1532,9 +1608,9 @@ private:
         }
 
         sidebar_footer_ = CreateWindowExW(
-            0, L"STATIC", L"LOCAL RUNTIME", WS_CHILD | WS_VISIBLE | SS_LEFT,
-            24, 0, kSidebarWidth - 48, 18, hwnd_, nullptr, instance_,
-            nullptr);
+            0, L"STATIC", tr(L"LOCAL RUNTIME", L"ローカルランタイム"),
+            WS_CHILD | WS_VISIBLE | SS_LEFT, 24, 0, kSidebarWidth - 48, 18,
+            hwnd_, nullptr, instance_, nullptr);
         SendMessageW(sidebar_footer_, WM_SETFONT,
                      reinterpret_cast<WPARAM>(small_font_), TRUE);
         sidebar_version_ = CreateWindowExW(
@@ -1548,13 +1624,15 @@ private:
                 .c_str());
 
         page_title_ = CreateWindowExW(
-            0, L"STATIC", L"Chat", WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 0,
-            400, 34, hwnd_, nullptr, instance_, nullptr);
+            0, L"STATIC", tr(L"Chat", L"チャット"),
+            WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 0, 400, 34, hwnd_, nullptr,
+            instance_, nullptr);
         SendMessageW(page_title_, WM_SETFONT,
                      reinterpret_cast<WPARAM>(title_font_), TRUE);
         page_subtitle_ = CreateWindowExW(
-            0, L"STATIC", L"Run a model locally and keep the conversation on "
-                          L"this PC.",
+            0, L"STATIC",
+            tr(L"Run a model locally and keep the conversation on this PC.",
+               L"モデルをローカルで実行し、会話をこのPC内に保ちます。"),
             WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 0, 720, 22, hwnd_, nullptr,
             instance_, nullptr);
         SendMessageW(page_subtitle_, WM_SETFONT,
@@ -1587,8 +1665,11 @@ private:
             10, hwnd_, reinterpret_cast<HMENU>(id_tab), instance_, nullptr);
         SendMessageW(tab_, WM_SETFONT, reinterpret_cast<WPARAM>(font_), TRUE);
         const wchar_t* titles[kTabCount] = {
-            L"Chat", L"Models", L"Hardware", L"Benchmarks",
-            L"Settings", L"History", L"API Server"};
+            tr(L"Chat", L"チャット"), tr(L"Models", L"モデル"),
+            tr(L"Hardware", L"ハードウェア"),
+            tr(L"Benchmarks", L"ベンチマーク"),
+            tr(L"Settings", L"設定"), tr(L"History", L"履歴"),
+            tr(L"API Server", L"APIサーバー")};
         for (int index = 0; index < kTabCount; ++index) {
             TCITEMW item{};
             item.mask = TCIF_TEXT;
@@ -1663,62 +1744,81 @@ private:
     void create_chat_controls()
     {
         constexpr int page = tab_chat;
-        chat_section_model_ =
-            make_section_label(page, L"MODEL & RUNTIME", 0, 0, 300);
+        chat_section_model_ = make_section_label(
+            page, tr(L"MODEL && RUNTIME", L"モデルとランタイム"), 0, 0, 300);
         label_surfaces_[chat_section_model_] = 0;
-        chat_label_model_ = make_label(page, L"Model", 0, 0, 100);
+        chat_label_model_ =
+            make_label(page, tr(L"Model", L"モデル"), 0, 0, 100);
         chat_model_ = make_control(page, L"COMBOBOX", L"",
                                    CBS_DROPDOWNLIST | WS_VSCROLL,
                                    id_chat_model);
-        chat_browse_ = make_control(page, L"BUTTON", L"Browse...",
-                                    BS_OWNERDRAW, id_chat_browse);
-        chat_load_ = make_control(page, L"BUTTON", L"Load",
+        chat_browse_ = make_control(
+            page, L"BUTTON", tr(L"Browse...", L"参照..."),
+            BS_OWNERDRAW, id_chat_browse);
+        chat_load_ = make_control(page, L"BUTTON",
+                                  tr(L"Load", L"ロード"),
                                   BS_OWNERDRAW, id_chat_load);
-        chat_label_backend_ = make_label(page, L"Backend", 0, 0, 100);
+        chat_label_backend_ =
+            make_label(page, tr(L"Backend", L"バックエンド"), 0, 0, 100);
         chat_backend_ = make_control(page, L"COMBOBOX", L"",
                                      CBS_DROPDOWNLIST | WS_VSCROLL,
                                      id_chat_backend);
         SendMessageW(chat_backend_, CB_ADDSTRING, 0,
-                     reinterpret_cast<LPARAM>(L"Auto (GPU if it fits)"));
+                     reinterpret_cast<LPARAM>(
+                         tr(L"Auto (GPU if it fits)",
+                            L"自動（GPU優先）")));
         SendMessageW(chat_backend_, CB_ADDSTRING, 0,
-                     reinterpret_cast<LPARAM>(L"CPU only"));
+                     reinterpret_cast<LPARAM>(tr(L"CPU only", L"CPUのみ")));
         SendMessageW(chat_backend_, CB_ADDSTRING, 0,
-                     reinterpret_cast<LPARAM>(L"Vulkan (require GPU)"));
+                     reinterpret_cast<LPARAM>(
+                         tr(L"Vulkan (require GPU)",
+                            L"Vulkan（GPU必須）")));
         SendMessageW(chat_backend_, CB_SETCURSEL, 0, 0);
 
-        chat_label_gpu_ = make_label(page, L"GPU layers (0=auto)", 0, 0, 140);
+        chat_label_gpu_ = make_label(
+            page, tr(L"GPU layers (0=auto)", L"GPUレイヤー（0=自動）"),
+            0, 0, 140);
         chat_gpu_layers_ = make_control(page, L"EDIT", L"0",
                                         ES_AUTOHSCROLL, id_chat_gpu_layers,
                                         WS_EX_CLIENTEDGE);
-        chat_label_threads_ = make_label(page, L"Threads", 0, 0, 70);
+        chat_label_threads_ =
+            make_label(page, tr(L"Threads", L"スレッド"), 0, 0, 70);
         chat_threads_ = make_control(page, L"EDIT", L"0", ES_AUTOHSCROLL,
                                      id_chat_threads, WS_EX_CLIENTEDGE);
-        chat_label_context_ = make_label(page, L"Context (0=model)", 0, 0, 130);
+        chat_label_context_ = make_label(
+            page, tr(L"Context (0=model)", L"コンテキスト"),
+            0, 0, 130);
         chat_context_ = make_control(page, L"EDIT", L"0", ES_AUTOHSCROLL,
                                      id_chat_context, WS_EX_CLIENTEDGE);
-        chat_label_temperature_ = make_label(page, L"Temperature", 0, 0, 90);
+        chat_label_temperature_ = make_label(
+            page, tr(L"Temperature", L"温度"), 0, 0, 90);
         chat_temperature_ = make_control(page, L"EDIT", L"0.0",
                                          ES_AUTOHSCROLL, id_chat_temperature,
                                          WS_EX_CLIENTEDGE);
-        chat_label_top_p_ = make_label(page, L"Top-p", 0, 0, 60);
+        chat_label_top_p_ = make_label(page, tr(L"Top-p", L"Top-p"), 0, 0, 60);
         chat_top_p_ = make_control(page, L"EDIT", L"1.0", ES_AUTOHSCROLL,
                                    id_chat_top_p, WS_EX_CLIENTEDGE);
-        chat_label_max_tokens_ = make_label(page, L"Max tokens", 0, 0, 90);
+        chat_label_max_tokens_ =
+            make_label(page, tr(L"Max tokens", L"最大トークン"), 0, 0, 90);
         chat_max_tokens_ = make_control(page, L"EDIT", L"256",
                                         ES_AUTOHSCROLL, id_chat_max_tokens,
                                         WS_EX_CLIENTEDGE);
-        chat_label_seed_ = make_label(page, L"Seed", 0, 0, 50);
+        chat_label_seed_ =
+            make_label(page, tr(L"Seed", L"シード"), 0, 0, 50);
         chat_seed_ = make_control(page, L"EDIT", L"0", ES_AUTOHSCROLL,
                                   id_chat_seed, WS_EX_CLIENTEDGE);
 
-        chat_label_template_ = make_label(page, L"Template", 0, 0, 70);
+        chat_label_template_ =
+            make_label(page, tr(L"Template", L"テンプレート"), 0, 0, 70);
         chat_template_ = make_control(page, L"COMBOBOX", L"",
                                       CBS_DROPDOWNLIST | WS_VSCROLL,
                                       id_chat_template);
         SendMessageW(chat_template_, CB_ADDSTRING, 0,
-                     reinterpret_cast<LPARAM>(L"Raw"));
+                     reinterpret_cast<LPARAM>(tr(L"Raw", L"Raw")));
         SendMessageW(chat_template_, CB_ADDSTRING, 0,
-                     reinterpret_cast<LPARAM>(L"Auto (model default)"));
+                     reinterpret_cast<LPARAM>(
+                         tr(L"Auto (model default)",
+                            L"自動（モデル既定）")));
         SendMessageW(chat_template_, CB_ADDSTRING, 0,
                      reinterpret_cast<LPARAM>(L"Mistral"));
         SendMessageW(chat_template_, CB_ADDSTRING, 0,
@@ -1729,16 +1829,17 @@ private:
                      reinterpret_cast<LPARAM>(L"Gemma"));
         SendMessageW(chat_template_, CB_SETCURSEL, 1, 0);
         chat_section_generation_ =
-            make_section_label(page, L"GENERATION", 0, 0, 300);
+            make_section_label(page, tr(L"GENERATION", L"生成設定"), 0, 0, 300);
         label_surfaces_[chat_section_generation_] = 0;
-        chat_label_system_ = make_label(page, L"System", 0, 0, 60);
+        chat_label_system_ =
+            make_label(page, tr(L"System", L"システム"), 0, 0, 60);
         chat_system_ = make_control(
             page, L"EDIT", L"",
             ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL,
             id_chat_system, WS_EX_CLIENTEDGE);
 
-        chat_section_conversation_ =
-            make_section_label(page, L"CONVERSATION", 0, 0, 300);
+        chat_section_conversation_ = make_section_label(
+            page, tr(L"CONVERSATION", L"会話"), 0, 0, 300);
         chat_transcript_ = make_control(
             page, g_rich_edit_loaded ? MSFTEDIT_CLASS : L"EDIT", L"",
             ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL |
@@ -1746,10 +1847,12 @@ private:
             id_chat_transcript);
         configure_transcript(chat_transcript_);
         chat_empty_title_ = make_control(
-            page, L"STATIC", L"Start a conversation", SS_CENTER,
-            id_chat_empty_title);
+            page, L"STATIC", tr(L"Start a conversation", L"会話を始めましょう"),
+            SS_CENTER, id_chat_empty_title);
         chat_empty_text_ = make_control(
-            page, L"STATIC", L"Load a model, then ask anything.",
+            page, L"STATIC",
+            tr(L"Load a model, then ask anything.",
+               L"モデルをロードして、何でも質問してください。"),
             SS_CENTER, id_chat_empty_text);
         SendMessageW(chat_empty_title_, WM_SETFONT,
                      reinterpret_cast<WPARAM>(heading_font_), TRUE);
@@ -1761,27 +1864,37 @@ private:
             id_chat_prompt, WS_EX_CLIENTEDGE);
         SetWindowSubclass(chat_prompt_, prompt_subclass, 1,
                           reinterpret_cast<DWORD_PTR>(this));
-        SendMessageW(chat_prompt_, EM_SETCUEBANNER, TRUE,
-                     reinterpret_cast<LPARAM>(
-                         L"Type a message - Enter to send, Shift+Enter for newline"));
-        chat_send_ = make_control(page, L"BUTTON", L"Send",
+        SendMessageW(
+            chat_prompt_, EM_SETCUEBANNER, TRUE,
+            reinterpret_cast<LPARAM>(
+                tr(L"Type a message - Enter to send, Shift+Enter for newline",
+                   L"メッセージを入力 - Enterで送信、Shift+Enterで改行")));
+        chat_send_ = make_control(page, L"BUTTON", tr(L"Send", L"送信"),
                                   BS_OWNERDRAW, id_chat_send);
-        chat_stop_ = make_control(page, L"BUTTON", L"Stop", BS_OWNERDRAW,
-                                  id_chat_stop);
-        chat_clear_ = make_control(page, L"BUTTON", L"Clear", BS_OWNERDRAW,
-                                   id_chat_clear);
-        chat_save_ = make_control(page, L"BUTTON", L"Save Chat",
+        chat_stop_ = make_control(page, L"BUTTON", tr(L"Stop", L"停止"),
+                                  BS_OWNERDRAW, id_chat_stop);
+        chat_clear_ = make_control(page, L"BUTTON", tr(L"Clear", L"クリア"),
+                                   BS_OWNERDRAW, id_chat_clear);
+        chat_save_ = make_control(page, L"BUTTON",
+                                  tr(L"Save Chat", L"会話を保存"),
                                   BS_OWNERDRAW, id_chat_save);
-        chat_copy_ = make_control(page, L"BUTTON", L"Copy Reply",
+        chat_copy_ = make_control(page, L"BUTTON",
+                                  tr(L"Copy Reply", L"コピー"),
                                   BS_OWNERDRAW, id_chat_copy);
-        chat_regenerate_ = make_control(page, L"BUTTON", L"Regenerate",
+        chat_regenerate_ = make_control(page, L"BUTTON",
+                                        tr(L"Regenerate", L"再生成"),
                                         BS_OWNERDRAW, id_chat_regenerate);
-        chat_edit_ = make_control(page, L"BUTTON", L"Edit Last",
+        chat_edit_ = make_control(page, L"BUTTON",
+                                  tr(L"Edit Last", L"編集"),
                                   BS_OWNERDRAW, id_chat_edit);
-        chat_copy_code_ = make_control(page, L"BUTTON", L"Copy Code",
+        chat_copy_code_ = make_control(page, L"BUTTON",
+                                       tr(L"Copy Code", L"コード"),
                                        BS_OWNERDRAW, id_chat_copy_code);
-        chat_status_ = make_control(page, L"STATIC", L"No model loaded",
-                                    SS_LEFT, id_chat_status);
+        chat_status_ = make_control(page, L"STATIC",
+                                    tr(L"No model loaded",
+                                       L"モデル未ロード"),
+                                    SS_LEFT | SS_ENDELLIPSIS,
+                                    id_chat_status);
         EnableWindow(chat_send_, FALSE);
         EnableWindow(chat_stop_, FALSE);
         EnableWindow(chat_copy_, FALSE);
@@ -1793,8 +1906,9 @@ private:
     void create_model_controls()
     {
         constexpr int page = tab_models;
-        models_section_list_ =
-            make_section_label(page, L"INSTALLED MODELS", 0, 0, 300);
+        models_section_list_ = make_section_label(
+            page, tr(L"INSTALLED MODELS", L"インストール済みモデル"), 0, 0,
+            300);
         models_list_ = make_control(
             page, WC_LISTVIEWW, L"",
             LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS |
@@ -1806,8 +1920,10 @@ private:
                           reinterpret_cast<LONG_PTR>(models_list_));
         ListView_SetExtendedListViewStyle(
             models_list_, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
-        const wchar_t* columns[] = {L"Name", L"Size", L"Architecture",
-                                    L"Quantization", L"Ready"};
+        const wchar_t* columns[] = {
+            tr(L"Name", L"名前"), tr(L"Size", L"サイズ"),
+            tr(L"Architecture", L"アーキテクチャ"),
+            tr(L"Quantization", L"量子化"), tr(L"Ready", L"準備完了")};
         const int widths[] = {380, 100, 110, 190, 80};
         for (int index = 0; index < 5; ++index) {
             LVCOLUMNW column{};
@@ -1817,45 +1933,56 @@ private:
             column.iSubItem = index;
             ListView_InsertColumn(models_list_, index, &column);
         }
-        models_refresh_ = make_control(page, L"BUTTON", L"Refresh",
-                                       BS_OWNERDRAW, id_models_refresh);
-        models_import_ = make_control(page, L"BUTTON", L"Import...",
-                                      BS_OWNERDRAW, id_models_import);
-        models_delete_ = make_control(page, L"BUTTON", L"Delete",
-                                      BS_OWNERDRAW, id_models_delete);
-        models_use_ = make_control(page, L"BUTTON", L"Use in Chat",
-                                   BS_OWNERDRAW, id_models_use);
-        models_folder_ = make_control(page, L"BUTTON", L"Open Folder",
-                                      BS_OWNERDRAW, id_models_folder);
+        models_refresh_ = make_control(
+            page, L"BUTTON", tr(L"Refresh", L"更新"), BS_OWNERDRAW,
+            id_models_refresh);
+        models_import_ = make_control(
+            page, L"BUTTON", tr(L"Import...", L"インポート..."),
+            BS_OWNERDRAW, id_models_import);
+        models_delete_ = make_control(
+            page, L"BUTTON", tr(L"Delete", L"削除"), BS_OWNERDRAW,
+            id_models_delete);
+        models_use_ = make_control(
+            page, L"BUTTON", tr(L"Use in Chat", L"チャットで使用"),
+            BS_OWNERDRAW, id_models_use);
+        models_folder_ = make_control(
+            page, L"BUTTON", tr(L"Open Folder", L"フォルダーを開く"),
+            BS_OWNERDRAW, id_models_folder);
 
-        models_section_details_ =
-            make_section_label(page, L"MODEL DETAILS", 0, 0, 300);
+        models_section_details_ = make_section_label(
+            page, tr(L"MODEL DETAILS", L"モデル詳細"), 0, 0, 300);
         models_details_ = make_control(
             page, L"EDIT", L"",
             ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL,
             id_models_details);
-        models_section_download_ =
-            make_section_label(page, L"DOWNLOAD MODEL", 0, 0, 300);
+        models_section_download_ = make_section_label(
+            page, tr(L"DOWNLOAD MODEL", L"モデルをダウンロード"), 0, 0, 300);
         label_surfaces_[models_section_download_] = 0;
 
-        download_url_label_ = make_label(page, L"Direct GGUF URL", 0, 0, 300);
+        download_url_label_ = make_label(
+            page, tr(L"Direct GGUF URL", L"GGUF直接URL"), 0, 0, 300);
         download_url_ = make_control(page, L"EDIT", L"", ES_AUTOHSCROLL,
                                      id_download_url, WS_EX_CLIENTEDGE);
-        download_hash_label_ = make_label(page, L"SHA-256 (optional)", 0, 0, 220);
+        download_hash_label_ = make_label(
+            page, tr(L"SHA-256 (optional)", L"SHA-256（任意）"), 0, 0, 220);
         download_hash_ = make_control(page, L"EDIT", L"", ES_AUTOHSCROLL,
                                       id_download_hash, WS_EX_CLIENTEDGE);
-        download_start_ = make_control(page, L"BUTTON", L"Start",
-                                       BS_OWNERDRAW, id_download_start);
-        download_pause_ = make_control(page, L"BUTTON", L"Pause",
-                                       BS_OWNERDRAW, id_download_pause);
-        download_cancel_ = make_control(page, L"BUTTON", L"Cancel",
-                                        BS_OWNERDRAW, id_download_cancel);
+        download_start_ = make_control(
+            page, L"BUTTON", tr(L"Start", L"開始"), BS_OWNERDRAW,
+            id_download_start);
+        download_pause_ = make_control(
+            page, L"BUTTON", tr(L"Pause", L"一時停止"), BS_OWNERDRAW,
+            id_download_pause);
+        download_cancel_ = make_control(
+            page, L"BUTTON", tr(L"Cancel", L"キャンセル"), BS_OWNERDRAW,
+            id_download_cancel);
         download_progress_ = make_control(page, PROGRESS_CLASSW, L"",
                                           PBS_SMOOTH, id_download_progress);
         SendMessageW(download_progress_, PBM_SETRANGE32, 0, 1000);
         download_status_ = make_control(
             page, L"STATIC",
-            L"Only download models you are licensed to use.",
+            tr(L"Only download models you are licensed to use.",
+               L"ライセンス上利用が許可されたモデルだけをダウンロードしてください。"),
             SS_LEFT, id_download_status);
         models_status_ = make_control(page, L"STATIC", L"", SS_LEFT,
                                       id_models_status);
@@ -1870,56 +1997,69 @@ private:
             page, L"EDIT", L"",
             ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL,
             id_hardware_text, WS_EX_CLIENTEDGE);
-        hardware_refresh_ = make_control(page, L"BUTTON", L"Refresh",
-                                         BS_OWNERDRAW, id_hardware_refresh);
+        hardware_refresh_ = make_control(
+            page, L"BUTTON", tr(L"Refresh", L"更新"), BS_OWNERDRAW,
+            id_hardware_refresh);
+        hardware_unload_ = make_control(
+            page, L"BUTTON", tr(L"Unload Model", L"モデルを解放"),
+            BS_OWNERDRAW, id_hardware_unload);
+        EnableWindow(hardware_unload_, FALSE);
     }
 
     void create_benchmark_controls()
     {
         constexpr int page = tab_benchmarks;
-        bench_section_form_ =
-            make_section_label(page, L"BENCHMARK SETTINGS", 0, 0, 300);
+        bench_section_form_ = make_section_label(
+            page, tr(L"BENCHMARK SETTINGS", L"ベンチマーク設定"), 0, 0, 300);
         label_surfaces_[bench_section_form_] = 0;
-        bench_label_model_ = make_label(page, L"Model", 0, 0, 80);
+        bench_label_model_ =
+            make_label(page, tr(L"Model", L"モデル"), 0, 0, 80);
         bench_model_ = make_control(page, L"COMBOBOX", L"",
                                     CBS_DROPDOWNLIST | WS_VSCROLL,
                                     id_bench_model);
-        bench_label_backend_ = make_label(page, L"Backend", 0, 0, 80);
+        bench_label_backend_ =
+            make_label(page, tr(L"Backend", L"バックエンド"), 0, 0, 80);
         bench_backend_ = make_control(page, L"COMBOBOX", L"",
                                       CBS_DROPDOWNLIST | WS_VSCROLL,
                                       id_bench_backend);
         SendMessageW(bench_backend_, CB_ADDSTRING, 0,
-                     reinterpret_cast<LPARAM>(L"Auto"));
+                     reinterpret_cast<LPARAM>(tr(L"Auto", L"自動")));
         SendMessageW(bench_backend_, CB_ADDSTRING, 0,
-                     reinterpret_cast<LPARAM>(L"CPU only"));
+                     reinterpret_cast<LPARAM>(tr(L"CPU only", L"CPUのみ")));
         SendMessageW(bench_backend_, CB_ADDSTRING, 0,
                      reinterpret_cast<LPARAM>(L"Vulkan"));
         SendMessageW(bench_backend_, CB_SETCURSEL, 0, 0);
         InvalidateRect(bench_backend_, nullptr, TRUE);
-        bench_label_tokens_ = make_label(page, L"Tokens", 0, 0, 60);
+        bench_label_tokens_ =
+            make_label(page, tr(L"Tokens", L"トークン"), 0, 0, 60);
         bench_tokens_ = make_control(page, L"EDIT", L"64", ES_AUTOHSCROLL,
                                      id_bench_tokens, WS_EX_CLIENTEDGE);
-        bench_label_runs_ = make_label(page, L"Runs", 0, 0, 45);
+        bench_label_runs_ =
+            make_label(page, tr(L"Runs", L"回数"), 0, 0, 45);
         bench_runs_ = make_control(page, L"EDIT", L"3", ES_AUTOHSCROLL,
                                    id_bench_runs, WS_EX_CLIENTEDGE);
-        bench_run_ = make_control(page, L"BUTTON", L"Run Benchmark",
+        bench_run_ = make_control(page, L"BUTTON",
+                                  tr(L"Run Benchmark", L"ベンチマーク実行"),
                                   BS_OWNERDRAW, id_bench_run);
-        bench_cancel_ = make_control(page, L"BUTTON", L"Cancel",
-                                     BS_OWNERDRAW, id_bench_cancel);
+        bench_cancel_ = make_control(
+            page, L"BUTTON", tr(L"Cancel", L"キャンセル"), BS_OWNERDRAW,
+            id_bench_cancel);
         EnableWindow(bench_cancel_, FALSE);
-        bench_label_prompt_ = make_label(page, L"Prompt", 0, 0, 80);
-        bench_prompt_ = make_control(page, L"EDIT",
-                                     L"The quick brown fox jumps over the lazy dog.",
-                                     ES_AUTOHSCROLL, id_bench_prompt,
-                                     WS_EX_CLIENTEDGE);
+        bench_label_prompt_ =
+            make_label(page, tr(L"Prompt", L"プロンプト"), 0, 0, 80);
+        bench_prompt_ = make_control(
+            page, L"EDIT",
+            tr(L"The quick brown fox jumps over the lazy dog.",
+               L"いろはにほへと ちりぬるを"),
+            ES_AUTOHSCROLL, id_bench_prompt, WS_EX_CLIENTEDGE);
         bench_section_result_ =
-            make_section_label(page, L"RESULT", 0, 0, 300);
+            make_section_label(page, tr(L"RESULT", L"結果"), 0, 0, 300);
         bench_output_ = make_control(
             page, L"EDIT", L"",
             ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL,
             id_bench_output);
-        bench_section_history_ =
-            make_section_label(page, L"RECENT RUNS", 0, 0, 300);
+        bench_section_history_ = make_section_label(
+            page, tr(L"RECENT RUNS", L"最近の実行"), 0, 0, 300);
         bench_history_ = make_control(page, WC_LISTVIEWW, L"",
                                       LVS_REPORT | LVS_SINGLESEL |
                                           LVS_NOCOLUMNHEADER,
@@ -1930,9 +2070,11 @@ private:
                           reinterpret_cast<LONG_PTR>(bench_history_));
         ListView_SetExtendedListViewStyle(
             bench_history_, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
-        const wchar_t* columns[] = {L"Date", L"Model", L"Backend",
-                                    L"GPU layers", L"TTFT", L"Prefill",
-                                    L"Gen tok/s"};
+        const wchar_t* columns[] = {
+            tr(L"Date", L"日時"), tr(L"Model", L"モデル"),
+            tr(L"Backend", L"バックエンド"),
+            tr(L"GPU layers", L"GPUレイヤー"), L"TTFT",
+            tr(L"Prefill", L"プリフィル"), tr(L"Gen tok/s", L"生成 tok/s")};
         const int widths[] = {120, 220, 150, 80, 80, 80, 80};
         for (int index = 0; index < 7; ++index) {
             LVCOLUMNW column{};
@@ -1950,56 +2092,77 @@ private:
     {
         constexpr int page = tab_settings;
         settings_section_storage_ =
-            make_section_label(page, L"STORAGE", 0, 0, 300);
+            make_section_label(page, tr(L"STORAGE", L"ストレージ"), 0, 0, 300);
         settings_section_runtime_ =
-            make_section_label(page, L"RUNTIME", 0, 0, 300);
-        settings_section_appearance_ =
-            make_section_label(page, L"APPEARANCE", 0, 0, 300);
+            make_section_label(page, tr(L"RUNTIME", L"ランタイム"), 0, 0, 300);
+        settings_section_appearance_ = make_section_label(
+            page, tr(L"APPEARANCE", L"表示"), 0, 0, 300);
         for (HWND section : {settings_section_storage_,
                              settings_section_runtime_,
                              settings_section_appearance_}) {
             label_surfaces_[section] = 0;
         }
-        settings_label_models_ = make_label(page, L"Models directory", 0, 0, 140);
+        settings_label_models_ = make_label(
+            page, tr(L"Models directory", L"モデルフォルダー"), 0, 0, 140);
         settings_models_ = make_control(page, L"EDIT", L"", ES_AUTOHSCROLL,
                                         id_set_models, WS_EX_CLIENTEDGE);
-        settings_models_browse_ = make_control(page, L"BUTTON", L"Browse...",
-                                               BS_OWNERDRAW,
-                                               id_set_models_browse);
-        settings_label_download_ = make_label(page, L"Download directory", 0, 0, 160);
+        settings_models_browse_ = make_control(
+            page, L"BUTTON", tr(L"Browse...", L"参照..."), BS_OWNERDRAW,
+            id_set_models_browse);
+        settings_label_download_ = make_label(
+            page, tr(L"Download directory", L"ダウンロード先"), 0, 0, 160);
         settings_download_ = make_control(page, L"EDIT", L"", ES_AUTOHSCROLL,
                                           id_set_download,
                                           WS_EX_CLIENTEDGE);
         settings_download_browse_ = make_control(
-            page, L"BUTTON", L"Browse...", BS_OWNERDRAW,
+            page, L"BUTTON", tr(L"Browse...", L"参照..."), BS_OWNERDRAW,
             id_set_download_browse);
-        settings_label_backend_ = make_label(page, L"Default backend", 0, 0, 130);
+        settings_label_backend_ =
+            make_label(page, tr(L"Default backend", L"既定のバックエンド"),
+                       0, 0, 130);
         settings_backend_ = make_control(page, L"COMBOBOX", L"",
                                          CBS_DROPDOWNLIST | WS_VSCROLL,
                                          id_set_backend);
         SendMessageW(settings_backend_, CB_ADDSTRING, 0,
-                     reinterpret_cast<LPARAM>(L"Auto"));
+                     reinterpret_cast<LPARAM>(tr(L"Auto", L"自動")));
         SendMessageW(settings_backend_, CB_ADDSTRING, 0,
-                     reinterpret_cast<LPARAM>(L"CPU only"));
+                     reinterpret_cast<LPARAM>(tr(L"CPU only", L"CPUのみ")));
         SendMessageW(settings_backend_, CB_ADDSTRING, 0,
                      reinterpret_cast<LPARAM>(L"Vulkan"));
         SendMessageW(settings_backend_, CB_SETCURSEL, 0, 0);
-        settings_label_threads_ = make_label(page, L"Threads (0=auto)", 0, 0, 150);
+        settings_label_threads_ = make_label(
+            page, tr(L"Threads (0=auto)", L"スレッド（0=自動）"), 0, 0, 150);
         settings_threads_ = make_control(page, L"EDIT", L"0", ES_AUTOHSCROLL,
                                          id_set_threads, WS_EX_CLIENTEDGE);
-        settings_label_context_ = make_label(page, L"Context (0=model)", 0, 0, 150);
+        settings_label_context_ = make_label(
+            page, tr(L"Context (0=model)", L"コンテキスト（0=自動）"),
+            0, 0, 170);
         settings_context_ = make_control(page, L"EDIT", L"0", ES_AUTOHSCROLL,
                                          id_set_context, WS_EX_CLIENTEDGE);
-        settings_label_theme_ = make_label(page, L"Theme", 0, 0, 130);
+        settings_label_theme_ =
+            make_label(page, tr(L"Theme", L"テーマ"), 0, 0, 130);
         settings_theme_ = make_control(page, L"COMBOBOX", L"",
-                                       CBS_DROPDOWNLIST | WS_VSCROLL,
-                                       id_set_theme);
+                                        CBS_DROPDOWNLIST | WS_VSCROLL,
+                                        id_set_theme);
         SendMessageW(settings_theme_, CB_ADDSTRING, 0,
-                     reinterpret_cast<LPARAM>(L"Dark"));
+                     reinterpret_cast<LPARAM>(tr(L"Dark", L"ダーク")));
         SendMessageW(settings_theme_, CB_ADDSTRING, 0,
-                     reinterpret_cast<LPARAM>(L"Light"));
+                     reinterpret_cast<LPARAM>(tr(L"Light", L"ライト")));
         SendMessageW(settings_theme_, CB_SETCURSEL, 0, 0);
-        settings_save_ = make_control(page, L"BUTTON", L"Save Settings",
+        settings_label_language_ =
+            make_label(page, tr(L"Language", L"言語"), 0, 0, 130);
+        settings_language_ = make_control(page, L"COMBOBOX", L"",
+                                           CBS_DROPDOWNLIST | WS_VSCROLL,
+                                           id_set_language);
+        SendMessageW(settings_language_, CB_ADDSTRING, 0,
+                     reinterpret_cast<LPARAM>(tr(L"Auto", L"自動")));
+        SendMessageW(settings_language_, CB_ADDSTRING, 0,
+                     reinterpret_cast<LPARAM>(L"English"));
+        SendMessageW(settings_language_, CB_ADDSTRING, 0,
+                     reinterpret_cast<LPARAM>(L"日本語"));
+        SendMessageW(settings_language_, CB_SETCURSEL, 0, 0);
+        settings_save_ = make_control(page, L"BUTTON",
+                                      tr(L"Save Settings", L"設定を保存"),
                                       BS_OWNERDRAW, id_set_save);
         settings_status_ = make_control(page, L"STATIC", L"", SS_LEFT,
                                         id_set_status);
@@ -2008,8 +2171,8 @@ private:
     void create_history_controls()
     {
         constexpr int page = tab_history;
-        history_section_list_ =
-            make_section_label(page, L"SAVED CONVERSATIONS", 0, 0, 300);
+        history_section_list_ = make_section_label(
+            page, tr(L"SAVED CONVERSATIONS", L"保存された会話"), 0, 0, 300);
         history_list_ = make_control(
             page, WC_LISTVIEWW, L"",
             LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS |
@@ -2021,7 +2184,9 @@ private:
                           reinterpret_cast<LONG_PTR>(history_list_));
         ListView_SetExtendedListViewStyle(
             history_list_, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
-        const wchar_t* columns[] = {L"File", L"Modified", L"Size"};
+        const wchar_t* columns[] = {tr(L"File", L"ファイル"),
+                                    tr(L"Modified", L"更新日時"),
+                                    tr(L"Size", L"サイズ")};
         const int widths[] = {520, 190, 120};
         for (int index = 0; index < 3; ++index) {
             LVCOLUMNW column{};
@@ -2031,16 +2196,21 @@ private:
             column.iSubItem = index;
             ListView_InsertColumn(history_list_, index, &column);
         }
-        history_refresh_ = make_control(page, L"BUTTON", L"Refresh",
-                                        BS_OWNERDRAW, id_history_refresh);
-        history_open_ = make_control(page, L"BUTTON", L"Open",
-                                     BS_OWNERDRAW, id_history_open);
-        history_delete_ = make_control(page, L"BUTTON", L"Delete",
-                                       BS_OWNERDRAW, id_history_delete);
-        history_new_ = make_control(page, L"BUTTON", L"New Chat",
-                                    BS_OWNERDRAW, id_history_new);
-        history_export_ = make_control(page, L"BUTTON", L"Export...",
-                                       BS_OWNERDRAW, id_history_export);
+        history_refresh_ = make_control(
+            page, L"BUTTON", tr(L"Refresh", L"更新"), BS_OWNERDRAW,
+            id_history_refresh);
+        history_open_ = make_control(
+            page, L"BUTTON", tr(L"Open", L"開く"), BS_OWNERDRAW,
+            id_history_open);
+        history_delete_ = make_control(
+            page, L"BUTTON", tr(L"Delete", L"削除"), BS_OWNERDRAW,
+            id_history_delete);
+        history_new_ = make_control(
+            page, L"BUTTON", tr(L"New Chat", L"新しい会話"),
+            BS_OWNERDRAW, id_history_new);
+        history_export_ = make_control(
+            page, L"BUTTON", tr(L"Export...", L"エクスポート..."),
+            BS_OWNERDRAW, id_history_export);
         history_status_ = make_control(page, L"STATIC", L"", SS_LEFT,
                                        id_history_status);
     }
@@ -2070,52 +2240,64 @@ private:
     void create_api_controls()
     {
         constexpr int page = tab_api;
-        api_section_settings_ =
-            make_section_label(page, L"SERVER SETTINGS", 0, 0, 300);
+        api_section_settings_ = make_section_label(
+            page, tr(L"SERVER SETTINGS", L"サーバー設定"), 0, 0, 300);
         label_surfaces_[api_section_settings_] = 0;
-        api_label_model_ = make_label(page, L"Model", 0, 0, 80);
+        api_label_model_ =
+            make_label(page, tr(L"Model", L"モデル"), 0, 0, 80);
         api_model_ = make_control(page, L"COMBOBOX", L"",
                                   CBS_DROPDOWNLIST | WS_VSCROLL,
                                   id_api_model);
-        api_label_host_ = make_label(page, L"Bind", 0, 0, 80);
+        api_label_host_ =
+            make_label(page, tr(L"Bind", L"バインド"), 0, 0, 80);
         api_host_ = make_control(page, L"COMBOBOX", L"",
                                  CBS_DROPDOWNLIST | WS_VSCROLL, id_api_host);
         SendMessageW(api_host_, CB_ADDSTRING, 0,
-                     reinterpret_cast<LPARAM>(L"Loopback (safe)"));
+                     reinterpret_cast<LPARAM>(
+                         tr(L"Loopback (safe)", L"ループバック（安全）")));
         SendMessageW(api_host_, CB_ADDSTRING, 0,
-                     reinterpret_cast<LPARAM>(L"LAN (key required)"));
+                     reinterpret_cast<LPARAM>(
+                         tr(L"LAN (key required)", L"LAN（キー必須）")));
         SendMessageW(api_host_, CB_SETCURSEL, 0, 0);
-        api_label_port_ = make_label(page, L"Port", 0, 0, 80);
+        api_label_port_ =
+            make_label(page, tr(L"Port", L"ポート"), 0, 0, 80);
         api_port_ = make_control(page, L"EDIT", L"8080", ES_AUTOHSCROLL,
                                  id_api_port, WS_EX_CLIENTEDGE);
-        api_label_key_ = make_label(page, L"API key", 0, 0, 80);
+        api_label_key_ =
+            make_label(page, tr(L"API key", L"APIキー"), 0, 0, 80);
         api_key_ = make_control(page, L"EDIT", L"",
                                 ES_AUTOHSCROLL | ES_PASSWORD, id_api_key,
                                 WS_EX_CLIENTEDGE);
-        api_label_backend_ = make_label(page, L"Backend", 0, 0, 80);
+        api_label_backend_ =
+            make_label(page, tr(L"Backend", L"バックエンド"), 0, 0, 80);
         api_backend_ = make_control(page, L"COMBOBOX", L"",
                                     CBS_DROPDOWNLIST | WS_VSCROLL,
                                     id_api_backend);
         SendMessageW(api_backend_, CB_ADDSTRING, 0,
-                     reinterpret_cast<LPARAM>(L"Auto"));
+                     reinterpret_cast<LPARAM>(tr(L"Auto", L"自動")));
         SendMessageW(api_backend_, CB_ADDSTRING, 0,
-                     reinterpret_cast<LPARAM>(L"CPU only"));
+                     reinterpret_cast<LPARAM>(tr(L"CPU only", L"CPUのみ")));
         SendMessageW(api_backend_, CB_ADDSTRING, 0,
                      reinterpret_cast<LPARAM>(L"Vulkan"));
         SendMessageW(api_backend_, CB_SETCURSEL, 0, 0);
-        api_generate_ = make_control(page, L"BUTTON", L"Generate Key",
-                                     BS_OWNERDRAW, id_api_generate);
-        api_copy_key_ = make_control(page, L"BUTTON", L"Copy Key",
-                                     BS_OWNERDRAW, id_api_copy_key);
-        api_start_ = make_control(page, L"BUTTON", L"Start Server",
-                                  BS_OWNERDRAW, id_api_start);
-        api_stop_ = make_control(page, L"BUTTON", L"Stop Server",
-                                 BS_OWNERDRAW, id_api_stop);
+        api_generate_ = make_control(
+            page, L"BUTTON", tr(L"Generate Key", L"キーを生成"),
+            BS_OWNERDRAW, id_api_generate);
+        api_copy_key_ = make_control(
+            page, L"BUTTON", tr(L"Copy Key", L"キーをコピー"),
+            BS_OWNERDRAW, id_api_copy_key);
+        api_start_ = make_control(
+            page, L"BUTTON", tr(L"Start Server", L"サーバー開始"),
+            BS_OWNERDRAW, id_api_start);
+        api_stop_ = make_control(
+            page, L"BUTTON", tr(L"Stop Server", L"サーバー停止"),
+            BS_OWNERDRAW, id_api_stop);
         EnableWindow(api_stop_, FALSE);
-        api_status_ = make_control(page, L"STATIC", L"Server stopped",
-                                   SS_LEFT, id_api_status);
-        api_section_endpoints_ =
-            make_section_label(page, L"ENDPOINTS", 0, 0, 300);
+        api_status_ = make_control(
+            page, L"STATIC", tr(L"Server stopped", L"サーバー停止中"),
+            SS_LEFT, id_api_status);
+        api_section_endpoints_ = make_section_label(
+            page, tr(L"ENDPOINTS", L"エンドポイント"), 0, 0, 300);
         api_info_ = make_control(
             page, L"EDIT", L"",
             ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL,
@@ -2124,12 +2306,18 @@ private:
                      reinterpret_cast<WPARAM>(mono_font_), TRUE);
         set_window_text(
             api_info_,
-            L"Start the local API server to expose the OpenAI-compatible "
-            L"endpoints.\r\n\r\n"
-            L"health:     GET  /health\r\n"
-            L"models:     GET  /v1/models\r\n"
-            L"completion: POST /v1/completions\r\n"
-            L"chat:       POST /v1/chat/completions");
+            tr(L"Start the local API server to expose the OpenAI-compatible "
+               L"endpoints.\r\n\r\n"
+               L"health:     GET  /health\r\n"
+               L"models:     GET  /v1/models\r\n"
+               L"completion: POST /v1/completions\r\n"
+               L"chat:       POST /v1/chat/completions",
+               L"ローカルAPIサーバーを開始すると、OpenAI互換エンドポイントを"
+               L"公開します。\r\n\r\n"
+               L"health:     GET  /health\r\n"
+               L"models:     GET  /v1/models\r\n"
+               L"completion: POST /v1/completions\r\n"
+               L"chat:       POST /v1/chat/completions"));
     }
 
     void update_api_info(const std::wstring& base, bool lan)
@@ -2168,7 +2356,10 @@ private:
         }
         const std::wstring model = model_path_for_combo(api_model_);
         if (model.empty()) {
-            set_status(api_status_, L"Select a model first", g_palette.danger);
+            set_status(api_status_,
+                       tr(L"Select a model first",
+                          L"先にモデルを選択してください"),
+                       g_palette.danger);
             return;
         }
         const int host_index = static_cast<int>(
@@ -2176,14 +2367,18 @@ private:
         const bool lan = host_index == 1;
         const std::wstring key = get_window_text(api_key_);
         if (lan && key.empty()) {
-            set_status(api_status_, L"LAN requires an API key",
+            set_status(api_status_,
+                       tr(L"LAN requires an API key",
+                          L"LANではAPIキーが必要です"),
                        g_palette.danger);
             return;
         }
         const int port = std::clamp(
             parse_int(get_window_text(api_port_), 8080), 1, 65535);
         if (port < 1024) {
-            set_status(api_status_, L"Use a port of 1024 or higher",
+            set_status(api_status_,
+                       tr(L"Use a port of 1024 or higher",
+                          L"1024以上のポートを使用してください"),
                        g_palette.danger);
             return;
         }
@@ -2191,7 +2386,9 @@ private:
         GetModuleFileNameW(nullptr, module, MAX_PATH);
         fs::path server = fs::path(module).parent_path() / L"nexus-server.exe";
         if (!fs::exists(server)) {
-            set_status(api_status_, L"nexus-server.exe is missing",
+            set_status(api_status_,
+                       tr(L"nexus-server.exe is missing",
+                          L"nexus-server.exeが見つかりません"),
                        g_palette.danger);
             return;
         }
@@ -2231,7 +2428,8 @@ private:
         }
         if (!started) {
             set_status(api_status_,
-                       L"Start failed (error " +
+                       tr(L"Start failed (error ",
+                          L"開始に失敗しました（エラー ") +
                            std::to_wstring(create_error) + L")",
                        g_palette.danger);
             return;
@@ -2247,8 +2445,9 @@ private:
         api_reported_running_ = false;
         api_started_at_ = std::chrono::steady_clock::now();
         set_status(api_status_,
-                   L"Starting on " + base +
-                       (lan ? L" (LAN bind)" : L" (loopback)"),
+                   tr(L"Starting on ", L"開始中: ") + base +
+                       (lan ? tr(L" (LAN bind)", L"（LANバインド）")
+                            : tr(L" (loopback)", L"（ループバック）")),
                    g_palette.warning);
         update_api_info(base, lan);
     }
@@ -2265,7 +2464,8 @@ private:
         api_process_id_ = 0;
         api_reported_running_ = false;
         set_api_running(false);
-        set_status(api_status_, L"Server stopped", g_palette.muted);
+        set_status(api_status_, tr(L"Server stopped", L"サーバー停止中"),
+                   g_palette.muted);
         update_api_info(L"http://127.0.0.1:8080", false);
     }
 
@@ -2279,8 +2479,9 @@ private:
                 std::chrono::seconds(3)) {
             api_reported_running_ = true;
             set_status(api_status_,
-                       L"Running on " + api_base_ +
-                           (api_lan_ ? L" (LAN bind)" : L" (loopback)"),
+                       tr(L"Running on ", L"実行中: ") + api_base_ +
+                           (api_lan_ ? tr(L" (LAN bind)", L"（LANバインド）")
+                                     : tr(L" (loopback)", L"（ループバック）")),
                        g_palette.success);
         }
         if (WaitForSingleObject(api_process_, 0) != WAIT_OBJECT_0) {
@@ -2329,8 +2530,13 @@ private:
             MoveWindow(nav_[i], 12, 112 + i * 46, sidebar - 24, 40, TRUE);
             SetWindowTextW(nav_[i],
                            (std::array<const wchar_t*, kTabCount>{
-                               L"Chat", L"Models", L"Hardware", L"Benchmarks",
-                               L"Settings", L"History", L"API Server"})[i]);
+                               tr(L"Chat", L"チャット"),
+                               tr(L"Models", L"モデル"),
+                               tr(L"Hardware", L"ハードウェア"),
+                               tr(L"Benchmarks", L"ベンチマーク"),
+                               tr(L"Settings", L"設定"),
+                               tr(L"History", L"履歴"),
+                               tr(L"API Server", L"APIサーバー")})[i]);
         }
         MoveWindow(sidebar_footer_, 24, client_height - 66,
                    std::max(80, sidebar - 48), 18, TRUE);
@@ -2372,7 +2578,7 @@ private:
         left += 76 + 8;
         MoveWindow(chat_load_, left, control_y, 58, 26, TRUE);
         left += 58 + 14;
-        MoveWindow(chat_label_backend_, left, label_y, 70, 18, TRUE);
+        MoveWindow(chat_label_backend_, left, label_y, 84, 18, TRUE);
         MoveWindow(chat_backend_, left, control_y, 140, 26, TRUE);
         const int gpu_edit_x = x + width - pad - 70;
         left += 140 + 12;
@@ -2389,7 +2595,7 @@ private:
                                body_bottom};
         MoveWindow(chat_section_generation_, x + main_width + 14 + pad,
                    body_y + 10, 220, 18, TRUE);
-        const int field_label_width = 78;
+        const int field_label_width = 96;
         const int field_x = x + main_width + 14 + pad;
         const int field_control_x = field_x + field_label_width;
         const int field_control_width = panel_width - pad * 2 -
@@ -2523,6 +2729,8 @@ private:
         MoveWindow(hardware_text_, x + 12, y + 10, width - 24,
                    std::max(80, height - 60), TRUE);
         MoveWindow(hardware_refresh_, x, y + height - 30, 92, 30, TRUE);
+        MoveWindow(hardware_unload_, x + 100, y + height - 30, 128, 30,
+                   TRUE);
     }
 
     void layout_benchmarks(int x, int y, int width, int height)
@@ -2583,9 +2791,9 @@ private:
         (void)height;
         const int pad = 24;
         const int card_width = std::min(920, width);
-        const int card_height = 430;
+        const int card_height = 470;
         settings_card_ = {x, y, x + card_width, y + card_height};
-        const int label_width = 150;
+        const int label_width = 170;
         int left = x + pad;
         int top = y + 18;
         MoveWindow(settings_section_storage_, left, top, 300, 18, TRUE);
@@ -2625,6 +2833,11 @@ private:
         MoveWindow(settings_label_theme_, left, top + 4, label_width, 18,
                    TRUE);
         MoveWindow(settings_theme_, left + label_width, top, 180, 26, TRUE);
+        top += 38;
+        MoveWindow(settings_label_language_, left, top + 4, label_width, 18,
+                   TRUE);
+        MoveWindow(settings_language_, left + label_width, top, 180, 26,
+                   TRUE);
 
         top += 48;
         MoveWindow(settings_save_, left + label_width, top, 130, 32, TRUE);
@@ -2720,16 +2933,26 @@ private:
             }
         }
         const wchar_t* titles[kTabCount] = {
-            L"Chat", L"Models", L"Hardware", L"Benchmarks",
-            L"Settings", L"History", L"API Server"};
+            tr(L"Chat", L"チャット"), tr(L"Models", L"モデル"),
+            tr(L"Hardware", L"ハードウェア"),
+            tr(L"Benchmarks", L"ベンチマーク"),
+            tr(L"Settings", L"設定"), tr(L"History", L"履歴"),
+            tr(L"API Server", L"APIサーバー")};
         const wchar_t* subtitles[kTabCount] = {
-            L"Run a model locally and keep the conversation on this PC.",
-            L"Browse, import, and download GGUF models.",
-            L"Inspect CPU, memory, Vulkan, and shared GPU budgets.",
-            L"Measure this machine with a reproducible local run.",
-            L"Configure storage, runtime defaults, and appearance.",
-            L"Open, export, or remove saved conversations.",
-            L"Expose the local OpenAI-compatible API with TLS guidance."};
+            tr(L"Run a model locally and keep the conversation on this PC.",
+               L"モデルをローカルで実行し、会話をこのPC内に保ちます。"),
+            tr(L"Browse, import, and download GGUF models.",
+               L"GGUFモデルの参照、インポート、ダウンロードを行います。"),
+            tr(L"Inspect CPU, memory, Vulkan, and shared GPU budgets.",
+               L"CPU、メモリ、Vulkan、共有GPUの使用状況を確認します。"),
+            tr(L"Measure this machine with a reproducible local run.",
+               L"再現可能なローカル実行でこのマシンを計測します。"),
+            tr(L"Configure storage, runtime defaults, and appearance.",
+               L"保存先、ランタイム既定値、表示を設定します。"),
+            tr(L"Open, export, or remove saved conversations.",
+               L"保存された会話を開く、エクスポート、削除します。"),
+            tr(L"Expose the local OpenAI-compatible API with TLS guidance.",
+               L"OpenAI互換APIを公開し、TLSの注意事項を確認します。")};
         SetWindowTextW(page_title_, titles[tab]);
         SetWindowTextW(page_subtitle_, subtitles[tab]);
         for (int page = 0; page < kTabCount; ++page) {
@@ -2763,8 +2986,11 @@ private:
                      combo_index_for_backend(settings_.default_backend), 0);
         SendMessageW(settings_theme_, CB_SETCURSEL,
                      settings_.dark_theme ? 0 : 1, 0);
+        SendMessageW(settings_language_, CB_SETCURSEL,
+                     language_preference_index(settings_.language), 0);
         InvalidateRect(settings_backend_, nullptr, TRUE);
         InvalidateRect(settings_theme_, nullptr, TRUE);
+        InvalidateRect(settings_language_, nullptr, TRUE);
         set_window_text(settings_threads_,
                         std::to_wstring(settings_.threads));
         set_window_text(settings_context_,
@@ -2798,7 +3024,9 @@ private:
             const std::wstring size = format_bytes(model.file_size);
             const std::wstring arch = widen(model.architecture);
             const std::wstring quant = widen(model.quantization);
-            const std::wstring ready = model.inference_ready ? L"Ready" : L"No";
+            const std::wstring ready = model.inference_ready
+                                           ? tr(L"Ready", L"可")
+                                           : tr(L"No", L"不可");
             ListView_SetItemText(models_list_, row, 1,
                                  const_cast<wchar_t*>(size.c_str()));
             ListView_SetItemText(models_list_, row, 2,
@@ -2815,13 +3043,23 @@ private:
                                   LVIS_SELECTED | LVIS_FOCUSED,
                                   LVIS_SELECTED | LVIS_FOCUSED);
         }
-        set_window_text(models_status_,
-                        std::to_wstring(models_.size()) + L" model(s) in " +
-                            settings_.models_directory.wstring());
+        set_window_text(
+            models_status_,
+            tr(std::to_wstring(models_.size()) + L" model(s) in " +
+                   settings_.models_directory.wstring(),
+               std::to_wstring(models_.size()) + L" 個のモデル: " +
+                   settings_.models_directory.wstring()));
         populate_model_combos();
         show_selected_model_details();
         if (!chat_busy_) {
             set_chat_busy(false);
+        }
+        if (models_.empty() && engine_ == nullptr) {
+            set_window_text(
+                chat_status_,
+                tr(L"No models found. Import a GGUF file or set the models "
+                   L"folder in Settings.",
+                   L"モデルがありません。GGUFをインポートするか設定で指定してください。"));
         }
     }
 
@@ -2893,16 +3131,19 @@ private:
                                   LVIS_SELECTED | LVIS_FOCUSED,
                                   LVIS_SELECTED | LVIS_FOCUSED);
         }
-        set_window_text(history_status_,
-                        std::to_wstring(history_files_.size()) +
-                            L" conversation(s)");
+        set_window_text(
+            history_status_,
+            tr(std::to_wstring(history_files_.size()) + L" conversation(s)",
+               std::to_wstring(history_files_.size()) + L" 件の会話"));
     }
 
     void open_history_file(const fs::path& file)
     {
         std::ifstream input(file, std::ios::binary);
         if (!input) {
-            set_window_text(history_status_, L"Cannot open conversation.");
+            set_window_text(history_status_,
+                            tr(L"Cannot open conversation.",
+                               L"会話を開けません。"));
             return;
         }
         std::ostringstream buffer;
@@ -2914,7 +3155,8 @@ private:
         last_reply_.clear();
         set_chat_busy(false);
         set_window_text(chat_status_,
-                        L"Opened " + file.filename().wstring());
+                        tr(L"Opened ", L"開きました: ") +
+                            file.filename().wstring());
         show_tab(tab_chat);
     }
 
@@ -2923,7 +3165,9 @@ private:
         const int index = selected_index(history_list_);
         if (index < 0 ||
             static_cast<std::size_t>(index) >= history_files_.size()) {
-            set_window_text(history_status_, L"Select a conversation.");
+            set_window_text(history_status_,
+                            tr(L"Select a conversation.",
+                               L"会話を選択してください。"));
             return;
         }
         open_history_file(history_files_[static_cast<std::size_t>(index)]);
@@ -2934,18 +3178,25 @@ private:
         const int index = selected_index(history_list_);
         if (index < 0 ||
             static_cast<std::size_t>(index) >= history_files_.size()) {
-            set_window_text(history_status_, L"Select a conversation.");
+            set_window_text(history_status_,
+                            tr(L"Select a conversation.",
+                               L"会話を選択してください。"));
             return;
         }
         const fs::path file = history_files_[static_cast<std::size_t>(index)];
-        if (MessageBoxW(hwnd_, (L"Delete " + file.filename().wstring() + L"?").c_str(),
-                        L"NEXUS Hub", MB_YESNO | MB_ICONWARNING) != IDYES) {
+        if (MessageBoxW(
+                hwnd_,
+                (tr(L"Delete ", L"削除しますか: ") +
+                 file.filename().wstring() + L"?")
+                    .c_str(),
+                L"NEXUS Hub", MB_YESNO | MB_ICONWARNING) != IDYES) {
             return;
         }
         std::error_code ec;
         fs::remove(file, ec);
         if (ec) {
-            set_window_text(history_status_, L"Delete failed.");
+            set_window_text(history_status_,
+                            tr(L"Delete failed.", L"削除に失敗しました。"));
             return;
         }
         if (current_chat_file_ == file) {
@@ -2959,7 +3210,9 @@ private:
         const int index = selected_index(history_list_);
         if (index < 0 ||
             static_cast<std::size_t>(index) >= history_files_.size()) {
-            set_window_text(history_status_, L"Select a conversation.");
+            set_window_text(history_status_,
+                            tr(L"Select a conversation.",
+                               L"会話を選択してください。"));
             return;
         }
         const fs::path source = history_files_[static_cast<std::size_t>(index)];
@@ -2981,16 +3234,20 @@ private:
         std::error_code ec;
         fs::copy_file(source, path, fs::copy_options::overwrite_existing, ec);
         if (ec) {
-            set_window_text(history_status_, L"Export failed.");
+            set_window_text(history_status_,
+                            tr(L"Export failed.", L"エクスポートに失敗しました。"));
             return;
         }
-        set_window_text(history_status_, L"Exported conversation.");
+        set_window_text(history_status_,
+                        tr(L"Exported conversation.",
+                           L"会話をエクスポートしました。"));
     }
 
     void start_new_chat()
     {
         set_window_text(chat_transcript_, L"");
-        set_window_text(chat_status_, L"New chat");
+        set_window_text(chat_status_,
+                        tr(L"New chat", L"新しい会話"));
         update_chat_empty_state();
         current_chat_file_.clear();
         last_prompt_.clear();
@@ -3189,8 +3446,10 @@ private:
         std::string settings_error;
         (void)hub::save_settings(settings_, settings_error);
         const auto options = engine_options_from_ui();
-        set_window_text(chat_status_, L"Loading model (weights may be copied "
-                                      L"to the GPU)...");
+        set_window_text(
+            chat_status_,
+            tr(L"Loading model (weights may be copied to the GPU)...",
+               L"モデルをロード中（重みをGPUへコピーする場合があります）..."));
         set_chat_busy(true);
         {
             std::lock_guard lock(engine_mutex_);
@@ -3246,7 +3505,8 @@ private:
             send_after_load_ = true;
             set_window_text(
                 chat_status_,
-                L"Loading the selected model for the first message...");
+                tr(L"Loading the selected model for the first message...",
+                   L"最初のメッセージのためにモデルをロードしています..."));
             start_load();
             return;
         }
@@ -3276,7 +3536,7 @@ private:
                     L"\r\nYou: " + prompt + L"\r\nNEXUS: ");
         update_chat_empty_state();
         set_chat_busy(true, true);
-        set_window_text(chat_status_, L"Generating...");
+        set_window_text(chat_status_, tr(L"Generating...", L"生成中..."));
         cancel_.store(false);
         join_worker();
         worker_ = std::thread([this, prompt, config, template_index,
@@ -3560,8 +3820,10 @@ private:
                  << L" devices=" << backend.device_count << L"\r\n"
                  << L"    " << widen(backend.reason) << L"\r\n";
         }
+        bool model_loaded = false;
         {
             std::lock_guard lock(engine_mutex_);
+            model_loaded = engine_ != nullptr;
             if (engine_ != nullptr) {
                 const auto& info = engine_->info();
                 text << L"\r\nLoaded model: " << widen(info.model_path)
@@ -3575,6 +3837,7 @@ private:
                      << format_bytes(info.kv_cache_bytes) << L"\r\n";
             }
         }
+        EnableWindow(hardware_unload_, model_loaded ? TRUE : FALSE);
         set_window_text(hardware_text_, text.str());
     }
 
@@ -3598,6 +3861,12 @@ private:
             parse_int(get_window_text(settings_context_), 0), 0, 1 << 20);
         settings.dark_theme =
             SendMessageW(settings_theme_, CB_GETCURSEL, 0, 0) != 1;
+        const std::string previous_language = settings_.language;
+        settings.language = language_preference_from_index(
+            static_cast<int>(SendMessageW(settings_language_,
+                                          CB_GETCURSEL, 0, 0)));
+        const bool language_change_pending =
+            settings.language != previous_language;
         settings.first_run_complete = true;
         std::error_code ec;
         fs::create_directories(settings.models_directory, ec);
@@ -3610,7 +3879,13 @@ private:
         }
         settings_ = settings;
         apply_theme(settings_.dark_theme, false);
-        set_status(settings_status_, L"Settings saved.", g_palette.success);
+        set_status(settings_status_,
+                   language_change_pending
+                       ? tr(L"Settings saved. Restart Hub to apply the language.",
+                            L"設定を保存しました。言語の変更はHubの再起動後に"
+                            L"反映されます。")
+                       : tr(L"Settings saved.", L"設定を保存しました。"),
+                   g_palette.success);
         update_settings_fields();
         refresh_models();
     }
@@ -3710,7 +3985,9 @@ private:
         const std::wstring text = get_window_text(chat_transcript_);
         if (text.empty()) {
             if (!automatic) {
-                set_window_text(chat_status_, L"Nothing to save.");
+                set_window_text(chat_status_,
+                                tr(L"Nothing to save.",
+                                   L"保存する内容がありません。"));
             }
             return;
         }
@@ -3719,8 +3996,10 @@ private:
         fs::create_directories(directory, ec);
         if (ec) {
             if (!automatic) {
-                set_window_text(chat_status_,
-                                L"Cannot create conversations directory.");
+                set_window_text(
+                    chat_status_,
+                    tr(L"Cannot create conversations directory.",
+                       L"会話フォルダーを作成できません。"));
             }
             return;
         }
@@ -3756,10 +4035,14 @@ private:
             if (saved) {
                 current_chat_file_ = explicit_file;
                 refresh_history();
-                set_window_text(chat_status_,
-                                L"Chat saved: " + explicit_file.filename().wstring());
+                set_window_text(
+                    chat_status_,
+                    tr(L"Chat saved: ", L"会話を保存しました: ") +
+                        explicit_file.filename().wstring());
             } else {
-                set_window_text(chat_status_, L"Failed to save chat.");
+                set_window_text(chat_status_,
+                                tr(L"Failed to save chat.",
+                                   L"会話の保存に失敗しました。"));
             }
         }
     }
@@ -3785,7 +4068,8 @@ private:
         std::unique_ptr<std::wstring> payload(text);
         send_after_load_ = false;
         pending_prompt_.clear();
-        set_status(chat_status_, L"Load failed", g_palette.danger);
+        set_status(chat_status_, tr(L"Load failed", L"ロード失敗"),
+                   g_palette.danger);
         set_chat_busy(false);
         MessageBoxW(hwnd_, payload->c_str(), L"NEXUS Hub - load failed",
                     MB_OK | MB_ICONERROR);
@@ -3940,6 +4224,7 @@ private:
         case WM_CTLCOLOREDIT:
         case WM_CTLCOLORLISTBOX: {
             HDC dc = reinterpret_cast<HDC>(wparam);
+            SetBkMode(dc, OPAQUE);
             SetTextColor(dc, g_palette.text);
             SetBkColor(dc, g_palette.surface);
             return reinterpret_cast<LRESULT>(surface_brush_);
@@ -4133,7 +4418,8 @@ private:
                     pending_prompt_.clear();
                     set_neutral_status(
                         chat_status_,
-                        L"Model selected; it will load on the next Send.");
+                        tr(L"Model selected; it will load on the next Send.",
+                           L"モデルを選択しました。次回の送信時にロードします。"));
                     set_chat_busy(false);
                 }
                 return 0;
@@ -4211,7 +4497,8 @@ private:
                         return 0;
                     }
                     cancel_.store(true);
-                    set_window_text(chat_status_, L"Stopping...");
+                    set_window_text(chat_status_,
+                                    tr(L"Stopping...", L"停止中..."));
                     return 0;
                 case id_chat_clear:
                     start_new_chat();
@@ -4236,9 +4523,13 @@ private:
                     return 0;
                 case id_chat_copy:
                     if (copy_text_to_clipboard(hwnd_, last_reply_)) {
-                        set_window_text(chat_status_, L"Reply copied");
+                        set_window_text(chat_status_,
+                                        tr(L"Reply copied",
+                                           L"返答をコピーしました"));
                     } else {
-                        set_window_text(chat_status_, L"Nothing to copy");
+                        set_window_text(chat_status_,
+                                        tr(L"Nothing to copy",
+                                           L"コピーする内容がありません"));
                     }
                     return 0;
                 case id_chat_regenerate:
@@ -4254,17 +4545,25 @@ private:
                     }
                     set_window_text(chat_prompt_, last_prompt_);
                     SetFocus(chat_prompt_);
-                    set_window_text(chat_status_, L"Editing last prompt");
+                    set_window_text(chat_status_,
+                                    tr(L"Editing last prompt",
+                                       L"最後のプロンプトを編集中"));
                     return 0;
                 case id_chat_copy_code: {
                     const std::wstring code_text =
                         extract_fenced_code(last_reply_);
                     if (code_text.empty()) {
-                        set_window_text(chat_status_, L"No code block found");
+                        set_window_text(chat_status_,
+                                        tr(L"No code block found",
+                                           L"コードブロックがありません"));
                     } else if (copy_text_to_clipboard(hwnd_, code_text)) {
-                        set_window_text(chat_status_, L"Code copied");
+                        set_window_text(chat_status_,
+                                        tr(L"Code copied",
+                                           L"コードをコピーしました"));
                     } else {
-                        set_window_text(chat_status_, L"Copy failed");
+                        set_window_text(chat_status_,
+                                        tr(L"Copy failed",
+                                           L"コピーに失敗しました"));
                     }
                     return 0;
                 }
@@ -4278,15 +4577,20 @@ private:
                         return 0;
                     }
                     const auto path = models_[static_cast<std::size_t>(index)].path;
-                    if (MessageBoxW(hwnd_, L"Delete this model file?",
-                                    L"NEXUS Hub", MB_YESNO | MB_ICONWARNING) !=
-                        IDYES) {
+                    if (MessageBoxW(
+                            hwnd_,
+                            tr(L"Delete this model file?",
+                               L"このモデルファイルを削除しますか？"),
+                            L"NEXUS Hub",
+                            MB_YESNO | MB_ICONWARNING) != IDYES) {
                         return 0;
                     }
                     std::string error;
                     if (!hub::remove_model(path, error)) {
-                        MessageBoxW(hwnd_, widen(error).c_str(),
-                                    L"Delete failed", MB_OK | MB_ICONERROR);
+                        MessageBoxW(
+                            hwnd_, widen(error).c_str(),
+                            tr(L"Delete failed", L"削除失敗"),
+                            MB_OK | MB_ICONERROR);
                     }
                     refresh_models();
                     return 0;
@@ -4330,6 +4634,23 @@ private:
                     set_window_text(download_status_, L"Cancelling...");
                     return 0;
                 case id_hardware_refresh:
+                    update_hardware();
+                    return 0;
+                case id_hardware_unload:
+                    if (chat_busy_) {
+                        return 0;
+                    }
+                    {
+                        std::lock_guard lock(engine_mutex_);
+                        engine_.reset();
+                    }
+                    send_after_load_ = false;
+                    pending_prompt_.clear();
+                    set_chat_busy(false);
+                    set_window_text(
+                        chat_status_,
+                        tr(L"Model unloaded. The next Send reloads it.",
+                           L"モデルを解放しました。次回の送信時に再ロードします。"));
                     update_hardware();
                     return 0;
                 case id_bench_run:
@@ -4384,7 +4705,8 @@ private:
             append_text(chat_transcript_, *text);
             format_markdown(chat_transcript_);
             save_chat_transcript(true);
-            set_status(chat_status_, L"Ready", g_palette.success);
+            set_status(chat_status_, tr(L"Ready", L"準備完了"),
+                       g_palette.success);
             set_chat_busy(false);
             return 0;
         }
@@ -4558,6 +4880,7 @@ private:
     RECT hardware_card_{};
     HWND hardware_text_ = nullptr;
     HWND hardware_refresh_ = nullptr;
+    HWND hardware_unload_ = nullptr;
 
     HWND bench_section_form_ = nullptr;
     HWND bench_section_result_ = nullptr;
@@ -4600,6 +4923,8 @@ private:
     HWND settings_context_ = nullptr;
     HWND settings_label_theme_ = nullptr;
     HWND settings_theme_ = nullptr;
+    HWND settings_label_language_ = nullptr;
+    HWND settings_language_ = nullptr;
     HWND settings_save_ = nullptr;
     HWND settings_status_ = nullptr;
 

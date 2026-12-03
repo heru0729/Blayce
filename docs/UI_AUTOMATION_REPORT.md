@@ -6,9 +6,9 @@ Scripts: `scripts/verify-uia.ps1`, `hub/tests/test_hub_ui.cpp`.
 
 ## Automated checks
 
-`HubUiTest` now has eight tests. In addition to the previous navigation,
+`HubUiTest` now has nine tests. In addition to the previous navigation,
 minimum-size layout, synthetic DPI, long transcript/model-name, onboarding,
-Runtime generation, and API Server tests, it verifies:
+Runtime generation, API Server, and Japanese-language checks, it verifies:
 
 - the top-level Hub is a `WS_EX_CONTROLPARENT` control parent;
 - the tab chain contains the prompt, Clear, and API Server navigation controls;
@@ -26,7 +26,11 @@ Runtime generation, and API Server tests, it verifies:
 - the transcript is exposed as a `Document` control and is keyboard-focusable;
 - the first-run TaskDialog exposes `CommandLink_1001` with the name
   `Start chatting`; the command link is focusable and dismisses the dialog;
-- after dismissal, the Hub is alive and `settings.ini` records `first_run=1`.
+- after dismissal, the Hub is alive and `settings.ini` records `first_run=1`;
+- with `NEXUS_HUB_LANG=ja`, the Chat navigation and Send button are rendered
+  as `チャット` and `送信`, and the prompt still starts empty;
+- after a real generation, Hardware's `Unload Model` releases the engine and
+  becomes disabled.
 
 Result: **PASS with one warning** (see below).
 
@@ -47,7 +51,9 @@ Changes:
   behavior.
 - Static controls are created without `WS_TABSTOP`.
 
-The eight UI tests pass on the Windows Vulkan, CPU-only, and ASAN/UBSAN builds.
+The nine UI tests pass on the Windows Vulkan development build; the earlier
+eight-test suite passed on the CPU-only and ASAN/UBSAN builds, which should be
+re-run for the final candidate.
 
 ## Warning and remaining manual checks
 

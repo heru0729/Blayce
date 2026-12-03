@@ -42,6 +42,8 @@ $env:PATH = "$(Split-Path -Parent $Hub);C:\msys64\mingw64\bin;$env:PATH"
 $oldData = $env:NEXUS_HUB_DATA_DIR
 $oldSkip = $env:NEXUS_HUB_SKIP_WELCOME
 $oldDebug = $env:NEXUS_HUB_DEBUG
+$oldLanguage = $env:NEXUS_HUB_LANG
+$env:NEXUS_HUB_LANG = "en"
 
 function Find-HubWindow([int]$ProcessId, [int]$TimeoutMs = 15000) {
     $condition = New-Object System.Windows.Automation.PropertyCondition(
@@ -145,15 +147,15 @@ try {
         $nativeText = New-Object System.Text.StringBuilder 256
         [NexusUiaNative]::GetWindowText($promptHandle, $nativeText, 256) |
             Out-Null
-        Check "Prompt native text" ($nativeText.ToString() -eq "Once upon a time")
+        Check "Prompt starts empty" ($nativeText.ToString() -eq "")
         $prompt = [System.Windows.Automation.AutomationElement]::FromHandle(
             $promptHandle)
         Check "Prompt editor AutomationId 113" `
             ($prompt.Current.AutomationId -eq "113")
         Check "Prompt editor class is Edit" `
             ($prompt.Current.ClassName -eq "Edit")
-        if ($prompt.Current.Name -eq "Once upon a time") {
-            Write-Host "PASS  Prompt editor UIA name"
+        if ($prompt.Current.Name -eq "") {
+            Write-Host "PASS  Prompt editor has no stale demo text in its UIA name"
         } else {
             Write-Host "WARN  Prompt editor UIA name=[$($prompt.Current.Name)] (Narrator confirmation required)"
             $script:warnings += 1
@@ -242,6 +244,11 @@ finally {
         Remove-Item Env:NEXUS_HUB_DEBUG -ErrorAction SilentlyContinue
     } else {
         $env:NEXUS_HUB_DEBUG = $oldDebug
+    }
+    if ($oldLanguage -eq $null) {
+        Remove-Item Env:NEXUS_HUB_LANG -ErrorAction SilentlyContinue
+    } else {
+        $env:NEXUS_HUB_LANG = $oldLanguage
     }
     Remove-Item -Recurse -Force $WorkDirectory -ErrorAction SilentlyContinue
 }

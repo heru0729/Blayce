@@ -144,6 +144,10 @@ Settings load_settings_from(const std::filesystem::path& file)
             settings.context_length = std::atoi(value.c_str());
         } else if (key == "theme") {
             settings.dark_theme = value != "light";
+        } else if (key == "language") {
+            if (value == "en" || value == "ja" || value == "auto") {
+                settings.language = value;
+            }
         } else if (key == "first_run") {
             settings.first_run_complete = value == "1";
         }
@@ -182,6 +186,7 @@ bool save_settings_to(const std::filesystem::path& file,
                << "threads=" << settings.threads << '\n'
                << "context=" << settings.context_length << '\n'
                << "theme=" << (settings.dark_theme ? "dark" : "light") << '\n'
+               << "language=" << settings.language << '\n'
                << "first_run=" << (settings.first_run_complete ? 1 : 0) << '\n';
         output.flush();
         if (!output) {

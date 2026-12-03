@@ -15,6 +15,19 @@
 
 namespace {
 
+class HubUiEnvironment : public ::testing::Environment {
+public:
+    void SetUp() override
+    {
+        SetEnvironmentVariableW(L"NEXUS_HUB_LANG", L"en");
+    }
+};
+
+[[maybe_unused]] const bool hub_ui_environment_registered = [] {
+    ::testing::AddGlobalTestEnvironment(new HubUiEnvironment);
+    return true;
+}();
+
 struct WindowSearch {
     DWORD process_id = 0;
     HWND window = nullptr;
@@ -714,6 +727,22 @@ TEST(HubUiTest, LoadsModelAndGeneratesThroughRuntime)
     EXPECT_NE(window_text(transcript).find(L"generated:"),
               std::wstring::npos);
 
+    HWND hardware_nav = find_child_window(window, L"BUTTON", L"Hardware");
+    ASSERT_NE(hardware_nav, nullptr);
+    SendMessageW(hardware_nav, BM_CLICK, 0, 0);
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    HWND unload = find_child_window(window, L"BUTTON", L"Unload Model");
+    ASSERT_NE(unload, nullptr);
+    EXPECT_TRUE(IsWindowEnabled(unload));
+    SendMessageW(unload, BM_CLICK, 0, 0);
+    for (int attempt = 0; attempt < 50 && IsWindowEnabled(unload); ++attempt) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    EXPECT_FALSE(IsWindowEnabled(unload));
+    EXPECT_NE(window_text(find_control_by_id(window, 117))
+                  .find(L"Model unloaded"),
+              std::wstring::npos);
+
     PostMessageW(window, WM_CLOSE, 0, 0);
     if (WaitForSingleObject(process.hProcess, 5000) != WAIT_OBJECT_0) {
         TerminateProcess(process.hProcess, 1);
@@ -1017,6 +1046,73 @@ TEST(HubUiTest, ModelDeleteDialogRemovesFile)
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
     }
     EXPECT_FALSE(std::filesystem::exists(model));
+
+    PostMessageW(window, WM_CLOSE, 0, 0);
+    const DWORD wait = WaitForSingleObject(process.hProcess, 5000);
+    if (wait != WAIT_OBJECT_0) {
+        TerminateProcess(process.hProcess, 1);
+    }
+    CloseHandle(process.hProcess);
+    if (previous_length == 0) {
+        SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", nullptr);
+    } else {
+        std::wstring previous(previous_data, previous_length);
+        SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", previous.c_str());
+    }
+    std::filesystem::remove_all(data, cleanup_error);
+}
+
+TEST(HubUiTest, JapaneseLanguageLocalizesCoreChatControls)
+{
+    const std::filesystem::path hub = executable_directory() / L"NEXUSHub.exe";
+    if (!std::filesystem::exists(hub)) {
+        GTEST_SKIP() << "NEXUSHub.exe is not next to the UI test binary";
+    }
+    const std::filesystem::path data =
+        std::filesystem::temp_directory_path() /
+        (L"nexus-hub-ja-ui-" + std::to_wstring(GetCurrentProcessId()));
+    std::error_code cleanup_error;
+    std::filesystem::remove_all(data, cleanup_error);
+    std::filesystem::create_directories(data);
+
+    wchar_t previous_data[32768]{};
+    const DWORD previous_length = GetEnvironmentVariableW(
+        L"NEXUS_HUB_DATA_DIR", previous_data, 32768);
+    SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", data.wstring().c_str());
+    SetEnvironmentVariableW(L"NEXUS_HUB_SKIP_WELCOME", L"1");
+    SetEnvironmentVariableW(L"NEXUS_HUB_LANG", L"ja");
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    std::wstring command = L"\"" + hub.wstring() + L"\"";
+    ASSERT_TRUE(CreateProcessW(hub.c_str(), command.data(), nullptr, nullptr,
+                               FALSE, 0, nullptr, nullptr, &startup, &process))
+        << GetLastError();
+    SetEnvironmentVariableW(L"NEXUS_HUB_LANG", L"en");
+    CloseHandle(process.hThread);
+    HWND window = wait_for_window(process.dwProcessId, 10000);
+    if (window == nullptr) {
+        TerminateProcess(process.hProcess, 1);
+        CloseHandle(process.hProcess);
+        GTEST_SKIP() << "Hub window was not created in this session";
+    }
+
+    HWND chat = nullptr;
+    HWND send = nullptr;
+    for (int attempt = 0; attempt < 50 &&
+                            (chat == nullptr || send == nullptr);
+         ++attempt) {
+        chat = find_child_window(window, L"BUTTON", L"チャット");
+        send = find_child_window(window, L"BUTTON", L"送信");
+        if (chat == nullptr || send == nullptr) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+    EXPECT_NE(chat, nullptr);
+    EXPECT_NE(send, nullptr);
+    HWND prompt = find_control_by_id(window, 113);
+    ASSERT_NE(prompt, nullptr);
+    EXPECT_EQ(GetWindowTextLengthW(prompt), 0);
 
     PostMessageW(window, WM_CLOSE, 0, 0);
     const DWORD wait = WaitForSingleObject(process.hProcess, 5000);

@@ -45,6 +45,7 @@ TEST(HubSettingsTest, RoundTripPreservesValues)
     original.threads = 6;
     original.context_length = 1024;
     original.dark_theme = false;
+    original.language = "ja";
     original.first_run_complete = true;
 
     std::string error;
@@ -57,6 +58,7 @@ TEST(HubSettingsTest, RoundTripPreservesValues)
     EXPECT_EQ(loaded.threads, 6);
     EXPECT_EQ(loaded.context_length, 1024);
     EXPECT_FALSE(loaded.dark_theme);
+    EXPECT_EQ(loaded.language, "ja");
     EXPECT_TRUE(loaded.first_run_complete);
 
     std::error_code ec;

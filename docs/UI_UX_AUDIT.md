@@ -9,20 +9,43 @@ Method: native window capture at 1440x900, source review of
 Scope: engineering audit and prioritized design direction. This is not the final
 subjective visual or accessibility acceptance (MVQ-03).
 
+## Implementation update (post-audit)
+
+The audit above describes the `58f5a9b` baseline. A first implementation slice
+has since landed on `development`:
+
+- `language=auto|en|ja` is stored in `settings.ini`; Auto follows the Windows UI
+  language.
+- Core shell, Chat, Models, Hardware, Benchmarks, Settings, History, and API
+  Server labels are localized, including statuses, empty states, and common
+  dialogs. Technical identifiers and detailed runtime reports remain English.
+- Settings has an explicit Language selector. A change is applied on restart and
+  the save result states that clearly.
+- Hardware has an explicit `Unload Model` action with a disabled state while
+  work is running; the next Chat Send reloads the model.
+- `NEXUS_HUB_LANG=en|ja` gives tests/UIA a deterministic language without
+  changing user settings.
+- `HubUiTest` is now 9/9, including a Japanese Chat-label/empty-prompt test.
+  `verify-uia.ps1` passes with its existing Narrator warning.
+
+Still open from the P1/P2 list: a searchable model picker, conversation rail,
+per-message actions/true chat bubbles, offline catalog/recommendation, full
+memory breakdown, detailed Japanese runtime output, and multi-agent chat.
+
 ## Current screen inventory
 
 | Area | What exists | What is missing or weak |
 |---|---|---|
-| Shell | 224 px navigation rail, brand, page title/subtitle, local-runtime footer, dark/light palette | Rail has no conversation list; language is English-only; no high-contrast fallback |
-| Chat - model bar | Model combo, Browse, Load, backend, GPU layers | No active-model chip, no searchable picker, no explicit unload, empty combo gives little guidance |
+| Shell | 224 px navigation rail, brand, page title/subtitle, local-runtime footer, dark/light palette, Japanese/English core labels | Rail has no conversation list; detailed reports/dialogs remain English; no high-contrast fallback |
+| Chat - model bar | Model combo, Browse, Load, backend, GPU layers | No active-model chip or searchable picker; explicit unload lives on Hardware; empty combo gives little guidance |
 | Chat - transcript | RichEdit, basic Markdown styling, empty state, streaming text | Flat text rather than message surfaces; no per-message actions; no inline model attribution; no context meter |
 | Chat - actions | Copy Reply, Regenerate, Edit Last, Copy Code, Clear, Save Chat | One global row; most actions are disabled without a reply; labels crowd the status |
 | Chat - composer | Multiline prompt, Enter send, Shift+Enter newline, IME guard, cue banner | Visual focus state is weak; no attach/context controls; no local draft persistence |
 | Chat - Generation inspector | Threads, context, temperature, top-p, max tokens, seed, template, system | Always visible even at minimum size; no memory/context estimate; no "show advanced" grouping |
 | Models | Native list view, import/delete/use/open, direct-URL download, checksum | No offline catalog/recommendation; no "not downloaded" state; list/scrollbars partly light in dark mode |
-| Hardware | Measured CPU/RAM/Vulkan/DXGI report, refresh | No explicit unload, no per-model memory manager, no copy/export of the report |
+| Hardware | Measured CPU/RAM/Vulkan/DXGI report, loaded model/weights/KV, refresh, explicit Unload Model | No per-model history or copy/export of the report; some report labels remain English |
 | Benchmarks | Settings, worker run, history table, measured stats | No CSV export; empty/history states are visually sparse |
-| Settings | Models/download folders, backend, threads, context, theme, Save | Flat form; no language, no connection/diagnostics card, no explicit save result beyond status text |
+| Settings | Models/download folders, backend, threads, context, theme, language, Save | Flat form; no connection/diagnostics card; no side-by-side language preview |
 | History | Saved conversation list, open/delete/export/new | Separate page only; no in-chat rail; empty state is just a blank list |
 | API Server | Start/stop, model, bind, port, key, endpoints, TLS warning | Status is form-like, not a status card; no running-process metrics or recent request log |
 
@@ -47,14 +70,14 @@ subjective visual or accessibility acceptance (MVQ-03).
 
 ### P1 - required for a complete Japanese desktop UI
 
-1. **No Japanese UI.** Navigation, page titles, subtitles, labels, buttons,
-   statuses, empty states, validation, and accessible names are all English.
-   Technical identifiers (model IDs, API paths, tokens/s) should stay
-   untranslated. Japanese text needs display-width wrapping; no byte-based
-   clipping or `?` replacement.
-2. **No language preference.** Settings has only theme/backend/folders. A
-   persisted `Auto / English / 日本語` choice is required, with restart-safe
-   application and an explicit note if a restart is needed.
+1. **Japanese UI (core implemented, detail pending).** Navigation, page
+   titles, core labels, buttons, key statuses, empty states, and common dialogs
+   now have Japanese variants. Detailed runtime reports, native file dialogs,
+   and some dynamic diagnostics remain English. Japanese IME and real
+   display-width acceptance remain manual.
+2. **Language preference (implemented).** Settings has persisted
+   `Auto / English / 日本語`; Auto follows the Windows UI language and a changed
+   choice is applied on restart with an explicit message.
 3. **Native control theming is incomplete.** In the dark theme, edit fields,
    combo boxes, list headers, and scrollbars still expose light system colors.
    This is the largest visual inconsistency in the 1440x900 capture.
