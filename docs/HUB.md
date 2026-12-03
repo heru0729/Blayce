@@ -24,6 +24,9 @@ inspector, custom list/header rendering, and dark/light palettes. See
   the model releases the loaded engine and the next Send loads the new model.
 - Generation streams tokens on a worker thread; the UI stays responsive.
 - The conversation card shows a real empty state when no transcript exists.
+- User turns have a highlighted surface and message paragraphs have measured
+  spacing; assistant replies remain flat for readable long-form Markdown. This
+  is not a full rounded-bubble renderer.
 - `Stop` cancels between tokens. The result reports finish reason, TTFT,
   prefill/decode time, throughput and KV bytes.
 - `Save Chat` writes the transcript to

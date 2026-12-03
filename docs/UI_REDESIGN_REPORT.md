@@ -58,9 +58,10 @@ The audit used 1440x900 and 1100x720 window captures in a live desktop session.
 
 ### Pages
 
-1. **Chat**: model bar, backend/GPU controls, transcript, copy/regenerate/edit
-   actions, prompt composer, streaming stats, empty state, generation inspector
-   (threads, context, temperature, top-p, max tokens, seed, template, system).
+1. **Chat**: model bar, backend/GPU controls, transcript with highlighted user
+   turns and paragraph spacing, copy/regenerate/edit actions, prompt composer,
+   streaming stats, empty state, generation inspector (threads, context,
+   temperature, top-p, max tokens, seed, template, system).
 2. **Models**: themed installed-model table, details, import/delete/use/open
    folder, direct-URL download with progress and checksum.
 3. **Hardware**: CPU, RAM, Vulkan, and local/shared GPU budget report.

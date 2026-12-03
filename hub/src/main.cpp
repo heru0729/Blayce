@@ -568,6 +568,57 @@ void format_markdown(HWND control)
     SendMessageW(control, WM_SETREDRAW, FALSE, 0);
     set_transcript_base_format(control);
 
+    struct MessagePanel {
+        std::size_t begin;
+        std::size_t end;
+        bool user;
+    };
+    std::vector<MessagePanel> panels;
+    std::size_t scan = 0;
+    while (scan < text.size()) {
+        if (scan == 0 || text[scan - 1] == L'\n') {
+            const bool user = text.compare(scan, 4, L"You:") == 0;
+            const bool assistant =
+                text.compare(scan, 6, L"NEXUS:") == 0;
+            if (user || assistant) {
+                panels.push_back({scan, text.size(), user});
+            }
+        }
+        scan = text.find(L'\n', scan);
+        if (scan == std::wstring::npos) {
+            break;
+        }
+        ++scan;
+    }
+    for (std::size_t index = 1; index < panels.size(); ++index) {
+        panels[index - 1].end = panels[index].begin;
+    }
+    CHARRANGE previous_selection{};
+    SendMessageW(control, EM_EXGETSEL, 0,
+                 reinterpret_cast<LPARAM>(&previous_selection));
+    for (const MessagePanel& panel : panels) {
+        CHARFORMAT2W background{};
+        background.cbSize = sizeof(background);
+        background.dwMask = CFM_BACKCOLOR;
+        background.crBackColor = panel.user ? g_palette.accent_dim
+                                            : g_palette.surface;
+        set_range_format(control, panel.begin, panel.end, background);
+
+        PARAFORMAT2 spacing{};
+        spacing.cbSize = sizeof(spacing);
+        spacing.dwMask = PFM_SPACEBEFORE | PFM_SPACEAFTER;
+        spacing.dySpaceBefore = 100;
+        spacing.dySpaceAfter = 140;
+        CHARRANGE range{static_cast<LONG>(panel.begin),
+                        static_cast<LONG>(panel.end)};
+        SendMessageW(control, EM_EXSETSEL, 0,
+                     reinterpret_cast<LPARAM>(&range));
+        SendMessageW(control, EM_SETPARAFORMAT, 0,
+                     reinterpret_cast<LPARAM>(&spacing));
+    }
+    SendMessageW(control, EM_EXSETSEL, 0,
+                 reinterpret_cast<LPARAM>(&previous_selection));
+
     CHARFORMAT2W speaker{};
     speaker.cbSize = sizeof(speaker);
     speaker.dwMask = CFM_COLOR | CFM_BOLD | CFM_WEIGHT;
@@ -591,7 +642,7 @@ void format_markdown(HWND control)
     CHARFORMAT2W code{};
     code.cbSize = sizeof(code);
     code.dwMask = CFM_COLOR | CFM_FACE | CFM_SIZE | CFM_BACKCOLOR;
-    code.crTextColor = RGB(214, 222, 235);
+    code.crTextColor = g_dark_theme ? RGB(214, 222, 235) : RGB(35, 42, 54);
     code.crBackColor = g_palette.surface_raised;
     code.yHeight = ui_px(190);
     wcsncpy(code.szFaceName, L"Consolas", std::size(code.szFaceName) - 1);

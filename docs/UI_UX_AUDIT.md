@@ -28,6 +28,10 @@ has since landed on `development`:
 - `HubUiTest` is now 9/9, including a Japanese Chat-label/empty-prompt test.
   `verify-uia.ps1` passes with its existing Narrator warning.
 
+- Chat now highlights user turns and adds measured paragraph spacing; assistant
+  replies stay flat for long-form readability. This is not a full rounded-bubble
+  renderer or a per-message action system.
+
 Still open from the P1/P2 list: a searchable model picker, conversation rail,
 per-message actions/true chat bubbles, offline catalog/recommendation, full
 memory breakdown, detailed Japanese runtime output, and multi-agent chat.
