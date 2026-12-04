@@ -154,6 +154,19 @@ Script: `scripts/verify-phase4-security.py`. **9/9 PASS.**
 - TLS reverse proxy, real second-machine LAN, OS file ACL review, and
   malicious-model prompt injection remain manual/unverified.
 
+## Developer Platform
+
+- `docs/QUICKSTART.md`: build, API Server, API-key file, Python/TypeScript/C++
+  SDK, streaming, sessions, tools, lifecycle, errors, and troubleshooting.
+- `docs/API_ERRORS.md`: statuses, error types, retry guidance, and the
+  serialized-generation capacity limit.
+- `examples/verify_examples.py`: starts a temporary stories260K server and runs
+  Python and TypeScript basic/streaming examples. **4/4 PASS**, no model
+  download. `examples/python/tool_call.py` is documented as requiring a model
+  that emits a tool call.
+- Website `/docs/` now includes Quick Start and Errors/Limits sections in
+  English and Japanese; `/developers/` links the runnable examples.
+
 ## Prefix-cache performance (real Mistral)
 
 `scripts/measure-prefix-cache.py`, context 2048, 5 trials, identical prompts
@@ -216,9 +229,9 @@ a competitor comparison and is not extrapolated to other models.
 
 ## 30-minute soak
 
-Two Mistral Full Vulkan runs are recorded. Neither is a clean zero-failure
-soak; the results separate a high-rate capacity failure from a lower-rate
-residual timeout.
+Three Mistral Full Vulkan runs are recorded. None is a clean zero-failure
+soak; the results separate a high-rate capacity failure from lower-rate
+residual timeouts.
 
 ### Capacity-overload run (failed, recorded honestly)
 
@@ -250,6 +263,19 @@ residual timeout.
   cluster and delay queued requests. Generation is serialized and the client
   timeout is 30 s. A stability-only run, per-request-type latency split, or an
   explicit generation admission/backpressure policy is future work.
+
+### Lowest-rate stability run (1 failure, not a pass)
+
+`--threads 4 --interval 5.0`, 1,808.6 s:
+
+- Requests: **1,086**; HTTP responses: 966 × 200, 119 × 422 expected tool
+  validation; **1 client timeout**.
+- Failure rate: **1 / 1,086 (0.092%)**. No HTTP 5xx and no crash.
+- Latency: p50 31 ms, p95 **9,625 ms**, p99 **14,110 ms**, max 30,000 ms.
+- Working set 4.47 GiB, peak 4.56 GiB; 120 sessions.
+- The lower rate reduced p95 from 19.1 s to 9.6 s but did not eliminate the
+  timeout. A forced-tool request can still take 9-14 s and occasionally queues
+  behind other generation. This remains a capacity/backpressure issue.
 
 ## Not complete / blocked
 
@@ -285,6 +311,6 @@ residual timeout.
 | 10. Hub/CLI major UX | **PARTIAL**: automated PASS; visual/IME/Narrator manual |
 | 11. Windows/Linux clean build/tests | **PASS** |
 | 12. Installer major behavior | **PASS** (install/uninstall/reinstall/PATH + recovery) |
-| 13. Soak/stress | **NOT PASSED**: high-rate 43/1,565 timeouts; lower-rate 1/1,531 timeout; no 5xx/crash |
+| 13. Soak/stress | **NOT PASSED**: high-rate 43/1,565; 0.5s 1/1,531; 5s 1/1,086 timeouts; no 5xx/crash |
 | 14. Website/docs state matches implementation | **PASS** (committed and verified) |
 | 15. Unimplemented/unverified/BLOCKED separated | **PASS** (this document) |

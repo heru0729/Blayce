@@ -135,7 +135,7 @@ not implemented.
 - Hub UI 9/9, Hub surface 4/4 including a real-Mistral approve/deny/parallel
   E2E; TUI ConPTY 4/4; TUI UX PASS; CLI PASS.
 - MCP 18/18 (9 external-peer tests); Python 7/7; TypeScript 6/6 + strict tsc;
-  C++ 3/3.
+  C++ 3/3; examples verifier 4/4.
 - Real Mistral tool calling: **14/17** measured; 3 quality failures remain.
 - Security local checks: **9/9 PASS**; LAN/TLS/ACL manual items remain.
 - Website: 28 pages, links/SEO/HTTP PASS; axe-core 0 WCAG A/AA violations.
@@ -171,15 +171,19 @@ not implemented.
   long-context hybrid is not interactive.
 - The high-rate Mistral soak (0.05 s interval, 4 workers) overloaded the
   serialized generation path: 43/1,565 requests hit the client 30 s timeout
-  (no HTTP 5xx, no crash). The lower-rate 0.5 s run still had 1/1,531 timeout
-  and p95 19.1 s. Soak/stress is **not a clean Phase 4 pass**; this is a
-  capacity/backpressure limit, not a claim of unlimited concurrent generation.
+  (no HTTP 5xx, no crash). Lower-rate runs still had 1/1,531 and 1/1,086
+  timeouts, with p95 19.1 s and 9.6 s. Soak/stress is **not a clean Phase 4
+  pass**; this is a capacity/backpressure limit, not a claim of unlimited
+  concurrent generation.
 - A large-to-large zero-downtime model switch was not proven; VRAM can require
   unloading the old model first.
 
 ## Documentation
 
 - [API Server](docs/API_SERVER.md)
+- [Quick Start](docs/QUICKSTART.md)
+- [API Error Reference](docs/API_ERRORS.md)
+- [Compatibility and Versioning](docs/COMPATIBILITY.md)
 - [Developer Platform](docs/DEVELOPER_PLATFORM.md)
 - [Implementation Status](docs/IMPLEMENTATION_STATUS.md)
 - [Phase 4 Verification](docs/PHASE4_VERIFICATION.md)
@@ -192,6 +196,7 @@ not implemented.
 - [Security Verification (Phase 4)](docs/SECURITY_PHASE4.md)
 - [Website](website/README.md)
 - [MCP](mcp/README.md)
+- [Runnable Examples](examples/README.md)
 
 ## License
 

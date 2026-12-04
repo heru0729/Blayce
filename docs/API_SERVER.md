@@ -317,4 +317,8 @@ can replace it:
 Security guidance, API-key file usage, and TLS reverse-proxy examples are in
 [`docs/API_SERVER_SECURITY.md`](API_SERVER_SECURITY.md).
 
+For a verified first run, see [`QUICKSTART.md`](QUICKSTART.md). Status codes,
+error types, retry guidance, and the generation capacity limit are in
+[`API_ERRORS.md`](API_ERRORS.md).
+
 This is a local-first API foundation, not a production internet-facing service.

@@ -835,6 +835,8 @@ Real Mistral, context 2048, 5 trials, identical prompts, Greedy outputs matched:
 - Windows ASAN: 221 pass / 20 skip; Linux ASAN: 171 pass / 28 skip.
 - Hub surface 4/4 including real model; Hub UI 9/9; Hub core 6/6.
 - Python 7/7; TypeScript 6/6 + strict tsc; C++ 3/3; MCP 18/18.
+- Developer examples 4/4: Python/TypeScript basic and streaming against a
+  temporary stories260K server; no model download.
 - TUI ConPTY 4/4; TUI UX PASS; CLI PASS.
 - Website 28 pages, links/SEO/HTTP PASS; accessibility rechecked.
 - Development installer `dist/NEXUS-1.1.0-phase4-dev-Setup.exe`, SHA256
@@ -850,8 +852,8 @@ Real Mistral, context 2048, 5 trials, identical prompts, Greedy outputs matched:
   5xx and no crash; the serialized Engine could not sustain the generation
   arrival rate. This is a capacity/backpressure finding, not a pass.
 - A lower-rate 30-minute Mistral run (0.5 s interval) had **1/1,531 client
-  timeout**, p95 19.1 s, no HTTP 5xx, and no crash. This is not a clean soak
-  pass; see `docs/PHASE4_VERIFICATION.md`.
+  timeout**, p95 19.1 s. A 5 s interval run had **1/1,086 timeout**, p95 9.6 s.
+  Neither is a clean soak pass; see `docs/PHASE4_VERIFICATION.md`.
 
 ## Remaining blockers / not verified
 

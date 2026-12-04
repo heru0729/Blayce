@@ -77,6 +77,7 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 - ASAN/UBSAN Windows clang64: 221 passed, 20 skipped, 0 failed.
 - ASAN/UBSAN Linux GCC: 171 passed, 28 skipped, 0 failed.
 - Python SDK: 7/7 Windows and Linux; TypeScript: 6/6 + strict tsc; C++: 3/3; MCP: 18/18.
+- Developer examples: 4/4 Python/TypeScript basic/streaming against stories260K.
 - TUI ConPTY: 4/4; TUI UX: PASS; CLI verification: PASS.
 - Hub: 9 UI + 4 surface including real-Mistral tool E2E.
 - Real Mistral tool calling: 14/17; 3 failures documented.
@@ -92,8 +93,8 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
   `9FFE5CA54893FFA727B6D74484445AEB7B88B509F274F1C0F908310DF533DDDE`.
 - Website: 28 pages; link/SEO/HTTP PASS; axe 0 WCAG A/AA violations.
 - Soak: **not a clean pass**. Mistral high-rate 43/1,565 client timeouts;
-  lower-rate 1/1,531 timeout, p95 19.1 s. No HTTP 5xx or crash; see
-  `docs/PHASE4_VERIFICATION.md`.
+  lower-rate 1/1,531 and 1/1,086 timeouts, p95 19.1 s and 9.6 s. No HTTP 5xx or
+  crash; see `docs/PHASE4_VERIFICATION.md`.
 
 ## Known risks
 

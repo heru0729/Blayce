@@ -52,6 +52,21 @@ Not implemented: native/grammar-constrained tool tokens, automatic tool
 execution, constrained decoding, multi-agent frameworks, Linux C++ SDK
 transport.
 
+## Developer onboarding
+
+- `docs/QUICKSTART.md` is the end-to-end build, server, SDK, streaming,
+  session, and tool-call path. It was executed against stories260K.
+- `docs/API_ERRORS.md` documents statuses, error types, retry guidance, and the
+  serialized-generation capacity limit.
+- `docs/COMPATIBILITY.md` records API/session/tool/MCP/SDK versioning and the
+  backward-compatibility contract.
+- `examples/` contains runnable Python and TypeScript basic/streaming clients
+  plus an approval-gated tool loop. `examples/verify_examples.py` starts a
+  temporary stories260K server and verifies the basic/streaming samples without
+  downloading a model.
+- `sdk/python`, `sdk/typescript`, and `sdk/cpp` READMEs contain language-level
+  installation, streaming, tool, session, and error examples.
+
 ## 1. Embeddings
 
 | Item | Assessment |
