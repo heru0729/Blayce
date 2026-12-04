@@ -99,7 +99,7 @@ def run(args) -> int:
         [str(server), "--model", str(model),
          "--host", "127.0.0.1", "--port", str(port),
          "--api-key", args.api_key, "--context", str(args.context),
-         "--workers", "4", "--backend", "cpu"],
+         "--workers", "4", "--backend", args.backend],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     base = f"http://127.0.0.1:{port}"
     client = Client(base, args.api_key, args.request_timeout)
@@ -128,17 +128,24 @@ def run(args) -> int:
             "requests": 0,
             "failures": 0,
             "expected_tool_errors": 0,
+            "valid_tool_calls": 0,
             "sessions_created": 0,
             "latencies": [],
+            "status_counts": {},
             "errors": [],
         }
         lock = threading.Lock()
         deadline = time.monotonic() + args.duration
 
-        def record(ok: bool, elapsed: float, detail: str) -> None:
+        def record(ok: bool, elapsed: float, detail: str,
+                   status: int | None = None) -> None:
             with lock:
                 counters["requests"] += 1
                 counters["latencies"].append(elapsed)
+                if status is not None:
+                    key = str(status)
+                    counters["status_counts"][key] = \
+                        counters["status_counts"].get(key, 0) + 1
                 if not ok:
                     counters["failures"] += 1
                     if len(counters["errors"]) < 20:
@@ -154,36 +161,36 @@ def run(args) -> int:
                     if mode == 0:
                         status, _ = client.request("GET", "/health")
                         record(status == 200, time.monotonic() - started,
-                               f"health:{status}")
+                               f"health:{status}", status)
                     elif mode == 1:
                         status, _ = client.request("GET", "/v1/models")
                         record(status == 200, time.monotonic() - started,
-                               f"models:{status}")
+                               f"models:{status}", status)
                     elif mode == 2:
                         status, _ = client.request(
                             "GET", f"/v1/models/{model_id}/status")
                         record(status == 200, time.monotonic() - started,
-                               f"status:{status}")
+                               f"status:{status}", status)
                     elif mode in (3, 4):
                         status, _ = client.request(
                             "POST", "/v1/completions",
                             {"prompt": "Once upon a time", "max_tokens": 2,
                              "temperature": 0})
                         record(status == 200, time.monotonic() - started,
-                               f"completion:{status}")
+                               f"completion:{status}", status)
                     elif mode == 5:
                         status, _ = client.request(
                             "POST", "/v1/chat/completions",
                             {"messages": [{"role": "user", "content": "a"}],
                              "max_tokens": 2, "temperature": 0})
                         record(status == 200, time.monotonic() - started,
-                               f"chat:{status}")
+                               f"chat:{status}", status)
                     elif mode == 6:
                         status, created = client.request(
                             "POST", "/v1/sessions", {})
                         if status != 200 or not isinstance(created, dict):
                             record(False, time.monotonic() - started,
-                                   f"session-create:{status}")
+                                   f"session-create:{status}", status)
                             continue
                         session_id = created["id"]
                         with lock:
@@ -192,13 +199,13 @@ def run(args) -> int:
                             "POST", f"/v1/sessions/{session_id}/messages",
                             {"role": "user", "content": "a"})
                         record(status == 200, time.monotonic() - started,
-                               f"session-message:{status}")
+                               f"session-message:{status}", status)
                         status, _ = client.request(
                             "DELETE", f"/v1/sessions/{session_id}")
                         record(status == 200, time.monotonic() - started,
-                               f"session-delete:{status}")
+                               f"session-delete:{status}", status)
                     else:
-                        status, _ = client.request(
+                        status, payload = client.request(
                             "POST", "/v1/chat/completions",
                             {"messages": [{"role": "user", "content": "a"}],
                              "max_tokens": 1,
@@ -210,10 +217,21 @@ def run(args) -> int:
                         if status == 422:
                             with lock:
                                 counters["expected_tool_errors"] += 1
-                            record(True, time.monotonic() - started, "tool:422")
+                            record(True, time.monotonic() - started,
+                                   "tool:422", status)
+                        elif status == 200 and isinstance(payload, dict) and \
+                                payload.get("nexus", {}).get(
+                                    "tool_calling", {}).get(
+                                        "auto_executed") is False and \
+                                payload["choices"][0].get(
+                                    "finish_reason") == "tool_calls":
+                            with lock:
+                                counters["valid_tool_calls"] += 1
+                            record(True, time.monotonic() - started,
+                                   "tool:200-validated", status)
                         else:
                             record(False, time.monotonic() - started,
-                                   f"tool:{status}")
+                                   f"tool:{status}", status)
                 except Exception as error:
                     record(False, time.monotonic() - started,
                            f"exception:{error}")
@@ -238,14 +256,23 @@ def run(args) -> int:
         summary = {
             "duration_seconds": round(elapsed, 2),
             "threads": args.threads,
+            "backend": args.backend,
+            "context": args.context,
+            "model": model.name,
             "requests": counters["requests"],
             "failures": counters["failures"],
             "expected_tool_errors": counters["expected_tool_errors"],
+            "valid_tool_calls": counters["valid_tool_calls"],
             "sessions_created": counters["sessions_created"],
+            "status_counts": counters["status_counts"],
             "latency_ms_p50": round(
                 statistics.median(latencies) * 1000, 3) if latencies else 0,
             "latency_ms_p95": round(
                 latencies[int(len(latencies) * 0.95)] * 1000, 3)
+            if latencies else 0,
+            "latency_ms_p99": round(
+                latencies[min(len(latencies) - 1,
+                              int(len(latencies) * 0.99))] * 1000, 3)
             if latencies else 0,
             "latency_ms_max": round(latencies[-1] * 1000, 3)
             if latencies else 0,
@@ -273,6 +300,8 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=8110)
     parser.add_argument("--api-key", default="soak-secret")
     parser.add_argument("--context", type=int, default=512)
+    parser.add_argument("--backend", default="cpu",
+                        choices=["cpu", "vulkan", "auto"])
     parser.add_argument("--duration", type=float, default=1800)
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--interval", type=float, default=0.05)

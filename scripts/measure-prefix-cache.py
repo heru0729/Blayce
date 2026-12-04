@@ -58,9 +58,11 @@ def measure(args, mode: str, extra: list[str], cache: bool) -> dict:
         cached = []
         prefills = []
         prompt_tokens = []
+        generation_rates = []
+        texts = []
         for trial in range(args.trials):
             prefix = (
-                f"Measurement {mode} cache={cache} trial={trial}. "
+                f"Measurement {mode} trial={trial}. "
                 "Once upon a time, there was a little girl named Lily. "
                 "She lived near a small park and liked to read.")
             followup = prefix + " Once upon a time"
@@ -75,6 +77,12 @@ def measure(args, mode: str, extra: list[str], cache: bool) -> dict:
             cached.append(int(stats.get("cached_prompt_tokens", 0)))
             prefills.append(int(stats.get("prefill_tokens", 0)))
             prompt_tokens.append(int(stats.get("prompt_tokens", 0)))
+            generation_rates.append(
+                float(stats.get("generation_tokens_per_second", 0)))
+            try:
+                texts.append(str(result["choices"][0]["text"]))
+            except (KeyError, IndexError, TypeError):
+                texts.append("")
         total = sum(prompt_tokens)
         reused = sum(cached)
         return {
@@ -88,8 +96,11 @@ def measure(args, mode: str, extra: list[str], cache: bool) -> dict:
             "cached_tokens_mean": round(statistics.mean(cached), 2),
             "prefill_tokens_mean": round(statistics.mean(prefills), 2),
             "prompt_tokens_mean": round(statistics.mean(prompt_tokens), 2),
+            "generation_tokens_per_second_mean": round(
+                statistics.mean(generation_rates), 3),
             "reuse_percent": round(100.0 * reused / total, 2) if total else 0,
             "ttft_ms": [round(value, 3) for value in ttfts],
+            "texts": texts,
         }
     finally:
         process.terminate()
@@ -110,12 +121,14 @@ def main() -> int:
     parser.add_argument("--api-key", default="perf-secret")
     parser.add_argument("--context", type=int, default=512)
     parser.add_argument("--trials", type=int, default=5)
+    parser.add_argument("--hybrid-layers", type=int, default=1)
     parser.add_argument("--output")
     args = parser.parse_args()
     modes = [
         ("cpu", ["cpu"]),
         ("full_gpu", ["vulkan", "--gpu-layers", "0"]),
-        ("hybrid_1_of_5", ["vulkan", "--gpu-layers", "1"]),
+        (f"hybrid_{args.hybrid_layers}_layers",
+         ["vulkan", "--gpu-layers", str(args.hybrid_layers)]),
     ]
     results = []
     for mode, extra in modes:
@@ -128,6 +141,13 @@ def main() -> int:
                 results.append({"mode": mode, "cache": cache,
                                 "error": str(error)})
                 print(json.dumps(results[-1]), flush=True)
+    for mode, _ in modes:
+        pair = {entry.get("cache"): entry for entry in results
+                if entry.get("mode") == mode}
+        if True in pair and False in pair:
+            match = pair[True].get("texts") == pair[False].get("texts")
+            pair[True]["greedy_texts_match"] = match
+            pair[False]["greedy_texts_match"] = match
     if args.output:
         Path(args.output).write_text(
             json.dumps(results, indent=2), encoding="utf-8")
