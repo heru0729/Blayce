@@ -42,6 +42,7 @@ Model and session options:
 --session-max-count N   default 128
 --session-max-messages N default 512
 --session-max-bytes N   per-session file limit (default 8 MiB)
+--no-prefix-cache       disable prefix-cache reuse for measurements
 ```
 
 ## Endpoints
@@ -240,6 +241,9 @@ Persistence details:
   claimed.
 - `--session-max-count`, `--session-max-messages`, and `--session-max-bytes`
   reject growth rather than silently evicting sessions.
+- The server holds an exclusive `sessions.lock` for the directory lifetime. A
+  second server pointed at the same directory returns HTTP 503 rather than
+  writing concurrently.
 - Files stay under the user-selected local directory. The API server does not
   upload session data.
 
@@ -267,6 +271,11 @@ can replace it:
   generation keeps a shared snapshot; new generation returns 503 until a model
   is loaded.
 - Non-owning API server instances return explicit 501 for lifecycle calls.
+- Loads use the server's startup engine options. With `--context 0`, each model
+  uses its own metadata context; an explicit startup context larger than the
+  new model's context makes that load fail explicitly.
+- Large-model manual check: `stories15M` loaded over REST on CPU and full
+  Vulkan, served a chat, unloaded, and `stories260K` reloaded successfully.
 
 ## Limits
 
@@ -281,6 +290,9 @@ can replace it:
 - Socket read/write timeout: 120000 ms by default (`--request-timeout-ms N`).
 - Generation is serialized by the Engine; health/models/node requests can be
   served concurrently. No multi-generation parallelism or built-in TLS.
+- Tool definitions consume context. When the prompt exceeds the model context,
+  generation returns HTTP 422 `context_error` instead of a generic 400. Reduce
+  tool definitions/prompt/max_tokens or raise the model context.
 
 Security guidance, API-key file usage, and TLS reverse-proxy examples are in
 [`docs/API_SERVER_SECURITY.md`](API_SERVER_SECURITY.md).

@@ -18,7 +18,7 @@ does not mean real-terminal, real-IME, or competitor-equivalent acceptance.
 | Paged KV cache | A | KV tests, page reuse stats |
 | Prefill batching | A | Prefill tests |
 | CPU prompt-prefix reuse | A | `EngineTest.ReusesCpuPromptPrefixWithoutChangingOutput` |
-| GPU prompt-prefix reuse | A | Full-GPU paged KV rewind; hybrid falls back |
+| GPU prompt-prefix reuse | A | Full-GPU and hybrid 1/5-layer Vulkan rewind; identical greedy output test |
 | KV quantization (F16/Q8/Q4) | D | Not implemented |
 | Speculative decoding | D | Not implemented |
 | Warmup API | C | Implicit first-run cost; no explicit warmup/API |
@@ -39,7 +39,7 @@ does not mean real-terminal, real-IME, or competitor-equivalent acceptance.
 | Preserve constraints/decisions in summary | A (heuristic) | Keyword extraction tests |
 | Original history retained | A | Compression never mutates input; saved sessions unchanged |
 | Compression metrics | A | original/planned/removed/time in `/stats` and status |
-| API Server context compression | D | Server handles one request; no cross-request history |
+| API Server context compression | C | Stateful sessions use Context Manager; stateless requests do not |
 | Model-generated summary | D | Not implemented |
 | Conversation persistence | A | TUI/Hub text sessions |
 | Context warning before overflow | A | Warning/prepare/rebuild actions |
@@ -59,7 +59,7 @@ does not mean real-terminal, real-IME, or competitor-equivalent acceptance.
 | Hardware fit estimate / auto plan | A (estimated) | Shared catalog fit + `plan_hardware`; advisory |
 | Model runtime support levels | A | Per-architecture status, catalog text |
 | Favorites/search history | D | Not implemented |
-| Model management REST endpoints | D | Only list/generate endpoints |
+| Model management REST endpoints | A/B | Status/load/unload/cancel implemented; fixed startup context can reject smaller models |
 
 ## CLI / TUI / Hub
 
@@ -80,6 +80,8 @@ does not mean real-terminal, real-IME, or competitor-equivalent acceptance.
 | History open/export/delete | A | Hub UI tests |
 | API Server page/start/stop | A | Hub UI test |
 | Per-message edit/regenerate | C | Edit last/regenerate last only |
+| Hub tool approval / permissions | A | UI test executes clock only after approval; denial executes nothing; defaults off |
+| Hub Tools page | A | Clock/echo/system-info permissions, rounds, timeout |
 | Chat bubbles/multi-agent UI | D | Not implemented |
 
 ## API and developer platform
@@ -93,23 +95,23 @@ does not mean real-terminal, real-IME, or competitor-equivalent acceptance.
 | SSE streaming | A | Server tests |
 | Bearer API key + LAN guard | A | Server tests/ADR |
 | Request IDs/error codes | B | Existing server behavior; not reprofiled here |
-| Embeddings | D | Not implemented |
-| Tool calling | D | Not implemented |
-| Structured outputs/JSON Schema | D | Not implemented |
-| MCP | D | Not implemented |
-| SDK | D | Not implemented |
-| Model load/unload/download REST | D | Not implemented |
+| Embeddings | A/B | Experimental pooled token embeddings; explicit opt-in |
+| Tool calling | A | Prompt-based JSON; caller executes; Hub approval UI |
+| Structured outputs/JSON Schema | A/B | Post-generation validation; no constrained decoding |
+| MCP | A | Server, client, and single-loop agent; multi-agent not implemented |
+| SDK | A | Python, TypeScript, Windows C++ |
+| Model load/unload/download REST | A/B | Status/load/unload/cancel; no download endpoint |
 
 ## Stability and delivery
 
 | Feature | Status | Evidence / limitation |
 |---|---|---|
-| CTest suite | A | 232/232 at previous phase; refreshed in this phase |
-| ASAN/UBSAN changed targets | A | TUI/shared/CLI rebuilt and run |
-| Full clean ASAN rebuild | B | Not performed |
-| Windows CPU/Vulkan | B | Tests; Mistral-scale hardware run absent |
-| Linux build | B | Previous CI evidence; not rebuilt this phase |
-| Installer compile | A | `makensis` exit 0 |
-| Installer PATH E2E | D | Not run; manual queue |
-| Long-duration soak | D | Not run |
+| CTest suite | A | Windows clean 277/277; Linux clean 222/222 |
+| ASAN/UBSAN changed targets | A | Windows 220 Pass/20 Skip; Linux 171 Pass/28 Skip |
+| Full clean ASAN rebuild | A | Windows clang64 and Linux GCC |
+| Windows CPU/Vulkan | A/B | Tests; Mistral-scale hardware run absent |
+| Linux build | A | WSL Ubuntu CPU clean build/tests |
+| Installer compile | A | `makensis` exit 0; dev installer built |
+| Installer PATH E2E | A | Install/uninstall/reinstall/user-data/PATH verification passed |
+| Long-duration soak | A | 30-minute API soak; see Phase 3 verification |
 | Competitor benchmark | D | Ollama/LM Studio not installed |

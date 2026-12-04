@@ -124,10 +124,11 @@ Do not call retry-based output "constrained decoding".
 
 | Item | Assessment |
 |---|---|
-| Status | **Stdio server implemented; client/agent orchestration not implemented** |
-| Difficulty | High for a full agent client |
+| Status | **Stdio server, client, and single-loop agent implemented; multi-agent not implemented** |
+| Difficulty | High for a full multi-agent client |
 | Runtime change | None; MCP is an API/client layer |
-| API | `mcp/nexus_mcp.py`: initialize, ping, tools/list, tools/call, resources/list, resources/templates/list, resources/read |
+| API | `mcp/nexus_mcp.py` server; `mcp/nexus_mcp_client.py` client/agent |
+| Tests | 9 total: server handshake/tools/resources/errors/stdio; client handshake/tools/resources; agent loop and approval denial |
 | Security | Tool allowlist, no shell/filesystem tools, explicit `nexus_chat` opt-in, local API only |
 | Tests | Protocol initialization, tools, permission denial, resources, unknown methods, stdio round trip |
 | Limits | Prompts, sampling, subscriptions, logging control, and server-initiated requests are not implemented |
@@ -137,14 +138,13 @@ Do not call retry-based output "constrained decoding".
 
 | Item | Assessment |
 |---|---|
-| Status | **Not implemented** |
+| Status | **Single-loop MCP agent implemented; multi-agent not implemented** |
 | Difficulty | High |
-| Scope | Single agent + tool registry first; multi-agent later |
-| State | Explicit task state, execution history, cancellation, timeout, recovery |
-| Security | Per-tool grants, no hidden background processes |
-| Tests | Tool loop, max steps, cancellation, failure recovery, no cross-session leakage |
-| Dependencies | Tool Calling, structured output, MCP optional |
-| Priority | P1 foundation after tools |
+| Scope | One model loop with MCP tools, approval, timeout, bounded rounds; multi-agent later |
+| State | NEXUS tool history, MCP tool results, approval state, timeout and round errors |
+| Tests | Approved MCP tool execution, denial without approval, real stdio subprocess |
+| Dependencies | Tool Calling, SDK tool loop, MCP client |
+| Priority | P1 (single-loop implemented) |
 
 ## Dependency order
 
@@ -156,8 +156,8 @@ Context Manager (done)
   -> Tool Calling (implemented, caller-executed)
   -> SDKs (Python/TypeScript/C++ implemented)
   -> MCP server (implemented)
-  -> Agent single-loop (not implemented)
-  -> MCP client/orchestration (not implemented)
+  -> MCP client and single-loop agent (implemented)
+  -> Multi-agent orchestration (not implemented)
 ```
 
 ## Non-goals for 1.0

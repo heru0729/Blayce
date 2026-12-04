@@ -50,6 +50,10 @@ Status: development site, not published.
   `undefined`, no external script/style dependency.
 - `verify-http.mjs`: every English/Japanese page returns 200 over a local HTTP
   server; assets 200; unknown path returns 404.
+- axe-core 4.10.2 (Chrome 158 headless) on 9 EN/JA pages: 0 WCAG A/AA
+  violations; gradient contrast remains incomplete/manual.
+- Keyboard Tab order, focus outlines, mobile navigation at 390px, metadata, and
+  1200x630 OG image verified. See `docs/WEBSITE_ACCESSIBILITY.md`.
 - Desktop and narrow screenshots were inspected locally.
 
 ## Content policy
@@ -57,14 +61,16 @@ Status: development site, not published.
 - Implemented features -> Available.
 - Experimental pooled embeddings, validated structured output, and
   prompt-based tool calling -> Experimental.
-- In-memory/persistent sessions, REST model load/unload, Python/TypeScript/C++
-  SDKs, and MCP stdio server -> Available with their stated limits.
+- Hub tool approval/permissions, sessions, REST model lifecycle, SDKs, MCP
+  server/client/agent, and Linux CPU build -> Available with their stated
+  limits.
 - KV quantization, speculative decoding, native tool tokens, tool-call
-  streaming, session TTL, MCP client/agent orchestration, and
-  Qwen2/Gemma2/Phi-3 inference -> Planned or Not implemented.
-- Performance page shows tiny-model measurements only and explicitly states
-  that Mistral-7B and competitor comparisons are not done. Hybrid rows are a
-  single paired run, not a statistical benchmark.
+  streaming, session TTL, multi-agent orchestration, and Qwen2/Gemma2/Phi-3
+  inference -> Planned or Not implemented.
+- Real instruct-model tool-calling quality, Mistral-7B, and competitor
+  comparisons are not verified.
+- Performance page shows tiny-model measurements only. Repeated rows are five
+  paired trials; they are not Mistral-7B or competitor results.
 - No domain, GitHub URL, contact email, download, or public release is claimed.
 - `https://nexus.example` is a reserved placeholder base URL.
 

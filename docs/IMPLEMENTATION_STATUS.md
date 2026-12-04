@@ -49,50 +49,62 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 | Hub page/white-flash fix | B | Double buffer + sequencing; visual check required |
 | Hub sidebar icons/tooltips | B | Source fix; visual check required |
 | Hub catalog view | A | Models page toggle; no one-click download |
-| Hub Dashboard/Logs/About | A/B | Controls + bounds/UI tests; visual acceptance pending |
+| Hub Dashboard/Logs/About/Tools | A/B | Controls, bounds, and tool approval UI tests; visual acceptance pending |
 | Hub Performance/Developer API labels | A | Renamed with existing pages |
+| Hub tool approval/permissions | A | Per-call approval; default all off; clock/echo/system info only |
 | API chat/completions/models/health | A | Existing tests |
 | API embeddings (pooled opt-in) | A/B | Experimental; not a dedicated embedding model |
 | API structured output | A/B | Validated after generation; not constrained decoding |
-| API stateful sessions | A | In-memory default; optional JSON-file persistence |
+| API stateful sessions | A | JSON persistence, backup/recovery, process lock, concurrent tests |
 | API tool calling | A | Prompt-based JSON protocol; caller executes |
+| API context-budget error | A | 422 `context_error`; tool overhead measured |
 | API model status | A | `/v1/models/{id}/status` |
-| API model load/unload/cancel | A/B | Owning CLI server; cooperative cancellation at phase boundaries |
-| Python SDK | A | 7 contract tests |
-| TypeScript SDK | A | 6 tests; local package generation |
+| API model load/unload/cancel | A/B | Owning CLI server; cooperative cancellation; CPU/full-GPU manual checks |
+| Python SDK | A | 7 tests Windows/Linux |
+| TypeScript SDK | A | 6 tests + strict tsc; local package generation |
 | C++ SDK | A/B | 3 WinSock stub tests; Windows/WinHTTP only |
 | MCP server | A | 6 tests; stdio tools/resources |
-| MCP client/agent framework | D | - |
-| Official website | A/B | Phase 2 content synced; 28-page build/links/HTTP pass; visual/a11y manual |
+| MCP client + single-loop agent | A | 3 tests; approval required; real subprocess |
+| Multi-agent orchestration | D | - |
+| Official website | A/B | 28-page build/links/HTTP; axe 0 violations; manual SR/visual pending |
 
 ## Verification snapshot
 
-- CTest: 271/271.
-- ASAN/UBSAN (Windows clang64, CPU): 214 passed, 20 skipped, 0 failed.
-- Installed binaries refreshed; backup `nexus-phase2-backup-20261204-212237`.
-- Python SDK: 7/7; TypeScript SDK: 6/6; C++ SDK: 3/3; MCP: 6/6.
-- Shared tests: 22 (preferences/catalog/context/hardware).
-- TUI tests: 13.
-- TUI ConPTY UX: 57/57 checks.
-- Hub: 9 UI + 2 surface; added Dashboard/Logs/About and updated navigation tests.
+- Windows clean build: CTest 277/277.
+- Linux clean CPU build (WSL Ubuntu): CTest 222/222.
+- ASAN/UBSAN Windows clang64: 220 passed, 20 skipped, 0 failed.
+- ASAN/UBSAN Linux GCC: 171 passed, 28 skipped, 0 failed.
+- Python SDK: 7/7 Windows and Linux; TypeScript: 6/6 + strict tsc; C++: 3/3; MCP: 9/9.
+- TUI ConPTY: 4/4; TUI UX: PASS; CLI verification: PASS.
+- Hub: 9 UI + 3 surface; tool approval/denial executed and denied paths tested.
+- Installer: `NEXUS-1.1.0-phase3-dev-Setup.exe` install/uninstall/reinstall PASS.
+- Website: 28 pages; link/SEO/HTTP PASS; axe 0 WCAG A/AA violations.
 - Mistral-7B: not available, not measured.
+- Installed binaries refreshed; backup `%TEMP%\nexus-phase3-backup-20261204-225655`.
+- Soak: final 30-minute run **96,553 requests / 0 failures / p95 125 ms / max 375 ms / 13.7 MB working set**; a prior run also had 0 failures.
 
 ## Known risks
 
 1. Extractive summaries can omit a subtle instruction; UI labels them.
 2. Hub history parsing is line-based; unusual transcripts may lose turns.
-3. Context/TTL eviction and cross-process session writers are not implemented.
+3. Session TTL eviction and schema migration beyond v1 are not implemented.
 4. Compression decisions are recomputed each turn; no persistent summary.
 5. API Server sessions use the Context Manager; single stateless requests do not.
-6. Real IME, Narrator, legacy Console, DPI, and Hub visual acceptance remain
-   manual.
-7. Full Linux sanitizer/rebuild, installer PATH E2E, and soak remain.
+6. Real IME, Narrator, legacy Console, DPI, Hub visual, and screen-reader
+   acceptance remain manual.
+7. No instruct GGUF is present locally; real instruct-model tool-calling quality
+   is not verified.
+8. Tool definitions consume context: 283 tokens for a forced clock prompt, so
+   context 256 returns 422. Use a larger context or fewer tools.
+9. Full Linux GPU/Vulkan and second-machine LAN/TLS acceptance remain
+   unavailable.
 
 ## Next work (highest value)
 
-1. Mistral-7B benchmark with the fixed methodology.
-2. KV cache quantization and speculative-decoding research.
-3. Hub catalog explicit-download flow and full visual/a11y acceptance.
-4. Model architecture coverage (qwen2 first).
-5. MCP client/agent loop and TS/C++ SDK polish.
-6. Full Linux sanitizer/rebuild, installer E2E, soak.
+1. Run the real instruct-model tool-calling validation once a GGUF is provided.
+2. Mistral-7B benchmark with the fixed methodology.
+3. KV cache quantization and speculative-decoding research.
+4. Hub catalog explicit-download flow and full visual/a11y acceptance.
+5. Model architecture coverage (qwen2 first).
+6. Multi-agent orchestration and remaining MCP features.
+7. Full Linux GPU/Vulkan, installer release build, soak/regression repeat.

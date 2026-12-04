@@ -599,3 +599,152 @@ the status claims in section 16 where they differ.
 - Mistral-7B and competitor benchmarks; real-domain publication; full browser
   accessibility/OG preview; real IME/Narrator/DPI manual acceptance.
 
+## 18. Phase 3 Product Integration & Release Readiness (2026-12-04)
+
+Baseline: `c0cfb41`. This section records Phase 3 evidence and supersedes
+section 17 where behavior changed.
+
+### Hub Chat tool approval
+
+- Hub Chat now parses the NEXUS prompt tool envelope, displays every requested
+  tool name and formatted JSON arguments, and requires explicit Approve or Deny.
+- Per-tool permissions live on a new Tools page and default to off. Clock, echo,
+  and system-info are safe read-only built-ins; no shell/file tools exist.
+- Approval executes only approved calls, records tool history, enforces the
+  configured timeout, and stops after the configured round limit. Denial sends
+  no result and records the denial.
+- UI test verifies approval executes the clock tool and denial never executes.
+  A test-only `NEXUS_HUB_TEST_TOOL` command synthesizes the request; normal
+  operation still comes from model output.
+
+### Real model tool-calling validation (blocked for instruct models)
+
+Local models are `stories260K.gguf` and `stories15M.gguf`; no instruct GGUF is
+present. No model was downloaded. Forced-clock results on stories260K:
+
+| Context | Result |
+|---|---|
+| 256 | 422 `context_error` (283 prompt tokens + 1) |
+| 512 / 1024 / 2048 | 422 `tool_call_error`: model did not return a tool call |
+| 4096 | model load rejected; local model context is 2048 |
+
+This validates failure handling and context accounting, not instruct-model tool
+selection/argument quality.
+
+### MCP client and single-loop agent
+
+- `mcp/nexus_mcp_client.py`: stdio JSON-RPC client with initialize, tools/list,
+  tools/call, resources/list, resources/templates/list, resources/read,
+  connection retry, request timeout, and clean shutdown.
+- Single-loop agent maps MCP tools to NEXUS tool names, requires approval for
+  every call, bounds rounds, enforces tool timeout, and records results.
+- 3 client/agent tests in addition to 6 MCP server tests. The agent test uses a
+  real MCP server subprocess and a stub NEXUS API.
+
+### REST lifecycle and sessions
+
+- Added repeated load/unload/switch, load-failure-keeps-old-model, and
+  concurrent-status tests.
+- Manual CPU and full-GPU Vulkan loads of `stories15M` succeeded, served chat,
+  unloaded, and reloaded `stories260K`. Startup `--context 0` uses each model's
+  metadata context; an explicit larger context fails the switch.
+- Persistent sessions now hold an exclusive `sessions.lock`. A second server on
+  the same directory returns 503. Added 6-writer concurrent test and restart
+  restore checks. TTL/migration remain unimplemented.
+
+### Context budget
+
+- Tool prompt overhead reduced from 435 to 283 tokens with the tiny tokenizer.
+- Generation over context now returns 422 `context_error` with actionable text.
+- Tested 256, 512, 1024, 2048; 4096 exceeds the local model context.
+
+### Performance (5 paired trials, context 512)
+
+| Placement | Cache | TTFT mean ± SD | Median | Reuse |
+|---|---|---:|---:|---:|
+| CPU | ON | 2.31 ± 0.52 ms | 2.08 ms | 94.03% |
+| CPU | OFF | 12.29 ± 0.69 ms | 12.16 ms | 0% |
+| Full GPU Vulkan | ON | 2.86 ± 1.14 ms | 3.39 ms | 94.37% |
+| Full GPU Vulkan | OFF | 5.10 ± 0.63 ms | 4.97 ms | 0% |
+| Hybrid Vulkan 1/5 | ON | 3.94 ± 0.87 ms | 3.72 ms | 94.74% |
+| Hybrid Vulkan 1/5 | OFF | 42.80 ± 2.58 ms | 43.94 ms | 0% |
+
+Greedy token IDs matched the no-cache baseline in the hybrid test. These are
+tiny-model results, not Mistral-7B or competitor results.
+
+### Security
+
+- LAN local-IP test: no key 401, valid key 200; LAN bind without a key refuses
+  to start.
+- Session traversal attempt returned 404.
+- Hub tools default off and require approval; MCP tools are allowlisted.
+- Added a memory-pool oversized-allocation guard after Linux ASAN found an
+  abort in the intentional invalid-request test.
+- TLS reverse proxy and real second-machine LAN remain manual/blocked.
+
+### Website
+
+- axe-core 4.10.2 on 9 EN/JA pages: 0 WCAG A/AA violations; contrast remains
+  incomplete on gradient backgrounds for manual review.
+- Keyboard order, focus outline, 390px mobile navigation, metadata, and
+  1200x630 OG image verified. See `docs/WEBSITE_ACCESSIBILITY.md`.
+- Content updated for Hub tools, MCP client/agent, Linux, and repeated
+  performance trials.
+
+### Build/test summary
+
+- Windows clean build: 277/277 CTest.
+- Linux clean CPU build (WSL): 222/222 CTest.
+- Windows ASAN/UBSAN: 220 passed, 20 skipped.
+- Linux ASAN/UBSAN: 171 passed, 28 skipped.
+- Python 7/7 (Windows/Linux), TypeScript 6/6 + strict tsc, C++ 3/3, MCP 9/9.
+- Hub UI 9/9, surface 3/3; TUI ConPTY 4/4; TUI UX PASS; CLI PASS.
+- Installer `NEXUS-1.1.0-phase3-dev-Setup.exe` built and install/uninstall/
+  reinstall/PATH smoke passed. Recovery script passed repair/interruption/
+  permission checks. RC artifacts untouched.
+- Website axe-core 4.10.2: 0 WCAG A/AA violations on 9 audited pages; gradient
+  contrast and screen-reader review remain manual.
+- 30-minute API soak: **96,553 requests / 0 failures / 10,727 expected tool 422s
+  / 10,728 sessions / p95 125 ms / max 375 ms / working set 13.7 MB**. A prior
+  run also had 96,523 requests / 0 failures.
+- Website axe-core 4.10.2: 0 WCAG A/AA violations on 9 audited pages; gradient
+  contrast and screen-reader review remain manual.
+
+- Backup: `%TEMP%\nexus-phase3-backup-20261204-225655`.
+- CLI `71618963004482BB8912DAF450299EDFD1DD725AAAD3D59C284F6E8C46E9A05A`;
+  Hub `675D413415FEAEEF672A5DCA2193F4E80E2FA37F5CDF5A0085FAC7821197EEA3`;
+  Server `F3EA6ED304FE6EA23BA7D6036646812933B30B27DFD4F748B896E460E9446714`.
+- Development installer `dist/NEXUS-1.1.0-phase3-dev-Setup.exe`
+  `E393BF7ACD196694E7EF05B831154DC1CB319B29CE9128952DA4F422828CE966`.
+
+### Installer and platform
+
+- Built a development installer from the current clean build:
+  `dist/NEXUS-1.1.0-phase3-dev-Setup.exe`.
+- `verify-installer.ps1` passed install, offline binary checks, Hub smoke,
+  user-data startup, uninstall, reinstall, and user-data retention. Per-user
+  PATH is preserved/removed by the installer/uninstaller.
+- This is a development artifact, not a public release; RC tags/artifacts were
+  not changed.
+- Linux CPU clean build and tests ran in WSL Ubuntu. Linux GPU/Vulkan and the
+  Windows-only C++ SDK transport were not built on Linux.
+
+### Not complete
+
+- Instruct-model tool-calling quality validation.
+- Native/constrained tool tokens, tool-call streaming, automatic execution.
+- Multi-agent orchestration.
+- Session TTL/migration.
+- KV quantization, speculative decoding, Qwen2/Gemma2/Phi-3 inference.
+- Linux GPU/Vulkan and C++ SDK Linux transport.
+- Real IME/Narrator/DPI/legacy Console, second-machine LAN/TLS, and full screen
+  reader review.
+
+### Phase 3 commits
+
+- `1fb0087` Hub approval-gated tool execution and permissions.
+- `9a993e6` MCP stdio client and approval-gated single-loop agent.
+- `3aa74e2` server DELETE/session lock/context-error/soak hardening.
+- `05a99f5` repeated prefix-cache and API soak harnesses.
+- Documentation and website synchronization follow in the final Phase 3 commit.
+

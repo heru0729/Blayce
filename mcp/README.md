@@ -71,14 +71,40 @@ CLI equivalents: `--base-url`, `--api-key`, `--timeout`, `--allow-tools`.
 - Do not expose the NEXUS API to untrusted networks without a TLS reverse proxy
   and an API key.
 
+## MCP client and agent
+
+`mcp/nexus_mcp_client.py` connects to this server over stdio:
+
+```python
+from nexus_mcp_client import MCPStdioClient
+
+client = MCPStdioClient(["python", "mcp/nexus_mcp.py"])
+client.start()
+print(client.list_tools())
+print(client.call_tool("nexus_health", {}).text)
+client.close()
+```
+
+`NexusMCPAgent` maps MCP tools into NEXUS tool definitions, calls the model
+through `NexusClient.run_tool_loop`, requires approval for every MCP tool, and
+bounds rounds/timeouts. Multi-agent orchestration is not implemented.
+
+```powershell
+python mcp/nexus_mcp_client.py --prompt "Check NEXUS health" --allow-remote-tools
+```
+
+The `--allow-remote-tools` flag is an explicit non-interactive approval for that
+run; without it the CLI prompts per tool.
+
 ## Test
 
 ```powershell
 cd mcp
-python -m unittest -q test_nexus_mcp.py
+python -m unittest -q test_nexus_mcp.py test_nexus_mcp_client.py
 ```
 
-Tests use a local stub HTTP server; no model is required.
+Tests use a local stub HTTP server and a real MCP server subprocess; no model is
+required.
 
 ## Unsupported protocol features
 

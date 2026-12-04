@@ -50,6 +50,24 @@ prompt 760 tokens:
 GPU initialization is excluded from per-turn TUI TTFT. The test compares token
 outputs against a second engine with prefix cache disabled.
 
+## Repeated prefix-cache trials (Phase 3)
+
+`stories260K.gguf`, 67-76-token prompts, context 512, 5 paired trials per
+placement, `max_new_tokens=4`, greedy. The server was restarted for each cache
+mode; `--no-prefix-cache` disables reuse.
+
+| Placement | Cache | TTFT mean ± SD | Median | Reuse |
+|---|---|---:|---:|---:|
+| CPU | ON | 2.31 ± 0.52 ms | 2.08 ms | 94.03% |
+| CPU | OFF | 12.29 ± 0.69 ms | 12.16 ms | 0% |
+| Full GPU Vulkan | ON | 2.86 ± 1.14 ms | 3.39 ms | 94.37% |
+| Full GPU Vulkan | OFF | 5.10 ± 0.63 ms | 4.97 ms | 0% |
+| Hybrid Vulkan 1/5 | ON | 3.94 ± 0.87 ms | 3.72 ms | 94.74% |
+| Hybrid Vulkan 1/5 | OFF | 42.80 ± 2.58 ms | 43.94 ms | 0% |
+
+Greedy token IDs matched the no-cache baseline in the hybrid test. These are
+tiny-model results and do not generalize to Mistral scale.
+
 ## Context compression: reserve-aware policy
 
 Context 512, 5 long turns, extractive compression:
@@ -83,4 +101,5 @@ keyboard/IME timing are not measured.
 - Sustained generation over minutes.
 - RAM/VRAM under multiple simultaneous clients.
 - Quantized KV and speculative decoding (not implemented).
-- Real AMD Vulkan numbers for prefix reuse (CPU-only).
+- Mistral-7B/Qwen/Gemma/Phi performance.
+- Sustained multi-minute generation beyond the 30-minute API soak.

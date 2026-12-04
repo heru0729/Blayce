@@ -60,6 +60,22 @@ Phase 2 snapshot (2026-12-04, development HEAD after Phase 2 commits):
 - Hybrid Vulkan prefix measurement: 16/20 cached (80%), TTFT 8.6 -> 3.4 ms,
   single paired tiny-model run.
 
+Phase 3 snapshot (2026-12-04, development HEAD before final Phase 3 commits):
+
+- Windows clean build: CTest 277/277; Windows ASAN/UBSAN 220 Pass / 20 Skip.
+- Linux clean CPU build (WSL Ubuntu): 222/222; Linux ASAN/UBSAN 171 Pass /
+  28 Skip.
+- Hub UI 9/9; Hub surface 3/3 including tool approval/denial.
+- TUI ConPTY 4/4; TUI UX PASS; CLI PASS.
+- Installer `NEXUS-1.1.0-phase3-dev-Setup.exe` install/uninstall/reinstall/PATH
+  smoke PASS; RC tags/artifacts untouched.
+- axe-core: 0 WCAG A/AA violations on 9 audited pages; gradient contrast
+  incomplete/manual.
+- No instruct GGUF is present; real instruct tool-calling quality remains
+  blocked and no model was downloaded.
+- 30-minute API soak: see the completed run record; do not treat a running test
+  as a pass.
+
 Earlier RC.9/post-RC.9 evidence remains in the referenced reports. Manual items
 below remain.
 
@@ -77,15 +93,17 @@ REQUIRED, COMPLETED, CANCELLED.
 | MVQ-01 | Clean Windows 11 VM end-to-end: install, Hub launch, model load/inference, CLI, API Server, update, uninstall, user-data retention, Japanese/space paths | P0 | Clean Windows 11 x64 VM, no MinGW/Vulkan SDK | 30-45 min | Yes | NOT RUN (clean VM unavailable) |
 | MVQ-02 | Windows-specific memory-safety run: ASAN/UBSAN covering Win32, Winsock, Hub, Server/API, and Vulkan | P1 | Windows with Clang64 ASAN/UBSAN runtime | 30-60 min | Yes | PASS (Clang64 current source) |
 | MVQ-02b | MSVC-ABI ASAN/UBSAN run | P2 | MSVC Build Tools/Windows SDK + MSVC sanitizer runtime | 30-60 min | Recommended | BLOCKED |
-| MVQ-03 | Hub visual/DPI/accessibility acceptance: 100/125/150/200% scaling, resize, keyboard focus, Markdown/code styling, History open/delete/new, copy/regenerate/edit-last | P1 | Windows desktop, 1080p and high-DPI display | 20-30 min | Yes | NEEDS MANUAL (automated 9/9 PASS) |
+| MVQ-03 | Hub visual/DPI/accessibility acceptance: 100/125/150/200% scaling, resize, keyboard focus, Markdown/code styling, History open/delete/new, copy/regenerate/edit-last, tool approval panel | P1 | Windows desktop, 1080p and high-DPI display | 25-35 min | Yes | NEEDS MANUAL (automated 9 UI + 3 surface PASS) |
 | MVQ-04 | TLS reverse-proxy/LAN security: certificate validation, API key, SSE unbuffered, 401/429/503, client disconnect/cancel, multiple clients | P1 | Second machine or LAN + Caddy/nginx + certificate | 20-30 min | Yes if LAN is supported | NEEDS MANUAL (virtual LAN PASS; real LAN NOT RUN) |
 | MVQ-05 | Code signing / SmartScreen / Defender scan of Setup and executables | P2 | Signing certificate and clean Windows VM | 15 min | Recommended | NOT RUN |
 | MVQ-10 | Interactive TUI acceptance: Windows Terminal / PowerShell / legacy Console, Shift+Enter, Ctrl+C, resize, scrolling, Japanese IME, SSH | P1 | Real terminals and Japanese IME | 20-30 min | Yes | NEEDS MANUAL (WT/ConPTY automated PASS incl. /lang, /catalog, differential redraw; IME/mouse/legacy Console NOT RUN) |
 | MVQ-11 | Shared language/context consistency: set `response_language` in Hub, verify `/lang` in TUI; explicit-message override; context meter near limit | P1 | CLI + Hub on one Windows profile | 10 min | Yes | NEEDS MANUAL (persistence/format automated; cross-client visual NOT RUN) |
 | MVQ-12 | Official website acceptance: all EN/JA pages, mobile nav, language persistence, contrast/keyboard, OG preview, 404 | P1 | Desktop and mobile browser | 20 min | Recommended | NEEDS MANUAL (28-page build/link/HTTP automated; visual/a11y NOT RUN) |
-| MVQ-13 | Tool calling quality: model actually emits valid tool calls, forced/parallel limits, multi-turn tool result, no auto execution | P1 | Real instruct model with tool protocol | 20 min | Yes | NEEDS MANUAL (protocol/schema tests PASS; model quality NOT RUN) |
-| MVQ-14 | Persistent-session acceptance: user-selected directory, restart restore, backup/corruption recovery, capacity limits, delete, no external send | P1 | Windows profile + local API server | 15 min | Yes | NEEDS MANUAL (automated restart/recovery PASS; real-profile review NOT RUN) |
-| MVQ-15 | Hub new pages: Dashboard actions, Logs open/copy, About license/data actions, resize/DPI/keyboard/Japanese | P1 | Windows desktop | 15 min | Yes | NEEDS MANUAL (UI/layout tests PASS; visual/a11y NOT RUN) |
+| MVQ-13 | Tool calling quality: model actually emits valid tool calls, forced/parallel limits, multi-turn tool result, no auto execution | P1 | Real instruct model with tool protocol | 20 min | Yes | BLOCKED (no instruct GGUF locally; no auto-download) |
+| MVQ-14 | Persistent-session acceptance: user-selected directory, restart restore, backup/corruption recovery, capacity limits, delete, no external send, second-server lock | P1 | Windows profile + local API server | 15 min | Yes | NEEDS MANUAL (automated restart/recovery/concurrency/lock PASS) |
+| MVQ-15 | Hub new pages: Dashboard actions, Logs open/copy, About license/data actions, Tools permissions, resize/DPI/keyboard/Japanese | P1 | Windows desktop | 15 min | Yes | NEEDS MANUAL (UI/layout/tool approval tests PASS; visual/a11y NOT RUN) |
+| MVQ-16 | MCP client/agent manual connection: external MCP client, reconnect after failure, timeout/cancel, permission denial | P2 | MCP client + local NEXUS API | 15 min | Recommended | NEEDS MANUAL (automated stdio/client/agent tests PASS) |
+| MVQ-17 | 30-minute API soak and long-running memory/error review | P1 | Windows local API + tiny model | 30 min | Yes | PASS (2 runs: 96,553 and 96,523 requests, 0 failures, 13.7 MB) |
 | MVQ-06 | Subjective output quality/Japanese generation on TinyLlama/Mistral, CPU and GPU, long prompt | P2 | Validated AMD machine + models | 15 min | Recommended | NEEDS MANUAL (Mistral Japanese/128-token smoke PASS; quality review pending) |
 | MVQ-07 | CI execution on a real runner (GitHub Actions or self-hosted) with artifacts and failed-test propagation | P1 | Remote repository/runner and push approval | 20-30 min | Yes | BLOCKED (hosted); local graph PASS |
 | MVQ-08 | NVIDIA/Intel/ARM64/Linux GPU, real multi-GPU, P2P multi-PC | P3 | Unavailable hardware/network | - | No (1.x scope) | CANCELLED |
