@@ -16,6 +16,7 @@ option(NEXUS_BUILD_HUB "Build the NEXUS Hub GUI (Windows only)" ON)
 option(NEXUS_BUILD_SERVER "Build the local HTTP API server (Windows only)" ON)
 option(NEXUS_ENABLE_VULKAN "Build the Vulkan backend when headers and volk are available" ON)
 option(NEXUS_BUILD_FUZZERS "Build Clang/libFuzzer harnesses" OFF)
+option(NEXUS_BUILD_CPP_SDK "Build the Windows C++ SDK target" ON)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
@@ -71,6 +72,10 @@ endif()
 
 if(NEXUS_BUILD_HUB AND WIN32)
     add_subdirectory(hub)
+endif()
+
+if(NEXUS_BUILD_CPP_SDK AND WIN32)
+    add_subdirectory(sdk/cpp)
 endif()
 
 if(NEXUS_BUILD_FUZZERS)
