@@ -469,8 +469,9 @@ TEST(HubUiTest, LayoutFitsMinimumWindowOnEveryPage)
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     EXPECT_TRUE(visible_control_bounds_inside(window))
         << "A visible control is outside the client area at minimum size";
-    const wchar_t* tabs[] = {L"Chat", L"Models", L"Hardware", L"Benchmarks",
-                             L"Settings", L"History", L"API Server"};
+    const wchar_t* tabs[] = {L"Dashboard", L"Chat", L"Models", L"Hardware",
+                             L"Performance", L"Settings", L"History",
+                             L"Developer API", L"Logs", L"About"};
     for (const wchar_t* tab : tabs) {
         HWND button = find_child_window(window, L"BUTTON", tab);
         ASSERT_NE(button, nullptr) << tab;
@@ -535,7 +536,7 @@ TEST(HubUiTest, KeyboardTabChainSkipsStaticLabels)
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
     }
-    ASSERT_NE(api_nav, nullptr) << "API Server navigation was not created";
+    ASSERT_NE(api_nav, nullptr) << "Developer API navigation was not created";
     // Window creation completes before the initial page switch and layout.
     // Wait for the Chat controls (model combo and Browse) to become visible so
     // the tab-chain sample does not race startup on a loaded machine.
@@ -598,10 +599,11 @@ TEST(HubUiTest, KeyboardTabChainSkipsStaticLabels)
     }
     EXPECT_TRUE(has_prompt) << "prompt editor is missing from tab order";
     EXPECT_TRUE(has_clear) << "Clear button is missing from tab order";
-    EXPECT_TRUE(has_api_nav) << "API Server navigation is missing from tab order";
+    EXPECT_TRUE(has_api_nav) << "Developer API navigation is missing from tab order";
 
-    for (const wchar_t* tab : {L"Models", L"Hardware", L"Benchmarks",
-                               L"Settings", L"History", L"API Server"}) {
+    for (const wchar_t* tab : {L"Dashboard", L"Models", L"Hardware",
+                               L"Performance", L"Settings", L"History",
+                               L"Developer API", L"Logs", L"About"}) {
         HWND button = find_child_window(window, L"BUTTON", tab);
         ASSERT_NE(button, nullptr) << tab;
         SendMessageW(button, BM_CLICK, 0, 0);
@@ -907,7 +909,7 @@ TEST(HubUiTest, StartsAndStopsApiServerPage)
     }
     HWND api_nav = nullptr;
     for (int attempt = 0; attempt < 50 && api_nav == nullptr; ++attempt) {
-        api_nav = find_child_window(window, L"BUTTON", L"API Server");
+        api_nav = find_child_window(window, L"BUTTON", L"Developer API");
         if (api_nav == nullptr) {
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }

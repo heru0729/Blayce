@@ -61,7 +61,7 @@ using namespace nexus::hub;
 using namespace nexus::runtime;
 namespace fs = std::filesystem;
 
-constexpr int kTabCount = 7;
+constexpr int kTabCount = 10;
 constexpr int kSidebarWidth = 224;
 constexpr int kSidebarCollapsedWidth = 68;
 constexpr int kContentMargin = 24;
@@ -195,6 +195,9 @@ enum TabIndex : int {
     tab_settings = 4,
     tab_history = 5,
     tab_api = 6,
+    tab_dashboard = 7,
+    tab_logs = 8,
+    tab_about = 9,
 };
 
 enum ControlId : int {
@@ -304,6 +307,30 @@ enum ControlId : int {
     id_set_response_language = 197,
     id_models_filter = 198,
     id_models_catalog = 199,
+    id_dash_chat = 200,
+    id_dash_models,
+    id_dash_hardware,
+    id_dash_api,
+    id_dash_settings,
+    id_dash_refresh,
+    id_dash_status,
+    id_dash_model,
+    id_dash_gpu,
+    id_dash_api_state,
+    id_logs_text,
+    id_logs_refresh,
+    id_logs_open,
+    id_logs_copy,
+    id_logs_status,
+    id_about_text,
+    id_about_data,
+    id_about_logs,
+    id_about_license,
+    id_about_status,
+    id_dash_hint,
+    id_nav_dashboard,
+    id_nav_logs,
+    id_nav_about,
 };
 
 enum class ButtonKind { secondary, primary, danger, ghost };
@@ -448,6 +475,99 @@ const wchar_t* tr(const wchar_t* english, const wchar_t* japanese)
                                 const std::wstring& japanese)
 {
     return japanese_ui() ? japanese : english;
+}
+
+constexpr int kNavOrder[kTabCount] = {
+    tab_dashboard, tab_chat, tab_models, tab_hardware, tab_benchmarks,
+    tab_settings, tab_history, tab_api, tab_logs, tab_about};
+
+const wchar_t* tab_label(int tab)
+{
+    switch (tab) {
+    case tab_dashboard: return tr(L"Dashboard", L"ダッシュボード");
+    case tab_chat: return tr(L"Chat", L"チャット");
+    case tab_models: return tr(L"Models", L"モデル");
+    case tab_hardware: return tr(L"Hardware", L"ハードウェア");
+    case tab_benchmarks: return tr(L"Performance", L"パフォーマンス");
+    case tab_settings: return tr(L"Settings", L"設定");
+    case tab_history: return tr(L"History", L"履歴");
+    case tab_api: return tr(L"Developer API", L"開発者API");
+    case tab_logs: return tr(L"Logs", L"ログ");
+    case tab_about: return tr(L"About", L"このアプリについて");
+    default: return L"";
+    }
+}
+
+const wchar_t* tab_subtitle(int tab)
+{
+    switch (tab) {
+    case tab_dashboard:
+        return tr(L"Local readiness, model state, and quick actions.",
+                  L"ローカル実行の状態、モデル、クイック操作を確認します。");
+    case tab_chat:
+        return tr(L"Run a model locally and keep the conversation on this PC.",
+                  L"モデルをローカルで実行し、会話をこのPC内に保ちます。");
+    case tab_models:
+        return tr(L"Browse, import, and manage local GGUF models.",
+                  L"ローカルGGUFの参照、インポート、管理を行います。");
+    case tab_hardware:
+        return tr(L"Inspect CPU, memory, Vulkan, and shared GPU budgets.",
+                  L"CPU、メモリ、Vulkan、共有GPUの使用状況を確認します。");
+    case tab_benchmarks:
+        return tr(L"Measure this machine with a reproducible local run.",
+                  L"再現可能なローカル実行でこのマシンを計測します。");
+    case tab_settings:
+        return tr(L"Configure storage, runtime defaults, and appearance.",
+                  L"保存先、ランタイム既定値、表示を設定します。");
+    case tab_history:
+        return tr(L"Open, export, or remove saved conversations.",
+                  L"保存された会話を開く、エクスポート、削除します。");
+    case tab_api:
+        return tr(L"Expose and test the local OpenAI-compatible API.",
+                  L"ローカルOpenAI互換APIを公開し、テストします。");
+    case tab_logs:
+        return tr(L"Local startup and diagnostic log. Nothing is uploaded.",
+                  L"ローカルの起動・診断ログです。外部送信はありません。");
+    case tab_about:
+        return tr(L"Version, principles, license, and local data locations.",
+                  L"バージョン、開発方針、ライセンス、ローカルデータの場所。");
+    default:
+        return L"";
+    }
+}
+
+int tab_for_nav_id(int id)
+{
+    switch (id) {
+    case id_nav_dashboard: return tab_dashboard;
+    case id_nav_chat: return tab_chat;
+    case id_nav_models: return tab_models;
+    case id_nav_hardware: return tab_hardware;
+    case id_nav_benchmarks: return tab_benchmarks;
+    case id_nav_settings: return tab_settings;
+    case id_nav_history: return tab_history;
+    case id_nav_api: return tab_api;
+    case id_nav_logs: return tab_logs;
+    case id_nav_about: return tab_about;
+    default: return -1;
+    }
+}
+
+int nav_id_for_tab(int tab)
+{
+    switch (tab) {
+    case tab_dashboard: return id_nav_dashboard;
+    case tab_chat: return id_nav_chat;
+    case tab_models: return id_nav_models;
+    case tab_hardware: return id_nav_hardware;
+    case tab_benchmarks: return id_nav_benchmarks;
+    case tab_settings: return id_nav_settings;
+    case tab_history: return id_nav_history;
+    case tab_api: return id_nav_api;
+    case tab_logs: return id_nav_logs;
+    case tab_about: return id_nav_about;
+    default: return -1;
+    }
 }
 
 std::string language_preference_from_index(int index)
@@ -1682,23 +1802,16 @@ private:
         SendMessageW(sidebar_toggle_, WM_SETFONT,
                      reinterpret_cast<WPARAM>(icon_font_), TRUE);
 
-        const wchar_t* labels[kTabCount] = {
-            tr(L"Chat", L"チャット"), tr(L"Models", L"モデル"),
-            tr(L"Hardware", L"ハードウェア"),
-            tr(L"Benchmarks", L"ベンチマーク"),
-            tr(L"Settings", L"設定"), tr(L"History", L"履歴"),
-            tr(L"API Server", L"APIサーバー")};
-        const int ids[kTabCount] = {
-            id_nav_chat, id_nav_models, id_nav_hardware, id_nav_benchmarks,
-            id_nav_settings, id_nav_history, id_nav_api};
-        for (int i = 0; i < kTabCount; ++i) {
-            nav_[i] = CreateWindowExW(
-                0, L"BUTTON", labels[i],
+        for (int order = 0; order < kTabCount; ++order) {
+            const int tab = kNavOrder[order];
+            nav_[static_cast<std::size_t>(tab)] = CreateWindowExW(
+                0, L"BUTTON", tab_label(tab),
                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW, 12,
-                112 + i * 46, kSidebarWidth - 24, 40, hwnd_,
-                reinterpret_cast<HMENU>(static_cast<INT_PTR>(ids[i])),
+                112 + order * 46, kSidebarWidth - 24, 40, hwnd_,
+                reinterpret_cast<HMENU>(static_cast<INT_PTR>(
+                    nav_id_for_tab(tab))),
                 instance_, nullptr);
-            SendMessageW(nav_[i], WM_SETFONT,
+            SendMessageW(nav_[static_cast<std::size_t>(tab)], WM_SETFONT,
                          reinterpret_cast<WPARAM>(font_), TRUE);
         }
 
@@ -1711,15 +1824,18 @@ private:
             SetWindowPos(nav_tooltip_, HWND_TOPMOST, 0, 0, 0, 0,
                          SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             SendMessageW(nav_tooltip_, TTM_SETMAXTIPWIDTH, 0, ui_px(420));
-            for (int i = 0; i < kTabCount; ++i) {
-                nav_tooltips_[static_cast<std::size_t>(i)] = labels[i];
+            for (int order = 0; order < kTabCount; ++order) {
+                const int tab = kNavOrder[order];
+                nav_tooltips_[static_cast<std::size_t>(tab)] =
+                    tab_label(tab);
                 TTTOOLINFOW tool{};
                 tool.cbSize = sizeof(tool);
                 tool.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
                 tool.hwnd = hwnd_;
-                tool.uId = reinterpret_cast<UINT_PTR>(nav_[i]);
+                tool.uId = reinterpret_cast<UINT_PTR>(
+                    nav_[static_cast<std::size_t>(tab)]);
                 tool.lpszText =
-                    nav_tooltips_[static_cast<std::size_t>(i)].data();
+                    nav_tooltips_[static_cast<std::size_t>(tab)].data();
                 SendMessageW(nav_tooltip_, TTM_ADDTOOLW, 0,
                              reinterpret_cast<LPARAM>(&tool));
             }
@@ -1793,11 +1909,9 @@ private:
             10, hwnd_, reinterpret_cast<HMENU>(id_tab), instance_, nullptr);
         SendMessageW(tab_, WM_SETFONT, reinterpret_cast<WPARAM>(font_), TRUE);
         const wchar_t* titles[kTabCount] = {
-            tr(L"Chat", L"チャット"), tr(L"Models", L"モデル"),
-            tr(L"Hardware", L"ハードウェア"),
-            tr(L"Benchmarks", L"ベンチマーク"),
-            tr(L"Settings", L"設定"), tr(L"History", L"履歴"),
-            tr(L"API Server", L"APIサーバー")};
+            tab_label(0), tab_label(1), tab_label(2), tab_label(3),
+            tab_label(4), tab_label(5), tab_label(6), tab_label(7),
+            tab_label(8), tab_label(9)};
         for (int index = 0; index < kTabCount; ++index) {
             TCITEMW item{};
             item.mask = TCIF_TEXT;
@@ -1812,6 +1926,9 @@ private:
         create_settings_controls();
         create_history_controls();
         create_api_controls();
+        create_dashboard_controls();
+        create_logs_controls();
+        create_about_controls();
     }
 
     static bool ime_is_composing(HWND window)
@@ -2463,18 +2580,121 @@ private:
                      reinterpret_cast<WPARAM>(mono_font_), TRUE);
         set_window_text(
             api_info_,
-            tr(L"Start the local API server to expose the OpenAI-compatible "
-               L"endpoints.\r\n\r\n"
+            tr(L"Start the local API server to expose the local endpoints.\r\n\r\n"
                L"health:     GET  /health\r\n"
                L"models:     GET  /v1/models\r\n"
+               L"status:     GET  /v1/models/{id}/status\r\n"
                L"completion: POST /v1/completions\r\n"
-               L"chat:       POST /v1/chat/completions",
-               L"ローカルAPIサーバーを開始すると、OpenAI互換エンドポイントを"
+               L"chat:       POST /v1/chat/completions\r\n"
+               L"sessions:   /v1/sessions\r\n"
+               L"embeddings: POST /v1/embeddings (--embeddings pooled)\r\n"
+               L"tool calls: tools[] in chat; caller executes after approval",
+               L"ローカルAPIサーバーを開始すると、ローカルエンドポイントを"
                L"公開します。\r\n\r\n"
                L"health:     GET  /health\r\n"
                L"models:     GET  /v1/models\r\n"
+               L"status:     GET  /v1/models/{id}/status\r\n"
                L"completion: POST /v1/completions\r\n"
-               L"chat:       POST /v1/chat/completions"));
+               L"chat:       POST /v1/chat/completions\r\n"
+               L"sessions:   /v1/sessions\r\n"
+               L"embeddings: POST /v1/embeddings（--embeddings pooled）\r\n"
+               L"tool calls: chatのtools[]。承認後に呼び出し側が実行"));
+    }
+
+    void create_dashboard_controls()
+    {
+        constexpr int page = tab_dashboard;
+        dash_section_status_ = make_section_label(
+            page, tr(L"SYSTEM STATUS", L"システム状態"), 0, 0, 300);
+        dash_status_ = make_control(
+            page, L"STATIC", tr(L"Starting...", L"起動中..."),
+            SS_LEFT, id_dash_status);
+        dash_section_model_ = make_section_label(
+            page, tr(L"MODEL", L"モデル"), 0, 0, 300);
+        dash_model_ = make_control(page, L"STATIC", L"", SS_LEFT,
+                                   id_dash_model);
+        dash_section_gpu_ = make_section_label(
+            page, tr(L"BACKEND", L"バックエンド"), 0, 0, 300);
+        dash_gpu_ = make_control(page, L"STATIC", L"", SS_LEFT, id_dash_gpu);
+        dash_section_api_ = make_section_label(
+            page, tr(L"DEVELOPER API", L"開発者API"), 0, 0, 300);
+        dash_api_state_ = make_control(page, L"STATIC", L"", SS_LEFT,
+                                       id_dash_api_state);
+        dash_section_actions_ = make_section_label(
+            page, tr(L"QUICK ACTIONS", L"クイック操作"), 0, 0, 300);
+        dash_chat_ = make_control(
+            page, L"BUTTON", tr(L"Open Chat", L"チャットを開く"),
+            BS_OWNERDRAW, id_dash_chat);
+        dash_models_ = make_control(
+            page, L"BUTTON", tr(L"Manage Models", L"モデル管理"),
+            BS_OWNERDRAW, id_dash_models);
+        dash_hardware_ = make_control(
+            page, L"BUTTON", tr(L"Hardware", L"ハードウェア"),
+            BS_OWNERDRAW, id_dash_hardware);
+        dash_api_ = make_control(
+            page, L"BUTTON", tr(L"Developer API", L"開発者API"),
+            BS_OWNERDRAW, id_dash_api);
+        dash_settings_ = make_control(
+            page, L"BUTTON", tr(L"Settings", L"設定"),
+            BS_OWNERDRAW, id_dash_settings);
+        dash_refresh_ = make_control(
+            page, L"BUTTON", tr(L"Refresh", L"更新"),
+            BS_OWNERDRAW, id_dash_refresh);
+        dash_hint_ = make_control(
+            page, L"STATIC",
+            tr(L"All status is measured locally. No telemetry is sent.",
+               L"すべての状態はローカルで取得します。テレメトリは送信しません。"),
+            SS_LEFT, id_dash_hint);
+    }
+
+    void create_logs_controls()
+    {
+        constexpr int page = tab_logs;
+        logs_section_ = make_section_label(
+            page, tr(L"LOCAL LOG", L"ローカルログ"), 0, 0, 300);
+        logs_text_ = make_control(
+            page, L"EDIT", L"",
+            ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL,
+            id_logs_text, WS_EX_CLIENTEDGE);
+        SendMessageW(logs_text_, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(mono_font_), TRUE);
+        logs_refresh_ = make_control(
+            page, L"BUTTON", tr(L"Refresh", L"更新"), BS_OWNERDRAW,
+            id_logs_refresh);
+        logs_open_ = make_control(
+            page, L"BUTTON", tr(L"Open Data Folder", L"データフォルダーを開く"),
+            BS_OWNERDRAW, id_logs_open);
+        logs_copy_ = make_control(
+            page, L"BUTTON", tr(L"Copy Log", L"ログをコピー"), BS_OWNERDRAW,
+            id_logs_copy);
+        logs_status_ = make_control(
+            page, L"STATIC", L"", SS_LEFT, id_logs_status);
+        refresh_logs();
+    }
+
+    void create_about_controls()
+    {
+        constexpr int page = tab_about;
+        about_section_ = make_section_label(
+            page, tr(L"ABOUT NEXUS", L"NEXUSについて"), 0, 0, 300);
+        about_text_ = make_control(
+            page, L"EDIT", L"",
+            ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL,
+            id_about_text, WS_EX_CLIENTEDGE);
+        SendMessageW(about_text_, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(font_), TRUE);
+        about_data_ = make_control(
+            page, L"BUTTON", tr(L"Open Data Folder", L"データフォルダーを開く"),
+            BS_OWNERDRAW, id_about_data);
+        about_logs_ = make_control(
+            page, L"BUTTON", tr(L"Open Logs", L"ログを開く"),
+            BS_OWNERDRAW, id_about_logs);
+        about_license_ = make_control(
+            page, L"BUTTON", tr(L"Open License", L"ライセンスを開く"),
+            BS_OWNERDRAW, id_about_license);
+        about_status_ = make_control(
+            page, L"STATIC", L"", SS_LEFT, id_about_status);
+        refresh_about();
     }
 
     void update_api_info(const std::wstring& base, bool lan)
@@ -2483,8 +2703,12 @@ private:
         text << L"Base URL: " << base << L"\r\n"
              << L"health:     GET  " << base << L"/health\r\n"
              << L"models:     GET  " << base << L"/v1/models\r\n"
+             << L"status:     GET  " << base << L"/v1/models/{id}/status\r\n"
              << L"completion: POST " << base << L"/v1/completions\r\n"
-             << L"chat:       POST " << base << L"/v1/chat/completions\r\n\r\n"
+             << L"chat:       POST " << base << L"/v1/chat/completions\r\n"
+             << L"sessions:       " << base << L"/v1/sessions\r\n"
+             << L"embeddings: POST " << base << L"/v1/embeddings\r\n"
+             << L"tool calls: chat tools[] (caller executes after approval)\r\n\r\n"
              << L"Authorization: Bearer <API key>\r\n";
         if (lan) {
             text << L"\r\nLAN exposure requires the key and a TLS-terminating "
@@ -2696,17 +2920,11 @@ private:
             SendMessageW(nav_tooltip_, TTM_UPDATETIPTEXTW, 0,
                          reinterpret_cast<LPARAM>(&toggle));
         }
-        for (int i = 0; i < kTabCount; ++i) {
-            MoveWindow(nav_[i], 12, 112 + i * 46, sidebar - 24, 40, TRUE);
-            SetWindowTextW(nav_[i],
-                           (std::array<const wchar_t*, kTabCount>{
-                               tr(L"Chat", L"チャット"),
-                               tr(L"Models", L"モデル"),
-                               tr(L"Hardware", L"ハードウェア"),
-                               tr(L"Benchmarks", L"ベンチマーク"),
-                               tr(L"Settings", L"設定"),
-                               tr(L"History", L"履歴"),
-                               tr(L"API Server", L"APIサーバー")})[i]);
+        for (int order = 0; order < kTabCount; ++order) {
+            const int tab = kNavOrder[order];
+            HWND button = nav_[static_cast<std::size_t>(tab)];
+            MoveWindow(button, 12, 112 + order * 46, sidebar - 24, 40, TRUE);
+            SetWindowTextW(button, tab_label(tab));
         }
         MoveWindow(sidebar_footer_, 24, client_height - 66,
                    std::max(80, sidebar - 48), 18, TRUE);
@@ -2728,6 +2946,9 @@ private:
         layout_settings(x, content_y, width, content_height);
         layout_history(x, content_y, width, content_height);
         layout_api(x, content_y, width, content_height);
+        layout_dashboard(x, content_y, width, content_height);
+        layout_logs(x, content_y, width, content_height);
+        layout_about(x, content_y, width, content_height);
         InvalidateRect(hwnd_, nullptr, TRUE);
     }
 
@@ -3073,6 +3294,88 @@ private:
                    std::max(80, y + height - info_top - 20), TRUE);
     }
 
+    void layout_dashboard(int x, int y, int width, int height)
+    {
+        const int gap = 14;
+        const int card_width = std::max(180, (width - gap * 2) / 3);
+        const int card_height = 104;
+        dash_status_card_ = {x, y, x + card_width, y + card_height};
+        dash_model_card_ = {x + card_width + gap, y,
+                            x + card_width * 2 + gap, y + card_height};
+        dash_gpu_card_ = {x + (card_width + gap) * 2, y,
+                          x + card_width * 3 + gap * 2, y + card_height};
+        MoveWindow(dash_section_status_, x + 14, y + 10, card_width - 28, 18,
+                   TRUE);
+        MoveWindow(dash_status_, x + 14, y + 34, card_width - 28, 22, TRUE);
+        MoveWindow(dash_section_model_, x + card_width + gap + 14, y + 10,
+                   card_width - 28, 18, TRUE);
+        MoveWindow(dash_model_, x + card_width + gap + 14, y + 32,
+                   card_width - 28, 54, TRUE);
+        MoveWindow(dash_section_gpu_, x + (card_width + gap) * 2 + 14, y + 10,
+                   card_width - 28, 18, TRUE);
+        MoveWindow(dash_gpu_, x + (card_width + gap) * 2 + 14, y + 32,
+                   card_width - 28, 54, TRUE);
+
+        const int api_top = y + card_height + 16;
+        dash_api_card_ = {x, api_top, x + width, api_top + 82};
+        MoveWindow(dash_section_api_, x + 14, api_top + 10, width - 28, 18,
+                   TRUE);
+        MoveWindow(dash_api_state_, x + 14, api_top + 34, width - 28, 22,
+                   TRUE);
+
+        const int actions_top = api_top + 98;
+        dash_actions_card_ = {x, actions_top, x + width, y + height};
+        MoveWindow(dash_section_actions_, x + 14, actions_top + 10,
+                   width - 28, 18, TRUE);
+        int left = x + 14;
+        const int button_y = actions_top + 36;
+        MoveWindow(dash_chat_, left, button_y, 122, 32, TRUE);
+        left += 130;
+        MoveWindow(dash_models_, left, button_y, 132, 32, TRUE);
+        left += 140;
+        MoveWindow(dash_hardware_, left, button_y, 104, 32, TRUE);
+        left += 112;
+        MoveWindow(dash_api_, left, button_y, 132, 32, TRUE);
+        left += 140;
+        MoveWindow(dash_settings_, left, button_y, 92, 32, TRUE);
+        left += 100;
+        MoveWindow(dash_refresh_, left, button_y, 84, 32, TRUE);
+        MoveWindow(dash_hint_, x + 14, button_y + 46,
+                   std::max(100, width - 28), 22, TRUE);
+    }
+
+    void layout_logs(int x, int y, int width, int height)
+    {
+        MoveWindow(logs_section_, x, y, width, 18, TRUE);
+        const int text_top = y + 22;
+        const int text_height = std::max(160, height - 74);
+        logs_card_ = {x, text_top, x + width, text_top + text_height};
+        MoveWindow(logs_text_, x + 10, text_top + 10, width - 20,
+                   std::max(80, text_height - 20), TRUE);
+        const int buttons_y = text_top + text_height + 10;
+        MoveWindow(logs_refresh_, x, buttons_y, 90, 30, TRUE);
+        MoveWindow(logs_open_, x + 98, buttons_y, 150, 30, TRUE);
+        MoveWindow(logs_copy_, x + 256, buttons_y, 100, 30, TRUE);
+        MoveWindow(logs_status_, x + 366, buttons_y + 5,
+                   std::max(100, width - 366), 22, TRUE);
+    }
+
+    void layout_about(int x, int y, int width, int height)
+    {
+        MoveWindow(about_section_, x, y, width, 18, TRUE);
+        const int text_top = y + 22;
+        const int text_height = std::max(160, height - 74);
+        about_card_ = {x, text_top, x + width, text_top + text_height};
+        MoveWindow(about_text_, x + 10, text_top + 10, width - 20,
+                   std::max(80, text_height - 20), TRUE);
+        const int buttons_y = text_top + text_height + 10;
+        MoveWindow(about_data_, x, buttons_y, 150, 30, TRUE);
+        MoveWindow(about_logs_, x + 158, buttons_y, 110, 30, TRUE);
+        MoveWindow(about_license_, x + 276, buttons_y, 125, 30, TRUE);
+        MoveWindow(about_status_, x + 410, buttons_y + 5,
+                   std::max(100, width - 410), 22, TRUE);
+    }
+
     void layout_history(int x, int y, int width, int height)
     {
         MoveWindow(history_section_list_, x, y, 300, 18, TRUE);
@@ -3117,26 +3420,14 @@ private:
             }
         }
         const wchar_t* titles[kTabCount] = {
-            tr(L"Chat", L"チャット"), tr(L"Models", L"モデル"),
-            tr(L"Hardware", L"ハードウェア"),
-            tr(L"Benchmarks", L"ベンチマーク"),
-            tr(L"Settings", L"設定"), tr(L"History", L"履歴"),
-            tr(L"API Server", L"APIサーバー")};
+            tab_label(0), tab_label(1), tab_label(2), tab_label(3),
+            tab_label(4), tab_label(5), tab_label(6), tab_label(7),
+            tab_label(8), tab_label(9)};
         const wchar_t* subtitles[kTabCount] = {
-            tr(L"Run a model locally and keep the conversation on this PC.",
-               L"モデルをローカルで実行し、会話をこのPC内に保ちます。"),
-            tr(L"Browse, import, and download GGUF models.",
-               L"GGUFモデルの参照、インポート、ダウンロードを行います。"),
-            tr(L"Inspect CPU, memory, Vulkan, and shared GPU budgets.",
-               L"CPU、メモリ、Vulkan、共有GPUの使用状況を確認します。"),
-            tr(L"Measure this machine with a reproducible local run.",
-               L"再現可能なローカル実行でこのマシンを計測します。"),
-            tr(L"Configure storage, runtime defaults, and appearance.",
-               L"保存先、ランタイム既定値、表示を設定します。"),
-            tr(L"Open, export, or remove saved conversations.",
-               L"保存された会話を開く、エクスポート、削除します。"),
-            tr(L"Expose the local OpenAI-compatible API with TLS guidance.",
-               L"OpenAI互換APIを公開し、TLSの注意事項を確認します。")};
+            tab_subtitle(0), tab_subtitle(1), tab_subtitle(2),
+            tab_subtitle(3), tab_subtitle(4), tab_subtitle(5),
+            tab_subtitle(6), tab_subtitle(7), tab_subtitle(8),
+            tab_subtitle(9)};
         SetWindowTextW(page_title_, titles[tab]);
         SetWindowTextW(page_subtitle_, subtitles[tab]);
         for (int page = 0; page < kTabCount; ++page) {
@@ -3153,6 +3444,13 @@ private:
         apply_theme_to_controls();
         layout();
         update_chat_empty_state();
+        if (tab == tab_dashboard) {
+            refresh_dashboard();
+        } else if (tab == tab_logs) {
+            refresh_logs();
+        } else if (tab == tab_about) {
+            refresh_about();
+        }
         for (HWND nav : nav_) {
             InvalidateRect(nav, nullptr, TRUE);
         }
@@ -3346,6 +3644,134 @@ private:
                    settings_.models_directory.wstring()));
         show_selected_model_details();
         update_models_view_controls();
+    }
+
+    void refresh_dashboard()
+    {
+        bool loaded = false;
+        runtime::EngineInfo info;
+        {
+            std::lock_guard lock(engine_mutex_);
+            if (engine_) {
+                loaded = true;
+                info = engine_->info();
+            }
+        }
+        set_status(dash_status_,
+                   loaded ? tr(L"Runtime ready", L"ランタイム準備完了")
+                          : tr(L"Runtime idle - no model loaded",
+                               L"ランタイム待機 - モデル未ロード"),
+                   loaded ? g_palette.success : g_palette.muted);
+        if (loaded) {
+            const std::wstring model =
+                widen(fs::path(info.model_path).filename().string());
+            set_window_text(
+                dash_model_,
+                model + L"\n" + std::to_wstring(info.context_length) +
+                    L" context  •  " + std::to_wstring(info.layer_count) +
+                    L" layers");
+            std::wstring backend = widen(info.backend_name);
+            if (!info.gpu_name.empty()) {
+                backend += L"\n" + widen(info.gpu_name) + L"  •  " +
+                           std::to_wstring(info.gpu_layers) + L"/" +
+                           std::to_wstring(info.layer_count) + L" GPU layers";
+            } else {
+                backend += L"\n";
+                backend += tr(L"CPU backend", L"CPUバックエンド");
+            }
+            set_window_text(dash_gpu_, backend);
+        } else {
+            set_window_text(
+                dash_model_,
+                tr(L"No model loaded.\nOpen Chat or Models to load a local "
+                   L"GGUF.",
+                   L"モデル未ロード。\nチャットまたはモデル画面でローカルGGUFを"
+                   L"ロードしてください。"));
+            set_window_text(
+                dash_gpu_,
+                tr(L"CPU/GPU placement appears after loading a model.",
+                   L"CPU/GPUの配置はモデルロード後に表示されます。"));
+        }
+        if (api_reported_running_) {
+            set_status(dash_api_state_,
+                       tr(L"Server running at ", L"サーバー実行中: ") +
+                           api_base_,
+                       g_palette.success);
+        } else {
+            set_status(dash_api_state_,
+                       tr(L"Server stopped. Start it from Developer API.",
+                          L"サーバー停止中。開発者APIから開始してください。"),
+                       g_palette.muted);
+        }
+        if (dash_hint_ != nullptr) {
+            InvalidateRect(dash_hint_, nullptr, TRUE);
+        }
+    }
+
+    void refresh_logs()
+    {
+        if (logs_text_ == nullptr) {
+            return;
+        }
+        const fs::path path = hub::app_data_directory() / "hub-startup.log";
+        std::ifstream input(path, std::ios::binary);
+        std::ostringstream buffer;
+        if (input) {
+            buffer << input.rdbuf();
+        }
+        std::wstring text = widen(buffer.str());
+        if (text.empty()) {
+            text = tr(
+                L"No startup log is present yet.\r\n\r\n"
+                L"Set NEXUS_HUB_DEBUG=1 before launching NEXUS Hub to record "
+                L"startup diagnostics. Logs stay in the local data folder and "
+                L"are never uploaded.",
+                L"起動ログはまだありません。\r\n\r\n"
+                L"起動時に NEXUS_HUB_DEBUG=1 を設定すると、起動診断を記録"
+                L"します。ログはローカルのデータフォルダーに保存され、外部へ"
+                L"送信されません。");
+        }
+        set_window_text(logs_text_, text);
+        if (logs_status_ != nullptr) {
+            set_status(logs_status_, path.wstring(), g_palette.muted);
+        }
+    }
+
+    void refresh_about()
+    {
+        if (about_text_ == nullptr) {
+            return;
+        }
+        std::wostringstream text;
+        text << L"NEXUS Hub\r\n"
+             << L"Version: " << widen(std::string(runtime::kVersionString))
+             << L"\r\n"
+             << L"Runtime: " << widen(std::string(runtime::kVersionString))
+             << L"\r\n"
+             << L"License: MIT (see repository LICENSE)\r\n"
+             << L"Data folder: " << hub::app_data_directory().wstring()
+             << L"\r\n"
+             << L"Models folder: " << settings_.models_directory.wstring()
+             << L"\r\n\r\n"
+             << tr(L"NEXUS is a local AI platform built around an independent "
+                    L"C++ inference runtime. The Hub does not wrap Ollama or "
+                    L"llama.cpp. Prompts and conversations stay on this PC by "
+                    L"default, and no telemetry is sent.",
+                    L"NEXUSは独自C++推論ランタイムを中心としたローカルAI"
+                    L"プラットフォームです。HubはOllamaやllama.cppをラップ"
+                    L"しません。プロンプトと会話は既定でこのPC内に保持され、"
+                    L"テレメトリは送信しません。")
+             << L"\r\n\r\n"
+             << tr(L"Public release status: development build, no public "
+                    L"download is claimed.",
+                    L"公開状況: 開発ビルド。公開ダウンロードは主張しません。")
+             << L"\r\n";
+        set_window_text(about_text_, text.str());
+        if (about_status_ != nullptr) {
+            set_status(about_status_,
+                       tr(L"Local-only information", L"ローカル情報のみ"),
+                       g_palette.muted);
+        }
     }
 
     void refresh_models()
@@ -4913,6 +5339,16 @@ private:
             } else if (current_tab_ == tab_api) {
                 card(api_settings_card_);
                 card(api_info_card_);
+            } else if (current_tab_ == tab_dashboard) {
+                card(dash_status_card_);
+                card(dash_model_card_);
+                card(dash_gpu_card_);
+                card(dash_api_card_);
+                card(dash_actions_card_);
+            } else if (current_tab_ == tab_logs) {
+                card(logs_card_);
+            } else if (current_tab_ == tab_about) {
+                card(about_card_);
             }
             return 1;
         }
@@ -5001,12 +5437,9 @@ private:
             wchar_t text[128]{};
             GetWindowTextW(item->hwndItem, text, 128);
 
-            if ((item->CtlID >= id_nav_chat &&
-                 item->CtlID <= id_nav_history) ||
-                item->CtlID == id_nav_api) {
-                const int index = item->CtlID == id_nav_api
-                                      ? static_cast<int>(tab_api)
-                                      : item->CtlID - id_nav_chat;
+            const int nav_tab = tab_for_nav_id(item->CtlID);
+            if (nav_tab >= 0) {
+                const int index = nav_tab;
                 const bool active = index == current_tab_;
                 const COLORREF fill = active
                                           ? g_palette.accent_dim
@@ -5021,8 +5454,8 @@ private:
                                                     : fill),
                                   ui_px(8));
                 const wchar_t* glyphs[kTabCount] = {
-                    L"\xE8BD", L"\xE8F1", L"\xE950", L"\xE9D9",
-                    L"\xE713", L"\xE81C", L"\xE968"};
+                    L"\xE80F", L"\xE8BD", L"\xE8F1", L"\xE950", L"\xE9D9",
+                    L"\xE713", L"\xE81C", L"\xE968", L"\xE8A5", L"\xE946"};
                 SetBkMode(item->hDC, TRANSPARENT);
                 SetTextColor(item->hDC,
                              active ? g_palette.text : g_palette.muted);
@@ -5212,6 +5645,84 @@ private:
                 case id_nav_api:
                     show_tab(tab_api);
                     return 0;
+                case id_nav_dashboard:
+                    refresh_dashboard();
+                    show_tab(tab_dashboard);
+                    return 0;
+                case id_nav_logs:
+                    refresh_logs();
+                    show_tab(tab_logs);
+                    return 0;
+                case id_nav_about:
+                    refresh_about();
+                    show_tab(tab_about);
+                    return 0;
+                case id_dash_chat:
+                    show_tab(tab_chat);
+                    SetFocus(chat_prompt_);
+                    return 0;
+                case id_dash_models:
+                    refresh_models();
+                    show_tab(tab_models);
+                    return 0;
+                case id_dash_hardware:
+                    show_tab(tab_hardware);
+                    return 0;
+                case id_dash_api:
+                    show_tab(tab_api);
+                    return 0;
+                case id_dash_settings:
+                    show_tab(tab_settings);
+                    return 0;
+                case id_dash_refresh:
+                    refresh_dashboard();
+                    return 0;
+                case id_logs_refresh:
+                    refresh_logs();
+                    return 0;
+                case id_logs_open: {
+                    ShellExecuteW(nullptr, L"open",
+                                  hub::app_data_directory().wstring().c_str(),
+                                  nullptr, nullptr, SW_SHOWNORMAL);
+                    return 0;
+                }
+                case id_logs_copy:
+                    if (copy_text_to_clipboard(hwnd_,
+                                               get_window_text(logs_text_))) {
+                        set_status(logs_status_, L"Log copied",
+                                   g_palette.success);
+                    }
+                    return 0;
+                case id_about_data:
+                    ShellExecuteW(nullptr, L"open",
+                                  hub::app_data_directory().wstring().c_str(),
+                                  nullptr, nullptr, SW_SHOWNORMAL);
+                    return 0;
+                case id_about_logs:
+                    refresh_logs();
+                    show_tab(tab_logs);
+                    return 0;
+                case id_about_license: {
+                    wchar_t module[MAX_PATH]{};
+                    GetModuleFileNameW(nullptr, module, MAX_PATH);
+                    const fs::path license =
+                        fs::path(module).parent_path() / L"LICENSE";
+                    if (fs::exists(license)) {
+                        ShellExecuteW(nullptr, L"open",
+                                      license.wstring().c_str(), nullptr,
+                                      nullptr, SW_SHOWNORMAL);
+                        set_status(about_status_,
+                                   tr(L"Opened LICENSE", L"LICENSEを開きました"),
+                                   g_palette.success);
+                    } else {
+                        set_status(
+                            about_status_,
+                            tr(L"LICENSE file is in the repository root.",
+                               L"LICENSEファイルはリポジトリ直下にあります。"),
+                            g_palette.warning);
+                    }
+                    return 0;
+                }
                 case id_api_generate:
                     SetWindowTextW(api_key_, make_api_key().c_str());
                     return 0;
@@ -5814,6 +6325,44 @@ private:
     bool api_lan_ = false;
     bool api_reported_running_ = false;
     std::chrono::steady_clock::time_point api_started_at_{};
+
+    HWND dash_section_status_ = nullptr;
+    HWND dash_section_model_ = nullptr;
+    HWND dash_section_gpu_ = nullptr;
+    HWND dash_section_api_ = nullptr;
+    HWND dash_section_actions_ = nullptr;
+    HWND dash_status_ = nullptr;
+    HWND dash_model_ = nullptr;
+    HWND dash_gpu_ = nullptr;
+    HWND dash_api_state_ = nullptr;
+    HWND dash_chat_ = nullptr;
+    HWND dash_models_ = nullptr;
+    HWND dash_hardware_ = nullptr;
+    HWND dash_api_ = nullptr;
+    HWND dash_settings_ = nullptr;
+    HWND dash_refresh_ = nullptr;
+    HWND dash_hint_ = nullptr;
+    RECT dash_status_card_{};
+    RECT dash_model_card_{};
+    RECT dash_gpu_card_{};
+    RECT dash_api_card_{};
+    RECT dash_actions_card_{};
+
+    HWND logs_section_ = nullptr;
+    HWND logs_text_ = nullptr;
+    HWND logs_refresh_ = nullptr;
+    HWND logs_open_ = nullptr;
+    HWND logs_copy_ = nullptr;
+    HWND logs_status_ = nullptr;
+    RECT logs_card_{};
+
+    HWND about_section_ = nullptr;
+    HWND about_text_ = nullptr;
+    HWND about_data_ = nullptr;
+    HWND about_logs_ = nullptr;
+    HWND about_license_ = nullptr;
+    HWND about_status_ = nullptr;
+    RECT about_card_{};
 
     std::unique_ptr<runtime::Engine> engine_;
     std::mutex engine_mutex_;
