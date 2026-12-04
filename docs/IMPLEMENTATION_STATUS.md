@@ -63,7 +63,7 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 | C++ SDK | A/B | 3 WinSock stub tests; Windows/WinHTTP only |
 | MCP server | A | 6 tests; stdio tools/resources |
 | MCP client/agent framework | D | - |
-| Official website | A/B | 28-page build/links/HTTP pass; content sync pending |
+| Official website | A/B | Phase 2 content synced; 28-page build/links/HTTP pass; visual/a11y manual |
 
 ## Verification snapshot
 
