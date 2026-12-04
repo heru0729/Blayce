@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Developers — NEXUS</title>
-  <meta name="description" content="NEXUS API, Python SDK, sessions, structured output, and development status.">
+  <meta name="description" content="NEXUS API, Python/TypeScript/C++ SDKs, tool calling, sessions, and MCP.">
   <meta name="theme-color" content="#06070c">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://nexus.example/developers/">
@@ -16,14 +16,14 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="NEXUS">
   <meta property="og:title" content="Developers — NEXUS">
-  <meta property="og:description" content="NEXUS API, Python SDK, sessions, structured output, and development status.">
+  <meta property="og:description" content="NEXUS API, Python/TypeScript/C++ SDKs, tool calling, sessions, and MCP.">
   <meta property="og:url" content="https://nexus.example/developers/">
   <meta property="og:image" content="https://nexus.example/assets/og.png">
   <meta property="og:locale" content="en_US">
   <meta property="og:locale:alternate" content="ja_JP">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Developers — NEXUS">
-  <meta name="twitter:description" content="NEXUS API, Python SDK, sessions, structured output, and development status.">
+  <meta name="twitter:description" content="NEXUS API, Python/TypeScript/C++ SDKs, tool calling, sessions, and MCP.">
   <meta name="twitter:image" content="https://nexus.example/assets/og.png">
 
 </head>
@@ -54,7 +54,7 @@
   </header>
   <main id="main">
 
-<section class="product-hero"><div class="container"><span class="eyebrow">DEVELOPERS</span><h1>Build against the local runtime.</h1><p class="lead">OpenAI-compatible endpoints for chat and completions, explicit model metadata, session APIs, and a dependency-free Python client.</p></div></section>
+<section class="product-hero"><div class="container"><span class="eyebrow">DEVELOPERS</span><h1>Build against the local runtime.</h1><p class="lead">Chat, streaming, validated tool calls, persistent sessions, model lifecycle, and Python, TypeScript, and C++ clients.</p></div></section>
 <section class="section" style="padding-top:10px"><div class="container">
   <div class="grid cols-2">
     <div class="panel reveal"><h3>Quick start</h3>
@@ -75,18 +75,35 @@ curl http://127.0.0.1:8080/v1/chat/completions \
         <tr><td><code>GET /v1/models/{id}/status</code></td><td><span class="badge available">Available</span></td></tr>
         <tr><td><code>POST /v1/chat/completions</code></td><td><span class="badge available">Available</span></td></tr>
         <tr><td><code>POST /v1/embeddings</code></td><td><span class="badge experimental">Experimental</span></td></tr>
-        <tr><td><code>/v1/sessions/*</code></td><td><span class="badge experimental">Experimental</span></td></tr>
-        <tr><td><code>POST /v1/models/load</code></td><td><span class="badge notimplemented">Not implemented</span></td></tr>
-        <tr><td>Tool calling / MCP</td><td><span class="badge planned">Planned</span></td></tr>
+        <tr><td><code>/v1/sessions/*</code></td><td><span class="badge available">Available</span></td></tr>
+        <tr><td><code>POST /v1/models/load</code> + unload/cancel</td><td><span class="badge available">Available</span></td></tr>
+        <tr><td>Tool calls (caller-executed)</td><td><span class="badge experimental">Experimental</span></td></tr>
+        <tr><td>MCP stdio server</td><td><span class="badge available">Available</span></td></tr>
       </tbody></table></div>
     </div>
   </div>
+  <div class="panel reveal" style="margin-top:18px"><h3>Tool call request</h3>
+<pre><code>curl http://127.0.0.1:8080/v1/chat/completions \
+  -H "Authorization: Bearer secret" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "messages":[{"role":"user","content":"Time in UTC?"}],
+    "tools":[{"type":"function","function":{
+      "name":"clock",
+      "parameters":{"type":"object",
+        "properties":{"zone":{"type":"string"}},
+        "required":["zone"]}
+    }}]
+  }'</code></pre>
+    <p class="small">The response contains <code>tool_calls</code>. The server does not execute them. Send the real result back as a <code>tool</code> message after your own approval step.</p>
+  </div>
   <div class="grid cols-3" style="margin-top:18px">
     <div class="card reveal"><h3>Structured output</h3><p>JSON object and a supported JSON Schema subset are validated after generation. This is not grammar-constrained decoding; invalid output returns 422.</p><span class="tag"><span class="badge experimental">Experimental</span></span></div>
-    <div class="card reveal"><h3>Stateful sessions</h3><p>Create a session, add messages, and continue generation with shared Context planning. Sessions are in-memory and lost on restart.</p><span class="tag"><span class="badge experimental">Experimental</span></span></div>
-    <div class="card reveal"><h3>Python SDK</h3><p>Dependency-free client for chat, streaming, embeddings, sessions, and model status. TypeScript/C++ clients are planned.</p><span class="tag"><span class="badge available">Available</span></span></div>
+    <div class="card reveal"><h3>Tool calling</h3><p>The model returns JSON tool calls; arguments are schema-validated. The server never executes a tool. SDK loops require explicit approval, enforce timeouts, and bound rounds.</p><span class="tag"><span class="badge experimental">Experimental</span></span></div>
+    <div class="card reveal"><h3>Stateful sessions</h3><p>Create a session, add messages, and continue with shared Context planning. In-memory by default; optional JSON-file persistence survives restart with backup and corruption recovery.</p><span class="tag"><span class="badge available">Available</span></span></div>
+    <div class="card reveal"><h3>Three SDKs</h3><p>Dependency-free Python, TypeScript/JavaScript with local package generation, and a Windows C++ client with streaming and async calls.</p><span class="tag"><span class="badge available">Available</span></span></div>
   </div>
-  <p class="small muted" style="margin-top:22px">Interactive API reference, MCP, tool calling, and SDK docs are planned. The repository documents are authoritative until then.</p>
+  <p class="small muted" style="margin-top:22px">Tool-call streaming, native tool tokens, and an interactive API reference are not implemented. The repository docs remain authoritative.</p>
 </div></section>
   </main>
   <footer class="site-footer">

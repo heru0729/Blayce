@@ -59,13 +59,16 @@
   <h2>Development (unreleased) · 2026-12-04</h2>
   <h3>Added</h3>
   <ul>
-    <li>CPU and full-GPU Vulkan prefix-cache reuse with cache statistics.</li>
+    <li>CPU, full-GPU, and hybrid Vulkan prefix-cache reuse with cache statistics.</li>
     <li>Shared Context Manager with generation/current-message reserve, target ratio, and extractive compression.</li>
-    <li>Hub catalog view over the shared verified model catalog.</li>
+    <li>Hub Dashboard, Logs, About, catalog view, and aligned Performance/Developer API navigation.</li>
     <li>Experimental pooled token embeddings (explicit opt-in).</li>
     <li>Validated JSON object/schema output (not constrained decoding).</li>
-    <li>In-memory stateful sessions and model status API.</li>
-    <li>Dependency-free Python SDK and contract tests.</li>
+    <li>Stateful sessions, optional JSON-file persistence, and backup/corruption recovery.</li>
+    <li>Validated prompt-based tool calls with multi-turn tool results and bounded SDK loops.</li>
+    <li>REST model load/unload/cancel and cooperative phase progress.</li>
+    <li>Python, TypeScript/JavaScript, and Windows C++ SDKs.</li>
+    <li>MCP stdio server with allowlisted tools and resources.</li>
   </ul>
   <h3>Fixed</h3>
   <ul>
@@ -77,7 +80,7 @@
   <h3>Known limitations</h3>
   <ul>
     <li>Mistral-7B measurement and competitor comparison are not complete.</li>
-    <li>Tool calling, MCP, KV quantization, speculative decoding, and Qwen2/Gemma2/Phi-3 inference are not implemented.</li>
+    <li>KV quantization, speculative decoding, native tool tokens, tool-call streaming, session TTL, MCP client/agent orchestration, and Qwen2/Gemma2/Phi-3 inference are not implemented.</li>
     <li>Real IME, Narrator, legacy Console, and physical DPI acceptance remain manual.</li>
   </ul>
 </div></section>

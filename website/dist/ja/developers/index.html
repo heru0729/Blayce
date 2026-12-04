@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>開発者 — NEXUS</title>
-  <meta name="description" content="NEXUS API、Python SDK、セッション、Structured Output、開発状況。">
+  <meta name="description" content="NEXUS API、Python/TypeScript/C++ SDK、Tool Calling、セッション、MCP。">
   <meta name="theme-color" content="#06070c">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://nexus.example/ja/developers/">
@@ -16,14 +16,14 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="NEXUS">
   <meta property="og:title" content="開発者 — NEXUS">
-  <meta property="og:description" content="NEXUS API、Python SDK、セッション、Structured Output、開発状況。">
+  <meta property="og:description" content="NEXUS API、Python/TypeScript/C++ SDK、Tool Calling、セッション、MCP。">
   <meta property="og:url" content="https://nexus.example/ja/developers/">
   <meta property="og:image" content="https://nexus.example/assets/og.png">
   <meta property="og:locale" content="ja_JP">
   <meta property="og:locale:alternate" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="開発者 — NEXUS">
-  <meta name="twitter:description" content="NEXUS API、Python SDK、セッション、Structured Output、開発状況。">
+  <meta name="twitter:description" content="NEXUS API、Python/TypeScript/C++ SDK、Tool Calling、セッション、MCP。">
   <meta name="twitter:image" content="https://nexus.example/assets/og.png">
 
 </head>
@@ -54,7 +54,7 @@
   </header>
   <main id="main">
 
-<section class="product-hero"><div class="container"><span class="eyebrow">開発者</span><h1>ローカルRuntimeで開発する。</h1><p class="lead">OpenAI互換のchat/completions、モデル情報、セッションAPI、依存なしのPythonクライアント。</p></div></section>
+<section class="product-hero"><div class="container"><span class="eyebrow">開発者</span><h1>ローカルRuntimeで開発する。</h1><p class="lead">chat、streaming、検証付きTool Calling、永続セッション、モデルライフサイクル、Python・TypeScript・C++クライアント。</p></div></section>
 <section class="section" style="padding-top:10px"><div class="container">
   <div class="grid cols-2">
     <div class="panel reveal"><h3>クイックスタート</h3>
@@ -75,18 +75,35 @@ curl http://127.0.0.1:8080/v1/chat/completions \
         <tr><td><code>GET /v1/models/{id}/status</code></td><td><span class="badge available">利用可能</span></td></tr>
         <tr><td><code>POST /v1/chat/completions</code></td><td><span class="badge available">利用可能</span></td></tr>
         <tr><td><code>POST /v1/embeddings</code></td><td><span class="badge experimental">実験的</span></td></tr>
-        <tr><td><code>/v1/sessions/*</code></td><td><span class="badge experimental">実験的</span></td></tr>
-        <tr><td><code>POST /v1/models/load</code></td><td><span class="badge notimplemented">未実装</span></td></tr>
-        <tr><td>Tool Calling / MCP</td><td><span class="badge planned">予定</span></td></tr>
+        <tr><td><code>/v1/sessions/*</code></td><td><span class="badge available">利用可能</span></td></tr>
+        <tr><td><code>POST /v1/models/load</code> + unload/cancel</td><td><span class="badge available">利用可能</span></td></tr>
+        <tr><td>Tool Calling（呼び出し側が実行）</td><td><span class="badge experimental">実験的</span></td></tr>
+        <tr><td>MCP stdio server</td><td><span class="badge available">利用可能</span></td></tr>
       </tbody></table></div>
     </div>
   </div>
+  <div class="panel reveal" style="margin-top:18px"><h3>Tool Callリクエスト</h3>
+<pre><code>curl http://127.0.0.1:8080/v1/chat/completions \
+  -H "Authorization: Bearer secret" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "messages":[{"role":"user","content":"Time in UTC?"}],
+    "tools":[{"type":"function","function":{
+      "name":"clock",
+      "parameters":{"type":"object",
+        "properties":{"zone":{"type":"string"}},
+        "required":["zone"]}
+    }}]
+  }'</code></pre>
+    <p class="small">応答には<code>tool_calls</code>が含まれます。サーバーは実行しません。独自の承認後に実際の結果を<code>tool</code>メッセージとして返してください。</p>
+  </div>
   <div class="grid cols-3" style="margin-top:18px">
     <div class="card reveal"><h3>Structured Output</h3><p>JSON objectと対応サブセットのJSON Schemaを生成後に検証します。文法制約デコードではなく、不正出力は422を返します。</p><span class="tag"><span class="badge experimental">実験的</span></span></div>
-    <div class="card reveal"><h3>Stateful Sessions</h3><p>セッションを作成し、メッセージを追加し、共有Context計画で継続生成します。メモリ内のみで再起動時に失われます。</p><span class="tag"><span class="badge experimental">実験的</span></span></div>
-    <div class="card reveal"><h3>Python SDK</h3><p>chat、streaming、embeddings、セッション、モデル状態に対応した依存なしクライアント。TypeScript/C++は予定。</p><span class="tag"><span class="badge available">利用可能</span></span></div>
+    <div class="card reveal"><h3>Tool Calling</h3><p>モデルはJSON Tool Callを返し、引数をSchema検証します。サーバーはToolを自動実行しません。SDKループは明示承認・Timeout・回数制限を必須にします。</p><span class="tag"><span class="badge experimental">実験的</span></span></div>
+    <div class="card reveal"><h3>Stateful Sessions</h3><p>セッションを作成し、メッセージを追加し、共有Context計画で継続します。既定はメモリ内。任意のJSONファイル永続化はバックアップと破損復旧付きで再起動後も保持します。</p><span class="tag"><span class="badge available">利用可能</span></span></div>
+    <div class="card reveal"><h3>3つのSDK</h3><p>依存なしPython、ローカルパッケージ生成対応のTypeScript/JavaScript、streaming/async対応のWindows C++クライアント。</p><span class="tag"><span class="badge available">利用可能</span></span></div>
   </div>
-  <p class="small muted" style="margin-top:22px">インタラクティブAPIリファレンス、MCP、Tool Calling、SDKドキュメントは予定です。それまではリポジトリ内ドキュメントが正となります。</p>
+  <p class="small muted" style="margin-top:22px">Tool Callストリーミング、ネイティブToolトークン、インタラクティブAPIリファレンスは未実装です。リポジトリ内ドキュメントが正となります。</p>
 </div></section>
   </main>
   <footer class="site-footer">

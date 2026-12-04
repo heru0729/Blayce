@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Performance — NEXUS</title>
-  <meta name="description" content="Measured NEXUS prefix-cache performance on CPU and AMD Vulkan tiny models, with explicit limits.">
+  <meta name="description" content="Measured NEXUS prefix-cache performance on CPU, full-GPU, and hybrid Vulkan tiny models, with explicit limits.">
   <meta name="theme-color" content="#06070c">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://nexus.example/performance/">
@@ -16,14 +16,14 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="NEXUS">
   <meta property="og:title" content="Performance — NEXUS">
-  <meta property="og:description" content="Measured NEXUS prefix-cache performance on CPU and AMD Vulkan tiny models, with explicit limits.">
+  <meta property="og:description" content="Measured NEXUS prefix-cache performance on CPU, full-GPU, and hybrid Vulkan tiny models, with explicit limits.">
   <meta property="og:url" content="https://nexus.example/performance/">
   <meta property="og:image" content="https://nexus.example/assets/og.png">
   <meta property="og:locale" content="en_US">
   <meta property="og:locale:alternate" content="ja_JP">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Performance — NEXUS">
-  <meta name="twitter:description" content="Measured NEXUS prefix-cache performance on CPU and AMD Vulkan tiny models, with explicit limits.">
+  <meta name="twitter:description" content="Measured NEXUS prefix-cache performance on CPU, full-GPU, and hybrid Vulkan tiny models, with explicit limits.">
   <meta name="twitter:image" content="https://nexus.example/assets/og.png">
 
 </head>
@@ -63,12 +63,15 @@
       <tr><td>CPU, cache disabled</td><td>0 / 1,248 (0%)</td><td>1,441.4 ms</td><td>375.7 tok/s</td></tr>
       <tr><td>AMD RX 9060 XT Vulkan, 3 turns, 760-token prompt</td><td>506 / 254 (66%)</td><td>33.5 ms</td><td>316.4 tok/s</td></tr>
       <tr><td>AMD RX 9060 XT Vulkan, cache disabled</td><td>0 / 760 (0%)</td><td>54.7 ms</td><td>498.0 tok/s</td></tr>
+      <tr><td>Hybrid Vulkan 1/5 layers, cache enabled, paired run</td><td>16 / 20 (80%)</td><td>3.4 ms</td><td>3,850.6 tok/s</td></tr>
+      <tr><td>Hybrid Vulkan 1/5 layers, cache disabled, paired run</td><td>0 / 20 (0%)</td><td>8.6 ms</td><td>4,399.9 tok/s</td></tr>
     </tbody>
   </table></div>
-  <div class="notice reveal" style="margin-top:22px"><strong>Important limits</strong><br>Model: stories260K.gguf (1.12 MiB weights). Environment: AMD Ryzen 7 5700X, Radeon RX 9060 XT 8GB, 32GB RAM. Mistral-7B Q4_K_M was not present locally, so its baseline was not reproduced. Ollama and LM Studio were not installed, so no direct comparison was performed.</div>
-  <div class="grid cols-3" style="margin-top:22px">
+  <div class="notice reveal" style="margin-top:22px"><strong>Important limits</strong><br>Model: stories260K.gguf (1.12 MiB weights). Environment: AMD Ryzen 7 5700X, Radeon RX 9060 XT 8GB, 32GB RAM. The hybrid rows are a single paired run with --gpu-layers 1 (1/5 layers), not a statistical benchmark. Mistral-7B Q4_K_M was not present locally, so its baseline was not reproduced. Ollama and LM Studio were not installed, so no direct comparison was performed.</div>
+  <div class="stat-grid" style="margin-top:22px">
     <div class="stat reveal"><div class="value">-65.4%</div><div class="label">CPU TTFT change</div><div class="note">Same prompt, cache on/off</div></div>
     <div class="stat reveal"><div class="value">-38.7%</div><div class="label">Vulkan TTFT change</div><div class="note">Same prompt, cache on/off</div></div>
+    <div class="stat reveal"><div class="value">-60.1%</div><div class="label">Hybrid TTFT change</div><div class="note">1/5 layers, single paired run</div></div>
     <div class="stat reveal"><div class="value">172–185 ms</div><div class="label">Cancellation</div><div class="note">Tiny model, prefill checkpoint</div></div>
   </div>
   <p class="small muted" style="margin-top:22px">Measurement conditions and the full methodology are documented in the repository: docs/BENCHMARK_METHODOLOGY.md and docs/PERFORMANCE_BASELINE.md.</p>

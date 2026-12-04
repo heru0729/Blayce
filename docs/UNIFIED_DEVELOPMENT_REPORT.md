@@ -384,6 +384,8 @@ features are design-only and explicitly not implemented.
 
 ## 16. Developer Platform + official website (2026-12-04)
 
+Historical slice. See section 17 for current status where claims differ.
+
 Baseline: `4c14eebae609ea999b49c45517e589c6bac63158`.
 
 ### Track A implemented
@@ -461,3 +463,139 @@ context 512). This is not a large-model or dedicated-embedding benchmark.
   browser accessibility audit, OG preview on social platforms.
 - Full Linux ASAN/UBSAN/rebuild, installer PATH E2E, soak, real
   IME/Narrator/DPI acceptance.
+
+## 17. Developer Platform Expansion + Product UX (Phase 2)
+
+Baseline: `bf5e27959c2305d09d3fddd707a3246172cecd9e`. This section supersedes
+the status claims in section 16 where they differ.
+
+### Tool calling (implemented, caller-executed)
+
+- `tools`, `tool_choice` (`auto`/`none`/`required`/forced function),
+  `parallel_tool_calls`, and `max_tool_calls` on chat completions.
+- Strict tool-name checks, duplicate rejection, JSON Schema subset validation,
+  and OpenAI-shaped tool-call responses.
+- Multi-turn assistant `tool_calls` and `tool` result messages are accepted and
+  formatted through the detected chat template.
+- The protocol is prompt-based JSON (`prompt_json_v1`), not native tool tokens.
+- The server **never executes** a model-requested tool. Invalid envelopes,
+  unknown tools, bad arguments, excess calls, or missing forced calls return
+  HTTP 422 `tool_call_error` without fabricating results.
+- Tool calling with `stream=true` is rejected explicitly. Limits: 32 tools,
+  8 calls, max 128 messages.
+- Python and TypeScript SDKs provide approval-gated `run_tool_loop` with
+  per-call approval, tool timeouts, cancellation checks, bounded rounds, and
+  real result history. The C++ SDK exposes manual history helpers.
+
+### SDKs
+
+- Python: typed tool calls, tool history helpers, approval/timeout loop, 7
+  contract tests.
+- TypeScript/JavaScript: dependency-free ESM client, `index.d.ts`, streaming,
+  embeddings, sessions, structured output pass-through, tool calls and loop,
+  typed errors, request timeout/abort, safe GET retries, local `npm pack`
+  (6 tests, 6.8 kB tarball generated).
+- C++: Windows WinHTTP client, self-contained JSON, chat/stream/async,
+  embeddings, sessions, model lifecycle, tool history helpers, CMake target
+  `NEXUS::CppSdk`, example, native WinSock stub tests (3 tests).
+
+### Persistent sessions (implemented, opt-in)
+
+- Default remains in-memory for backward compatibility.
+- `--session-dir PATH` persists schema-1 JSON, one file per session.
+- Atomic replacement, one `.bak` snapshot, corrupt-file quarantine, automatic
+  backup recovery, capacity limits (`--session-max-count`,
+  `--session-max-messages`, `--session-max-bytes`).
+- Session model identity is enforced; a model switch returns
+  `409 session_model_mismatch` for old sessions.
+- Comparison: SQLite would add a native dependency and migration surface for a
+  small local record set. JSON snapshots with atomic replacement and backups
+  were chosen for this phase; schema versioning is explicit and only version 1
+  is accepted. No silent migration is claimed. No cross-process writer lock.
+
+### REST model lifecycle (implemented for the owning CLI server)
+
+- New owning `ApiServer` constructor; the existing external-Engine constructor
+  keeps explicit 501 semantics.
+- Background load, old-model serving during load, `GET status` with real phase
+  progress (`queued` through `ready`), cooperative cancel at phase boundaries,
+  error state, unload, and safe in-flight engine snapshots.
+- Engine load hooks add `EngineOptions::cancel` and `load_progress`.
+- Failed loads leave the old model available. Load cancellation cannot
+  interrupt a single large tensor copy.
+
+### MCP
+
+- `mcp/nexus_mcp.py`: dependency-free stdio JSON-RPC server.
+- Protocol versions `2025-06-18`, `2025-03-26`, `2024-11-05`.
+- Tools: health, models, model status; `nexus_chat` requires explicit
+  allowlist. Resources: health, models, model-status template.
+- No shell/filesystem tools. Unknown methods return `-32601`; uninitialized
+  calls return `-32002`; prompts/sampling/subscriptions are not implemented.
+- 6 tests including a subprocess stdio round trip.
+
+### Hub UX
+
+- Added Dashboard, Logs, and About pages; renamed visible Performance and
+  Developer API sections.
+- Dashboard shows runtime/model/backend/API state and quick actions.
+- Logs reads the local startup log; About shows version, data paths, license,
+  and principles. All new buttons are wired to real actions.
+- Existing design system, DPI scaling, keyboard traversal, Japanese labels, and
+  status colors are preserved. Hub UI/surface tests pass; visual acceptance
+  remains manual.
+
+### Runtime performance
+
+- Hybrid Vulkan prefix reuse now uses the GPU KV rewind path for
+  non-full-GPU placements instead of forcing full prefill.
+- Greedy output with hybrid cache equals the no-cache baseline in the test.
+- Measured on stories260K, RX 9060 XT, `--gpu-layers 1` (1/5 layers), single
+  paired API run: 16/20 prefix tokens reused (80%), TTFT 8.6 ms -> 3.4 ms.
+  This is a single tiny-model paired run, not a statistical or Mistral-scale
+  benchmark.
+- `cached_prompt_tokens` and `prefill_tokens` are now reported in API stats.
+
+### Website
+
+- Updated Products, Developers, Documentation, Roadmap, Changelog,
+  Performance, and About content to match implemented status.
+- Tool calling/MCP/SDK/persistent-session/model-lifecycle claims are qualified;
+  unimplemented items remain Planned.
+- Hybrid performance rows and the single-run caveat are shown.
+- Placeholder domain remains `https://nexus.example`; no publication.
+
+### Verification
+
+- CTest: **271/271**.
+- Server API tests: **10/10** (tool calling, persistence, lifecycle, existing).
+- Tool-calling unit tests: **9/9**.
+- Python SDK: **7/7**; TypeScript SDK: **6/6** plus strict `tsc --noEmit`; C++ SDK: **3/3**; MCP: **6/6**.
+- Hybrid prefix test: identical greedy token IDs versus no-cache baseline.
+- Website build, link/SEO verification, and HTTP verification pass.
+- Hub UI/surface tests pass with Dashboard/Logs/About.
+- ASAN/UBSAN: **214 passed, 20 skipped, 0 failed** (Windows clang64, CPU,
+  Vulkan disabled).
+
+### Installed binaries refreshed
+
+- Backup: `%TEMP%\nexus-phase2-backup-20261204-212237`.
+- `nexus.exe` SHA256 `385FCDDEC13896653DD6DD64C2CDDB4C8A95E8B3241DD77BEE1727F865B9189A`.
+- `NEXUSHub.exe` SHA256 `287D2A254E26EA212C2B3CBDE64BED2CC7D2CBA7E94B6D68364F43DB1D764615`.
+- `nexus-server.exe` SHA256 `829367C5C820CAD3F140AC8F6A55CCCDDAE9AF8C1D8FEEE44FCA5FAF728B1C86`.
+- Installed server smoke: health ok; session created and persisted (`file`);
+  embeddings dimension 64; model load/status reached `loaded`; forced tool call
+  returned 422 `tool_call_error` without execution.
+
+### Not implemented / not verified
+
+- Native/constrained tool tokens, tool-call streaming, automatic tool execution,
+  MCP client/agent orchestration.
+- KV cache quantization, speculative decoding, Qwen2/Gemma2/Phi-3 transformer
+  inference.
+- Session TTL eviction, cross-process session writers, migration beyond schema 1.
+- C++ SDK on Linux (WinHTTP only), full TypeScript compiler type-check (manual
+  `.d.ts` provided; runtime tests only).
+- Mistral-7B and competitor benchmarks; real-domain publication; full browser
+  accessibility/OG preview; real IME/Narrator/DPI manual acceptance.
+

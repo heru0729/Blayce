@@ -46,6 +46,20 @@ verification start; report commit follows):
   selection bars, chat readability, IME, Narrator, physical DPI, and legacy
   Console.
 
+Phase 2 snapshot (2026-12-04, development HEAD after Phase 2 commits):
+
+- CTest 271/271; ASAN/UBSAN 214 passed, 20 skipped.
+- API 10/10; tool-calling 9/9; Python SDK 7/7; TypeScript SDK 6/6;
+  C++ SDK 3/3; MCP 6/6.
+- Hub UI 9/9 and surface 2/2; new Dashboard/Logs/About automated checks pass.
+- Installed binaries refreshed; backup
+  `%TEMP%\nexus-phase2-backup-20261204-212237`.
+- CLI SHA-256 `385FCDDEC13896653DD6DD64C2CDDB4C8A95E8B3241DD77BEE1727F865B9189A`;
+  Hub `287D2A254E26EA212C2B3CBDE64BED2CC7D2CBA7E94B6D68364F43DB1D764615`;
+  Server `829367C5C820CAD3F140AC8F6A55CCCDDAE9AF8C1D8FEEE44FCA5FAF728B1C86`.
+- Hybrid Vulkan prefix measurement: 16/20 cached (80%), TTFT 8.6 -> 3.4 ms,
+  single paired tiny-model run.
+
 Earlier RC.9/post-RC.9 evidence remains in the referenced reports. Manual items
 below remain.
 
@@ -69,6 +83,9 @@ REQUIRED, COMPLETED, CANCELLED.
 | MVQ-10 | Interactive TUI acceptance: Windows Terminal / PowerShell / legacy Console, Shift+Enter, Ctrl+C, resize, scrolling, Japanese IME, SSH | P1 | Real terminals and Japanese IME | 20-30 min | Yes | NEEDS MANUAL (WT/ConPTY automated PASS incl. /lang, /catalog, differential redraw; IME/mouse/legacy Console NOT RUN) |
 | MVQ-11 | Shared language/context consistency: set `response_language` in Hub, verify `/lang` in TUI; explicit-message override; context meter near limit | P1 | CLI + Hub on one Windows profile | 10 min | Yes | NEEDS MANUAL (persistence/format automated; cross-client visual NOT RUN) |
 | MVQ-12 | Official website acceptance: all EN/JA pages, mobile nav, language persistence, contrast/keyboard, OG preview, 404 | P1 | Desktop and mobile browser | 20 min | Recommended | NEEDS MANUAL (28-page build/link/HTTP automated; visual/a11y NOT RUN) |
+| MVQ-13 | Tool calling quality: model actually emits valid tool calls, forced/parallel limits, multi-turn tool result, no auto execution | P1 | Real instruct model with tool protocol | 20 min | Yes | NEEDS MANUAL (protocol/schema tests PASS; model quality NOT RUN) |
+| MVQ-14 | Persistent-session acceptance: user-selected directory, restart restore, backup/corruption recovery, capacity limits, delete, no external send | P1 | Windows profile + local API server | 15 min | Yes | NEEDS MANUAL (automated restart/recovery PASS; real-profile review NOT RUN) |
+| MVQ-15 | Hub new pages: Dashboard actions, Logs open/copy, About license/data actions, resize/DPI/keyboard/Japanese | P1 | Windows desktop | 15 min | Yes | NEEDS MANUAL (UI/layout tests PASS; visual/a11y NOT RUN) |
 | MVQ-06 | Subjective output quality/Japanese generation on TinyLlama/Mistral, CPU and GPU, long prompt | P2 | Validated AMD machine + models | 15 min | Recommended | NEEDS MANUAL (Mistral Japanese/128-token smoke PASS; quality review pending) |
 | MVQ-07 | CI execution on a real runner (GitHub Actions or self-hosted) with artifacts and failed-test propagation | P1 | Remote repository/runner and push approval | 20-30 min | Yes | BLOCKED (hosted); local graph PASS |
 | MVQ-08 | NVIDIA/Intel/ARM64/Linux GPU, real multi-GPU, P2P multi-PC | P3 | Unavailable hardware/network | - | No (1.x scope) | CANCELLED |

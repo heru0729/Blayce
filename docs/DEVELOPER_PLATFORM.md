@@ -6,14 +6,19 @@ claimed complete merely because it appears here.
 
 ## Implemented in this slice
 
+- Prompt-based tool calling with strict JSON Schema validation, multi-turn tool
+  result messages, bounded call counts, and no automatic execution.
 - `POST /v1/embeddings` with explicit `--embeddings pooled` opt-in. It is a
   real mean-token-embedding computation, but not a dedicated embedding model.
 - `response_format` JSON object/JSON Schema validation (post-generation; not
   constrained decoding).
-- In-memory stateful sessions with shared Context Manager planning.
-- `GET /v1/models/{id}/status`; load/unload return explicit 501.
-- Dependency-free Python SDK with chat, streaming, embeddings, sessions, model
-  status, typed errors, and contract tests.
+- Stateful sessions with shared Context Manager planning. In-memory by default;
+  optional JSON-file persistence with atomic writes, backup, corruption
+  recovery, capacity limits, and schema versioning.
+- REST model load/unload/status/cancel with cooperative load progress. The CLI
+  server owns the initial Engine; non-owning test servers return explicit 501.
+- Dependency-free Python, TypeScript/JavaScript, and Windows C++ SDKs.
+- MCP stdio server with allowlisted read-only tools and resources.
 - Website status mirrors these capabilities; unimplemented items are Planned.
 
 ## Current API
@@ -29,13 +34,18 @@ Implemented and tested:
 - SSE streaming
 - `POST /v1/embeddings` (experimental; only with `--embeddings pooled`)
 - `response_format` JSON object/schema validation (post-generation)
-- `/v1/sessions` in-memory sessions
+- `/v1/sessions` sessions; optional file persistence with `--session-dir`
+- Prompt-based tool calling with JSON Schema argument validation
+- Multi-turn assistant/tool message history
+- REST model load/unload/status/cancel; coarse load progress
 - Bearer API key, LAN key requirement, loopback default
 - `/v1/node` runtime/GPU/memory descriptor
-- Dependency-free Python SDK
+- Python, TypeScript, and C++ SDKs
+- MCP stdio server (tools/resources)
 
-Not implemented: tool calling, MCP, agents, constrained decoding, persistent
-sessions, REST model hot load/unload (explicit 501), TypeScript/C++ SDK.
+Not implemented: native/grammar-constrained tool tokens, automatic tool
+execution, MCP client/agent orchestration, constrained decoding, multi-agent
+frameworks, Linux C++ SDK transport.
 
 ## 1. Embeddings
 
@@ -56,16 +66,17 @@ Do not register an embedding model as chat-capable.
 
 | Item | Assessment |
 |---|---|
-| Status | **Not implemented** |
+| Status | **Implemented, prompt-based and caller-executed** |
 | Difficulty | Medium-High |
-| Runtime change | Prompt/template tool schema injection; parse model tool-call output; no Runtime tool execution |
-| API | OpenAI-style `tools`, `tool_choice`, `tool_calls` in chat responses |
-| Security | Tool execution belongs to the client. If Hub offers local tools, require per-tool permission and explicit approval. |
-| Tests | Schema rendering, parse valid/invalid calls, streaming deltas, no-tool fallback, auth |
-| Dependencies | Reliable chat templates for the model family; structured output helps |
-| Priority | P1 (after embeddings and structured output) |
+| Runtime change | No Runtime execution hook. The server injects a JSON tool protocol into the system prompt and validates the model envelope. |
+| API | `tools`, `tool_choice`, `parallel_tool_calls`, `max_tool_calls`; response `tool_calls`; tool results via `role:"tool"` |
+| Security | Tool execution belongs to the client. Server never executes; SDK loops require explicit approval. |
+| Tests | Definition/schema rejection, valid/invalid calls, count limits, forced choice, malformed envelopes, multi-turn history, API validation |
+| Limits | 32 tools, 8 calls, streaming rejected, no native/constrained tool tokens |
+| Dependencies | Chat templates; JSON schema subset; client executor |
 
-Never execute shell/file tools automatically from model output.
+Never execute shell/file tools automatically from model output. The protocol is
+`prompt_json_v1`, not native function-call tokens.
 
 ## 3. Structured Outputs / JSON Schema
 
@@ -85,41 +96,42 @@ Do not call retry-based output "constrained decoding".
 
 | Item | Assessment |
 |---|---|
-| Status | **Experimental, in-memory implemented** |
+| Status | **Implemented; in-memory default, optional file persistence** |
 | Difficulty | Medium |
-| Runtime change | Reuse the existing Context Manager; keep per-session tokenizer counts and prefix cache policy |
+| Runtime change | Shared Context Manager with per-session tokenizer counts and model identity |
 | API | `POST /v1/sessions`, `GET /v1/sessions`, `GET /v1/sessions/{id}`, `POST /v1/sessions/{id}/messages`, `POST /v1/sessions/{id}/completions`, `DELETE /v1/sessions/{id}` |
-| Storage | In-memory only; sessions are lost on restart. No TTL or size eviction yet. |
-| Security | Sessions are process-local; LAN clients still need the API key |
-| Tests | Create/list/get/delete, message append, per-session isolation, shared Context planning, model mismatch. TTL, cancellation, model-switch invalidation, and concurrent-limit tests are not implemented. |
-| Dependencies | Context Manager (done), prefix-cache keying (engine-local) |
-| Priority | P1 |
+| Storage | In-memory by default; `--session-dir` writes schema-1 JSON per session with atomic replacement, `.bak`, corruption recovery, and capacity limits |
+| Security | Files stay in the user-selected local directory. LAN clients still need the API key. No upload path exists. |
+| Tests | Create/list/get/delete, message append, isolation, shared Context planning, restart restore, corruption recovery, capacity limits, model mismatch |
+| Limits | No TTL eviction, no cross-process concurrent writers, migration beyond schema 1 is not implemented |
+| Priority | P1 (implemented) |
 
 ## 5. SDK
 
 | Item | Assessment |
 |---|---|
-| Status | **Python implemented**; TypeScript/C++ planned |
+| Status | **Python, TypeScript/JavaScript, and Windows C++ implemented** |
 | Difficulty | Low-Medium per language |
 | Runtime change | None |
-| API | Hand-written Python client for implemented endpoints; OpenAPI generation is planned |
-| Languages | Python first, then JavaScript/TypeScript |
-| Tests | Contract tests against the local server, streaming iterator, auth errors, timeout/cancel |
-| Dependencies | Stable API surface and request IDs |
-| Priority | P1 |
+| API | Hand-written clients for implemented endpoints; no OpenAPI generation yet |
+| Languages | Python (`sdk/python`), TypeScript/JS (`sdk/typescript`), C++ (`sdk/cpp`) |
+| Tests | Python 7, TypeScript 6, C++ 3; stub servers; streaming, tool loops, typed errors, retries in TS |
+| Packaging | Python source module; local `npm pack`; CMake `NEXUS::CppSdk` |
+| Limits | C++ SDK is Windows/WinHTTP only; no automatic POST retries |
+| Priority | P1 (implemented; maintain) |
 
 ## 6. MCP
 
 | Item | Assessment |
 |---|---|
-| Status | **Not implemented** |
-| Difficulty | High |
-| Runtime change | None for the inference core; MCP is a client/orchestration layer |
-| API | Hub/agent-side MCP client; not inside the Runtime |
-| Security | Server allowlist, per-tool permission, timeout, no automatic filesystem/network access |
-| Tests | Connect/handshake, tool listing, permission denial, timeout, disconnect recovery |
-| Dependencies | Tool Calling + Agent permission model |
-| Priority | P2 |
+| Status | **Stdio server implemented; client/agent orchestration not implemented** |
+| Difficulty | High for a full agent client |
+| Runtime change | None; MCP is an API/client layer |
+| API | `mcp/nexus_mcp.py`: initialize, ping, tools/list, tools/call, resources/list, resources/templates/list, resources/read |
+| Security | Tool allowlist, no shell/filesystem tools, explicit `nexus_chat` opt-in, local API only |
+| Tests | Protocol initialization, tools, permission denial, resources, unknown methods, stdio round trip |
+| Limits | Prompts, sampling, subscriptions, logging control, and server-initiated requests are not implemented |
+| Priority | P2 (server implemented) |
 
 ## 7. Agent Framework
 
@@ -138,13 +150,14 @@ Do not call retry-based output "constrained decoding".
 
 ```text
 Context Manager (done)
-  -> Stateful Sessions
-  -> Embeddings (independent runtime path)
-  -> Structured Outputs (validated retry first)
-  -> Tool Calling
-  -> Agent single-loop
-  -> MCP client
-  -> SDK stabilization
+  -> Stateful Sessions (implemented, optional file persistence)
+  -> Embeddings (implemented as experimental pooled path)
+  -> Structured Outputs (implemented as validated output)
+  -> Tool Calling (implemented, caller-executed)
+  -> SDKs (Python/TypeScript/C++ implemented)
+  -> MCP server (implemented)
+  -> Agent single-loop (not implemented)
+  -> MCP client/orchestration (not implemented)
 ```
 
 ## Non-goals for 1.0

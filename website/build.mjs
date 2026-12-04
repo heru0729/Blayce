@@ -272,9 +272,11 @@ function homePage(lang) {
     ["⬡", "Independent runtime", "独自ランタイム", "NEXUS does not embed Ollama or llama.cpp as its inference engine.", "NEXUSはOllamaやllama.cppを推論エンジンとして組み込みません。"],
     ["▤", "CPU inference", "CPU推論", "Quantized GGUF inference on CPU with measured statistics.", "量子化GGUFをCPUで推論し、実測値を表示します。"],
     ["◈", "AMD Vulkan", "AMD Vulkan", "A first-class Vulkan path, including full-GPU prefix cache reuse.", "Full GPUのPrefix Cache再利用を含む第一級Vulkan対応。"],
-    ["⇄", "Prefix cache", "Prefix Cache", "Reuse an identical prompt prefix on CPU and full GPU. Measured, not estimated.", "CPUとFull GPUで同一Prompt Prefixを再利用。推定ではなく実測。"],
+    ["⇄", "Prefix cache", "Prefix Cache", "Reuse an identical prompt prefix on CPU, full GPU, and hybrid Vulkan. Measured, not estimated.", "CPU、Full GPU、Hybrid Vulkanで同一Prompt Prefixを再利用。推定ではなく実測。"],
     ["◫", "Context management", "Context管理", "Exact token budgets, warnings, and extractive compression that preserves the original history.", "正確なToken予算、警告、元履歴を保持するextractive圧縮。"],
-    ["⌁", "Local API", "ローカルAPI", "OpenAI-compatible chat/completions plus model metadata and sessions.", "OpenAI互換chat/completionsに加え、モデル情報とセッション。"],
+    ["⌁", "Local API", "ローカルAPI", "Chat/completions, validated tool calls, persistent sessions, and model lifecycle.", "chat/completions、検証済みTool Calling、永続セッション、モデルライフサイクル。"],
+    ["⇢", "Validation-first tools", "検証優先Tool Calling", "Tool arguments are schema-validated. The server never executes a model-requested tool.", "Tool引数をSchema検証。サーバーはモデル要求のToolを自動実行しません。"],
+    ["⌘", "Three SDKs", "3つのSDK", "Dependency-free Python, TypeScript/JavaScript, and Windows C++ clients.", "依存なしのPython、TypeScript/JavaScript、Windows C++クライアント。"],
     ["⚙", "Hardware-aware", "ハードウェア適応", "CPU/RAM/VRAM inspection and an advisory hardware plan.", "CPU/RAM/VRAMの実測とadvisoryなハードウェアプラン。"],
     ["⊘", "Offline-capable", "オフライン対応", "No telemetry or cloud dependency for normal local use.", "通常のローカル利用にテレメトリやクラウド依存はありません。"],
   ];
@@ -284,7 +286,7 @@ function homePage(lang) {
     <div class="stat-grid reveal">
       <div class="stat"><div class="value">CPU + GPU</div><div class="label">${t(lang, "Independent backends", "独自バックエンド")}</div><div class="note">${t(lang, "AMD Vulkan measured", "AMD Vulkan実測")}</div></div>
       <div class="stat"><div class="value">79%</div><div class="label">${t(lang, "CPU prefix cache hit", "CPU Prefix Cache Hit")}</div><div class="note">${t(lang, "Tiny model, 5-turn test", "tiny model・5ターン")}</div></div>
-      <div class="stat"><div class="value">66%</div><div class="label">${t(lang, "Vulkan prefix cache hit", "Vulkan Prefix Cache Hit")}</div><div class="note">${t(lang, "RX 9060 XT, tiny model", "RX 9060 XT・tiny model")}</div></div>
+      <div class="stat"><div class="value">66–80%</div><div class="label">${t(lang, "Vulkan prefix cache hit", "Vulkan Prefix Cache Hit")}</div><div class="note">${t(lang, "Full GPU and 1/5-layer hybrid", "Full GPU・1/5レイヤーHybrid")}</div></div>
       <div class="stat"><div class="value">MIT</div><div class="label">${t(lang, "Source license", "ソースライセンス")}</div><div class="note">${t(lang, "Open project, no telemetry", "オープンなプロジェクト")}</div></div>
     </div>
   </div>
@@ -305,7 +307,7 @@ function homePage(lang) {
 </section>
 <section class="section">
   <div class="container grid cols-2" style="align-items:center">
-    <div class="reveal"><span class="eyebrow">${t(lang, "MEASURED", "実測")}</span><h2>${t(lang, "Prefix cache makes the second turn cheaper.", "Prefix Cacheが2ターン目を軽くします。")}</h2><p>${t(lang, "On the tiny test model, CPU TTFT dropped from 1,441.4 ms to 498.3 ms with 79% of the prompt prefix reused. Full-GPU Vulkan reused 66% and dropped TTFT from 54.7 ms to 33.5 ms.", "tiny test modelで、CPUのTTFTは1,441.4 msから498.3 msへ短縮し、Prompt Prefixの79%を再利用しました。Full GPU Vulkanでは66%を再利用し、TTFTは54.7 msから33.5 msへ短縮しました。")}</p><a class="btn" href="${urlFor(lang, "performance")}">${t(lang, "Read the measurements", "測定結果を読む")} →</a></div>
+    <div class="reveal"><span class="eyebrow">${t(lang, "MEASURED", "実測")}</span><h2>${t(lang, "Prefix cache makes the second turn cheaper.", "Prefix Cacheが2ターン目を軽くします。")}</h2><p>${t(lang, "On the tiny test model, CPU TTFT dropped from 1,441.4 ms to 498.3 ms with 79% of the prompt prefix reused. Full-GPU Vulkan reused 66% and dropped TTFT from 54.7 ms to 33.5 ms. A 1/5-layer hybrid Vulkan split reused 80% and dropped TTFT from 8.6 ms to 3.4 ms in a single paired run.", "tiny test modelで、CPUのTTFTは1,441.4 msから498.3 msへ短縮し、Prompt Prefixの79%を再利用しました。Full GPU Vulkanでは66%を再利用し、TTFTは54.7 msから33.5 msへ短縮しました。1/5レイヤーのHybrid Vulkanでは80%を再利用し、単一のペア測定でTTFTが8.6 msから3.4 msへ短縮しました。")}</p><a class="btn" href="${urlFor(lang, "performance")}">${t(lang, "Read the measurements", "測定結果を読む")} →</a></div>
     <div class="notice reveal">${t(lang, "<strong>Tiny-model results.</strong> These figures are not Mistral-7B results and not a direct comparison with Ollama or LM Studio. Mistral-7B measurement is not complete, and competitor software was not installed for this audit.", "<strong>tiny modelでの結果です。</strong>Mistral-7Bの結果ではなく、Ollama/LM Studioとの直接比較でもありません。Mistral-7B測定は未完了で、競合ソフトウェアは今回の監査で未導入です。")}</div>
   </div>
 </section>
@@ -329,8 +331,8 @@ const products = {
     en: "NEXUS Hub", ja: "NEXUS Hub",
     taglineEn: "A native desktop cockpit for local models and conversations.",
     taglineJa: "ローカルモデルと会話のためのネイティブデスクトップ環境。",
-    availableEn: ["Local GGUF discovery and model switching", "Chat with streaming and stop", "Model search and installed/catalog views", "Context meter and answer-language settings", "Hardware and memory inspection", "History open/export/delete", "Local API Server page"],
-    availableJa: ["ローカルGGUFの検出とモデル切替", "ストリーミングチャットと停止", "モデル検索、インストール済み/カタログ表示", "Contextメーターと回答言語設定", "ハードウェア・メモリ情報", "履歴の開く/エクスポート/削除", "ローカルAPI Serverページ"],
+    availableEn: ["Local GGUF discovery and model switching", "Chat with streaming and stop", "Model search and installed/catalog views", "Context meter and answer-language settings", "Hardware and memory inspection", "History open/export/delete", "Dashboard, Logs, and About pages", "Local Developer API page"],
+    availableJa: ["ローカルGGUFの検出とモデル切替", "ストリーミングチャットと停止", "モデル検索、インストール済み/カタログ表示", "Contextメーターと回答言語設定", "ハードウェア・メモリ情報", "履歴の開く/エクスポート/削除", "Dashboard・Logs・Aboutページ", "ローカル開発者APIページ"],
     plannedEn: ["One-click catalog download", "Per-message actions and full chat bubbles", "MCP and agent panels"],
     plannedJa: ["カタログのワンクリックダウンロード", "メッセージ単位の操作と完全なチャットバブル", "MCP・Agentパネル"],
   },
@@ -339,10 +341,10 @@ const products = {
     en: "NEXUS Runtime", ja: "NEXUS Runtime",
     taglineEn: "An independent C++ inference engine for CPU and AMD Vulkan.",
     taglineJa: "CPUとAMD Vulkanのための独自C++推論エンジン。",
-    availableEn: ["Llama-family GGUF inference", "Quantized CPU matmul (Q4/Q5/Q6/Q8)", "Full-GPU and hybrid Vulkan paths", "Paged KV cache", "CPU and full-GPU prefix cache", "Prefill/decode cancellation checkpoints", "Exact TTFT, cache, and KV statistics"],
-    availableJa: ["Llama系GGUF推論", "CPU量子化Matmul（Q4/Q5/Q6/Q8）", "Full GPU / Hybrid Vulkan", "Paged KV Cache", "CPU / Full GPU Prefix Cache", "Prefill/Decodeキャンセル確認", "正確なTTFT・Cache・KV統計"],
-    plannedEn: ["KV cache quantization", "Speculative decoding", "Hybrid GPU prefix reuse", "Qwen2/Gemma2/Phi-3 inference"],
-    plannedJa: ["KV Cache量子化", "投機的デコード", "Hybrid GPU Prefix再利用", "Qwen2/Gemma2/Phi-3推論"],
+    availableEn: ["Llama-family GGUF inference", "Quantized CPU matmul (Q4/Q5/Q6/Q8)", "Full-GPU and hybrid Vulkan paths", "Paged KV cache", "CPU, full-GPU, and hybrid prefix cache", "Prefill/decode cancellation checkpoints", "Exact TTFT, cache, and KV statistics"],
+    availableJa: ["Llama系GGUF推論", "CPU量子化Matmul（Q4/Q5/Q6/Q8）", "Full GPU / Hybrid Vulkan", "Paged KV Cache", "CPU / Full GPU / Hybrid Prefix Cache", "Prefill/Decodeキャンセル確認", "正確なTTFT・Cache・KV統計"],
+    plannedEn: ["KV cache quantization", "Speculative decoding", "Qwen2/Gemma2/Phi-3 inference"],
+    plannedJa: ["KV Cache量子化", "投機的デコード", "Qwen2/Gemma2/Phi-3推論"],
   },
   cli: {
     key: "cli", path: "products/cli", nav: "products",
@@ -359,10 +361,10 @@ const products = {
     en: "NEXUS API Server", ja: "NEXUS API Server",
     taglineEn: "A local API that exposes the Runtime without hiding its limits.",
     taglineJa: "Runtimeの限界を隠さず公開するローカルAPI。",
-    availableEn: ["GET /health", "GET /v1/models and /v1/models/{id}", "GET /v1/models/{id}/status", "POST /v1/completions", "POST /v1/chat/completions with SSE streaming", "POST /v1/embeddings (explicit --embeddings pooled)", "In-memory stateful sessions", "Bearer API key and LAN key requirement", "Validated JSON object/schema output"],
-    availableJa: ["GET /health", "GET /v1/models と /v1/models/{id}", "GET /v1/models/{id}/status", "POST /v1/completions", "POST /v1/chat/completions（SSE）", "POST /v1/embeddings（--embeddings pooled指定時）", "メモリ内Stateful Sessions", "Bearer APIキー、LANキー必須", "JSON object/schemaの生成後検証"],
-    plannedEn: ["Tool calling", "MCP", "REST model load/unload", "Constrained decoding", "Persistent sessions"],
-    plannedJa: ["Tool Calling", "MCP", "RESTモデルload/unload", "制約付きデコード", "永続セッション"],
+    availableEn: ["GET /health", "GET /v1/models and /v1/models/{id}", "GET /v1/models/{id}/status", "POST /v1/completions", "POST /v1/chat/completions with SSE streaming", "Multi-turn assistant and tool-result messages", "Prompt-based tool calls with JSON Schema validation", "POST /v1/embeddings (explicit --embeddings pooled)", "In-memory sessions; optional JSON-file persistence", "REST model load/unload/cancel with progress", "Bearer API key and LAN key requirement", "Validated JSON object/schema output"],
+    availableJa: ["GET /health", "GET /v1/models と /v1/models/{id}", "GET /v1/models/{id}/status", "POST /v1/completions", "POST /v1/chat/completions（SSE）", "複数ターンとTool結果メッセージ", "JSON Schema検証付きPromptベースTool Calling", "POST /v1/embeddings（--embeddings pooled指定時）", "メモリ内セッション、任意のJSONファイル永続化", "RESTモデルload/unload/cancelと進捗", "Bearer APIキー、LANキー必須", "JSON object/schemaの生成後検証"],
+    plannedEn: ["Native/grammar-constrained tool tokens", "Tool-call streaming", "Session TTL eviction", "Constrained decoding"],
+    plannedJa: ["ネイティブ/文法制約Toolトークン", "Tool Callストリーミング", "セッションTTL削除", "制約付きデコード"],
   },
 };
 
@@ -400,12 +402,15 @@ function performancePage(lang) {
       <tr><td>${t(lang, "CPU, cache disabled", "CPU・Cache無効")}</td><td>0 / 1,248 (0%)</td><td>1,441.4 ms</td><td>375.7 tok/s</td></tr>
       <tr><td>${t(lang, "AMD RX 9060 XT Vulkan, 3 turns, 760-token prompt", "AMD RX 9060 XT Vulkan・3ターン・760 tokens")}</td><td>506 / 254 (66%)</td><td>33.5 ms</td><td>316.4 tok/s</td></tr>
       <tr><td>${t(lang, "AMD RX 9060 XT Vulkan, cache disabled", "AMD RX 9060 XT Vulkan・Cache無効")}</td><td>0 / 760 (0%)</td><td>54.7 ms</td><td>498.0 tok/s</td></tr>
+      <tr><td>${t(lang, "Hybrid Vulkan 1/5 layers, cache enabled, paired run", "Hybrid Vulkan 1/5レイヤー・Cache有効・ペア測定")}</td><td>16 / 20 (80%)</td><td>3.4 ms</td><td>3,850.6 tok/s</td></tr>
+      <tr><td>${t(lang, "Hybrid Vulkan 1/5 layers, cache disabled, paired run", "Hybrid Vulkan 1/5レイヤー・Cache無効・ペア測定")}</td><td>0 / 20 (0%)</td><td>8.6 ms</td><td>4,399.9 tok/s</td></tr>
     </tbody>
   </table></div>
-  <div class="notice reveal" style="margin-top:22px"><strong>${t(lang, "Important limits", "重要な制限")}</strong><br>${t(lang, "Model: stories260K.gguf (1.12 MiB weights). Environment: AMD Ryzen 7 5700X, Radeon RX 9060 XT 8GB, 32GB RAM. Mistral-7B Q4_K_M was not present locally, so its baseline was not reproduced. Ollama and LM Studio were not installed, so no direct comparison was performed.", "モデル: stories260K.gguf（1.12 MiB）。環境: AMD Ryzen 7 5700X、Radeon RX 9060 XT 8GB、RAM 32GB。Mistral-7B Q4_K_Mはローカルに存在しないため基準値を再現していません。OllamaとLM Studioは未導入のため直接比較は未実施です。")}</div>
-  <div class="grid cols-3" style="margin-top:22px">
+  <div class="notice reveal" style="margin-top:22px"><strong>${t(lang, "Important limits", "重要な制限")}</strong><br>${t(lang, "Model: stories260K.gguf (1.12 MiB weights). Environment: AMD Ryzen 7 5700X, Radeon RX 9060 XT 8GB, 32GB RAM. The hybrid rows are a single paired run with --gpu-layers 1 (1/5 layers), not a statistical benchmark. Mistral-7B Q4_K_M was not present locally, so its baseline was not reproduced. Ollama and LM Studio were not installed, so no direct comparison was performed.", "モデル: stories260K.gguf（1.12 MiB）。環境: AMD Ryzen 7 5700X、Radeon RX 9060 XT 8GB、RAM 32GB。Hybrid行は --gpu-layers 1（1/5レイヤー）の単一ペア測定であり、統計的ベンチマークではありません。Mistral-7B Q4_K_Mはローカルに存在しないため基準値を再現していません。OllamaとLM Studioは未導入のため直接比較は未実施です。")}</div>
+  <div class="stat-grid" style="margin-top:22px">
     <div class="stat reveal"><div class="value">-65.4%</div><div class="label">${t(lang, "CPU TTFT change", "CPU TTFT変化")}</div><div class="note">${t(lang, "Same prompt, cache on/off", "同一Prompt・Cache ON/OFF")}</div></div>
     <div class="stat reveal"><div class="value">-38.7%</div><div class="label">${t(lang, "Vulkan TTFT change", "Vulkan TTFT変化")}</div><div class="note">${t(lang, "Same prompt, cache on/off", "同一Prompt・Cache ON/OFF")}</div></div>
+    <div class="stat reveal"><div class="value">-60.1%</div><div class="label">${t(lang, "Hybrid TTFT change", "Hybrid TTFT変化")}</div><div class="note">${t(lang, "1/5 layers, single paired run", "1/5レイヤー・単一ペア測定")}</div></div>
     <div class="stat reveal"><div class="value">172–185 ms</div><div class="label">${t(lang, "Cancellation", "キャンセル")}</div><div class="note">${t(lang, "Tiny model, prefill checkpoint", "tiny model・prefill checkpoint")}</div></div>
   </div>
   <p class="small muted" style="margin-top:22px">${t(lang, "Measurement conditions and the full methodology are documented in the repository: docs/BENCHMARK_METHODOLOGY.md and docs/PERFORMANCE_BASELINE.md.", "測定条件と完全な手法はリポジトリの docs/BENCHMARK_METHODOLOGY.md と docs/PERFORMANCE_BASELINE.md に記録しています。")}</p>
@@ -414,7 +419,7 @@ function performancePage(lang) {
 
 function developersPage(lang) {
   return `
-<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "DEVELOPERS", "開発者")}</span><h1>${t(lang, "Build against the local runtime.", "ローカルRuntimeで開発する。")}</h1><p class="lead">${t(lang, "OpenAI-compatible endpoints for chat and completions, explicit model metadata, session APIs, and a dependency-free Python client.", "OpenAI互換のchat/completions、モデル情報、セッションAPI、依存なしのPythonクライアント。")}</p></div></section>
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "DEVELOPERS", "開発者")}</span><h1>${t(lang, "Build against the local runtime.", "ローカルRuntimeで開発する。")}</h1><p class="lead">${t(lang, "Chat, streaming, validated tool calls, persistent sessions, model lifecycle, and Python, TypeScript, and C++ clients.", "chat、streaming、検証付きTool Calling、永続セッション、モデルライフサイクル、Python・TypeScript・C++クライアント。")}</p></div></section>
 <section class="section" style="padding-top:10px"><div class="container">
   <div class="grid cols-2">
     <div class="panel reveal"><h3>${t(lang, "Quick start", "クイックスタート")}</h3>
@@ -435,18 +440,35 @@ curl http://127.0.0.1:8080/v1/chat/completions \\
         <tr><td><code>GET /v1/models/{id}/status</code></td><td>${badge("available", lang)}</td></tr>
         <tr><td><code>POST /v1/chat/completions</code></td><td>${badge("available", lang)}</td></tr>
         <tr><td><code>POST /v1/embeddings</code></td><td>${badge("experimental", lang)}</td></tr>
-        <tr><td><code>/v1/sessions/*</code></td><td>${badge("experimental", lang)}</td></tr>
-        <tr><td><code>POST /v1/models/load</code></td><td>${badge("notimplemented", lang)}</td></tr>
-        <tr><td>${t(lang, "Tool calling / MCP", "Tool Calling / MCP")}</td><td>${badge("planned", lang)}</td></tr>
+        <tr><td><code>/v1/sessions/*</code></td><td>${badge("available", lang)}</td></tr>
+        <tr><td><code>POST /v1/models/load</code> + unload/cancel</td><td>${badge("available", lang)}</td></tr>
+        <tr><td>${t(lang, "Tool calls (caller-executed)", "Tool Calling（呼び出し側が実行）")}</td><td>${badge("experimental", lang)}</td></tr>
+        <tr><td>MCP stdio server</td><td>${badge("available", lang)}</td></tr>
       </tbody></table></div>
     </div>
   </div>
+  <div class="panel reveal" style="margin-top:18px"><h3>${t(lang, "Tool call request", "Tool Callリクエスト")}</h3>
+<pre><code>curl http://127.0.0.1:8080/v1/chat/completions \\
+  -H "Authorization: Bearer secret" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "messages":[{"role":"user","content":"Time in UTC?"}],
+    "tools":[{"type":"function","function":{
+      "name":"clock",
+      "parameters":{"type":"object",
+        "properties":{"zone":{"type":"string"}},
+        "required":["zone"]}
+    }}]
+  }'</code></pre>
+    <p class="small">${t(lang, "The response contains <code>tool_calls</code>. The server does not execute them. Send the real result back as a <code>tool</code> message after your own approval step.", "応答には<code>tool_calls</code>が含まれます。サーバーは実行しません。独自の承認後に実際の結果を<code>tool</code>メッセージとして返してください。")}</p>
+  </div>
   <div class="grid cols-3" style="margin-top:18px">
     <div class="card reveal"><h3>${t(lang, "Structured output", "Structured Output")}</h3><p>${t(lang, "JSON object and a supported JSON Schema subset are validated after generation. This is not grammar-constrained decoding; invalid output returns 422.", "JSON objectと対応サブセットのJSON Schemaを生成後に検証します。文法制約デコードではなく、不正出力は422を返します。")}</p><span class="tag">${badge("experimental", lang)}</span></div>
-    <div class="card reveal"><h3>${t(lang, "Stateful sessions", "Stateful Sessions")}</h3><p>${t(lang, "Create a session, add messages, and continue generation with shared Context planning. Sessions are in-memory and lost on restart.", "セッションを作成し、メッセージを追加し、共有Context計画で継続生成します。メモリ内のみで再起動時に失われます。")}</p><span class="tag">${badge("experimental", lang)}</span></div>
-    <div class="card reveal"><h3>${t(lang, "Python SDK", "Python SDK")}</h3><p>${t(lang, "Dependency-free client for chat, streaming, embeddings, sessions, and model status. TypeScript/C++ clients are planned.", "chat、streaming、embeddings、セッション、モデル状態に対応した依存なしクライアント。TypeScript/C++は予定。")}</p><span class="tag">${badge("available", lang)}</span></div>
+    <div class="card reveal"><h3>${t(lang, "Tool calling", "Tool Calling")}</h3><p>${t(lang, "The model returns JSON tool calls; arguments are schema-validated. The server never executes a tool. SDK loops require explicit approval, enforce timeouts, and bound rounds.", "モデルはJSON Tool Callを返し、引数をSchema検証します。サーバーはToolを自動実行しません。SDKループは明示承認・Timeout・回数制限を必須にします。")}</p><span class="tag">${badge("experimental", lang)}</span></div>
+    <div class="card reveal"><h3>${t(lang, "Stateful sessions", "Stateful Sessions")}</h3><p>${t(lang, "Create a session, add messages, and continue with shared Context planning. In-memory by default; optional JSON-file persistence survives restart with backup and corruption recovery.", "セッションを作成し、メッセージを追加し、共有Context計画で継続します。既定はメモリ内。任意のJSONファイル永続化はバックアップと破損復旧付きで再起動後も保持します。")}</p><span class="tag">${badge("available", lang)}</span></div>
+    <div class="card reveal"><h3>${t(lang, "Three SDKs", "3つのSDK")}</h3><p>${t(lang, "Dependency-free Python, TypeScript/JavaScript with local package generation, and a Windows C++ client with streaming and async calls.", "依存なしPython、ローカルパッケージ生成対応のTypeScript/JavaScript、streaming/async対応のWindows C++クライアント。")}</p><span class="tag">${badge("available", lang)}</span></div>
   </div>
-  <p class="small muted" style="margin-top:22px">${t(lang, "Interactive API reference, MCP, tool calling, and SDK docs are planned. The repository documents are authoritative until then.", "インタラクティブAPIリファレンス、MCP、Tool Calling、SDKドキュメントは予定です。それまではリポジトリ内ドキュメントが正となります。")}</p>
+  <p class="small muted" style="margin-top:22px">${t(lang, "Tool-call streaming, native tool tokens, and an interactive API reference are not implemented. The repository docs remain authoritative.", "Tool Callストリーミング、ネイティブToolトークン、インタラクティブAPIリファレンスは未実装です。リポジトリ内ドキュメントが正となります。")}</p>
 </div></section>`;
 }
 
@@ -459,17 +481,29 @@ function docsPage(lang) {
       "<p>Requirements: Windows with a C++20 toolchain (MinGW-w64 or MSVC), CMake 3.24+, and a GGUF model you are licensed to use. Linux CPU builds are supported by the source tree.</p><pre><code>cmake -S . -B build -DCMAKE_BUILD_TYPE=Release\ncmake --build build -j\nnexus --version\nnexus tui --model model.gguf</code></pre><p>No model is downloaded automatically. The installer adds the per-user install directory to PATH and removes only its own entry on uninstall.</p>",
       "<p>要件: C++20ツールチェーン（MinGW-w64またはMSVC）を備えたWindows、CMake 3.24以上、利用ライセンスを持つGGUFモデル。Linux CPUビルドもソースツリーでサポートします。</p><pre><code>cmake -S . -B build -DCMAKE_BUILD_TYPE=Release\ncmake --build build -j\nnexus --version\nnexus tui --model model.gguf</code></pre><p>モデルの自動ダウンロードは行いません。インストーラーはユーザーPATHに追加し、アンインストール時は自身の項目だけを削除します。</p>")],
     ["hub", t(lang, "NEXUS Hub", "NEXUS Hub"), t(lang,
-      "<p>The native Windows Hub provides Chat, Models (installed and catalog views), Hardware, Benchmarks, Settings, History, and API Server pages. Chat uses the same Context Manager as the TUI. The catalog is reference-only; downloads require the source GGUF and an explicit import.</p>",
-      "<p>ネイティブWindows HubはChat、Models（インストール済み/カタログ）、Hardware、Benchmarks、Settings、History、API Serverを提供します。ChatはTUIと同じContext Managerを使用します。カタログは参照用で、ダウンロードには配布元GGUFの取得と明示的なインポートが必要です。</p>")],
+      "<p>The native Windows Hub provides Dashboard, Chat, Models (installed and catalog views), Hardware, Performance, Settings, History, Developer API, Logs, and About pages. Chat uses the same Context Manager as the TUI. The catalog is reference-only; downloads require the source GGUF and an explicit import.</p>",
+      "<p>ネイティブWindows HubはDashboard、Chat、Models（インストール済み/カタログ）、Hardware、Performance、Settings、History、Developer API、Logs、Aboutを提供します。ChatはTUIと同じContext Managerを使用します。カタログは参照用で、ダウンロードには配布元GGUFの取得と明示的なインポートが必要です。</p>")],
     ["cli", t(lang, "NEXUS CLI / TUI", "NEXUS CLI / TUI"), t(lang,
       "<p>Run <code>nexus</code> in an interactive terminal or <code>nexus tui</code>. Supported commands include <code>/help</code>, <code>/model</code>, <code>/session</code>, <code>/lang</code>, <code>/catalog</code>, <code>/stats</code>, <code>/hardware</code>, and <code>/settings</code>. Tab/Shift+Tab navigate candidates; Ctrl+P opens the command palette; Esc closes panels. Use <code>--no-prefix-cache</code> for a controlled comparison.</p>",
       "<p>対話端末で<code>nexus</code>または<code>nexus tui</code>を実行します。<code>/help</code>、<code>/model</code>、<code>/session</code>、<code>/lang</code>、<code>/catalog</code>、<code>/stats</code>、<code>/hardware</code>、<code>/settings</code>に対応します。Tab/Shift+Tabで候補移動、Ctrl+Pでコマンドパレット、Escで閉じます。比較用に<code>--no-prefix-cache</code>があります。</p>")],
     ["runtime", t(lang, "Runtime", "Runtime"), t(lang,
-      "<p>The Runtime exposes <code>Engine</code>, <code>Tokenizer</code>, GGUF inspection, chat templates, benchmark, and system metrics. It supports llama-family GGUF inference with CPU quantization and full-GPU/hybrid Vulkan. Qwen2, Gemma2, and Phi-3 metadata are inspectable, but transformer inference is not implemented for them.</p>",
-      "<p>Runtimeは<code>Engine</code>、<code>Tokenizer</code>、GGUF検査、Chat Template、Benchmark、システムメトリクスを提供します。llama系GGUFのCPU量子化推論とFull GPU/Hybrid Vulkanに対応します。Qwen2、Gemma2、Phi-3はメタデータ検査のみで、Transformer推論は未実装です。</p>")],
+      "<p>The Runtime exposes <code>Engine</code>, <code>Tokenizer</code>, GGUF inspection, chat templates, benchmark, and system metrics. It supports llama-family GGUF inference with CPU quantization and full-GPU/hybrid Vulkan. CPU, full-GPU, and hybrid placements reuse identical prompt prefixes through the real KV rewind path. Qwen2, Gemma2, and Phi-3 metadata are inspectable, but transformer inference is not implemented for them.</p>",
+      "<p>Runtimeは<code>Engine</code>、<code>Tokenizer</code>、GGUF検査、Chat Template、Benchmark、システムメトリクスを提供します。llama系GGUFのCPU量子化推論とFull GPU/Hybrid Vulkanに対応します。CPU、Full GPU、Hybridの各配置で実KV rewindによる同一Prompt Prefix再利用を行います。Qwen2、Gemma2、Phi-3はメタデータ検査のみで、Transformer推論は未実装です。</p>")],
     ["api", t(lang, "API", "API"), t(lang,
-      "<p>Start <code>nexus-server --model model.gguf --api-key secret</code>. Health and model list are documented in <code>docs/API_SERVER.md</code>. The server defaults to loopback. LAN mode requires an API key; internet exposure must use a TLS-terminating reverse proxy. Stateful sessions are in-memory. Embeddings require <code>--embeddings pooled</code> and are experimental.</p>",
-      "<p><code>nexus-server --model model.gguf --api-key secret</code>で起動します。Healthとモデル一覧は<code>docs/API_SERVER.md</code>に記載しています。既定はループバックです。LANではAPIキーが必須で、インターネット公開にはTLS終端リバースプロキシが必要です。Stateful Sessionsはメモリ内、Embeddingsは<code>--embeddings pooled</code>指定時の実験的機能です。</p>")],
+      "<p>Start <code>nexus-server --model model.gguf --api-key secret</code>. Health and model list are documented in <code>docs/API_SERVER.md</code>. The server defaults to loopback. LAN mode requires an API key; internet exposure must use a TLS-terminating reverse proxy. Sessions are in-memory by default and can persist to a user-selected directory with <code>--session-dir</code>. Embeddings require <code>--embeddings pooled</code> and are experimental.</p>",
+      "<p><code>nexus-server --model model.gguf --api-key secret</code>で起動します。Healthとモデル一覧は<code>docs/API_SERVER.md</code>に記載しています。既定はループバックです。LANではAPIキーが必須で、インターネット公開にはTLS終端リバースプロキシが必要です。セッションは既定でメモリ内、<code>--session-dir</code>でユーザー選択のディレクトリへ永続化できます。Embeddingsは<code>--embeddings pooled</code>指定時の実験的機能です。</p>")],
+    ["tools", t(lang, "Tool Calling", "Tool Calling"), t(lang,
+      "<p><code>tools</code>, <code>tool_choice</code>, <code>parallel_tool_calls</code>, and <code>max_tool_calls</code> request a prompt-based JSON tool call. Arguments are validated against the supported JSON Schema subset. The server returns <code>tool_calls</code> and <code>auto_executed:false</code>; it never runs a model-requested tool. Send the real result back as a <code>tool</code> message after explicit approval. Tool-call streaming and native tool tokens are not implemented.</p>",
+      "<p><code>tools</code>、<code>tool_choice</code>、<code>parallel_tool_calls</code>、<code>max_tool_calls</code>でPromptベースのJSON Tool Callを要求します。引数は対応JSON Schemaサブセットで検証されます。サーバーは<code>tool_calls</code>と<code>auto_executed:false</code>を返し、モデル要求のToolを実行しません。明示承認後に実際の結果を<code>tool</code>メッセージとして返してください。Tool CallストリーミングとネイティブToolトークンは未実装です。</p>")],
+    ["sdk", t(lang, "SDKs", "SDK"), t(lang,
+      "<p>Python (<code>sdk/python</code>) is dependency-free. TypeScript/JavaScript (<code>sdk/typescript</code>) provides ESM, typed declarations, streaming, retries for safe methods, and local <code>npm pack</code>. The Windows C++ SDK (<code>sdk/cpp</code>, target <code>NEXUS::CppSdk</code>) uses WinHTTP with streaming and async calls. All three expose caller-executed tool calls; Python and TypeScript include approval-gated, timeout-bound tool loops.</p>",
+      "<p>Python（<code>sdk/python</code>）は依存なしです。TypeScript/JavaScript（<code>sdk/typescript</code>）はESM、型定義、streaming、安全なメソッドのretry、ローカル<code>npm pack</code>に対応します。Windows C++ SDK（<code>sdk/cpp</code>、ターゲット<code>NEXUS::CppSdk</code>）はWinHTTPでstreamingとasync呼び出しを提供します。3つとも呼び出し側実行のTool Callに対応し、PythonとTypeScriptは承認必須・Timeout付きのToolループを提供します。</p>")],
+    ["mcp", t(lang, "MCP", "MCP"), t(lang,
+      "<p><code>mcp/nexus_mcp.py</code> implements a dependency-free stdio MCP server. It negotiates supported protocol versions, exposes allowlisted tools and read-only resources, and returns method-not-found for unimplemented features. Default tools read health/models/status; <code>nexus_chat</code> requires an explicit allowlist entry. Prompts, sampling, subscriptions, and MCP client orchestration are not implemented.</p>",
+      "<p><code>mcp/nexus_mcp.py</code>は依存なしのstdio MCPサーバーです。対応Protocol Versionを交渉し、許可制Toolと読み取り専用Resourceを公開し、未実装機能にはmethod-not-foundを返します。既定Toolはhealth/models/statusの読み取りで、<code>nexus_chat</code>は明示的な許可リスト登録が必要です。Prompts、sampling、subscriptions、MCPクライアント連携は未実装です。</p>")],
+    ["model-lifecycle", t(lang, "Model lifecycle", "モデルライフサイクル"), t(lang,
+      "<p>The CLI server owns its model. <code>POST /v1/models/load</code> starts a background load while the old model continues serving; status reports coarse, real phase progress. Cancellation is cooperative at phase boundaries. A failed load leaves the old model available. Unload drops the server owner reference, and in-flight generation keeps a safe snapshot. Non-owning test servers return explicit 501.</p>",
+      "<p>CLIサーバーはモデルを所有します。<code>POST /v1/models/load</code>は旧モデルを提供しながらバックグラウンドでロードし、statusは実際の粗いフェーズ進捗を返します。キャンセルはフェーズ境界での協調方式です。ロード失敗時は旧モデルが利用可能なままです。Unloadはサーバーの所有参照を外し、実行中の生成は安全なスナップショットを保持します。非所有のテストサーバーは明示的に501を返します。</p>")],
     ["models", t(lang, "Models", "モデル"), t(lang,
       "<p>Models are local GGUF files. The verified catalog contains seven references (Mistral, Llama 3.2, Qwen2.5, Qwen2.5-Coder, Gemma 2, Phi-3.5, DeepSeek-R1-Distill-Qwen). Catalog entries state license and runtime status. Metadata-only architectures are not shown as runnable. No automatic download.</p>",
       "<p>モデルはローカルGGUFファイルです。検証済みカタログには7件（Mistral、Llama 3.2、Qwen2.5、Qwen2.5-Coder、Gemma 2、Phi-3.5、DeepSeek-R1-Distill-Qwen）を収録しています。ライセンスとRuntime対応状況を明記し、メタデータのみのアーキテクチャを推論可能として表示しません。自動ダウンロードは行いません。</p>")],
@@ -503,13 +537,17 @@ function docsPage(lang) {
 function roadmapPage(lang) {
   const rows = [
     ["CPU prefix cache", "available"], ["Full-GPU prefix cache", "available"],
+    ["Hybrid Vulkan prefix cache", "available"],
     ["Context planning/compression", "available"], ["Hub catalog view", "available"],
     ["Pooled embeddings API", "experimental"], ["Validated structured output", "experimental"],
-    ["In-memory stateful sessions", "experimental"], ["Python SDK", "available"],
-    ["Tool calling", "planned"], ["MCP", "planned"], ["REST model load/unload", "planned"],
+    ["Stateful sessions", "available"], ["Persistent JSON sessions", "available"],
+    ["Prompt-based tool calling", "experimental"], ["Python SDK", "available"],
+    ["TypeScript / JavaScript SDK", "available"], ["C++ SDK (Windows)", "available"],
+    ["MCP stdio server", "available"], ["REST model load/unload", "available"],
     ["Qwen2 / Gemma2 / Phi-3 inference", "planned"], ["KV cache quantization", "planned"],
-    ["Speculative decoding", "planned"], ["Hybrid GPU prefix cache", "planned"],
-    ["TypeScript / C++ SDK", "planned"], ["Persistent sessions", "planned"],
+    ["Speculative decoding", "planned"], ["Native tool tokens", "planned"],
+    ["Tool-call streaming", "planned"], ["Session TTL eviction", "planned"],
+    ["MCP client / agent framework", "planned"],
   ];
   const labels = {
     available: t(lang, "Available", "利用可能"),
@@ -530,13 +568,16 @@ function changelogPage(lang) {
   <h2>${t(lang, "Development (unreleased)", "開発版（未リリース）")} · 2026-12-04</h2>
   <h3>${t(lang, "Added", "追加")}</h3>
   <ul>
-    <li>${t(lang, "CPU and full-GPU Vulkan prefix-cache reuse with cache statistics.", "CPU/Full GPU Vulkan Prefix Cache再利用と統計。")}</li>
+    <li>${t(lang, "CPU, full-GPU, and hybrid Vulkan prefix-cache reuse with cache statistics.", "CPU/Full GPU/Hybrid Vulkan Prefix Cache再利用と統計。")}</li>
     <li>${t(lang, "Shared Context Manager with generation/current-message reserve, target ratio, and extractive compression.", "生成/現在メッセージ予約、目標比率、extractive圧縮を備えた共有Context Manager。")}</li>
-    <li>${t(lang, "Hub catalog view over the shared verified model catalog.", "共有検証済みモデルカタログのHub表示。")}</li>
+    <li>${t(lang, "Hub Dashboard, Logs, About, catalog view, and aligned Performance/Developer API navigation.", "Hub Dashboard、Logs、About、カタログ表示、Performance/Developer APIのナビゲーション。")}</li>
     <li>${t(lang, "Experimental pooled token embeddings (explicit opt-in).", "実験的なpooled token embeddings（明示的opt-in）。")}</li>
     <li>${t(lang, "Validated JSON object/schema output (not constrained decoding).", "JSON object/schemaの生成後検証（制約付きデコードではない）。")}</li>
-    <li>${t(lang, "In-memory stateful sessions and model status API.", "メモリ内Stateful Sessionsとモデル状態API。")}</li>
-    <li>${t(lang, "Dependency-free Python SDK and contract tests.", "依存なしPython SDKと契約テスト。")}</li>
+    <li>${t(lang, "Stateful sessions, optional JSON-file persistence, and backup/corruption recovery.", "Stateful Sessions、任意のJSONファイル永続化、バックアップ/破損復旧。")}</li>
+    <li>${t(lang, "Validated prompt-based tool calls with multi-turn tool results and bounded SDK loops.", "複数ターンTool結果と回数制限付きSDKループを備えた検証済みPromptベースTool Calling。")}</li>
+    <li>${t(lang, "REST model load/unload/cancel and cooperative phase progress.", "RESTモデルload/unload/cancelと協調フェーズ進捗。")}</li>
+    <li>${t(lang, "Python, TypeScript/JavaScript, and Windows C++ SDKs.", "Python、TypeScript/JavaScript、Windows C++ SDK。")}</li>
+    <li>${t(lang, "MCP stdio server with allowlisted tools and resources.", "許可制Tool/Resource付きMCP stdioサーバー。")}</li>
   </ul>
   <h3>${t(lang, "Fixed", "修正")}</h3>
   <ul>
@@ -548,7 +589,7 @@ function changelogPage(lang) {
   <h3>${t(lang, "Known limitations", "既知の制限")}</h3>
   <ul>
     <li>${t(lang, "Mistral-7B measurement and competitor comparison are not complete.", "Mistral-7B測定と競合比較は未完了。")}</li>
-    <li>${t(lang, "Tool calling, MCP, KV quantization, speculative decoding, and Qwen2/Gemma2/Phi-3 inference are not implemented.", "Tool Calling、MCP、KV量子化、投機的デコード、Qwen2/Gemma2/Phi-3推論は未実装。")}</li>
+    <li>${t(lang, "KV quantization, speculative decoding, native tool tokens, tool-call streaming, session TTL, MCP client/agent orchestration, and Qwen2/Gemma2/Phi-3 inference are not implemented.", "KV量子化、投機的デコード、ネイティブToolトークン、Tool Callストリーミング、セッションTTL、MCPクライアント/Agent連携、Qwen2/Gemma2/Phi-3推論は未実装。")}</li>
     <li>${t(lang, "Real IME, Narrator, legacy Console, and physical DPI acceptance remain manual.", "実IME、Narrator、legacy Console、物理DPIの受入は手動。")}</li>
   </ul>
 </div></section>`;
@@ -567,7 +608,9 @@ function aboutPage(lang) {
   <div class="panel reveal"><h3>${t(lang, "Project facts", "プロジェクト情報")}</h3>
     <p class="small"><strong>${t(lang, "License", "ライセンス")}:</strong> MIT (see repository LICENSE)</p>
     <p class="small"><strong>${t(lang, "Primary platform", "主要プラットフォーム")}:</strong> Windows; Linux CPU source build</p>
-    <p class="small"><strong>${t(lang, "Runtime", "Runtime")}:</strong> independent C++20, CPU + AMD Vulkan</p>
+    <p class="small"><strong>${t(lang, "Runtime", "Runtime")}:</strong> independent C++20, CPU + AMD Vulkan (full and hybrid)</p>
+    <p class="small"><strong>${t(lang, "SDKs", "SDK")}:</strong> Python, TypeScript/JavaScript, Windows C++</p>
+    <p class="small"><strong>${t(lang, "Developer surface", "開発者向け機能")}:</strong> ${t(lang, "tool calling, persistent sessions, REST model lifecycle, MCP stdio", "Tool Calling、永続セッション、RESTモデルライフサイクル、MCP stdio")}</p>
     <p class="small"><strong>${t(lang, "Public release", "公開版")}:</strong> ${t(lang, "Not yet. Development build only.", "未リリース。開発ビルドのみ。")}</p>
     <p class="small"><strong>${t(lang, "Repository / download URL", "リポジトリ/ダウンロードURL")}:</strong> ${t(lang, "To be announced. No external repository or download is published yet.", "未定。外部リポジトリ・ダウンロードはまだ公開していません。")}</p>
   </div>
@@ -622,9 +665,9 @@ function descriptionFor(page, lang) {
     hub: t(lang, "Native Windows Hub for local chat, models, catalog, hardware, and context.", "ローカルチャット、モデル、カタログ、ハードウェア、ContextのためのネイティブWindows Hub。"),
     runtime: t(lang, "Independent C++ inference runtime with CPU and AMD Vulkan backends.", "CPUとAMD Vulkanを備えた独自C++推論ランタイム。"),
     cli: t(lang, "NEXUS full-screen TUI with completion, palette, context, and catalog.", "補完、パレット、Context、カタログを備えたNEXUSフルスクリーンTUI。"),
-    api: t(lang, "Local OpenAI-compatible API with streaming, sessions, and experimental embeddings.", "ストリーミング、セッション、実験的Embeddingsを備えたローカルOpenAI互換API。"),
-    performance: t(lang, "Measured NEXUS prefix-cache performance on CPU and AMD Vulkan tiny models, with explicit limits.", "CPU/AMD Vulkan tiny modelでのPrefix Cache実測値と明示された制限。"),
-    developers: t(lang, "NEXUS API, Python SDK, sessions, structured output, and development status.", "NEXUS API、Python SDK、セッション、Structured Output、開発状況。"),
+    api: t(lang, "Local API with streaming, tool calling, sessions, model lifecycle, and experimental embeddings.", "ストリーミング、Tool Calling、セッション、モデルライフサイクル、実験的Embeddingsを備えたローカルAPI。"),
+    performance: t(lang, "Measured NEXUS prefix-cache performance on CPU, full-GPU, and hybrid Vulkan tiny models, with explicit limits.", "CPU/Full GPU/Hybrid Vulkan tiny modelでのPrefix Cache実測値と明示された制限。"),
+    developers: t(lang, "NEXUS API, Python/TypeScript/C++ SDKs, tool calling, sessions, and MCP.", "NEXUS API、Python/TypeScript/C++ SDK、Tool Calling、セッション、MCP。"),
     docs: t(lang, "NEXUS development documentation: installation, Hub, CLI, Runtime, API, models, hardware.", "NEXUS開発ドキュメント: インストール、Hub、CLI、Runtime、API、モデル、ハードウェア。"),
     roadmap: t(lang, "NEXUS implementation roadmap with available, experimental, and planned features.", "利用可能・実験的・予定の機能を示すNEXUSロードマップ。"),
     changelog: t(lang, "Unreleased NEXUS development changelog.", "未リリースのNEXUS開発変更履歴。"),

@@ -59,13 +59,16 @@
   <h2>開発版（未リリース） · 2026-12-04</h2>
   <h3>追加</h3>
   <ul>
-    <li>CPU/Full GPU Vulkan Prefix Cache再利用と統計。</li>
+    <li>CPU/Full GPU/Hybrid Vulkan Prefix Cache再利用と統計。</li>
     <li>生成/現在メッセージ予約、目標比率、extractive圧縮を備えた共有Context Manager。</li>
-    <li>共有検証済みモデルカタログのHub表示。</li>
+    <li>Hub Dashboard、Logs、About、カタログ表示、Performance/Developer APIのナビゲーション。</li>
     <li>実験的なpooled token embeddings（明示的opt-in）。</li>
     <li>JSON object/schemaの生成後検証（制約付きデコードではない）。</li>
-    <li>メモリ内Stateful Sessionsとモデル状態API。</li>
-    <li>依存なしPython SDKと契約テスト。</li>
+    <li>Stateful Sessions、任意のJSONファイル永続化、バックアップ/破損復旧。</li>
+    <li>複数ターンTool結果と回数制限付きSDKループを備えた検証済みPromptベースTool Calling。</li>
+    <li>RESTモデルload/unload/cancelと協調フェーズ進捗。</li>
+    <li>Python、TypeScript/JavaScript、Windows C++ SDK。</li>
+    <li>許可制Tool/Resource付きMCP stdioサーバー。</li>
   </ul>
   <h3>修正</h3>
   <ul>
@@ -77,7 +80,7 @@
   <h3>既知の制限</h3>
   <ul>
     <li>Mistral-7B測定と競合比較は未完了。</li>
-    <li>Tool Calling、MCP、KV量子化、投機的デコード、Qwen2/Gemma2/Phi-3推論は未実装。</li>
+    <li>KV量子化、投機的デコード、ネイティブToolトークン、Tool Callストリーミング、セッションTTL、MCPクライアント/Agent連携、Qwen2/Gemma2/Phi-3推論は未実装。</li>
     <li>実IME、Narrator、legacy Console、物理DPIの受入は手動。</li>
   </ul>
 </div></section>

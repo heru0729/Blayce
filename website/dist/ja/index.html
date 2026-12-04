@@ -94,7 +94,7 @@
     <div class="stat-grid reveal">
       <div class="stat"><div class="value">CPU + GPU</div><div class="label">独自バックエンド</div><div class="note">AMD Vulkan実測</div></div>
       <div class="stat"><div class="value">79%</div><div class="label">CPU Prefix Cache Hit</div><div class="note">tiny model・5ターン</div></div>
-      <div class="stat"><div class="value">66%</div><div class="label">Vulkan Prefix Cache Hit</div><div class="note">RX 9060 XT・tiny model</div></div>
+      <div class="stat"><div class="value">66–80%</div><div class="label">Vulkan Prefix Cache Hit</div><div class="note">Full GPU・1/5レイヤーHybrid</div></div>
       <div class="stat"><div class="value">MIT</div><div class="label">ソースライセンス</div><div class="note">オープンなプロジェクト</div></div>
     </div>
   </div>
@@ -103,7 +103,7 @@
   <div class="container">
     <div class="section-head reveal"><span class="eyebrow">NEXUSの特徴</span><h2>中身を理解できるランタイム。</h2><p>実測性能、明示された制限、Hub・CLI・APIで共有される単一のコア。</p></div>
     <div class="grid cols-3">
-      <div class="card reveal"><div class="icon" aria-hidden="true">◎</div><h3>ローカル優先AI</h3><p>モデル、プロンプト、会話は既定でこのPC内に保持されます。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⬡</div><h3>独自ランタイム</h3><p>NEXUSはOllamaやllama.cppを推論エンジンとして組み込みません。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">▤</div><h3>CPU推論</h3><p>量子化GGUFをCPUで推論し、実測値を表示します。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">◈</div><h3>AMD Vulkan</h3><p>Full GPUのPrefix Cache再利用を含む第一級Vulkan対応。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⇄</div><h3>Prefix Cache</h3><p>CPUとFull GPUで同一Prompt Prefixを再利用。推定ではなく実測。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">◫</div><h3>Context管理</h3><p>正確なToken予算、警告、元履歴を保持するextractive圧縮。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⌁</div><h3>ローカルAPI</h3><p>OpenAI互換chat/completionsに加え、モデル情報とセッション。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⚙</div><h3>ハードウェア適応</h3><p>CPU/RAM/VRAMの実測とadvisoryなハードウェアプラン。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⊘</div><h3>オフライン対応</h3><p>通常のローカル利用にテレメトリやクラウド依存はありません。</p></div>
+      <div class="card reveal"><div class="icon" aria-hidden="true">◎</div><h3>ローカル優先AI</h3><p>モデル、プロンプト、会話は既定でこのPC内に保持されます。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⬡</div><h3>独自ランタイム</h3><p>NEXUSはOllamaやllama.cppを推論エンジンとして組み込みません。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">▤</div><h3>CPU推論</h3><p>量子化GGUFをCPUで推論し、実測値を表示します。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">◈</div><h3>AMD Vulkan</h3><p>Full GPUのPrefix Cache再利用を含む第一級Vulkan対応。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⇄</div><h3>Prefix Cache</h3><p>CPU、Full GPU、Hybrid Vulkanで同一Prompt Prefixを再利用。推定ではなく実測。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">◫</div><h3>Context管理</h3><p>正確なToken予算、警告、元履歴を保持するextractive圧縮。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⌁</div><h3>ローカルAPI</h3><p>chat/completions、検証済みTool Calling、永続セッション、モデルライフサイクル。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⇢</div><h3>検証優先Tool Calling</h3><p>Tool引数をSchema検証。サーバーはモデル要求のToolを自動実行しません。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⌘</div><h3>3つのSDK</h3><p>依存なしのPython、TypeScript/JavaScript、Windows C++クライアント。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⚙</div><h3>ハードウェア適応</h3><p>CPU/RAM/VRAMの実測とadvisoryなハードウェアプラン。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⊘</div><h3>オフライン対応</h3><p>通常のローカル利用にテレメトリやクラウド依存はありません。</p></div>
     </div>
   </div>
 </section>
@@ -139,7 +139,7 @@
 </section>
 <section class="section">
   <div class="container grid cols-2" style="align-items:center">
-    <div class="reveal"><span class="eyebrow">実測</span><h2>Prefix Cacheが2ターン目を軽くします。</h2><p>tiny test modelで、CPUのTTFTは1,441.4 msから498.3 msへ短縮し、Prompt Prefixの79%を再利用しました。Full GPU Vulkanでは66%を再利用し、TTFTは54.7 msから33.5 msへ短縮しました。</p><a class="btn" href="/ja/performance/">測定結果を読む →</a></div>
+    <div class="reveal"><span class="eyebrow">実測</span><h2>Prefix Cacheが2ターン目を軽くします。</h2><p>tiny test modelで、CPUのTTFTは1,441.4 msから498.3 msへ短縮し、Prompt Prefixの79%を再利用しました。Full GPU Vulkanでは66%を再利用し、TTFTは54.7 msから33.5 msへ短縮しました。1/5レイヤーのHybrid Vulkanでは80%を再利用し、単一のペア測定でTTFTが8.6 msから3.4 msへ短縮しました。</p><a class="btn" href="/ja/performance/">測定結果を読む →</a></div>
     <div class="notice reveal"><strong>tiny modelでの結果です。</strong>Mistral-7Bの結果ではなく、Ollama/LM Studioとの直接比較でもありません。Mistral-7B測定は未完了で、競合ソフトウェアは今回の監査で未導入です。</div>
   </div>
 </section>

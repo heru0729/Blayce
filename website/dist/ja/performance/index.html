@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>性能 — NEXUS</title>
-  <meta name="description" content="CPU/AMD Vulkan tiny modelでのPrefix Cache実測値と明示された制限。">
+  <meta name="description" content="CPU/Full GPU/Hybrid Vulkan tiny modelでのPrefix Cache実測値と明示された制限。">
   <meta name="theme-color" content="#06070c">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://nexus.example/ja/performance/">
@@ -16,14 +16,14 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="NEXUS">
   <meta property="og:title" content="性能 — NEXUS">
-  <meta property="og:description" content="CPU/AMD Vulkan tiny modelでのPrefix Cache実測値と明示された制限。">
+  <meta property="og:description" content="CPU/Full GPU/Hybrid Vulkan tiny modelでのPrefix Cache実測値と明示された制限。">
   <meta property="og:url" content="https://nexus.example/ja/performance/">
   <meta property="og:image" content="https://nexus.example/assets/og.png">
   <meta property="og:locale" content="ja_JP">
   <meta property="og:locale:alternate" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="性能 — NEXUS">
-  <meta name="twitter:description" content="CPU/AMD Vulkan tiny modelでのPrefix Cache実測値と明示された制限。">
+  <meta name="twitter:description" content="CPU/Full GPU/Hybrid Vulkan tiny modelでのPrefix Cache実測値と明示された制限。">
   <meta name="twitter:image" content="https://nexus.example/assets/og.png">
 
 </head>
@@ -63,12 +63,15 @@
       <tr><td>CPU・Cache無効</td><td>0 / 1,248 (0%)</td><td>1,441.4 ms</td><td>375.7 tok/s</td></tr>
       <tr><td>AMD RX 9060 XT Vulkan・3ターン・760 tokens</td><td>506 / 254 (66%)</td><td>33.5 ms</td><td>316.4 tok/s</td></tr>
       <tr><td>AMD RX 9060 XT Vulkan・Cache無効</td><td>0 / 760 (0%)</td><td>54.7 ms</td><td>498.0 tok/s</td></tr>
+      <tr><td>Hybrid Vulkan 1/5レイヤー・Cache有効・ペア測定</td><td>16 / 20 (80%)</td><td>3.4 ms</td><td>3,850.6 tok/s</td></tr>
+      <tr><td>Hybrid Vulkan 1/5レイヤー・Cache無効・ペア測定</td><td>0 / 20 (0%)</td><td>8.6 ms</td><td>4,399.9 tok/s</td></tr>
     </tbody>
   </table></div>
-  <div class="notice reveal" style="margin-top:22px"><strong>重要な制限</strong><br>モデル: stories260K.gguf（1.12 MiB）。環境: AMD Ryzen 7 5700X、Radeon RX 9060 XT 8GB、RAM 32GB。Mistral-7B Q4_K_Mはローカルに存在しないため基準値を再現していません。OllamaとLM Studioは未導入のため直接比較は未実施です。</div>
-  <div class="grid cols-3" style="margin-top:22px">
+  <div class="notice reveal" style="margin-top:22px"><strong>重要な制限</strong><br>モデル: stories260K.gguf（1.12 MiB）。環境: AMD Ryzen 7 5700X、Radeon RX 9060 XT 8GB、RAM 32GB。Hybrid行は --gpu-layers 1（1/5レイヤー）の単一ペア測定であり、統計的ベンチマークではありません。Mistral-7B Q4_K_Mはローカルに存在しないため基準値を再現していません。OllamaとLM Studioは未導入のため直接比較は未実施です。</div>
+  <div class="stat-grid" style="margin-top:22px">
     <div class="stat reveal"><div class="value">-65.4%</div><div class="label">CPU TTFT変化</div><div class="note">同一Prompt・Cache ON/OFF</div></div>
     <div class="stat reveal"><div class="value">-38.7%</div><div class="label">Vulkan TTFT変化</div><div class="note">同一Prompt・Cache ON/OFF</div></div>
+    <div class="stat reveal"><div class="value">-60.1%</div><div class="label">Hybrid TTFT変化</div><div class="note">1/5レイヤー・単一ペア測定</div></div>
     <div class="stat reveal"><div class="value">172–185 ms</div><div class="label">キャンセル</div><div class="note">tiny model・prefill checkpoint</div></div>
   </div>
   <p class="small muted" style="margin-top:22px">測定条件と完全な手法はリポジトリの docs/BENCHMARK_METHODOLOGY.md と docs/PERFORMANCE_BASELINE.md に記録しています。</p>

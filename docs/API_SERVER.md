@@ -28,69 +28,151 @@ The executable is `build/server/nexus-server.exe`.
   does not appear in shell history or process listings.
 - LAN bind always requires an API key; `--allow-insecure-lan` is deprecated
   and does not bypass authentication.
-- The server loads one model at startup. There is no model hot-swap yet.
+- The CLI server owns its model and supports REST load/unload. A server
+  constructed with an external `Engine&` keeps the old explicit `501` behavior
+  because it does not own the model lifetime.
+
+Model and session options:
+
+```text
+--gpu-layers N          0=auto
+--prefill-batch N       Runtime prefill batch size
+--embeddings off|pooled pooled token embeddings (experimental)
+--session-dir PATH      persist sessions as JSON files (default: memory only)
+--session-max-count N   default 128
+--session-max-messages N default 512
+--session-max-bytes N   per-session file limit (default 8 MiB)
+```
 
 ## Endpoints
 
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/health` | open even when an API key is configured |
-| GET | `/v1/models` | one loaded model |
-| GET | `/v1/models/{id}` | loaded model metadata (context, architecture, backend, KV) |
-| GET | `/v1/models/{id}/status` | loaded state, backend, context, GPU layers, KV |
-| POST | `/v1/models/load`, `/v1/models/unload` | explicit 501 in this single-model build |
-| GET | `/v1/node` | runtime/model/GPU/RAM descriptor plus worker/rate/timeout settings |
-| POST | `/v1/completions` | OpenAI-like text completion |
-| POST | `/v1/chat/completions` | one user message plus optional system message |
-| POST | `/v1/embeddings` | experimental pooled token embeddings; requires explicit opt-in |
-| POST | `/v1/sessions` | create an in-memory session |
-| GET | `/v1/sessions` | list in-memory sessions |
+| GET | `/v1/models` | current model and load state |
+| GET | `/v1/models/{id}` | loaded model metadata |
+| GET | `/v1/models/{id}/status` | loaded/loading/unloaded/error state, progress, backend, KV |
+| POST | `/v1/models/load` | `{"path":"..."}`; starts a background load, returns 202 |
+| POST | `/v1/models/unload` | drops the current model; in-flight requests keep a safe snapshot |
+| POST | `/v1/models/load/cancel` | cooperative cancel request for an active load |
+| GET | `/v1/node` | runtime/GPU/RAM descriptor plus API/session settings |
+| POST | `/v1/completions` | text completion |
+| POST | `/v1/chat/completions` | multi-turn chat, tool calls, structured output |
+| POST | `/v1/embeddings` | experimental pooled token embeddings; explicit opt-in |
+| POST | `/v1/sessions` | create a session |
+| GET | `/v1/sessions` | list sessions |
 | GET | `/v1/sessions/{id}` | session metadata and messages |
 | POST | `/v1/sessions/{id}/messages` | append a user/assistant/system message |
-| POST | `/v1/sessions/{id}/completions` | continue generation with shared context planning |
-| DELETE | `/v1/sessions/{id}` | delete an in-memory session |
+| POST | `/v1/sessions/{id}/completions` | continue generation with shared Context planning |
+| DELETE | `/v1/sessions/{id}` | delete a session and its file |
 
 All endpoints except `/health` require `Authorization: Bearer <key>` when a key
 is configured. `stream=true` on either completion endpoint returns
 `text/event-stream` over the HTTP socket with OpenAI-like chunk objects and a
 final `data: [DONE]` frame. A client disconnect cancels generation. Direct
 `handle_request()` unit calls still return HTTP 501 for `stream=true` because
-they have no streaming sink. Multi-turn assistant messages are not implemented
-for the chat endpoint.
+they have no streaming sink.
 
-Example (non-streaming):
+## Chat and multi-turn messages
 
-```powershell
-$headers = @{ Authorization = 'Bearer change-me' }
-Invoke-RestMethod http://127.0.0.1:8080/v1/completions `
-  -Method Post -Headers $headers -ContentType 'application/json' `
-  -Body '{"prompt":"Once upon a time","max_tokens":16,"temperature":0}'
+`POST /v1/chat/completions` accepts 1-128 messages with roles:
+
+- `system`: string content; multiple system messages are joined.
+- `user`: non-empty string content.
+- `assistant`: string content or null; may include `tool_calls`.
+- `tool`: string content plus `tool_call_id`; optional `name`.
+
+Assistant tool calls use the OpenAI-shaped history form:
+
+```json
+{
+  "role": "assistant",
+  "content": null,
+  "tool_calls": [{
+    "id": "call-1",
+    "type": "function",
+    "function": {"name": "clock", "arguments": "{\"zone\":\"UTC\"}"}
+  }]
+}
 ```
 
-Streaming with curl:
+The server formats these turns through the detected chat template. Tool-call
+history is represented as JSON envelopes in the prompt; it is not native
+model-specific function-token formatting.
 
-```powershell
-curl.exe -N http://127.0.0.1:8080/v1/completions `
-  -H "Authorization: Bearer change-me" `
-  -H "Content-Type: application/json" `
-  -d '{"prompt":"Once upon a time","max_tokens":16,"stream":true}'
+## Tool calling (prompt-based, caller-executed)
+
+`tools`, `tool_choice`, `parallel_tool_calls`, and `max_tool_calls` are
+supported on `/v1/chat/completions`.
+
+```json
+{
+  "messages": [{"role": "user", "content": "What time is it in UTC?"}],
+  "tools": [{
+    "type": "function",
+    "function": {
+      "name": "clock",
+      "description": "Read the local clock",
+      "parameters": {
+        "type": "object",
+        "properties": {"zone": {"type": "string"}},
+        "required": ["zone"]
+      }
+    }
+  }],
+  "tool_choice": "auto",
+  "parallel_tool_calls": true,
+  "max_tool_calls": 4
+}
 ```
 
-## Embeddings
+- Up to 32 tools; names must match `[A-Za-z0-9_-]{1,64}`.
+- Tool parameter schemas use the supported JSON Schema subset below.
+- `tool_choice`: `auto` (default), `none`, `required`, or
+  `{"type":"function","function":{"name":"..."}}`.
+- `max_tool_calls` is 1-8. `parallel_tool_calls=false` sets the limit to one.
+- `tools` and `response_format` cannot be combined in this build.
+- Tool calling with `stream=true` is rejected with 400.
 
-Embeddings are **disabled by default**. Start the server explicitly:
+A successful model request returns:
 
-```powershell
-.\build\server\nexus-server.exe --model model.gguf --embeddings pooled
+```json
+{
+  "choices": [{
+    "message": {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [{
+        "id": "call-12-0",
+        "type": "function",
+        "function": {"name": "clock", "arguments": "{\"zone\":\"UTC\"}"}
+      }]
+    },
+    "finish_reason": "tool_calls"
+  }],
+  "nexus": {
+    "tool_calling": {
+      "protocol": "prompt_json_v1",
+      "validated": true,
+      "auto_executed": false,
+      "call_count": 1
+    }
+  }
+}
 ```
 
-`POST /v1/embeddings` follows the OpenAI response shape (`object`, `data[]`,
-`model`, `usage`) and accepts a string or a string array (1-64 entries). The
-vector is a normalized mean of the model's token-embedding rows. This is a real
-deterministic computation on model weights, but it is **not a dedicated
-embedding model** and may be weaker for semantic search. The response includes
-`nexus.method="mean_token_embedding"` and an explicit note. Without
-`--embeddings pooled`, the endpoint returns 501.
+The server **never executes a tool**. The caller must:
+
+1. Inspect the call.
+2. Approve it according to its own policy.
+3. Execute it with an application-owned executor.
+4. Send the real result back as a `tool` message and continue the chat.
+
+Invalid names, undeclared tools, schema-invalid arguments, too many calls, or a
+missing required call return HTTP 422 with `type="tool_call_error"`. The server
+does not fabricate a tool result. Python and TypeScript SDKs provide bounded,
+approval-gated `run_tool_loop` helpers; the C++ SDK exposes the same protocol
+with manual history helpers.
 
 ## Structured Outputs
 
@@ -109,16 +191,34 @@ validated. Invalid output returns HTTP 422 with
 This is **post-generation validation, not grammar-constrained decoding**.
 Structured output with `stream=true` is rejected in this build.
 
-## Stateful Sessions
+## Embeddings
 
-Sessions are **in-memory only** and are lost when the server exits. Each
-session stores its model id, system prompt, message history, last context use,
-and compression state. Completions use the shared Context Manager with a reserve
-for the current message and `max_tokens`.
+Embeddings are **disabled by default**. Start the server explicitly:
 
 ```powershell
+.\build\server\nexus-server.exe --model model.gguf --embeddings pooled
+```
+
+`POST /v1/embeddings` follows the OpenAI response shape (`object`, `data[]`,
+`model`, `usage`) and accepts a string or a string array (1-64 entries). The
+vector is a normalized mean of the model's token-embedding rows. This is a real
+deterministic computation on model weights, but it is **not a dedicated
+embedding model** and may be weaker for semantic search. The response includes
+`nexus.method="mean_token_embedding"` and an explicit note. Without
+`--embeddings pooled`, the endpoint returns 501.
+
+## Stateful Sessions
+
+The default is in-memory. Set `--session-dir PATH` to persist sessions. Each
+session stores its model id, system prompt, message history, context usage, and
+compression state; completions use the shared Context Manager with reserves for
+the current message and `max_tokens`.
+
+```powershell
+$headers = @{ Authorization = 'Bearer change-me' }
 $session = Invoke-RestMethod http://127.0.0.1:8080/v1/sessions `
-  -Method Post -Headers $headers -ContentType 'application/json' -Body '{}'
+  -Method Post -Headers $headers -ContentType 'application/json' `
+  -Body '{"system_prompt":"Be concise."}'
 Invoke-RestMethod "http://127.0.0.1:8080/v1/sessions/$($session.id)/completions" `
   -Method Post -Headers $headers -ContentType 'application/json' `
   -Body '{"prompt":"Hello","max_tokens":32}'
@@ -128,21 +228,51 @@ Invoke-RestMethod "http://127.0.0.1:8080/v1/sessions/$($session.id)" `
   -Method Delete -Headers $headers
 ```
 
-Same-session requests are serialized; different sessions still share the single
-Engine and its generation serialization. The model must match the server's
-loaded model.
+Persistence details:
 
-## Model lifecycle
+- JSON schema version 1, one file per session.
+- Atomic replace with `MoveFileExW(MOVEFILE_REPLACE_EXISTING |
+  MOVEFILE_WRITE_THROUGH)` on Windows.
+- One `.bak` snapshot per session.
+- A corrupt primary file is moved to `.corrupt-<time>`; a valid backup is
+  restored automatically.
+- Unknown schema versions are ignored explicitly; no silent migration is
+  claimed.
+- `--session-max-count`, `--session-max-messages`, and `--session-max-bytes`
+  reject growth rather than silently evicting sessions.
+- Files stay under the user-selected local directory. The API server does not
+  upload session data.
 
-`GET /v1/models/{id}/status` reports the loaded model's state. `POST
-/v1/models/load` and `/unload` return 501 in this build because the server owns
-one startup model; hot-swap/unload requires a restart. This is explicit, not a
-silent no-op.
+Same-session requests are serialized. A session belongs to the model that
+created it; after a model switch, completion returns `409
+session_model_mismatch` until a new session is created.
+
+## Model Lifecycle
+
+Startup still requires `--model`. The CLI server owns the initial Engine and
+can replace it:
+
+- `POST /v1/models/load` validates a local file path and starts a background
+  load. It returns 202 immediately.
+- While a new model is loading, the old model remains available for requests.
+- `GET /v1/models/{id}/status` reports `state`, `loading`, `progress`,
+  `elapsed_ms`, the last load error, and loaded model metadata.
+- Progress is coarse and real: `queued`, `opening_model`, `loading_tokenizer`,
+  `loading_weights`, `allocating_workspace`, `selecting_backend`, `finalizing`,
+  `ready`, `cancelled`, `failed`.
+- `POST /v1/models/load/cancel` requests cooperative cancellation at load phase
+  boundaries. It cannot interrupt a single large tensor copy.
+- A failed load leaves the old model serving and reports `state="error"`.
+- `POST /v1/models/unload` drops the server's owner reference. In-flight
+  generation keeps a shared snapshot; new generation returns 503 until a model
+  is loaded.
+- Non-owning API server instances return explicit 501 for lifecycle calls.
 
 ## Limits
 
 - 1 MiB request body by default (configurable in `ApiServer::Config`).
 - 64 KiB headers, 8 KiB request line.
+- 128 messages per chat request; 32 tool definitions; 8 tool calls.
 - `Transfer-Encoding` is rejected.
 - Bounded worker pool: 4 workers and 16 queued clients per worker by default
   (`--workers`, `--max-queue`). Excess connections receive HTTP 503.

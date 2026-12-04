@@ -55,12 +55,16 @@ Status: development site, not published.
 ## Content policy
 
 - Implemented features -> Available.
-- Experimental pooled embeddings, validated structured output, and in-memory
-  sessions -> Experimental.
-- Tool calling, MCP, model load/unload, KV quantization, speculative decoding,
+- Experimental pooled embeddings, validated structured output, and
+  prompt-based tool calling -> Experimental.
+- In-memory/persistent sessions, REST model load/unload, Python/TypeScript/C++
+  SDKs, and MCP stdio server -> Available with their stated limits.
+- KV quantization, speculative decoding, native tool tokens, tool-call
+  streaming, session TTL, MCP client/agent orchestration, and
   Qwen2/Gemma2/Phi-3 inference -> Planned or Not implemented.
-- Performance page shows only tiny-model measurements and explicitly states
-  that Mistral-7B and competitor comparisons are not done.
+- Performance page shows tiny-model measurements only and explicitly states
+  that Mistral-7B and competitor comparisons are not done. Hybrid rows are a
+  single paired run, not a statistical benchmark.
 - No domain, GitHub URL, contact email, download, or public release is claimed.
 - `https://nexus.example` is a reserved placeholder base URL.
 

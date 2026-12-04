@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>NEXUS API Server</title>
-  <meta name="description" content="ストリーミング、セッション、実験的Embeddingsを備えたローカルOpenAI互換API。">
+  <meta name="description" content="ストリーミング、Tool Calling、セッション、モデルライフサイクル、実験的Embeddingsを備えたローカルAPI。">
   <meta name="theme-color" content="#06070c">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://nexus.example/ja/products/api-server/">
@@ -16,14 +16,14 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="NEXUS">
   <meta property="og:title" content="NEXUS API Server">
-  <meta property="og:description" content="ストリーミング、セッション、実験的Embeddingsを備えたローカルOpenAI互換API。">
+  <meta property="og:description" content="ストリーミング、Tool Calling、セッション、モデルライフサイクル、実験的Embeddingsを備えたローカルAPI。">
   <meta property="og:url" content="https://nexus.example/ja/products/api-server/">
   <meta property="og:image" content="https://nexus.example/assets/og.png">
   <meta property="og:locale" content="ja_JP">
   <meta property="og:locale:alternate" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="NEXUS API Server">
-  <meta name="twitter:description" content="ストリーミング、セッション、実験的Embeddingsを備えたローカルOpenAI互換API。">
+  <meta name="twitter:description" content="ストリーミング、Tool Calling、セッション、モデルライフサイクル、実験的Embeddingsを備えたローカルAPI。">
   <meta name="twitter:image" content="https://nexus.example/assets/og.png">
 
 </head>
@@ -61,8 +61,8 @@
 </div></section>
 <section class="section" style="padding-top:10px"><div class="container product-grid">
   <div>
-    <div class="panel reveal"><h3>利用可能</h3><ul class="checklist"><li>GET /health</li><li>GET /v1/models と /v1/models/{id}</li><li>GET /v1/models/{id}/status</li><li>POST /v1/completions</li><li>POST /v1/chat/completions（SSE）</li><li>POST /v1/embeddings（--embeddings pooled指定時）</li><li>メモリ内Stateful Sessions</li><li>Bearer APIキー、LANキー必須</li><li>JSON object/schemaの生成後検証</li></ul></div>
-    <div class="panel reveal" style="margin-top:18px"><h3>予定 / 未完成</h3><ul class="checklist"><li class="planned">Tool Calling</li><li class="planned">MCP</li><li class="planned">RESTモデルload/unload</li><li class="planned">制約付きデコード</li><li class="planned">永続セッション</li></ul></div>
+    <div class="panel reveal"><h3>利用可能</h3><ul class="checklist"><li>GET /health</li><li>GET /v1/models と /v1/models/{id}</li><li>GET /v1/models/{id}/status</li><li>POST /v1/completions</li><li>POST /v1/chat/completions（SSE）</li><li>複数ターンとTool結果メッセージ</li><li>JSON Schema検証付きPromptベースTool Calling</li><li>POST /v1/embeddings（--embeddings pooled指定時）</li><li>メモリ内セッション、任意のJSONファイル永続化</li><li>RESTモデルload/unload/cancelと進捗</li><li>Bearer APIキー、LANキー必須</li><li>JSON object/schemaの生成後検証</li></ul></div>
+    <div class="panel reveal" style="margin-top:18px"><h3>予定 / 未完成</h3><ul class="checklist"><li class="planned">ネイティブ/文法制約Toolトークン</li><li class="planned">Tool Callストリーミング</li><li class="planned">セッションTTL削除</li><li class="planned">制約付きデコード</li></ul></div>
   </div>
   <aside class="panel reveal"><h3>状態</h3>
     <p class="small">開発ビルドです。実装済み機能は自動テスト済みですが、ターミナル/DPI/IMEの手動受入は残っています。</p>
