@@ -71,10 +71,12 @@ Phase 3 snapshot (2026-12-04, development HEAD before final Phase 3 commits):
   smoke PASS; RC tags/artifacts untouched.
 - axe-core: 0 WCAG A/AA violations on 9 audited pages; gradient contrast
   incomplete/manual.
-- No instruct GGUF is present; real instruct tool-calling quality remains
-  blocked and no model was downloaded.
-- 30-minute API soak: see the completed run record; do not treat a running test
-  as a pass.
+- Real Mistral-7B-Instruct Q4_K_M is present locally and was measured; no model
+  was downloaded. Real tool-calling quality is **14/17** with three documented
+  failures (unnecessary echo, invented missing location, wrong-type coercion).
+- 30-minute API soak: Phase 4 Mistral runs did **not** pass cleanly
+  (43/1,565 high-rate timeouts; 1/1,531 lower-rate timeout). See
+  `docs/PHASE4_VERIFICATION.md`.
 
 Earlier RC.9/post-RC.9 evidence remains in the referenced reports. Manual items
 below remain.
@@ -99,11 +101,11 @@ REQUIRED, COMPLETED, CANCELLED.
 | MVQ-10 | Interactive TUI acceptance: Windows Terminal / PowerShell / legacy Console, Shift+Enter, Ctrl+C, resize, scrolling, Japanese IME, SSH | P1 | Real terminals and Japanese IME | 20-30 min | Yes | NEEDS MANUAL (WT/ConPTY automated PASS incl. /lang, /catalog, differential redraw; IME/mouse/legacy Console NOT RUN) |
 | MVQ-11 | Shared language/context consistency: set `response_language` in Hub, verify `/lang` in TUI; explicit-message override; context meter near limit | P1 | CLI + Hub on one Windows profile | 10 min | Yes | NEEDS MANUAL (persistence/format automated; cross-client visual NOT RUN) |
 | MVQ-12 | Official website acceptance: all EN/JA pages, mobile nav, language persistence, contrast/keyboard, OG preview, 404 | P1 | Desktop and mobile browser | 20 min | Recommended | NEEDS MANUAL (28-page build/link/HTTP automated; visual/a11y NOT RUN) |
-| MVQ-13 | Tool calling quality: model actually emits valid tool calls, forced/parallel limits, multi-turn tool result, no auto execution | P1 | Real instruct model with tool protocol | 20 min | Yes | BLOCKED (no instruct GGUF locally; no auto-download) |
+| MVQ-13 | Tool calling quality: model actually emits valid tool calls, forced/parallel limits, multi-turn tool result, no auto execution | P1 | Real instruct model with tool protocol | 20 min | Yes | PARTIAL: real Mistral 14/17; no-tool, missing-argument, wrong-type failures |
 | MVQ-14 | Persistent-session acceptance: user-selected directory, restart restore, backup/corruption recovery, capacity limits, delete, no external send, second-server lock | P1 | Windows profile + local API server | 15 min | Yes | NEEDS MANUAL (automated restart/recovery/concurrency/lock PASS) |
 | MVQ-15 | Hub new pages: Dashboard actions, Logs open/copy, About license/data actions, Tools permissions, resize/DPI/keyboard/Japanese | P1 | Windows desktop | 15 min | Yes | NEEDS MANUAL (UI/layout/tool approval tests PASS; visual/a11y NOT RUN) |
-| MVQ-16 | MCP client/agent manual connection: external MCP client, reconnect after failure, timeout/cancel, permission denial | P2 | MCP client + local NEXUS API | 15 min | Recommended | NEEDS MANUAL (automated stdio/client/agent tests PASS) |
-| MVQ-17 | 30-minute API soak and long-running memory/error review | P1 | Windows local API + tiny model | 30 min | Yes | PASS (2 runs: 96,553 and 96,523 requests, 0 failures, 13.7 MB) |
+| MVQ-16 | MCP client/agent manual connection: external MCP client, reconnect after failure, timeout/cancel, permission denial | P2 | MCP client + local NEXUS API | 15 min | Recommended | AUTOMATED PASS (9 external-peer tests + real Mistral echo/deny agent); human third-party server review remains |
+| MVQ-17 | 30-minute API soak and long-running memory/error review | P1 | Windows local API + Mistral/tiny model | 30 min | Yes | **NOT PASSED**: Mistral high-rate 43/1,565 timeouts; lower-rate 1/1,531 timeout; no 5xx/crash. Tiny Phase 3 runs passed |
 | MVQ-06 | Subjective output quality/Japanese generation on TinyLlama/Mistral, CPU and GPU, long prompt | P2 | Validated AMD machine + models | 15 min | Recommended | NEEDS MANUAL (Mistral Japanese/128-token smoke PASS; quality review pending) |
 | MVQ-07 | CI execution on a real runner (GitHub Actions or self-hosted) with artifacts and failed-test propagation | P1 | Remote repository/runner and push approval | 20-30 min | Yes | BLOCKED (hosted); local graph PASS |
 | MVQ-08 | NVIDIA/Intel/ARM64/Linux GPU, real multi-GPU, P2P multi-PC | P3 | Unavailable hardware/network | - | No (1.x scope) | CANCELLED |

@@ -748,3 +748,120 @@ tiny-model results, not Mistral-7B or competitor results.
 - `05a99f5` repeated prefix-cache and API soak harnesses.
 - Documentation and website synchronization follow in the final Phase 3 commit.
 
+
+---
+
+# Phase 4 - Real Model Validation, Reliability, and Release Hardening
+
+Date: 2026-12-05
+
+Phase 4 focused on the real local Mistral-7B-Instruct Q4_K_M, reliability,
+security, and honest limits rather than adding features. No model was
+downloaded; no push, tag, or public release was made.
+
+## Real model discovery
+
+The local archive contains Mistral-7B-Instruct-v0.3 Q4_K_M (llama, 4.37 GB),
+TinyLlama-1.1B-Chat Q4_K_M (llama, 2048 context), Qwen2.5-1.5B-Instruct Q4_K_M
+(qwen2, metadata only; inference not implemented), stories15M/260K, and
+quantized test variants. Qwen2.5 is not usable for inference in this runtime.
+
+Mistral was verified on CPU, Full Vulkan (32/32 layers), and Hybrid Vulkan
+(8/32 layers). The model file SHA256 is
+1270d22c0fbb3d092fb725d4d96c457b7b687a5f5a715abe1e818da303e562b6.
+
+## Real tool calling and Hub E2E
+
+- scripts/verify-real-tool-calling.py: **14/17** real Mistral cases on Full
+  Vulkan, context 4096. Passed selection/arguments/parallel/forced choice/
+  no-tool-choice/injection/follow-up/error/denial/timeout/cancel. Failed:
+  unnecessary hub_echo for a general question, invented missing weather
+  location, and coercing "banana" to 1.
+- HubUiNewSurfaceTest.RealModelToolApprovalEndToEnd: **PASS** in 48.9 s.
+  Approve executed only after the button; deny executed nothing; a two-tool
+  request presented both and one approval executed both.
+- The server never executes tools. Safe read-only tools are executed by the
+  caller after explicit approval; the side-effecting send tool was denied.
+
+## Runtime, memory, and context
+
+- Mistral CPU: 2.76 tok/s, 4.33 GiB working set, concurrent 4/4 200.
+- Mistral Full Vulkan: 18.0-19.7 tok/s, 4.5-4.7 GiB working set, GPU dedicated
+  6.84-6.92 GiB including desktop; 977-token prefill 38.5 s.
+- Mistral Hybrid 8/32, context 8192: 3.46 tok/s short prompts; 1,218-token
+  prefill **436.5 s**; not interactive for long context.
+- Session compression: 416/512,
+ebuild, 9 messages removed, system prompt
+  preserved. Limits return 507; lock returns 503; .bak recovery and corrupt
+  isolation pass.
+- Switching Mistral to TinyLlama and back succeeded on Full Vulkan. A switch to
+  stories15M failed explicitly because its context is 128 vs the server's 2048;
+  the old model stayed serving. Large-to-large zero-downtime switching was not
+  proven.
+
+## MCP external integration
+
+The NEXUS client was tested against an independent external MCP server:
+18/18 combined tests, including reconnect, timeout, malformed response,
+1,000,000-byte response, schemas, and denial. A real Mistral agent auto-selected
+mcp_ext_echo, executed after approval, returned mcp-phase4, and denied
+mcp_ext_send without executing it.
+
+## Security
+
+scripts/verify-phase4-security.py passed 9/9: auth, key file, no key in log,
+path traversal, 413 body limit, undeclared tool rejection, unload 503, LAN bind
+without key refused, and LAN IP auth. A real defect was fixed: streamed early
+errors were not sent, so unload then chat returned an empty reply; it now
+returns JSON 503. Session byte-limit errors now return 507.
+
+## Prefix cache performance
+
+Real Mistral, context 2048, 5 trials, identical prompts, Greedy outputs matched:
+
+| Placement | Cache | TTFT mean �} SD | Reuse | Gen tok/s |
+|---|---|---:|---:|---:|
+| CPU | ON | 1,353.4 �} 4.6 ms | 89.19% | 2.80 |
+| CPU | OFF | 12,219.5 �} 115.7 ms | 0% | 2.81 |
+| Full GPU | ON | 166.4 �} 6.4 ms | 89.74% | 20.68 |
+| Full GPU | OFF | 1,516.4 �} 9.1 ms | 0% | 21.45 |
+| Hybrid 8/32 | ON | 1,131.6 �} 8.4 ms | 90.24% | 3.53 |
+| Hybrid 8/32 | OFF | 11,536.6 �} 78.8 ms | 0% | 3.50 |
+
+## Build/test status
+
+- Windows clean CTest: 278/278.
+- Linux clean CTest: 222/222.
+- Windows ASAN: 221 pass / 20 skip; Linux ASAN: 171 pass / 28 skip.
+- Hub surface 4/4 including real model; Hub UI 9/9; Hub core 6/6.
+- Python 7/7; TypeScript 6/6 + strict tsc; C++ 3/3; MCP 18/18.
+- TUI ConPTY 4/4; TUI UX PASS; CLI PASS.
+- Website 28 pages, links/SEO/HTTP PASS; accessibility rechecked.
+- Development installer `dist/NEXUS-1.1.0-phase4-dev-Setup.exe`, SHA256
+  `6CD96EC13A23D71781112B651BD9687CDFE4A4AAB16DF0F52836733C3CA99522`;
+  install/uninstall/reinstall/PATH and recovery PASS.
+- Installed binaries refreshed after backup
+  `%TEMP%\nexus-phase4-backup-20261205-010341`: CLI `7161...A05A`, Hub
+  `85B7...E8CD`, Server `9FFE...DDDE`; installed server smoke passed including
+  unload → JSON 503.
+- High-rate Mistral soak (0.05 s interval, 4 workers, Full Vulkan) ran 1,801.7 s:
+  **1,565 requests, 43 client 30 s timeouts**, 129 expected tool 422s, 172
+  sessions, p50 31 ms, p95 29,188 ms, working set 4.50 GiB. There was no HTTP
+  5xx and no crash; the serialized Engine could not sustain the generation
+  arrival rate. This is a capacity/backpressure finding, not a pass.
+- A lower-rate 30-minute Mistral run (0.5 s interval) had **1/1,531 client
+  timeout**, p95 19.1 s, no HTTP 5xx, and no crash. This is not a clean soak
+  pass; see `docs/PHASE4_VERIFICATION.md`.
+
+## Remaining blockers / not verified
+
+- Real tool quality 14/17; three failures above are not fixed.
+- Native tool tokens/streaming/automatic execution, multi-agent MCP, session
+  TTL/migration, KV quantization, speculative decoding, and Qwen2/Gemma2/Phi-3
+  inference are not implemented.
+- Large-to-large zero-downtime model switching, competitor benchmarks, real
+  IME/Narrator/DPI/legacy Console, second-machine LAN/TLS, Linux GPU, and OS ACL
+  review remain manual/unavailable.
+
+See docs/PHASE4_VERIFICATION.md, docs/PHASE4_REAL_MODEL_TOOL_CALLING.md,
+docs/SECURITY_PHASE4.md, and docs/WEBSITE_ACCESSIBILITY.md for details.

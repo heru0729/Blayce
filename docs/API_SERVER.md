@@ -175,6 +175,16 @@ does not fabricate a tool result. Python and TypeScript SDKs provide bounded,
 approval-gated `run_tool_loop` helpers; the C++ SDK exposes the same protocol
 with manual history helpers.
 
+The prompt policy is deliberately explicit: call a tool only for an explicit
+request or live/external data; do not use a tool merely to repeat an answer;
+never invent missing required arguments or coerce wrong-typed values; and obey
+a forced `tool_choice` exactly. A compact reminder is appended to the final user
+turn. This is still prompt-based JSON, not native function-call tokens.
+
+Real Mistral-7B-Instruct-v0.3 Q4_K_M measured 14/17 quality cases; the failures
+are documented in `docs/PHASE4_REAL_MODEL_TOOL_CALLING.md`. Do not treat that
+number as general model quality or native tool-calling quality.
+
 ## Structured Outputs
 
 `response_format` accepts:
@@ -239,8 +249,9 @@ Persistence details:
   restored automatically.
 - Unknown schema versions are ignored explicitly; no silent migration is
   claimed.
-- `--session-max-count`, `--session-max-messages`, and `--session-max-bytes`
-  reject growth rather than silently evicting sessions.
+- `--session-max-count`, `--session-max-messages`, and
+  `--session-max-bytes` reject growth with 507 `session_limit_error` rather than
+  silently evicting sessions.
 - The server holds an exclusive `sessions.lock` for the directory lifetime. A
   second server pointed at the same directory returns HTTP 503 rather than
   writing concurrently.
@@ -268,14 +279,20 @@ can replace it:
   boundaries. It cannot interrupt a single large tensor copy.
 - A failed load leaves the old model serving and reports `state="error"`.
 - `POST /v1/models/unload` drops the server's owner reference. In-flight
-  generation keeps a shared snapshot; new generation returns 503 until a model
-  is loaded.
+  generation keeps a shared snapshot; new generation returns 503
+  `model_not_loaded` until a model is loaded. The real socket path now returns
+  that JSON 503 instead of closing the connection without a response.
 - Non-owning API server instances return explicit 501 for lifecycle calls.
 - Loads use the server's startup engine options. With `--context 0`, each model
   uses its own metadata context; an explicit startup context larger than the
   new model's context makes that load fail explicitly.
 - Large-model manual check: `stories15M` loaded over REST on CPU and full
   Vulkan, served a chat, unloaded, and `stories260K` reloaded successfully.
+- Mistral-7B-Instruct Q4_K_M was loaded, served, unloaded, and reloaded on CPU
+  and Full Vulkan; TinyLlama-Chat was loaded and Mistral was restored on Full
+  Vulkan. A switch target whose model context is smaller than the explicit
+  server context fails explicitly, and a large-to-large zero-downtime switch
+  needs enough VRAM for both models. Unload first when that is not available.
 
 ## Limits
 
@@ -290,9 +307,12 @@ can replace it:
 - Socket read/write timeout: 120000 ms by default (`--request-timeout-ms N`).
 - Generation is serialized by the Engine; health/models/node requests can be
   served concurrently. No multi-generation parallelism or built-in TLS.
-- Tool definitions consume context. When the prompt exceeds the model context,
-  generation returns HTTP 422 `context_error` instead of a generic 400. Reduce
-  tool definitions/prompt/max_tokens or raise the model context.
+- Tool definitions consume context. With the final tool policy, a forced clock
+  request used 713 tokens with the tiny stories260K tokenizer and 364 with the
+  Mistral tokenizer. When the prompt exceeds the model context, generation
+  returns HTTP 422 `context_error` instead of a generic 400. Reduce
+  tool definitions/prompt/max_tokens or raise the model context; on the tiny
+  model, context 512 is already insufficient for that tool request.
 
 Security guidance, API-key file usage, and TLS reverse-proxy examples are in
 [`docs/API_SERVER_SECURITY.md`](API_SERVER_SECURITY.md).

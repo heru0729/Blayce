@@ -1,6 +1,6 @@
 # Developer Platform Design
 
-Date: 2026-12-04
+Date: 2026-12-05
 Scope: implemented status plus design for not-yet-built features. No feature is
 claimed complete merely because it appears here.
 
@@ -8,17 +8,22 @@ claimed complete merely because it appears here.
 
 - Prompt-based tool calling with strict JSON Schema validation, multi-turn tool
   result messages, bounded call counts, and no automatic execution.
+- Real Mistral-7B-Instruct Q4_K_M tool-quality measurement (14/17) and a
+  real-model Hub approve/deny/parallel E2E test.
 - `POST /v1/embeddings` with explicit `--embeddings pooled` opt-in. It is a
   real mean-token-embedding computation, but not a dedicated embedding model.
 - `response_format` JSON object/JSON Schema validation (post-generation; not
   constrained decoding).
 - Stateful sessions with shared Context Manager planning. In-memory by default;
   optional JSON-file persistence with atomic writes, backup, corruption
-  recovery, capacity limits, and schema versioning.
+  recovery, capacity limits, schema versioning, and 507 limit errors.
 - REST model load/unload/status/cancel with cooperative load progress. The CLI
   server owns the initial Engine; non-owning test servers return explicit 501.
 - Dependency-free Python, TypeScript/JavaScript, and Windows C++ SDKs.
 - MCP stdio server with allowlisted read-only tools and resources.
+- MCP stdio client and approval-gated single-loop agent; 9 independent
+  external-peer tests cover reconnect, timeout, malformed response, large
+  response, schemas, and denial.
 - Website status mirrors these capabilities; unimplemented items are Planned.
 
 ## Current API
@@ -44,8 +49,8 @@ Implemented and tested:
 - MCP stdio server (tools/resources)
 
 Not implemented: native/grammar-constrained tool tokens, automatic tool
-execution, MCP client/agent orchestration, constrained decoding, multi-agent
-frameworks, Linux C++ SDK transport.
+execution, constrained decoding, multi-agent frameworks, Linux C++ SDK
+transport.
 
 ## 1. Embeddings
 
@@ -71,8 +76,8 @@ Do not register an embedding model as chat-capable.
 | Runtime change | No Runtime execution hook. The server injects a JSON tool protocol into the system prompt and validates the model envelope. |
 | API | `tools`, `tool_choice`, `parallel_tool_calls`, `max_tool_calls`; response `tool_calls`; tool results via `role:"tool"` |
 | Security | Tool execution belongs to the client. Server never executes; SDK loops require explicit approval. |
-| Tests | Definition/schema rejection, valid/invalid calls, count limits, forced choice, malformed envelopes, multi-turn history, API validation |
-| Limits | 32 tools, 8 calls, streaming rejected, no native/constrained tool tokens |
+| Tests | Definition/schema rejection, valid/invalid calls, count limits, forced choice, malformed envelopes, multi-turn history, API validation; real Mistral 14/17 |
+| Limits | 32 tools, 8 calls, streaming rejected, no native/constrained tool tokens; 713 tiny / 364 Mistral prompt tokens with the final policy |
 | Dependencies | Chat templates; JSON schema subset; client executor |
 
 Never execute shell/file tools automatically from model output. The protocol is
@@ -128,9 +133,8 @@ Do not call retry-based output "constrained decoding".
 | Difficulty | High for a full multi-agent client |
 | Runtime change | None; MCP is an API/client layer |
 | API | `mcp/nexus_mcp.py` server; `mcp/nexus_mcp_client.py` client/agent |
-| Tests | 9 total: server handshake/tools/resources/errors/stdio; client handshake/tools/resources; agent loop and approval denial |
-| Security | Tool allowlist, no shell/filesystem tools, explicit `nexus_chat` opt-in, local API only |
-| Tests | Protocol initialization, tools, permission denial, resources, unknown methods, stdio round trip |
+| Tests | 18 total: server handshake/tools/resources/errors/stdio; client handshake/tools/resources; agent approval/denial; 9 external-peer tests (reconnect, timeout, large/malformed, schemas) |
+| Security | Tool allowlist, no shell/filesystem tools, explicit `nexus_chat` opt-in, local API only; every external tool requires approval |
 | Limits | Prompts, sampling, subscriptions, logging control, and server-initiated requests are not implemented |
 | Priority | P2 (server implemented) |
 
@@ -142,7 +146,7 @@ Do not call retry-based output "constrained decoding".
 | Difficulty | High |
 | Scope | One model loop with MCP tools, approval, timeout, bounded rounds; multi-agent later |
 | State | NEXUS tool history, MCP tool results, approval state, timeout and round errors |
-| Tests | Approved MCP tool execution, denial without approval, real stdio subprocess |
+| Tests | Approved MCP tool execution, denial without approval, real stdio subprocess, external peer, reconnect, timeout, large/malformed response |
 | Dependencies | Tool Calling, SDK tool loop, MCP client |
 | Priority | P1 (single-loop implemented) |
 

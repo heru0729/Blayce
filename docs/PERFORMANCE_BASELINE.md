@@ -1,12 +1,17 @@
 # Performance Baseline
 
-Date: 2026-12-04
-Machine: Windows development PC, 31.93 GiB RAM, Ryzen-class CPU,
-Vulkan-capable AMD GPU.
+Date: 2026-12-05
+Machine: Windows development PC, 31.93 GiB RAM, AMD Ryzen 7 5700X,
+AMD Radeon RX 9060 XT 8 GB (Vulkan).
 Available models: `stories260K.gguf` (1.12 MiB weights),
-`stories15M.gguf` (98 MB file).
-**Mistral-7B-Instruct-v0.3 Q4_K_M is not present on this machine.** The earlier
-24.09 tok/s / 627.6 ms TTFT baseline therefore could not be reproduced.
+`stories15M.gguf` (98 MB file), `Mistral-7B-Instruct-v0.3-Q4_K_M.gguf`
+(4.37 GB, Phase 4), TinyLlama-1.1B-Chat Q4_K_M, and quantized test variants.
+Qwen2.5-1.5B-Instruct is inspectable only; qwen2 inference is not implemented.
+
+Mistral-7B-Instruct Q4_K_M is now present and was measured in Phase 4. The
+earlier 24.09 tok/s / 627.6 ms TTFT baseline from a different run was not
+reproduced; the measured Phase 4 values below are the current evidence. No
+competitor comparison is claimed.
 
 ## Benchmark: tiny model, 16 generated tokens, greedy
 
@@ -68,6 +73,42 @@ mode; `--no-prefix-cache` disables reuse.
 Greedy token IDs matched the no-cache baseline in the hybrid test. These are
 tiny-model results and do not generalize to Mistral scale.
 
+## Mistral-7B-Instruct-v0.3 Q4_K_M (Phase 4)
+
+AMD Radeon RX 9060 XT 8 GB, Ryzen 7 5700X, context 2048 unless noted, greedy.
+The model file is 4,372,812,000 bytes; SHA256 is in
+`docs/PHASE4_VERIFICATION.md`.
+
+### Single-request generation
+
+| Placement | Generation | TTFT (short prompt) | Working set |
+|---|---:|---:|---:|
+| CPU, 8 threads | 2.76 tok/s | 5.4 s | 4.33 GiB |
+| Full Vulkan, 32/32 layers | 18.0-19.7 tok/s | 0.60-0.62 s | 4.5-4.7 GiB |
+| Hybrid Vulkan, 8/32 layers | 3.46 tok/s | 4.79 s | 1.21 -> 4.76 GiB |
+
+Full GPU 977-token prompt at context 4096: prefill 38.5 s, TTFT 38.6 s,
+generation 17.5 tok/s. Hybrid 8/32 at context 8192: 1,218-token prompt prefill
+**436.5 s**, TTFT 436.7 s, generation 2.36 tok/s. The hybrid long-context path
+is not interactive.
+
+### Prefix cache, 5 trials
+
+Identical prompts for cache ON/OFF, `max_new_tokens=4`. All Greedy outputs
+matched.
+
+| Placement | Cache | TTFT mean ± SD | Median | Reuse | Gen tok/s |
+|---|---|---:|---:|---:|---:|
+| CPU | ON | 1,353.4 ± 4.6 ms | 1,350.8 ms | 89.19% | 2.80 |
+| CPU | OFF | 12,219.5 ± 115.7 ms | 12,156.7 ms | 0% | 2.81 |
+| Full GPU | ON | 166.4 ± 6.4 ms | 164.5 ms | 89.74% | 20.68 |
+| Full GPU | OFF | 1,516.4 ± 9.1 ms | 1,512.4 ms | 0% | 21.45 |
+| Hybrid 8/32 | ON | 1,131.6 ± 8.4 ms | 1,129.5 ms | 90.24% | 3.53 |
+| Hybrid 8/32 | OFF | 11,536.6 ± 78.8 ms | 11,513.4 ms | 0% | 3.50 |
+
+These are one-machine, one-model, prompt-reuse measurements. They are not
+competitor results and are not extrapolated to other models.
+
 ## Context compression: reserve-aware policy
 
 Context 512, 5 long turns, extractive compression:
@@ -96,10 +137,12 @@ keyboard/IME timing are not measured.
 
 ## What is not measured
 
-- Mistral-7B/Qwen/Gemma/Phi performance.
-- Ollama and LM Studio comparison (not installed).
-- Sustained generation over minutes.
-- RAM/VRAM under multiple simultaneous clients.
+- Qwen/Gemma/Phi performance.
+- Ollama, LM Studio, and llama.cpp comparison (not installed under equal
+  conditions).
+- Sustained generation over minutes beyond the 30-minute API soak.
+- RAM/VRAM under many simultaneous clients.
 - Quantized KV and speculative decoding (not implemented).
-- Mistral-7B/Qwen/Gemma/Phi performance.
-- Sustained multi-minute generation beyond the 30-minute API soak.
+- A large-to-large zero-downtime model switch on this 8 GB GPU.
+- Interactive hybrid long-context performance; the measured 1,218-token
+  prefill was 436.5 s.

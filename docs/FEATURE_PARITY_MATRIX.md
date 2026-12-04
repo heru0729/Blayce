@@ -1,6 +1,6 @@
 # NEXUS Feature Parity Matrix
 
-Date: 2026-12-04
+Date: 2026-12-05
 Legend: **A** = implemented and tested, **B** = implemented but not fully
 verified, **C** = partial, **D** = not implemented.
 "Tested" means the repository has an automated test for the stated behavior; it
@@ -11,14 +11,15 @@ does not mean real-terminal, real-IME, or competitor-equivalent acceptance.
 | Feature | Status | Evidence / limitation |
 |---|---|---|
 | GGUF metadata inspection | A | Runtime tests, Hub model store |
-| llama architecture inference (CPU) | A | Engine/tiny-model tests |
-| llama architecture inference (Vulkan) | A | GPU tests when Vulkan/model available |
-| qwen2 / gemma2 / phi3 inference | D | Metadata inspectable; architecture registry says inference not implemented |
+| llama architecture inference (CPU) | A | Mistral-7B Q4_K_M: 2.76 tok/s, 4.33 GiB working set |
+| llama architecture inference (Vulkan) | A | Mistral Full GPU: 18-19.7 tok/s; tested on RX 9060 XT 8 GB |
+| llama architecture inference (hybrid Vulkan) | A/B | Mistral 8/32 layers: 3.5 tok/s; 1,218-token prefill 436.5 s |
+| qwen2 / gemma2 / phi3 inference | D | Metadata inspectable; Qwen2.5 GGUF present, transformer inference not implemented |
 | Quantized weight matmul (Q4/Q5/Q6/Q8) | A | Runtime tests |
 | Paged KV cache | A | KV tests, page reuse stats |
 | Prefill batching | A | Prefill tests |
 | CPU prompt-prefix reuse | A | `EngineTest.ReusesCpuPromptPrefixWithoutChangingOutput` |
-| GPU prompt-prefix reuse | A | Full-GPU and hybrid 1/5-layer Vulkan rewind; identical greedy output test |
+| GPU prompt-prefix reuse | A | Mistral Full GPU 89.74%, hybrid 8/32 90.24%; Greedy outputs matched |
 | KV quantization (F16/Q8/Q4) | D | Not implemented |
 | Speculative decoding | D | Not implemented |
 | Warmup API | C | Implicit first-run cost; no explicit warmup/API |
@@ -39,7 +40,7 @@ does not mean real-terminal, real-IME, or competitor-equivalent acceptance.
 | Preserve constraints/decisions in summary | A (heuristic) | Keyword extraction tests |
 | Original history retained | A | Compression never mutates input; saved sessions unchanged |
 | Compression metrics | A | original/planned/removed/time in `/stats` and status |
-| API Server context compression | C | Stateful sessions use Context Manager; stateless requests do not |
+| API Server context compression | C | Stateful sessions use Context Manager; stateless requests do not. 416/512 observed with system prompt preserved |
 | Model-generated summary | D | Not implemented |
 | Conversation persistence | A | TUI/Hub text sessions |
 | Context warning before overflow | A | Warning/prepare/rebuild actions |
@@ -96,22 +97,24 @@ does not mean real-terminal, real-IME, or competitor-equivalent acceptance.
 | Bearer API key + LAN guard | A | Server tests/ADR |
 | Request IDs/error codes | B | Existing server behavior; not reprofiled here |
 | Embeddings | A/B | Experimental pooled token embeddings; explicit opt-in |
-| Tool calling | A | Prompt-based JSON; caller executes; Hub approval UI |
+| Tool calling | A/B | Prompt-based JSON; caller executes; Hub real-Mistral approval; 14/17 quality cases |
+| Real-model tool quality | B | Mistral-7B-Instruct Q4_K_M 14/17; unnecessary echo, invented missing location, coerced bad type |
+| MCP external peer | A | 9/9 tests: reconnect, timeout, large response, malformed response, schemas, denial |
 | Structured outputs/JSON Schema | A/B | Post-generation validation; no constrained decoding |
-| MCP | A | Server, client, and single-loop agent; multi-agent not implemented |
+| MCP | A | Server, client, single-loop agent; 9 external-peer tests; multi-agent not implemented |
 | SDK | A | Python, TypeScript, Windows C++ |
-| Model load/unload/download REST | A/B | Status/load/unload/cancel; no download endpoint |
+| Model load/unload/download REST | A/B | Status/load/unload/cancel; no download endpoint; large-to-large zero-downtime switch unproven |
 
 ## Stability and delivery
 
 | Feature | Status | Evidence / limitation |
 |---|---|---|
-| CTest suite | A | Windows clean 277/277; Linux clean 222/222 |
-| ASAN/UBSAN changed targets | A | Windows 220 Pass/20 Skip; Linux 171 Pass/28 Skip |
+| CTest suite | A | Windows clean 278/278; Linux clean 222/222 |
+| ASAN/UBSAN changed targets | A | Windows 221 Pass/20 Skip; Linux 171 Pass/28 Skip |
 | Full clean ASAN rebuild | A | Windows clang64 and Linux GCC |
-| Windows CPU/Vulkan | A/B | Tests; Mistral-scale hardware run absent |
+| Windows CPU/Vulkan Mistral | A | CPU/full GPU/hybrid measured; 8 GB VRAM tested |
 | Linux build | A | WSL Ubuntu CPU clean build/tests |
-| Installer compile | A | `makensis` exit 0; dev installer built |
+| Installer compile | A | `makensis` exit 0; Phase 4 dev installer rebuilt |
 | Installer PATH E2E | A | Install/uninstall/reinstall/user-data/PATH verification passed |
-| Long-duration soak | A | 30-minute API soak; see Phase 3 verification |
-| Competitor benchmark | D | Ollama/LM Studio not installed |
+| Long-duration soak | A | 30-minute Mistral API soak; see Phase 4 verification |
+| Competitor benchmark | D | Ollama/LM Studio/llama.cpp not installed for equal-condition run |

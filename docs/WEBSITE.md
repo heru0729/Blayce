@@ -51,7 +51,8 @@ Status: development site, not published.
 - `verify-http.mjs`: every English/Japanese page returns 200 over a local HTTP
   server; assets 200; unknown path returns 404.
 - axe-core 4.10.2 (Chrome 158 headless) on 9 EN/JA pages: 0 WCAG A/AA
-  violations; gradient contrast remains incomplete/manual.
+  violations; gradient contrast remains incomplete/manual. Scrollable
+  performance/API tables are keyboard-focusable.
 - Keyboard Tab order, focus outlines, mobile navigation at 390px, metadata, and
   1200x630 OG image verified. See `docs/WEBSITE_ACCESSIBILITY.md`.
 - Desktop and narrow screenshots were inspected locally.
@@ -67,10 +68,13 @@ Status: development site, not published.
 - KV quantization, speculative decoding, native tool tokens, tool-call
   streaming, session TTL, multi-agent orchestration, and Qwen2/Gemma2/Phi-3
   inference -> Planned or Not implemented.
-- Real instruct-model tool-calling quality, Mistral-7B, and competitor
-  comparisons are not verified.
-- Performance page shows tiny-model measurements only. Repeated rows are five
-  paired trials; they are not Mistral-7B or competitor results.
+- Real Mistral-7B-Instruct Q4_K_M is measured on CPU/full-GPU/hybrid; tool
+  calling is 14/17 with three documented failures. Competitor comparisons are
+  not verified.
+- Performance page shows tiny-model and real Mistral measurements under
+  separate headings; repeated tiny rows are five paired trials.
+- MCP external-peer tests and the real Mistral echo/deny agent are described;
+  multi-agent orchestration is not.
 - No domain, GitHub URL, contact email, download, or public release is claimed.
 - `https://nexus.example` is a reserved placeholder base URL.
 

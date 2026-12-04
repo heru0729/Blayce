@@ -1,9 +1,15 @@
 # Website Accessibility and Browser Verification
 
-Date: 2026-12-04
+Date: 2026-12-05
 Pages: 28 static pages (EN/JA + localized 404s)
 Tooling: Chrome 158 headless, axe-core 4.10.2, site served from
 `website/serve.mjs`.
+
+Phase 4 re-ran the audit after adding the real Mistral performance table and
+updating the status/changelog text. The `/developers/` API table exposed a new
+`scrollable-region-focusable` violation; every `.table-wrap` is now focusable
+with `tabindex="0"` and uses the existing visible focus outline. The focused
+table can be scrolled from the keyboard.
 
 ## axe-core results
 
@@ -20,11 +26,12 @@ Audited pages:
 - `/missing-page/` (localized 404)
 
 Result: **0 WCAG 2.0/2.1 A/AA violations** on every page. Pass counts were
-20-23 rules per page. `color-contrast` remains **incomplete** for elements on
+21-24 rules per page. `color-contrast` remains **incomplete** for elements on
 gradient backgrounds (the tool cannot determine the effective background); this
 requires visual/manual confirmation. The code-comment contrast violation found
-on `/developers/` was fixed (`#8fa0b8`), and the decorative TUI preview now has
-`role="img"`.
+on `/developers/` was fixed (`#8fa0b8`), the decorative TUI preview now has
+`role="img"`, and the scrollable performance/API tables now have keyboard
+access.
 
 ## Metadata and assets
 

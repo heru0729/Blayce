@@ -20,20 +20,20 @@ RC.9 tags and artifacts are not modified.
 | Area | Status |
 |---|---|
 | llama-family CPU inference | Available |
-| AMD Vulkan full-GPU / hybrid inference | Available, hardware-verified on RX 9060 XT |
-| CPU / full-GPU / hybrid prefix cache | Available; 5 paired tiny-model trials |
-| Context planning and extractive compression | Available |
+| AMD Vulkan full-GPU / hybrid inference | Available, Mistral-7B/8GB hardware-verified |
+| CPU / full-GPU / hybrid prefix cache | Available; Mistral 5-trial CPU/GPU/hybrid measurements |
+| Context planning and extractive compression | Available; 416/512 observed with system prompt preserved |
 | Hub Chat / Dashboard / Models / Hardware / Performance / Tools / Logs / About | Available; visual/DPI/IME acceptance manual |
-| Hub tool approval and per-tool permissions | Available; default off, per-call approval |
+| Hub tool approval and per-tool permissions | Available; real Mistral approve/deny/parallel E2E passed |
 | API chat/completions/embeddings/sessions/model lifecycle | Available with documented limits |
-| Prompt-based tool calling | Experimental; caller executes |
+| Prompt-based tool calling | Experimental; real Mistral measured 14/17; caller executes |
 | Python / TypeScript / Windows C++ SDKs | Available |
-| MCP stdio server, client, single-loop agent | Available |
+| MCP stdio server, client, single-loop agent | Available; 18 tests including 9 external-peer tests |
 | Linux CPU build | Available; 222/222 CTest in WSL Ubuntu |
 | Linux GPU / C++ SDK Linux transport | Not verified / not implemented |
-| Qwen2 / Gemma2 / Phi-3 transformer inference | Planned |
+| Qwen2 / Gemma2 / Phi-3 transformer inference | Planned; Qwen2.5 GGUF is inspectable only |
 | KV cache quantization / speculative decoding | Planned |
-| Mistral-7B and competitor benchmarks | Not measured |
+| Mistral-7B measured | CPU/full-GPU/hybrid; competitor comparison not run |
 
 ## Build (Windows)
 
@@ -102,6 +102,19 @@ tools are deliberately not registered.
 The protocol is prompt-based JSON (`prompt_json_v1`), not native tool tokens.
 Tool-call streaming and constrained tool decoding are not implemented.
 
+Real Mistral-7B-Instruct-v0.3 Q4_K_M measured **14/17** tool-calling cases on
+Full Vulkan. The pass includes clock/echo/weather/numeric arguments, parallel
+calls, forced choice, `tool_choice=none`, result/error follow-up, prompt
+injection resistance, denial, timeout, and cancellation. The failures are a
+general question that used `hub_echo`, an invented missing weather location, and
+coercing `"banana"` to `1`. See
+[`docs/PHASE4_REAL_MODEL_TOOL_CALLING.md`](docs/PHASE4_REAL_MODEL_TOOL_CALLING.md).
+This is not a general model benchmark or a native tool-calling claim.
+
+The Hub was also driven by the real model end to end: approve executed only
+after the button click, deny executed nothing, and a two-tool request presented
+both calls before one approval executed both.
+
 ## SDKs and MCP
 
 - Python: `sdk/python` (7 tests, Windows/Linux)
@@ -115,24 +128,37 @@ not implemented.
 
 ## Verification snapshot
 
-- Windows clean build: 277/277 CTest.
-- Linux clean CPU build: 222/222 CTest.
-- Windows ASAN/UBSAN: 220 passed, 20 skipped.
-- Linux ASAN/UBSAN: 171 passed, 28 skipped.
-- Hub UI 9/9, surface 3/3; TUI ConPTY 4/4; TUI UX PASS; CLI PASS.
+- Windows clean build: **278/278 CTest**.
+- Linux clean CPU build: **222/222 CTest**.
+- Windows ASAN/UBSAN: **221 passed, 20 skipped**.
+- Linux ASAN/UBSAN: **171 passed, 28 skipped**.
+- Hub UI 9/9, Hub surface 4/4 including a real-Mistral approve/deny/parallel
+  E2E; TUI ConPTY 4/4; TUI UX PASS; CLI PASS.
+- MCP 18/18 (9 external-peer tests); Python 7/7; TypeScript 6/6 + strict tsc;
+  C++ 3/3.
+- Real Mistral tool calling: **14/17** measured; 3 quality failures remain.
+- Security local checks: **9/9 PASS**; LAN/TLS/ACL manual items remain.
 - Website: 28 pages, links/SEO/HTTP PASS; axe-core 0 WCAG A/AA violations.
-- Installer: `NEXUS-1.1.0-phase3-dev-Setup.exe` install/uninstall/reinstall/
-  PATH smoke PASS. It is a development artifact, not a public release.
-- 30-minute API soak: **96,553 requests / 0 failures / p95 125 ms / working set
-  13.7 MB** on the final clean-build server; a prior run also had 0 failures.
+- Installer `dist/NEXUS-1.1.0-phase4-dev-Setup.exe` SHA256
+  `6CD96EC13A23D71781112B651BD9687CDFE4A4AAB16DF0F52836733C3CA99522`;
+  install/uninstall/reinstall/PATH and recovery PASS. It is a development
+  artifact, not a public release.
+- Backups of installed binaries: `%TEMP%\nexus-phase4-backup-20261205-010341`.
+  CLI `7161...A05A`, Hub `85B7...E8CD`, Server `9FFE...DDDE`.
+- 30-minute API soak: **not a clean pass**. High-rate Mistral run: 43/1,565
+  client timeouts; lower-rate run: 1/1,531 timeout, p95 19.1 s. No HTTP 5xx or
+  crash. See `docs/PHASE4_VERIFICATION.md` for both datasets.
 
 ## Limitations
 
-- No instruct GGUF is present locally, so real instruct-model tool-calling
-  quality is not verified. No model was downloaded.
-- Mistral-7B and competitor comparisons are not measured.
-- Tool-definition prompts consume context; a forced clock request used 283
-  tokens with the tiny tokenizer. Context 256 returns 422 `context_error`.
+- No instruct GGUF was downloaded. The locally present Mistral-7B-Instruct
+  Q4_K_M was used only after confirming it exists; it is not redistributed.
+- Real tool quality is 14/17: a general question used `hub_echo`, a missing
+  weather location was invented, and `"banana"` was coerced to `1`. These are
+  not native tool-token or general model-quality claims.
+- Tool-definition prompts consume context: 713 tiny-tokenizer tokens for a
+  forced clock request and 364 Mistral tokens with the final policy. Context
+  512 returns 422 `context_error` on the tiny model.
 - KV quantization, speculative decoding, native tool tokens, tool-call
   streaming, automatic tool execution, session TTL/migration, and multi-agent
   orchestration are not implemented.
@@ -141,16 +167,28 @@ not implemented.
 - TLS is provided by a reverse proxy, not built into the server.
 - Real IME/Narrator/legacy Console/DPI, second-machine LAN/TLS, Linux GPU, and
   full screen-reader acceptance remain manual or unavailable.
+- Hybrid 8/32 layers with context 8192 took 436.5 s to prefill 1,218 tokens;
+  long-context hybrid is not interactive.
+- The high-rate Mistral soak (0.05 s interval, 4 workers) overloaded the
+  serialized generation path: 43/1,565 requests hit the client 30 s timeout
+  (no HTTP 5xx, no crash). The lower-rate 0.5 s run still had 1/1,531 timeout
+  and p95 19.1 s. Soak/stress is **not a clean Phase 4 pass**; this is a
+  capacity/backpressure limit, not a claim of unlimited concurrent generation.
+- A large-to-large zero-downtime model switch was not proven; VRAM can require
+  unloading the old model first.
 
 ## Documentation
 
 - [API Server](docs/API_SERVER.md)
 - [Developer Platform](docs/DEVELOPER_PLATFORM.md)
 - [Implementation Status](docs/IMPLEMENTATION_STATUS.md)
+- [Phase 4 Verification](docs/PHASE4_VERIFICATION.md)
+- [Real-Model Tool Calling](docs/PHASE4_REAL_MODEL_TOOL_CALLING.md)
 - [Phase 3 Verification](docs/PHASE3_VERIFICATION.md)
 - [Manual Verification Queue](docs/MANUAL_VERIFICATION_QUEUE.md)
 - [Website Accessibility](docs/WEBSITE_ACCESSIBILITY.md)
-- [Security Verification](docs/SECURITY_PHASE3.md)
+- [Security Verification (Phase 3)](docs/SECURITY_PHASE3.md)
+- [Security Verification (Phase 4)](docs/SECURITY_PHASE4.md)
 - [Website](website/README.md)
 - [MCP](mcp/README.md)
 
