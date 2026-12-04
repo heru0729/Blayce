@@ -1,6 +1,8 @@
 #include "http_server.hpp"
 
 #include "json.hpp"
+#include "json_schema.hpp"
+#include "tool_calling.hpp"
 
 #include "nexus/runtime/chat_template.h"
 #include "nexus/runtime/error.h"
@@ -102,141 +104,6 @@ HttpResponse json_error(int status, std::string message,
     response.status = status;
     response.body = root.dump();
     return response;
-}
-
-bool supported_schema_type(const std::string& type)
-{
-    return type == "object" || type == "array" || type == "string" ||
-           type == "number" || type == "integer" || type == "boolean" ||
-           type == "null";
-}
-
-bool validate_schema_definition(const JsonValue& schema, std::string& error)
-{
-    if (!schema.is_object()) {
-        error = "schema must be an object";
-        return false;
-    }
-    const JsonValue* type = schema.find("type");
-    if (type == nullptr || !type->is_string()) {
-        error = "schema.type must be a string";
-        return false;
-    }
-    if (!supported_schema_type(type->string)) {
-        error = "unsupported schema type: " + type->string;
-        return false;
-    }
-    for (const char* unsupported :
-         {"oneOf", "anyOf", "allOf", "$ref", "not"}) {
-        if (schema.find(unsupported) != nullptr) {
-            error = std::string("unsupported schema keyword: ") + unsupported;
-            return false;
-        }
-    }
-    if (type->string == "object") {
-        const JsonValue* properties = schema.find("properties");
-        if (properties != nullptr) {
-            if (!properties->is_object()) {
-                error = "schema.properties must be an object";
-                return false;
-            }
-            for (const auto& [name, child] : properties->object) {
-                if (!validate_schema_definition(child, error)) {
-                    error = name + ": " + error;
-                    return false;
-                }
-            }
-        }
-        const JsonValue* required = schema.find("required");
-        if (required != nullptr) {
-            if (!required->is_array()) {
-                error = "schema.required must be an array";
-                return false;
-            }
-            for (const auto& name : required->array) {
-                if (!name.is_string()) {
-                    error = "schema.required entries must be strings";
-                    return false;
-                }
-            }
-        }
-    } else if (type->string == "array") {
-        const JsonValue* items = schema.find("items");
-        if (items != nullptr && !validate_schema_definition(*items, error)) {
-            error = "items: " + error;
-            return false;
-        }
-    }
-    return true;
-}
-
-bool validate_schema_value(const JsonValue& schema, const JsonValue& value,
-                           const std::string& path, std::string& error)
-{
-    if (!schema.is_object()) {
-        error = path + ": schema is not an object";
-        return false;
-    }
-    const JsonValue* type = schema.find("type");
-    if (type == nullptr || !type->is_string()) {
-        error = path + ": schema has no type";
-        return false;
-    }
-    const std::string& kind = type->string;
-    bool matches = false;
-    if (kind == "object") {
-        matches = value.is_object();
-    } else if (kind == "array") {
-        matches = value.is_array();
-    } else if (kind == "string") {
-        matches = value.is_string();
-    } else if (kind == "number") {
-        matches = value.is_number();
-    } else if (kind == "integer") {
-        matches = value.is_number() && std::floor(value.number) == value.number;
-    } else if (kind == "boolean") {
-        matches = value.is_bool();
-    } else if (kind == "null") {
-        matches = value.is_null();
-    }
-    if (!matches) {
-        error = path + ": expected " + kind;
-        return false;
-    }
-    if (kind == "object") {
-        const JsonValue* required = schema.find("required");
-        if (required != nullptr) {
-            for (const auto& name : required->array) {
-                if (value.find(name.string) == nullptr) {
-                    error = path + ": missing required field " + name.string;
-                    return false;
-                }
-            }
-        }
-        const JsonValue* properties = schema.find("properties");
-        if (properties != nullptr) {
-            for (const auto& [name, child] : properties->object) {
-                const JsonValue* member = value.find(name);
-                if (member != nullptr &&
-                    !validate_schema_value(child, *member,
-                                           path + "." + name, error)) {
-                    return false;
-                }
-            }
-        }
-    } else if (kind == "array") {
-        const JsonValue* items = schema.find("items");
-        if (items != nullptr) {
-            for (std::size_t index = 0; index < value.array.size(); ++index) {
-                if (!validate_schema_value(
-                        *items, value.array[index],
-                        path + "[" + std::to_string(index) + "]", error)) {
-                    return false;
-                }
-            }
-        }
-    }
-    return true;
 }
 
 struct StructuredOutput {
@@ -467,7 +334,7 @@ struct ApiServer::Impl {
     bool parse_completion(const HttpRequest& request, bool chat, bool& stream,
                           std::string& prompt,
                           nexus::runtime::GenerationConfig& config,
-                          StructuredOutput& structured,
+                          StructuredOutput& structured, ToolRequest& tools,
                           HttpResponse& error);
     HttpResponse handle_sessions(const HttpRequest& request, bool& handled);
 
@@ -819,7 +686,7 @@ std::string ApiServer::Impl::model_id() const
 bool ApiServer::Impl::parse_completion(
     const HttpRequest& request, bool chat, bool& stream, std::string& prompt,
     nexus::runtime::GenerationConfig& config, StructuredOutput& structured,
-    HttpResponse& error)
+    ToolRequest& tools, HttpResponse& error)
 {
     std::string parse_error;
     const JsonValue body = JsonValue::parse(request.body, parse_error);
@@ -829,6 +696,22 @@ bool ApiServer::Impl::parse_completion(
     }
     if (!body.is_object()) {
         error = json_error(400, "request body must be a JSON object");
+        return false;
+    }
+    std::string tool_error;
+    if (!parse_tool_request(body, tools, tool_error)) {
+        error = json_error(400, tool_error);
+        return false;
+    }
+    if (tools.enabled && !chat) {
+        error = json_error(400, "tools are only supported for chat completions");
+        return false;
+    }
+    const JsonValue* stream_value = body.find("stream");
+    stream = stream_value != nullptr && stream_value->as_bool(false);
+    if (tools.enabled && stream) {
+        error = json_error(
+            400, "tool calling requires stream=false in this build");
         return false;
     }
     if (const JsonValue* response_format = body.find("response_format");
@@ -870,46 +753,182 @@ bool ApiServer::Impl::parse_completion(
             return false;
         }
     }
-    const JsonValue* stream_value = body.find("stream");
-    stream = stream_value != nullptr && stream_value->as_bool(false);
+    if (tools.enabled && structured.mode != StructuredOutput::Mode::none) {
+        error = json_error(
+            400, "tools and response_format cannot be combined in this build");
+        return false;
+    }
 
     if (chat) {
-        const JsonValue* messages = require_object_member(body, "messages", parse_error);
-        if (messages == nullptr || !messages->is_array() || messages->array.empty()) {
+        const JsonValue* messages =
+            require_object_member(body, "messages", parse_error);
+        if (messages == nullptr || !messages->is_array() ||
+            messages->array.empty()) {
             error = json_error(400, "messages must be a non-empty array");
             return false;
         }
+        if (messages->array.size() > 128) {
+            error = json_error(400, "at most 128 messages are supported");
+            return false;
+        }
         std::string system_prompt;
-        std::size_t user_messages = 0;
-        for (const auto& message : messages->array) {
+        std::vector<nexus::runtime::ChatTurn> turns;
+        bool has_user_or_tool = false;
+        for (std::size_t message_index = 0;
+             message_index < messages->array.size(); ++message_index) {
+            const JsonValue& message = messages->array[message_index];
             if (!message.is_object()) {
                 error = json_error(400, "each message must be an object");
                 return false;
             }
             const JsonValue* role = message.find("role");
             const JsonValue* content = message.find("content");
-            if (role == nullptr || content == nullptr ||
-                !role->is_string() || !content->is_string()) {
-                error = json_error(400, "message role/content must be strings");
+            if (role == nullptr || !role->is_string()) {
+                error = json_error(400, "message role must be a string");
                 return false;
             }
             if (role->string == "system") {
-                system_prompt = content->string;
-            } else if (role->string == "user") {
-                ++user_messages;
-                prompt = content->string;
-            } else if (role->string == "assistant") {
-                error = json_error(
-                    400, "multi-turn assistant messages are not implemented for the API");
-                return false;
-            } else {
-                error = json_error(400, "unsupported message role");
-                return false;
+                if (content == nullptr || !content->is_string()) {
+                    error = json_error(400,
+                                       "system message content must be a string");
+                    return false;
+                }
+                if (!system_prompt.empty()) {
+                    system_prompt += "\n\n";
+                }
+                system_prompt += content->string;
+                continue;
             }
-        }
-        if (user_messages != 1) {
-            error = json_error(400, "exactly one user message is supported");
+            if (role->string == "user") {
+                if (content == nullptr || !content->is_string() ||
+                    content->string.empty()) {
+                    error = json_error(
+                        400, "user message content must be a non-empty string");
+                    return false;
+                }
+                turns.push_back({nexus::runtime::ChatRole::user,
+                                 content->string});
+                has_user_or_tool = true;
+                continue;
+            }
+            if (role->string == "assistant") {
+                if (content != nullptr && !content->is_null() &&
+                    !content->is_string()) {
+                    error = json_error(
+                        400, "assistant content must be a string or null");
+                    return false;
+                }
+                std::string text =
+                    content != nullptr && content->is_string()
+                        ? content->string
+                        : std::string{};
+                const JsonValue* tool_calls = message.find("tool_calls");
+                if (tool_calls != nullptr) {
+                    if (!tool_calls->is_array() || tool_calls->array.empty() ||
+                        tool_calls->array.size() > 8) {
+                        error = json_error(
+                            400, "assistant tool_calls must contain 1-8 calls");
+                        return false;
+                    }
+                    JsonValue envelope = JsonValue::make_object();
+                    JsonValue calls = JsonValue::make_array();
+                    for (const auto& call : tool_calls->array) {
+                        if (!call.is_object()) {
+                            error = json_error(
+                                400, "tool_calls entries must be objects");
+                            return false;
+                        }
+                        const JsonValue* name = call.find("name");
+                        const JsonValue* function = call.find("function");
+                        if (name == nullptr && function != nullptr &&
+                            function->is_object()) {
+                            name = function->find("name");
+                        }
+                        if (name == nullptr || !name->is_string() ||
+                            name->string.empty() || name->string.size() > 64) {
+                            error = json_error(
+                                400, "tool call name must be a short string");
+                            return false;
+                        }
+                        JsonValue item = JsonValue::make_object();
+                        item.object["name"] =
+                            JsonValue::make_string(name->string);
+                        if (const JsonValue* id = call.find("id");
+                            id != nullptr && id->is_string()) {
+                            item.object["id"] = JsonValue::make_string(id->string);
+                        }
+                        const JsonValue* arguments = call.find("arguments");
+                        if (arguments == nullptr && function != nullptr &&
+                            function->is_object()) {
+                            arguments = function->find("arguments");
+                        }
+                        if (arguments != nullptr) {
+                            if (arguments->is_object()) {
+                                item.object["arguments"] = *arguments;
+                            } else if (arguments->is_string()) {
+                                item.object["arguments"] =
+                                    JsonValue::make_string(arguments->string);
+                            } else {
+                                error = json_error(
+                                    400,
+                                    "tool call arguments must be an object or "
+                                    "string");
+                                return false;
+                            }
+                        }
+                        calls.array.push_back(std::move(item));
+                    }
+                    envelope.object["tool_calls"] = std::move(calls);
+                    if (!text.empty()) {
+                        text += "\n";
+                    }
+                    text += envelope.dump();
+                }
+                if (text.empty()) {
+                    error = json_error(
+                        400, "assistant message needs content or tool_calls");
+                    return false;
+                }
+                turns.push_back({nexus::runtime::ChatRole::assistant,
+                                 std::move(text)});
+                continue;
+            }
+            if (role->string == "tool") {
+                const JsonValue* call_id = message.find("tool_call_id");
+                if (content == nullptr || !content->is_string() ||
+                    call_id == nullptr || !call_id->is_string() ||
+                    call_id->string.empty()) {
+                    error = json_error(
+                        400,
+                        "tool messages require string content and tool_call_id");
+                    return false;
+                }
+                std::string marker = "Tool result";
+                if (const JsonValue* name = message.find("name");
+                    name != nullptr && name->is_string() &&
+                    !name->string.empty()) {
+                    marker += " from " + name->string;
+                }
+                marker += " (call_id=" + call_id->string + "):\n" +
+                          content->string;
+                turns.push_back({nexus::runtime::ChatRole::user,
+                                 std::move(marker)});
+                has_user_or_tool = true;
+                continue;
+            }
+            error = json_error(400, "unsupported message role: " + role->string);
             return false;
+        }
+        if (!has_user_or_tool) {
+            error = json_error(
+                400, "at least one user or tool message is required");
+            return false;
+        }
+        if (tools.enabled) {
+            if (!system_prompt.empty()) {
+                system_prompt += "\n\n";
+            }
+            system_prompt += build_tool_instructions(tools);
         }
         if (structured.mode != StructuredOutput::Mode::none) {
             system_prompt +=
@@ -920,8 +939,14 @@ bool ApiServer::Impl::parse_completion(
                                  structured.schema_json;
             }
         }
-        prompt = nexus::runtime::format_chat_prompt(
-            engine.info().chat_template, system_prompt, prompt);
+        std::vector<nexus::runtime::ChatTurn> formatted;
+        if (!system_prompt.empty()) {
+            formatted.push_back({nexus::runtime::ChatRole::system,
+                                 system_prompt});
+        }
+        formatted.insert(formatted.end(), turns.begin(), turns.end());
+        prompt = nexus::runtime::format_chat_messages(
+            engine.info().chat_template, formatted, true);
     } else {
         const JsonValue* prompt_value =
             require_object_member(body, "prompt", parse_error);
@@ -1588,9 +1613,10 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
     std::string prompt;
     nexus::runtime::GenerationConfig config;
     StructuredOutput structured;
+    ToolRequest tools;
     HttpResponse parse_error;
     if (!parse_completion(request, chat, stream, prompt, config, structured,
-                          parse_error)) {
+                          tools, parse_error)) {
         return parse_error;
     }
     if (stream) {
@@ -1599,6 +1625,7 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
                  "use handle_stream_request or set stream=false");
     }
 
+    const std::uint64_t counter = ++request_counter;
     nexus::runtime::GenerationResult result;
     try {
         result = engine.generate(prompt, config);
@@ -1637,7 +1664,16 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
         }
     }
 
-    const std::uint64_t counter = ++request_counter;
+    ParsedToolResponse parsed_tools;
+    if (tools.enabled) {
+        parsed_tools = parse_tool_response(
+            result.text, tools,
+            "call-" + std::to_string(counter) + "-");
+        if (!parsed_tools.error.empty()) {
+            return json_error(422, parsed_tools.error, "tool_call_error");
+        }
+    }
+
     JsonValue root = JsonValue::make_object();
     root.object["id"] = JsonValue::make_string(
         request_id(chat ? "chatcmpl-" : "cmpl-", counter));
@@ -1649,16 +1685,26 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
     JsonValue choices = JsonValue::make_array();
     JsonValue choice = JsonValue::make_object();
     choice.object["index"] = JsonValue::make_number(0);
+    const bool has_tool_calls = parsed_tools.is_tool_call;
     if (chat) {
         JsonValue message = JsonValue::make_object();
         message.object["role"] = JsonValue::make_string("assistant");
-        message.object["content"] = JsonValue::make_string(result.text);
+        if (has_tool_calls) {
+            message.object["content"] = JsonValue::make_null();
+            JsonValue tool_calls = JsonValue::make_array();
+            for (const auto& call : parsed_tools.calls) {
+                tool_calls.array.push_back(tool_call_json(call));
+            }
+            message.object["tool_calls"] = std::move(tool_calls);
+        } else {
+            message.object["content"] = JsonValue::make_string(result.text);
+        }
         choice.object["message"] = std::move(message);
     } else {
         choice.object["text"] = JsonValue::make_string(result.text);
     }
-    choice.object["finish_reason"] =
-        JsonValue::make_string(finish_reason(result.finish_reason));
+    choice.object["finish_reason"] = JsonValue::make_string(
+        has_tool_calls ? "tool_calls" : finish_reason(result.finish_reason));
     choices.array.push_back(std::move(choice));
     root.object["choices"] = std::move(choices);
     JsonValue usage = JsonValue::make_object();
@@ -1678,6 +1724,16 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
         JsonValue::make_number(result.stats.prompt_tokens_per_second);
     nexus.object["generation_tokens_per_second"] =
         JsonValue::make_number(result.stats.generation_tokens_per_second);
+    if (tools.enabled) {
+        JsonValue tool_info = JsonValue::make_object();
+        tool_info.object["protocol"] =
+            JsonValue::make_string("prompt_json_v1");
+        tool_info.object["validated"] = JsonValue::make_bool(true);
+        tool_info.object["auto_executed"] = JsonValue::make_bool(false);
+        tool_info.object["call_count"] = JsonValue::make_number(
+            static_cast<double>(parsed_tools.calls.size()));
+        nexus.object["tool_calling"] = std::move(tool_info);
+    }
     root.object["nexus"] = std::move(nexus);
     return json_ok(std::move(root));
 }
@@ -1686,7 +1742,6 @@ bool ApiServer::Impl::handle_streaming(const HttpRequest& request,
                                        const StreamSink& sink,
                                        HttpResponse& early_response)
 {
-    (void)early_response;
     const bool completion = request.path == "/v1/completions";
     const bool chat = request.path == "/v1/chat/completions";
     if ((!completion && !chat) || request.method != "POST") {
@@ -1700,10 +1755,12 @@ bool ApiServer::Impl::handle_streaming(const HttpRequest& request,
     std::string prompt;
     nexus::runtime::GenerationConfig config;
     StructuredOutput structured;
+    ToolRequest tools;
     HttpResponse parse_error;
     if (!parse_completion(request, chat, stream, prompt, config, structured,
-                          parse_error)) {
-        return false;
+                          tools, parse_error)) {
+        early_response = std::move(parse_error);
+        return true;
     }
     if (!stream) {
         return false;

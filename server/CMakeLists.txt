@@ -1,5 +1,7 @@
 add_library(nexus_api STATIC
     src/json.cpp
+    src/json_schema.cpp
+    src/tool_calling.cpp
     src/http_server.cpp
 )
 target_link_libraries(nexus_api

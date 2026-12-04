@@ -2,10 +2,21 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from nexus_client import NexusAPIError, NexusClient
+from nexus_client import (
+    ChatResult,
+    NexusAPIError,
+    NexusClient,
+    ToolApprovalError,
+    ToolCall,
+    ToolLoopLimitError,
+    ToolTimeoutError,
+    assistant_tool_message,
+    tool_result_message,
+)
 
 
 class StubHandler(BaseHTTPRequestHandler):
@@ -57,6 +68,30 @@ class StubHandler(BaseHTTPRequestHandler):
                 self.wfile.write(b"data: [DONE]\n\n")
                 self.wfile.flush()
                 return
+            has_tool_result = any(
+                message.get("role") == "tool"
+                for message in body.get("messages", []))
+            if body.get("tools") and not has_tool_result:
+                self._send(200, json.dumps({
+                    "model": "test.gguf",
+                    "choices": [{
+                        "message": {
+                            "role": "assistant",
+                            "content": None,
+                            "tool_calls": [{
+                                "id": "call-1",
+                                "type": "function",
+                                "function": {
+                                    "name": "clock",
+                                    "arguments": "{\"zone\":\"UTC\"}",
+                                },
+                            }],
+                        },
+                        "finish_reason": "tool_calls",
+                    }],
+                    "usage": {"prompt_tokens": 3, "completion_tokens": 4},
+                }))
+                return
             self._send(200, json.dumps({
                 "model": "test.gguf",
                 "choices": [{
@@ -85,6 +120,29 @@ class StubHandler(BaseHTTPRequestHandler):
             }))
         else:
             self._send(404, json.dumps({"error": {"message": "not found"}}))
+
+
+class AlwaysToolClient(NexusClient):
+    def chat(self, messages, model=None, tools=None, **options):
+        message = {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{
+                "id": "call-loop",
+                "type": "function",
+                "function": {"name": "clock", "arguments": "{}"},
+            }],
+        }
+        return ChatResult(
+            content="",
+            finish_reason="tool_calls",
+            model="stub.gguf",
+            prompt_tokens=1,
+            completion_tokens=1,
+            raw={},
+            message=message,
+            tool_calls=(ToolCall("call-loop", "clock", {}),),
+        )
 
 
 class NexusClientTest(unittest.TestCase):
@@ -129,6 +187,78 @@ class NexusClientTest(unittest.TestCase):
             self.client.session_chat("sess-1", "hi")["session_id"],
             "sess-1")
         self.assertTrue(self.client.delete_session("sess-1")["deleted"])
+
+    def test_tool_calls_and_approved_loop(self):
+        tools = [{
+            "type": "function",
+            "function": {
+                "name": "clock",
+                "description": "Read the clock",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"zone": {"type": "string"}},
+                },
+            },
+        }]
+        result = self.client.chat(
+            [{"role": "user", "content": "time?"}], tools=tools)
+        self.assertEqual(result.finish_reason, "tool_calls")
+        self.assertEqual(result.content, "")
+        self.assertEqual(len(result.tool_calls), 1)
+        call = result.tool_calls[0]
+        self.assertEqual(call.id, "call-1")
+        self.assertEqual(call.name, "clock")
+        self.assertEqual(call.arguments["zone"], "UTC")
+
+        assistant = assistant_tool_message(result)
+        self.assertIsNone(assistant["content"])
+        self.assertEqual(assistant["tool_calls"][0]["id"], "call-1")
+        tool_message = tool_result_message(call, {"clock": "12:00"})
+        self.assertEqual(tool_message["role"], "tool")
+        self.assertEqual(tool_message["tool_call_id"], "call-1")
+        self.assertEqual(json.loads(tool_message["content"])["clock"],
+                         "12:00")
+
+        loop = self.client.run_tool_loop(
+            [{"role": "user", "content": "time?"}],
+            tools,
+            executor=lambda value: {"clock": "12:00"},
+            approve=lambda value: True,
+        )
+        self.assertEqual(loop.chat.content, "hello")
+        self.assertEqual(loop.executions[0].call.name, "clock")
+        self.assertTrue(any(message["role"] == "tool"
+                            for message in loop.messages))
+
+    def test_tool_loop_requires_approval_and_timeout(self):
+        tools = [{"type": "function", "function": {"name": "clock"}}]
+        with self.assertRaises(ToolApprovalError):
+            self.client.run_tool_loop(
+                [{"role": "user", "content": "time?"}],
+                tools,
+                executor=lambda value: "should not run",
+                approve=lambda value: False,
+            )
+        with self.assertRaises(ToolTimeoutError):
+            self.client.run_tool_loop(
+                [{"role": "user", "content": "time?"}],
+                tools,
+                executor=lambda value: time.sleep(0.5),
+                approve=lambda value: True,
+                tool_timeout=0.01,
+            )
+
+    def test_tool_loop_limit(self):
+        tools = [{"type": "function", "function": {"name": "clock"}}]
+        client = AlwaysToolClient(timeout=1)
+        with self.assertRaises(ToolLoopLimitError):
+            client.run_tool_loop(
+                [{"role": "user", "content": "time?"}],
+                tools,
+                executor=lambda value: "never",
+                approve=lambda value: True,
+                max_rounds=2,
+            )
 
     def test_error_preserves_type_and_status(self):
         with self.assertRaises(NexusAPIError) as captured:

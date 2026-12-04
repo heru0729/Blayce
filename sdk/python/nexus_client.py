@@ -3,21 +3,26 @@
 This SDK intentionally exposes only server features that exist in this build:
 
 - chat/completions (streaming and non-streaming)
+- multi-turn tool-call requests and tool result messages (caller executes)
 - embeddings (server must be started with --embeddings pooled)
-- in-memory stateful sessions
+- stateful sessions
 - model information/status
 - health
 
-It is not a tool-calling, MCP, or structured-output constrained-decoding SDK.
+Tool execution is caller-controlled. ``run_tool_loop`` requires an explicit
+approval callback and never executes a model-requested tool by itself.
 """
 
 from __future__ import annotations
 
 import json
+import queue
+import threading
+import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
-from typing import Any, Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any, Callable, Iterable, Iterator, Mapping, Sequence
 
 
 class NexusAPIError(RuntimeError):
@@ -29,6 +34,78 @@ class NexusAPIError(RuntimeError):
         self.body = body
 
 
+class ToolError(RuntimeError):
+    """Base class for approval-gated tool execution failures."""
+
+
+class ToolApprovalError(ToolError):
+    def __init__(self, call: "ToolCall"):
+        super().__init__(f"tool call was not approved: {call.name}")
+        self.call = call
+
+
+class ToolExecutionError(ToolError):
+    def __init__(self, call: "ToolCall", message: str):
+        super().__init__(f"tool execution failed for {call.name}: {message}")
+        self.call = call
+
+
+class ToolTimeoutError(ToolError):
+    def __init__(self, call: "ToolCall", timeout: float):
+        super().__init__(f"tool execution timed out after {timeout:.1f}s: "
+                         f"{call.name}")
+        self.call = call
+        self.timeout = timeout
+
+
+class ToolCancelledError(ToolError):
+    pass
+
+
+class ToolLoopLimitError(ToolError):
+    def __init__(self, rounds: int, last: "ChatResult | None" = None):
+        super().__init__(f"tool loop exceeded {rounds} rounds")
+        self.rounds = rounds
+        self.last = last
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    id: str
+    name: str
+    arguments: Mapping[str, Any]
+    raw_arguments: str = ""
+
+    @classmethod
+    def from_message(cls, value: Mapping[str, Any]) -> "ToolCall":
+        function = value.get("function")
+        if not isinstance(function, Mapping):
+            function = {}
+        name = str(function.get("name", value.get("name", "")))
+        raw_arguments = function.get("arguments", value.get("arguments", "{}"))
+        if isinstance(raw_arguments, str):
+            try:
+                parsed = json.loads(raw_arguments or "{}")
+            except json.JSONDecodeError:
+                parsed = {}
+            raw = raw_arguments
+        elif isinstance(raw_arguments, Mapping):
+            parsed = dict(raw_arguments)
+            raw = json.dumps(parsed, ensure_ascii=False)
+        else:
+            parsed = {}
+            raw = "{}"
+        if not isinstance(parsed, Mapping):
+            parsed = {}
+            raw = "{}"
+        return cls(
+            id=str(value.get("id", "")),
+            name=name,
+            arguments=dict(parsed),
+            raw_arguments=raw,
+        )
+
+
 @dataclass
 class ChatResult:
     content: str
@@ -37,6 +114,84 @@ class ChatResult:
     prompt_tokens: int
     completion_tokens: int
     raw: Mapping[str, Any]
+    message: Mapping[str, Any] = field(default_factory=dict)
+    tool_calls: tuple[ToolCall, ...] = ()
+
+
+@dataclass(frozen=True)
+class ToolExecution:
+    call: ToolCall
+    result: Any
+    duration_ms: float
+    error: str = ""
+
+
+@dataclass
+class ToolLoopResult:
+    chat: ChatResult
+    messages: list[dict[str, Any]]
+    executions: list[ToolExecution] = field(default_factory=list)
+
+
+def assistant_tool_message(result: ChatResult) -> dict[str, Any]:
+    """Build the assistant message required for a tool-result follow-up."""
+    message = {
+        "role": "assistant",
+        "content": result.content if result.content else None,
+        "tool_calls": result.message.get("tool_calls", []),
+    }
+    return message
+
+
+def tool_result_message(call: ToolCall | str, content: Any,
+                        name: str | None = None) -> dict[str, Any]:
+    """Build a safe tool result message without executing anything."""
+    call_id = call.id if isinstance(call, ToolCall) else str(call)
+    if not call_id:
+        raise ValueError("tool_call_id must not be empty")
+    if not isinstance(content, str):
+        content = json.dumps(content, ensure_ascii=False)
+    message: dict[str, Any] = {
+        "role": "tool",
+        "tool_call_id": call_id,
+        "content": content,
+    }
+    tool_name = name or (call.name if isinstance(call, ToolCall) else None)
+    if tool_name:
+        message["name"] = tool_name
+    return message
+
+
+def _execute_with_timeout(
+    executor: Callable[[ToolCall], Any],
+    call: ToolCall,
+    timeout: float,
+    cancel_event: threading.Event | None,
+) -> Any:
+    if timeout <= 0:
+        raise ValueError("tool timeout must be positive")
+    if cancel_event is not None and cancel_event.is_set():
+        raise ToolCancelledError("tool execution was cancelled")
+    result_queue: queue.Queue[tuple[bool, Any]] = queue.Queue(maxsize=1)
+
+    def run() -> None:
+        try:
+            result_queue.put((True, executor(call)))
+        except BaseException as error:  # forwarded to the caller
+            result_queue.put((False, error))
+
+    worker = threading.Thread(target=run, name="nexus-tool",
+                              daemon=True)
+    worker.start()
+    try:
+        ok, value = result_queue.get(timeout=timeout)
+    except queue.Empty:
+        raise ToolTimeoutError(call, timeout) from None
+    if cancel_event is not None and cancel_event.is_set():
+        raise ToolCancelledError("tool execution was cancelled")
+    if not ok:
+        raise ToolExecutionError(call, str(value)) from value
+    return value
 
 
 class NexusClient:
@@ -102,25 +257,90 @@ class NexusClient:
         return self._request("GET", f"/v1/models/{model_id}/status")
 
     # ----------------------------------------------------------- completions
-    def chat(self, messages: Sequence[Mapping[str, str]],
-             model: str | None = None, **options: Any) -> ChatResult:
-        body = {"messages": list(messages), **options}
+    def chat(self, messages: Sequence[Mapping[str, Any]],
+             model: str | None = None,
+             tools: Sequence[Mapping[str, Any]] | None = None,
+             **options: Any) -> ChatResult:
+        body: dict[str, Any] = {"messages": list(messages), **options}
         if model is not None:
             body["model"] = model
+        if tools is not None:
+            body["tools"] = list(tools)
         raw = self._request("POST", "/v1/chat/completions", body)
         choice = raw["choices"][0]
-        message = choice.get("message", {})
-        usage = raw.get("usage", {})
+        message = choice.get("message", {}) or {}
+        usage = raw.get("usage", {}) or {}
+        calls = tuple(
+            ToolCall.from_message(value)
+            for value in (message.get("tool_calls") or [])
+            if isinstance(value, Mapping))
         return ChatResult(
-            content=str(message.get("content", "")),
+            content=str(message.get("content") or ""),
             finish_reason=str(choice.get("finish_reason", "")),
             model=str(raw.get("model", "")),
             prompt_tokens=int(usage.get("prompt_tokens", 0)),
             completion_tokens=int(usage.get("completion_tokens", 0)),
             raw=raw,
+            message=message,
+            tool_calls=calls,
         )
 
-    def chat_stream(self, messages: Sequence[Mapping[str, str]],
+    def run_tool_loop(
+        self,
+        messages: Sequence[Mapping[str, Any]],
+        tools: Sequence[Mapping[str, Any]],
+        executor: Callable[[ToolCall], Any],
+        approve: Callable[[ToolCall], bool] | None = None,
+        *,
+        model: str | None = None,
+        max_rounds: int = 4,
+        tool_timeout: float = 30.0,
+        cancel_event: threading.Event | None = None,
+        **options: Any,
+    ) -> ToolLoopResult:
+        """Run a caller-approved tool loop with bounded rounds and timeouts.
+
+        ``approve`` is required for every call. With no callback, execution is
+        denied. The executor result is converted to text/JSON and sent back as
+        a ``tool`` message; the model never receives fabricated results.
+        """
+        if not callable(executor):
+            raise TypeError("executor must be callable")
+        if max_rounds < 1 or max_rounds > 20:
+            raise ValueError("max_rounds must be between 1 and 20")
+        conversation: list[dict[str, Any]] = [dict(message)
+                                               for message in messages]
+        executions: list[ToolExecution] = []
+        last: ChatResult | None = None
+        for _ in range(max_rounds):
+            if cancel_event is not None and cancel_event.is_set():
+                raise ToolCancelledError("tool loop was cancelled")
+            last = self.chat(conversation, model=model, tools=tools,
+                             **options)
+            if not last.tool_calls:
+                return ToolLoopResult(last, conversation, executions)
+            if approve is None:
+                raise ToolApprovalError(last.tool_calls[0])
+            for call in last.tool_calls:
+                if not approve(call):
+                    raise ToolApprovalError(call)
+            conversation.append(assistant_tool_message(last))
+            for call in last.tool_calls:
+                started = time.perf_counter()
+                try:
+                    value = _execute_with_timeout(
+                        executor, call, tool_timeout, cancel_event)
+                except ToolError as error:
+                    executions.append(ToolExecution(
+                        call, None, (time.perf_counter() - started) * 1000.0,
+                        str(error)))
+                    raise
+                duration = (time.perf_counter() - started) * 1000.0
+                executions.append(ToolExecution(call, value, duration))
+                conversation.append(tool_result_message(call, value))
+        raise ToolLoopLimitError(max_rounds, last)
+
+    def chat_stream(self, messages: Sequence[Mapping[str, Any]],
                     model: str | None = None,
                     **options: Any) -> Iterator[str]:
         body = {"messages": list(messages), "stream": True, **options}

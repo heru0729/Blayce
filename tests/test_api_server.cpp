@@ -371,6 +371,81 @@ TEST(ServerApiTest, StatefulSessionsKeepHistoryIsolated)
               404);
 }
 
+TEST(ServerApiTest, ToolCallingValidatesAndNeverAutoExecutes)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 512;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    ApiServer::Config config;
+    config.api_key = "secret";
+    ApiServer server(*engine, model.string(), config);
+
+    const auto call = [&](const std::string& path,
+                          const std::string& body) {
+        HttpRequest value = request("POST", path, body);
+        value.headers["authorization"] = "Bearer secret";
+        return server.handle_request(value);
+    };
+    const std::string tool =
+        R"("tools":[{"type":"function","function":{
+            "name":"clock","description":"Read the local clock",
+            "parameters":{"type":"object","properties":{}}}}])";
+    const std::string base =
+        R"({"messages":[{"role":"user","content":"a"}],"max_tokens":1)";
+
+    auto response = call("/v1/chat/completions",
+                         base + "," + tool + R"(,"stream":true})");
+    EXPECT_EQ(response.status, 400);
+
+    response = call("/v1/chat/completions",
+                    base + "," + tool +
+                        R"(,"response_format":{"type":"json_object"}})");
+    EXPECT_EQ(response.status, 400);
+
+    response = call("/v1/chat/completions",
+                    base +
+                        R"(,"tools":[{"type":"function","function":{
+                            "name":"x"}},{"type":"function","function":{
+                            "name":"x"}}]})");
+    EXPECT_EQ(response.status, 400);
+
+    response = call("/v1/completions",
+                    R"({"prompt":"a","max_tokens":1,)" + tool + "}");
+    EXPECT_EQ(response.status, 400);
+
+    response = call(
+        "/v1/chat/completions",
+        base + "," + tool +
+            R"(,"tool_choice":{"type":"function","function":{"name":"clock"}}})");
+    EXPECT_EQ(response.status, 422) << response.body;
+    EXPECT_NE(response.body.find("tool_call_error"), std::string::npos);
+
+    response = call(
+        "/v1/chat/completions",
+        R"({"messages":[
+            {"role":"user","content":"a"},
+            {"role":"assistant","content":null,"tool_calls":[
+                {"id":"call-1","type":"function","function":{
+                    "name":"clock","arguments":"{}"}}]},
+            {"role":"tool","tool_call_id":"call-1","content":"12:00"},
+            {"role":"user","content":"b"}],
+            "max_tokens":1,"temperature":0})");
+    EXPECT_EQ(response.status, 200) << response.body;
+
+    response = call(
+        "/v1/chat/completions",
+        R"({"messages":[
+            {"role":"tool","content":"12:00"},
+            {"role":"user","content":"b"}],"max_tokens":1})");
+    EXPECT_EQ(response.status, 400);
+}
+
 TEST(ServerApiTest, CompletionValidationAndGeneration)
 {
     const auto model = test_model();
