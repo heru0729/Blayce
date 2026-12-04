@@ -855,18 +855,15 @@ GenerationResult Engine::generate(std::string_view prompt,
                  ") exceed context capacity " + std::to_string(cache.capacity()));
     }
 
-    bool gpu_active = false;
     bool full_gpu = false;
 #if defined(NEXUS_HAS_VULKAN)
     if (impl_->gpu != nullptr) {
-        gpu_active = impl_->gpu_layers != 0;
         full_gpu = impl_->gpu_has_head &&
                    impl_->gpu_layers == impl_->model->config().layer_count;
     }
 #endif
     std::uint32_t cached_prefix = 0;
-    if (impl_->prefix_cache && (!gpu_active || full_gpu) &&
-        !impl_->reusable_tokens.empty()) {
+    if (impl_->prefix_cache && !impl_->reusable_tokens.empty()) {
         const std::size_t limit =
             std::min(prompt_tokens.size(), impl_->reusable_tokens.size());
         std::size_t common = 0;
@@ -892,7 +889,7 @@ GenerationResult Engine::generate(std::string_view prompt,
     } else {
         impl_->cache->set_length(cached_prefix);
 #if defined(NEXUS_HAS_VULKAN)
-        if (full_gpu) {
+        if (impl_->gpu) {
             std::string rewind_error;
             if (!impl_->gpu->rewind_kv_cache(cached_prefix, rewind_error)) {
                 log_warn("GPU KV rewind failed, using full prefill: " +
@@ -1143,8 +1140,7 @@ GenerationResult Engine::generate(std::string_view prompt,
     }
     result.cancelled = result.cancelled ||
                        result.finish_reason == FinishReason::cancelled;
-    if (impl_->prefix_cache && (!gpu_active || full_gpu) &&
-        !result.cancelled && generated > 0) {
+    if (impl_->prefix_cache && !result.cancelled && generated > 0) {
         std::size_t limit = impl_->cache->capacity();
         if (impl_->prefix_cache_max_tokens != 0) {
             limit = std::min<std::size_t>(

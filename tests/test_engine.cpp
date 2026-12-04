@@ -3,6 +3,7 @@
 #include "nexus/runtime/engine.h"
 #include "nexus/runtime/error.h"
 #include "nexus/runtime/gguf.h"
+#include "nexus/runtime/vulkan.h"
 
 #include <gtest/gtest.h>
 
@@ -535,5 +536,51 @@ TEST(EngineTest, ReportsLoadProgressAndHonorsCooperativeCancellation)
     } catch (const Error& error) {
         EXPECT_EQ(error.code(), ErrorCode::cancelled);
     }
+}
+
+TEST(EngineTest, HybridVulkanPrefixCacheReusesPrefixWithoutChangingOutput)
+{
+    const char* model_path = std::getenv("NEXUS_TEST_MODEL");
+    if (model_path == nullptr || !std::filesystem::exists(model_path)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    if (!query_preferred_vulkan_device().available) {
+        GTEST_SKIP() << "Vulkan device unavailable";
+    }
+    EngineOptions options = test_options();
+    options.context_length = 96;
+    options.backend = BackendPreference::vulkan;
+    options.gpu_layers = 1;
+    std::unique_ptr<Engine> engine;
+    try {
+        engine = Engine::load(model_path, options);
+    } catch (const Error& error) {
+        GTEST_SKIP() << "Vulkan load unavailable: " << error.what();
+    }
+    if (engine->info().gpu_layers == 0 ||
+        engine->info().gpu_layers >= engine->info().layer_count) {
+        GTEST_SKIP() << "model did not select a hybrid GPU/CPU placement";
+    }
+    options.prefix_cache = false;
+    auto baseline = Engine::load(model_path, options);
+
+    GenerationConfig config;
+    config.max_new_tokens = 6;
+    config.sampling.temperature = 0.0F;
+    config.sampling.top_k = 0;
+    config.sampling.top_p = 1.0F;
+    config.sampling.repetition_penalty = 1.0F;
+    config.sampling.repetition_last_n = 0;
+    const std::string prompt =
+        "Once upon a time, there was a little girl named Lily.";
+    const std::string followup = prompt + " Once upon a time";
+    (void)engine->generate(prompt, config);
+    const auto cached = engine->generate(followup, config);
+    const auto expected = baseline->generate(followup, config);
+    EXPECT_GT(cached.stats.cached_prompt_tokens, 0U);
+    EXPECT_GT(cached.stats.prompt_tokens, 8U);
+    EXPECT_EQ(cached.stats.prefill_tokens + cached.stats.cached_prompt_tokens,
+              cached.stats.prompt_tokens);
+    EXPECT_EQ(cached.token_ids, expected.token_ids);
 }
 
