@@ -101,6 +101,29 @@ std::wstring window_text(HWND window)
     return text;
 }
 
+struct TextSearch {
+    std::wstring text;
+    HWND result = nullptr;
+};
+
+BOOL CALLBACK find_text(HWND window, LPARAM parameter)
+{
+    auto* search = reinterpret_cast<TextSearch*>(parameter);
+    if (IsWindowVisible(window) && window_text(window) == search->text) {
+        search->result = window;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+HWND find_control_by_text(HWND parent, const std::wstring& text)
+{
+    TextSearch search;
+    search.text = text;
+    EnumChildWindows(parent, find_text, reinterpret_cast<LPARAM>(&search));
+    return search.result;
+}
+
 bool wait_until(const std::function<bool()>& predicate, int timeout_ms)
 {
     const auto deadline = GetTickCount64() +
@@ -232,6 +255,225 @@ TEST(HubUiNewSurfaceTest, FiltersModelsAndPersistsAnswerLanguage)
         SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", previous.c_str());
     }
     SetEnvironmentVariableW(L"NEXUS_HUB_LANG", nullptr);
+    std::filesystem::remove_all(data, cleanup_error);
+}
+
+TEST(HubUiNewSurfaceTest, RealModelToolApprovalEndToEnd)
+{
+    const char* model_path = std::getenv("NEXUS_TEST_MODEL");
+    if (model_path == nullptr || !std::filesystem::exists(model_path) ||
+        std::getenv("NEXUS_HUB_REAL_TOOL") == nullptr) {
+        GTEST_SKIP() << "set NEXUS_TEST_MODEL and NEXUS_HUB_REAL_TOOL=1 to "
+                        "run the real-model Hub tool test";
+    }
+    const std::filesystem::path hub =
+        executable_directory() / L"NEXUSHub.exe";
+    if (!std::filesystem::exists(hub)) {
+        GTEST_SKIP() << "NEXUSHub.exe is not next to the UI test binary";
+    }
+    const std::filesystem::path model = std::filesystem::path(model_path);
+    const std::filesystem::path data =
+        std::filesystem::temp_directory_path() /
+        (L"nexus-hub-real-tool-" +
+         std::to_wstring(GetCurrentProcessId()));
+    std::error_code cleanup_error;
+    std::filesystem::remove_all(data, cleanup_error);
+    std::filesystem::create_directories(data / L"models");
+    {
+        const char* backend = std::getenv("NEXUS_HUB_REAL_TOOL_BACKEND");
+        std::ofstream settings(data / L"settings.ini", std::ios::binary);
+        settings << "models_dir=" << model.parent_path().string() << "\n"
+                 << "download_dir=" << (data / L"models").string() << "\n"
+                 << "last_model=" << model.string() << "\n"
+                 << "backend=" << (backend != nullptr ? backend : "cpu")
+                 << "\n"
+                 << "threads=8\n"
+                 << "context=2048\n"
+                 << "theme=dark\n"
+                 << "language=en\n"
+                 << "first_run=1\n"
+                 << "tools_enabled=1\n"
+                 << "tool_clock=1\n"
+                 << "tool_echo=1\n"
+                 << "tool_system=0\n"
+                 << "tool_max_rounds=3\n"
+                 << "tool_timeout_seconds=5\n";
+    }
+
+    wchar_t previous_data[32768]{};
+    const DWORD previous_length = GetEnvironmentVariableW(
+        L"NEXUS_HUB_DATA_DIR", previous_data, 32768);
+    SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", data.wstring().c_str());
+    SetEnvironmentVariableW(L"NEXUS_HUB_SKIP_WELCOME", L"1");
+    SetEnvironmentVariableW(L"NEXUS_HUB_LANG", L"en");
+    SetEnvironmentVariableW(L"NEXUS_HUB_REAL_TOOL", L"1");
+
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    std::wstring command = L"\"" + hub.wstring() + L"\"";
+    ASSERT_TRUE(CreateProcessW(hub.c_str(), command.data(), nullptr, nullptr,
+                               FALSE, 0, nullptr, nullptr, &startup,
+                               &process));
+    CloseHandle(process.hThread);
+    HWND window = wait_for_window(process.dwProcessId, 15000);
+    if (window == nullptr) {
+        TerminateProcess(process.hProcess, 1);
+        CloseHandle(process.hProcess);
+        GTEST_SKIP() << "Hub window was not created in this session";
+    }
+
+    HWND transcript = nullptr;
+    HWND prompt = nullptr;
+    HWND send = nullptr;
+    HWND max_tokens = nullptr;
+    HWND model_combo = nullptr;
+    ASSERT_TRUE(wait_until([&] {
+        transcript = find_control_by_id(window, 112);
+        prompt = find_control_by_id(window, 113);
+        send = find_control_by_id(window, 114);
+        max_tokens = find_control_by_id(window, 110);
+        model_combo = find_control_by_id(window, 101);
+        return transcript != nullptr && prompt != nullptr &&
+               send != nullptr && max_tokens != nullptr &&
+               model_combo != nullptr &&
+               SendMessageW(model_combo, CB_GETCOUNT, 0, 0) >= 1;
+    }, 20000)) << "Chat controls or model list did not become ready";
+    if (SendMessageW(model_combo, CB_GETCURSEL, 0, 0) < 0) {
+        SendMessageW(model_combo, CB_SETCURSEL, 0, 0);
+    }
+    SetWindowTextW(max_tokens, L"80");
+
+    const auto send_prompt = [&](const std::wstring& text) {
+        for (const wchar_t character : text) {
+            SendMessageW(prompt, WM_CHAR, static_cast<WPARAM>(character), 1);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        SendMessageW(send, BM_CLICK, 0, 0);
+    };
+    const auto clear_chat = [&] {
+        HWND clear = find_control_by_text(window, L"Clear");
+        if (clear != nullptr) {
+            SendMessageW(clear, BM_CLICK, 0, 0);
+            std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        }
+    };
+
+    // Approve path: the real model must emit a tool call, the Hub must show
+    // the approval panel before execution, and the real clock result must be
+    // sent back for a final answer.
+    send_prompt(L"What time is it right now? Use the hub_clock tool.");
+    HWND panel = nullptr;
+    ASSERT_TRUE(wait_until([&] {
+        panel = find_control_by_id(window, 234);
+        return panel != nullptr && IsWindowVisible(panel) &&
+               window_text(panel).find(L"hub_clock") != std::wstring::npos;
+    }, 180000)) << "real model did not produce an approval panel; transcript="
+                 << window_text(transcript)
+                 << " status=" << window_text(find_control_by_id(window, 117));
+    const std::wstring approval_panel = window_text(panel);
+    EXPECT_NE(approval_panel.find(L"No tool"), std::wstring::npos);
+    EXPECT_EQ(window_text(transcript).find(L"GetLocalTime"),
+              std::wstring::npos)
+        << "tool result was visible before approval";
+
+    HWND approve = find_control_by_id(window, 235);
+    ASSERT_NE(approve, nullptr);
+    ASSERT_TRUE(IsWindowEnabled(approve));
+    SendMessageW(approve, BM_CLICK, 0, 0);
+    ASSERT_TRUE(wait_until([&] {
+        return window_text(transcript).find(L"GetLocalTime") !=
+               std::wstring::npos;
+    }, 120000)) << "approved tool result did not arrive; transcript="
+                 << window_text(transcript)
+                 << " status=" << window_text(find_control_by_id(window, 117));
+    HWND tool_history = find_control_by_id(window, 237);
+    ASSERT_NE(tool_history, nullptr);
+    EXPECT_NE(window_text(tool_history).find(L"Tool calls this chat: 2"),
+              std::wstring::npos)
+        << "history after result=" << window_text(tool_history);
+    EXPECT_NE(window_text(tool_history).find(L"tool ok"),
+              std::wstring::npos)
+        << "history after result=" << window_text(tool_history);
+    ASSERT_TRUE(wait_until([&] {
+        const std::wstring current = window_text(transcript);
+        const std::size_t result = current.find(L"GetLocalTime");
+        return result != std::wstring::npos &&
+               current.find(L"finish:", result) != std::wstring::npos;
+    }, 180000)) << "final answer did not arrive; transcript="
+                 << window_text(transcript)
+                 << " status=" << window_text(find_control_by_id(window, 117));
+    EXPECT_TRUE(wait_until([&] {
+        return !IsWindowVisible(panel);
+    }, 5000)) << "approval panel remained visible after approval";
+    EXPECT_NE(window_text(tool_history).find(L"Tool calls this chat: 2"),
+              std::wstring::npos)
+        << "history after final=" << window_text(tool_history);
+    EXPECT_NE(window_text(tool_history).find(L"tool ok"),
+              std::wstring::npos)
+        << "history after final=" << window_text(tool_history);
+    EXPECT_NE(window_text(transcript).find(L"finish:"),
+              std::wstring::npos);
+
+    // Deny path: a second real tool request must never execute the tool.
+    clear_chat();
+    send_prompt(L"What time is it right now? Use the hub_clock tool.");
+    ASSERT_TRUE(wait_until([&] {
+        panel = find_control_by_id(window, 234);
+        return panel != nullptr && IsWindowVisible(panel) &&
+               window_text(panel).find(L"hub_clock") != std::wstring::npos;
+    }, 180000)) << "real model did not produce a second approval panel";
+    HWND deny = find_control_by_id(window, 236);
+    ASSERT_NE(deny, nullptr);
+    ASSERT_TRUE(IsWindowEnabled(deny));
+    SendMessageW(deny, BM_CLICK, 0, 0);
+    ASSERT_TRUE(wait_until([&] {
+        return window_text(transcript).find(L"Denied by user") !=
+               std::wstring::npos;
+    }, 10000)) << "denial was not recorded";
+    EXPECT_EQ(window_text(transcript).find(L"GetLocalTime"),
+              std::wstring::npos)
+        << "denied tool produced a result";
+    EXPECT_TRUE(wait_until([&] {
+        return !IsWindowVisible(panel);
+    }, 5000)) << "approval panel remained visible after denial";
+    EXPECT_NE(window_text(tool_history).find(L"hub_clock: denied"),
+              std::wstring::npos);
+
+    // Multiple tool calls: the API already demonstrated a two-call envelope;
+    // verify the Hub presents and executes both only after one approval.
+    clear_chat();
+    send_prompt(L"What time is it, and echo the word 'phase4'? Use both "
+                L"hub_clock and hub_echo.");
+    ASSERT_TRUE(wait_until([&] {
+        panel = find_control_by_id(window, 234);
+        return panel != nullptr && IsWindowVisible(panel) &&
+               window_text(panel).find(L"hub_clock") != std::wstring::npos;
+    }, 180000)) << "real model did not produce the parallel approval panel";
+    const std::wstring parallel_panel = window_text(panel);
+    EXPECT_NE(parallel_panel.find(L"hub_echo"), std::wstring::npos)
+        << "model did not request both tools: " << parallel_panel;
+    SendMessageW(find_control_by_id(window, 235), BM_CLICK, 0, 0);
+    ASSERT_TRUE(wait_until([&] {
+        const std::wstring current = window_text(transcript);
+        return current.find(L"phase4") != std::wstring::npos &&
+               current.find(L"finish:") != std::wstring::npos;
+    }, 180000)) << "parallel tool results or final answer did not arrive";
+
+    PostMessageW(window, WM_CLOSE, 0, 0);
+    if (WaitForSingleObject(process.hProcess, 10000) != WAIT_OBJECT_0) {
+        TerminateProcess(process.hProcess, 1);
+    }
+    CloseHandle(process.hProcess);
+    if (previous_length == 0) {
+        SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", nullptr);
+    } else {
+        SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR",
+                                std::wstring(previous_data, previous_length)
+                                    .c_str());
+    }
+    SetEnvironmentVariableW(L"NEXUS_HUB_LANG", nullptr);
+    SetEnvironmentVariableW(L"NEXUS_HUB_REAL_TOOL", nullptr);
     std::filesystem::remove_all(data, cleanup_error);
 }
 
