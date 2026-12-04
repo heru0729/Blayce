@@ -82,6 +82,10 @@ int server_main(int argc, char** argv)
         std::size_t config_rate_limit = 100;
         std::uint32_t config_timeout_ms = 120000;
         std::string embeddings = "off";
+        std::string session_dir;
+        std::size_t session_max_count = 128;
+        std::size_t session_max_messages = 512;
+        std::size_t session_max_file_bytes = 8 * 1024 * 1024;
         nexus::runtime::EngineOptions options;
         options.threads = 8;
         options.context_length = 0;
@@ -134,6 +138,17 @@ int server_main(int argc, char** argv)
                     throw std::runtime_error(
                         "embeddings must be off or pooled");
                 }
+            } else if (option == "--session-dir") {
+                session_dir = require_value(argc, argv, i, option);
+            } else if (option == "--session-max-count") {
+                session_max_count = static_cast<std::size_t>(
+                    std::stoull(require_value(argc, argv, i, option)));
+            } else if (option == "--session-max-messages") {
+                session_max_messages = static_cast<std::size_t>(
+                    std::stoull(require_value(argc, argv, i, option)));
+            } else if (option == "--session-max-bytes") {
+                session_max_file_bytes = static_cast<std::size_t>(
+                    std::stoull(require_value(argc, argv, i, option)));
             } else if (option == "--backend") {
                 const std::string backend =
                     require_value(argc, argv, i, option);
@@ -170,6 +185,10 @@ int server_main(int argc, char** argv)
                     << "  --rate-limit N           requests/second, 0 disables (default 100)\n"
                     << "  --request-timeout-ms N   socket read/write timeout (default 120000)\n"
                     << "  --embeddings off|pooled experimental pooled token embeddings\n"
+                    << "  --session-dir PATH       persist sessions as JSON files\n"
+                    << "  --session-max-count N    default 128\n"
+                    << "  --session-max-messages N default 512\n"
+                    << "  --session-max-bytes N    per-session file limit (default 8 MiB)\n"
                     << "  --backend cpu|vulkan|auto\n\n"
                     << "Endpoints: GET /health, GET /v1/models, GET /v1/node,\n"
                     << "POST /v1/completions, POST /v1/chat/completions,\n"
@@ -229,7 +248,12 @@ int server_main(int argc, char** argv)
         config.max_requests_per_second = config_rate_limit;
         config.request_timeout_ms = config_timeout_ms;
         config.embeddings = embeddings;
-        nexus::server::ApiServer server(*engine, model, config);
+        config.session_dir = session_dir;
+        config.session_max_count = session_max_count;
+        config.session_max_messages = session_max_messages;
+        config.session_max_file_bytes = session_max_file_bytes;
+        nexus::server::ApiServer server(std::move(engine), model, config,
+                                        options);
         std::string error;
         if (!server.start(error)) {
             std::cerr << "server start failed: " << error << '\n';

@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <random>
 #include <string>
 #include <thread>
@@ -444,6 +445,262 @@ TEST(ServerApiTest, ToolCallingValidatesAndNeverAutoExecutes)
             {"role":"tool","content":"12:00"},
             {"role":"user","content":"b"}],"max_tokens":1})");
     EXPECT_EQ(response.status, 400);
+}
+
+TEST(ServerApiTest, PersistentSessionsSurviveRestartAndRecover)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 512;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    const std::filesystem::path directory =
+        std::filesystem::temp_directory_path() /
+        ("nexus-sessions-" +
+         std::to_string(std::chrono::steady_clock::now()
+                            .time_since_epoch()
+                            .count()));
+    std::filesystem::remove_all(directory);
+
+    ApiServer::Config config;
+    config.api_key = "secret";
+    config.session_dir = directory.string();
+    config.session_max_count = 2;
+    const auto call = [&](ApiServer& server, const std::string& method,
+                          const std::string& path,
+                          const std::string& body = {}) {
+        HttpRequest value = request(method, path, body);
+        value.headers["authorization"] = "Bearer secret";
+        return server.handle_request(value);
+    };
+    const auto parse = [](const HttpResponse& response) {
+        std::string error;
+        JsonValue value = JsonValue::parse(response.body, error, 64);
+        EXPECT_TRUE(error.empty()) << error << " body=" << response.body;
+        return value;
+    };
+
+    std::string id;
+    {
+        ApiServer server(*engine, model.string(), config);
+        const auto created = call(server, "POST", "/v1/sessions", "{}");
+        ASSERT_EQ(created.status, 200) << created.body;
+        id = parse(created).find("id")->string;
+        ASSERT_FALSE(id.empty());
+        EXPECT_TRUE(std::filesystem::exists(directory / (id + ".json")));
+        EXPECT_EQ(call(server, "POST", "/v1/sessions/" + id + "/messages",
+                       R"({"role":"user","content":"one"})")
+                      .status,
+                  200);
+        EXPECT_EQ(call(server, "POST", "/v1/sessions/" + id + "/messages",
+                       R"({"role":"assistant","content":"two"})")
+                      .status,
+                  200);
+        EXPECT_TRUE(std::filesystem::exists(directory / (id + ".json.bak")));
+        const auto list = call(server, "GET", "/v1/sessions");
+        EXPECT_NE(list.body.find("\"persistence\":\"file\""),
+                  std::string::npos);
+    }
+    {
+        ApiServer server(*engine, model.string(), config);
+        const auto fetched = call(server, "GET", "/v1/sessions/" + id);
+        ASSERT_EQ(fetched.status, 200) << fetched.body;
+        const JsonValue body = parse(fetched);
+        EXPECT_EQ(body.find("message_count")->as_int(), 2);
+        EXPECT_EQ(body.find("persistence")->string, "file");
+
+        ASSERT_EQ(call(server, "POST", "/v1/sessions", "{}").status, 200);
+        const auto limited = call(server, "POST", "/v1/sessions", "{}");
+        EXPECT_EQ(limited.status, 507);
+        EXPECT_NE(limited.body.find("session_limit_error"), std::string::npos);
+
+        EXPECT_EQ(call(server, "DELETE", "/v1/sessions/" + id).status, 200);
+        EXPECT_FALSE(std::filesystem::exists(directory / (id + ".json")));
+    }
+    {
+        ApiServer server(*engine, model.string(), config);
+        EXPECT_EQ(call(server, "GET", "/v1/sessions/" + id).status, 404);
+    }
+
+    // Corrupt the primary file after a backup exists. The next server must
+    // recover the last good snapshot and preserve the corrupt file.
+    std::string recover_id;
+    {
+        ApiServer server(*engine, model.string(), config);
+        const auto created = call(server, "POST", "/v1/sessions", "{}");
+        ASSERT_EQ(created.status, 200);
+        recover_id = parse(created).find("id")->string;
+        ASSERT_EQ(call(server, "POST",
+                       "/v1/sessions/" + recover_id + "/messages",
+                       R"({"role":"user","content":"one"})")
+                      .status,
+                  200);
+        ASSERT_EQ(call(server, "POST",
+                       "/v1/sessions/" + recover_id + "/messages",
+                       R"({"role":"user","content":"two"})")
+                      .status,
+                  200);
+    }
+    {
+        std::ofstream file(directory / (recover_id + ".json"),
+                           std::ios::binary | std::ios::trunc);
+        file << "{broken";
+    }
+    {
+        ApiServer server(*engine, model.string(), config);
+        const auto recovered =
+            call(server, "GET", "/v1/sessions/" + recover_id);
+        ASSERT_EQ(recovered.status, 200) << recovered.body;
+        EXPECT_EQ(parse(recovered).find("message_count")->as_int(), 1);
+        bool corrupt_file = false;
+        for (const auto& entry :
+             std::filesystem::directory_iterator(directory)) {
+            if (entry.path().string().find(".corrupt-") !=
+                std::string::npos) {
+                corrupt_file = true;
+            }
+        }
+        EXPECT_TRUE(corrupt_file);
+    }
+    std::filesystem::remove_all(directory);
+}
+
+TEST(ServerApiTest, RestModelLifecycleLoadSwitchUnload)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    const std::filesystem::path directory =
+        std::filesystem::temp_directory_path() /
+        ("nexus-model-lifecycle-" +
+         std::to_string(std::chrono::steady_clock::now()
+                            .time_since_epoch()
+                            .count()));
+    std::filesystem::create_directories(directory);
+    const std::filesystem::path second = directory / "second.gguf";
+    std::filesystem::copy_file(model, second,
+                               std::filesystem::copy_options::overwrite_existing);
+
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 128;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    ApiServer::Config config;
+    config.api_key = "secret";
+    ApiServer server(std::move(engine), model.string(), config, options);
+    const auto call = [&](const std::string& method,
+                          const std::string& path,
+                          const std::string& body = {}) {
+        HttpRequest value = request(method, path, body);
+        value.headers["authorization"] = "Bearer secret";
+        return server.handle_request(value);
+    };
+    const auto parse = [](const HttpResponse& response) {
+        std::string error;
+        JsonValue value = JsonValue::parse(response.body, error, 64);
+        EXPECT_TRUE(error.empty()) << error << " body=" << response.body;
+        return value;
+    };
+    const auto wait_for_state = [&](const std::string& id,
+                                    const std::string& expected) {
+        HttpResponse response;
+        for (int attempt = 0; attempt < 300; ++attempt) {
+            response = call("GET", "/v1/models/" + id + "/status");
+            if (response.status == 200) {
+                const JsonValue body = parse(response);
+                const JsonValue* state = body.find("state");
+                if (state != nullptr && state->is_string() &&
+                    state->string == expected) {
+                    return body;
+                }
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        return parse(response);
+    };
+    const auto load_body = [](const std::string& path) {
+        JsonValue body = JsonValue::make_object();
+        body.object["path"] = JsonValue::make_string(path);
+        return body.dump();
+    };
+
+    EXPECT_EQ(call("POST", "/v1/models/unload").status, 200);
+    EXPECT_EQ(parse(call("GET", "/health")).find("model_loaded")->as_bool(),
+              false);
+    EXPECT_EQ(call("POST", "/v1/chat/completions",
+                   R"({"messages":[{"role":"user","content":"a"}],)"
+                   R"("max_tokens":1})")
+                  .status,
+              503);
+
+    HttpResponse loaded =
+        call("POST", "/v1/models/load", load_body(second.string()));
+    ASSERT_EQ(loaded.status, 202) << loaded.body;
+    const JsonValue loaded_json = parse(loaded);
+    const std::string id = loaded_json.find("id")->string;
+    ASSERT_EQ(id, "second.gguf");
+    const JsonValue ready = wait_for_state(id, "loaded");
+    ASSERT_EQ(ready.find("state")->string, "loaded") << ready.dump();
+    EXPECT_TRUE(ready.find("loaded")->as_bool());
+    EXPECT_NE(call("GET", "/v1/models").body.find("second.gguf"),
+              std::string::npos);
+    EXPECT_EQ(call("POST", "/v1/chat/completions",
+                   R"({"messages":[{"role":"user","content":"a"}],)"
+                   R"("max_tokens":1,"temperature":0})")
+                  .status,
+              200);
+
+    EXPECT_EQ(call("POST", "/v1/models/unload").status, 200);
+    EXPECT_EQ(call("GET", "/v1/models/second.gguf/status").status, 404);
+    EXPECT_EQ(call("POST", "/v1/models/load/cancel").status, 409);
+    EXPECT_EQ(call("POST", "/v1/models/load",
+                   R"({"path":"does-not-exist.gguf"})")
+                  .status,
+              400);
+
+    const std::filesystem::path bad = directory / "bad.gguf";
+    {
+        std::ofstream file(bad, std::ios::binary);
+        file << "not a gguf";
+    }
+    loaded = call("POST", "/v1/models/load", load_body(bad.string()));
+    ASSERT_EQ(loaded.status, 202);
+    const JsonValue failed = wait_for_state("bad.gguf", "error");
+    EXPECT_EQ(failed.find("state")->string, "error");
+    EXPECT_NE(failed.find("error")->string.find("GGUF"),
+              std::string::npos);
+
+    std::filesystem::remove_all(directory);
+}
+
+TEST(ServerApiTest, NonOwningServerKeepsLifecycleExplicit501)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 64;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    ApiServer server(*engine, model.string(), ApiServer::Config{});
+    JsonValue load = JsonValue::make_object();
+    load.object["path"] = JsonValue::make_string(model.string());
+    EXPECT_EQ(server.handle_request(
+                  request("POST", "/v1/models/load", load.dump()))
+                  .status,
+              501);
+    EXPECT_EQ(server.handle_request(
+                  request("POST", "/v1/models/unload"))
+                  .status,
+              501);
 }
 
 TEST(ServerApiTest, CompletionValidationAndGeneration)

@@ -55,12 +55,27 @@ public:
         // "off" (default) or "pooled". Pooled embeddings are an explicit
         // opt-in over model token embeddings, not a dedicated embedding model.
         std::string embeddings = "off";
+        // Empty keeps sessions in memory (backward-compatible default). A
+        // user-selected directory enables JSON-file persistence with atomic
+        // replacement and one backup per session.
+        std::string session_dir;
+        std::size_t session_max_count = 128;
+        std::size_t session_max_messages = 512;
+        std::size_t session_max_file_bytes = 8 * 1024 * 1024;
     };
 
     // The Engine must outlive the server. Only one generation runs at a time;
-    // Engine serializes generate() internally.
+    // Engine serializes generate() internally. This constructor does not
+    // enable REST model load/unload because it does not own the Engine.
     ApiServer(nexus::runtime::Engine& engine, std::string model_path,
               Config config);
+
+    // Owning constructor: enables REST model load/unload. The server owns the
+    // initial Engine and uses `load_options` for later loads.
+    ApiServer(std::unique_ptr<nexus::runtime::Engine> engine,
+              std::string model_path, Config config,
+              nexus::runtime::EngineOptions load_options);
+
     ~ApiServer();
 
     ApiServer(const ApiServer&) = delete;

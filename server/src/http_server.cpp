@@ -20,8 +20,12 @@
 #include <ctime>
 #include <deque>
 #include <filesystem>
+#include <fstream>
 #include <iomanip>
+#include <iostream>
 #include <mutex>
+#include <random>
+#include <shared_mutex>
 #include <sstream>
 #include <stdexcept>
 #include <thread>
@@ -30,6 +34,7 @@
 #if defined(_WIN32)
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <windows.h>
 #else
 #error "NEXUS API server currently requires Windows Winsock"
 #endif
@@ -39,6 +44,105 @@ namespace {
 
 constexpr std::size_t kMaxHeaderBytes = 64 * 1024;
 constexpr std::size_t kMaxRequestLine = 8 * 1024;
+
+bool valid_session_id(std::string_view id)
+{
+    if (id.empty() || id.size() > 128) {
+        return false;
+    }
+    for (const unsigned char character : id) {
+        if (!std::isalnum(character) && character != '-' &&
+            character != '_') {
+            return false;
+        }
+    }
+    return true;
+}
+
+class EngineHandle {
+public:
+    explicit EngineHandle(nexus::runtime::Engine& engine)
+        : engine_(std::shared_ptr<nexus::runtime::Engine>(
+              &engine, [](nexus::runtime::Engine*) {}))
+    {
+    }
+
+    explicit EngineHandle(std::shared_ptr<nexus::runtime::Engine> engine)
+        : engine_(std::move(engine))
+    {
+    }
+
+    std::shared_ptr<nexus::runtime::Engine> snapshot() const
+    {
+        std::shared_lock lock(mutex_);
+        return engine_;
+    }
+
+    bool loaded() const { return snapshot() != nullptr; }
+
+    void replace(std::shared_ptr<nexus::runtime::Engine> engine)
+    {
+        std::unique_lock lock(mutex_);
+        engine_ = std::move(engine);
+    }
+
+    nexus::runtime::EngineInfo info() const
+    {
+        const auto engine = snapshot();
+        if (!engine) {
+            throw nexus::runtime::Error(
+                nexus::runtime::ErrorCode::invalid_state,
+                "no model is loaded");
+        }
+        return engine->info();
+    }
+
+    std::vector<std::int32_t> encode(
+        std::string_view text,
+        const nexus::runtime::EncodeOptions& options) const
+    {
+        const auto engine = snapshot();
+        if (!engine) {
+            throw nexus::runtime::Error(
+                nexus::runtime::ErrorCode::invalid_state,
+                "no model is loaded");
+        }
+        return engine->tokenizer().encode(text, options);
+    }
+
+    nexus::runtime::GenerationResult generate(
+        std::string_view prompt,
+        const nexus::runtime::GenerationConfig& config,
+        const nexus::runtime::TokenCallback& callback = {},
+        const std::atomic<bool>* cancel = nullptr) const
+    {
+        const auto engine = snapshot();
+        if (!engine) {
+            throw nexus::runtime::Error(
+                nexus::runtime::ErrorCode::invalid_state,
+                "no model is loaded");
+        }
+        return engine->generate(prompt, config, callback, cancel);
+    }
+
+    nexus::runtime::EmbeddingResult embed(
+        std::string_view text,
+        const nexus::runtime::EmbeddingOptions& options = {}) const
+    {
+        const auto engine = snapshot();
+        if (!engine) {
+            throw nexus::runtime::Error(
+                nexus::runtime::ErrorCode::invalid_state,
+                "no model is loaded");
+        }
+        return engine->embed(text, options);
+    }
+
+private:
+    mutable std::shared_mutex mutex_;
+    std::shared_ptr<nexus::runtime::Engine> engine_;
+};
+
 
 std::string lower_ascii(std::string value)
 {
@@ -314,15 +418,47 @@ void send_error_and_close(SOCKET socket, const HttpResponse& response)
 }
 
 struct ApiServer::Impl {
+    enum class ModelState { loaded, loading, unloaded, error };
+
     Impl(nexus::runtime::Engine& engine_value, std::string model,
          Config config)
         : engine(engine_value)
-        , model_path(std::move(model))
+        , current_model_path(std::move(model))
         , settings(std::move(config))
+        , lifecycle_enabled(false)
+        , model_state(engine.loaded() ? ModelState::loaded
+                                      : ModelState::unloaded)
     {
+        if (!settings.session_dir.empty()) {
+            load_sessions();
+        }
     }
 
-    ~Impl() { stop(); }
+    Impl(std::unique_ptr<nexus::runtime::Engine> engine_value,
+         std::string model, Config config,
+         nexus::runtime::EngineOptions load_options_value)
+        : engine(std::shared_ptr<nexus::runtime::Engine>(
+              std::move(engine_value)))
+        , current_model_path(std::move(model))
+        , settings(std::move(config))
+        , load_options(std::move(load_options_value))
+        , lifecycle_enabled(true)
+        , model_state(engine.loaded() ? ModelState::loaded
+                                      : ModelState::unloaded)
+    {
+        if (!settings.session_dir.empty()) {
+            load_sessions();
+        }
+    }
+
+    ~Impl()
+    {
+        stop();
+        if (load_thread.joinable()) {
+            load_cancel.store(true);
+            load_thread.join();
+        }
+    }
 
     bool start(std::string& error);
     void stop() noexcept;
@@ -337,6 +473,11 @@ struct ApiServer::Impl {
                           StructuredOutput& structured, ToolRequest& tools,
                           HttpResponse& error);
     HttpResponse handle_sessions(const HttpRequest& request, bool& handled);
+    HttpResponse handle_model_status(const std::string& requested);
+    HttpResponse handle_model_load(const HttpRequest& request);
+    HttpResponse handle_model_unload();
+    HttpResponse handle_model_cancel();
+    void start_model_load(const std::string& path, std::string& error);
 
     struct SessionMessage {
         std::string role;
@@ -358,14 +499,31 @@ struct ApiServer::Impl {
 
     std::mutex sessions_mutex;
     std::map<std::string, std::shared_ptr<Session>> sessions;
+    std::mutex persist_mutex;
+    std::string session_store_error;
+    void load_sessions();
+    bool persist_session(const Session& session, std::string& error);
+    void delete_session_file(const std::string& id);
+    std::string make_session_id();
+    std::filesystem::path session_path(const std::string& id) const;
     bool handle_streaming(const HttpRequest& request, const StreamSink& sink,
                           HttpResponse& early_response);
     bool authorized(const HttpRequest& request) const;
     std::string model_id() const;
 
-    nexus::runtime::Engine& engine;
-    std::string model_path;
+    EngineHandle engine;
+    std::string current_model_path;
+    std::string pending_model_path;
     Config settings;
+    nexus::runtime::EngineOptions load_options;
+    bool lifecycle_enabled = false;
+    mutable std::mutex model_mutex;
+    ModelState model_state = ModelState::unloaded;
+    std::string load_stage = "ready";
+    std::string load_error;
+    std::chrono::steady_clock::time_point load_started;
+    std::thread load_thread;
+    std::atomic<bool> load_cancel{false};
     SOCKET listener = INVALID_SOCKET;
     std::thread accept_thread;
     std::vector<std::thread> workers;
@@ -674,13 +832,629 @@ bool ApiServer::Impl::authorized(const HttpRequest& request) const
 
 std::string ApiServer::Impl::model_id() const
 {
-    const std::filesystem::path path =
-        nexus::runtime::path_from_utf8(model_path);
-    std::string id = nexus::runtime::path_to_utf8(path.filename());
+    std::string path;
+    {
+        std::lock_guard lock(model_mutex);
+        path = !current_model_path.empty() ? current_model_path
+                                           : pending_model_path;
+    }
+    const std::filesystem::path model_path =
+        nexus::runtime::path_from_utf8(path);
+    std::string id = nexus::runtime::path_to_utf8(model_path.filename());
     if (id.empty()) {
         id = "nexus-model";
     }
     return id;
+}
+
+std::filesystem::path ApiServer::Impl::session_path(
+    const std::string& id) const
+{
+    return nexus::runtime::path_from_utf8(settings.session_dir) /
+           (id + ".json");
+}
+
+std::string ApiServer::Impl::make_session_id()
+{
+    std::random_device random;
+    const std::uint64_t value =
+        (static_cast<std::uint64_t>(random()) << 32) ^ random();
+    return "sess-" + std::to_string(std::time(nullptr)) + "-" +
+           std::to_string(++request_counter) + "-" + std::to_string(value);
+}
+
+void ApiServer::Impl::load_sessions()
+{
+    if (settings.session_dir.empty()) {
+        return;
+    }
+    std::error_code error_code;
+    const std::filesystem::path directory =
+        nexus::runtime::path_from_utf8(settings.session_dir);
+    std::filesystem::create_directories(directory, error_code);
+    if (error_code) {
+        session_store_error =
+            "cannot create session directory: " + error_code.message();
+        std::cerr << "NEXUS session store: " << session_store_error << '\n';
+        return;
+    }
+    const auto read_file = [](const std::filesystem::path& path,
+                              std::string& content) {
+        std::ifstream file(path, std::ios::binary);
+        if (!file) {
+            return false;
+        }
+        std::ostringstream buffer;
+        buffer << file.rdbuf();
+        content = buffer.str();
+        return true;
+    };
+    for (const auto& entry :
+         std::filesystem::directory_iterator(directory, error_code)) {
+        if (error_code) {
+            break;
+        }
+        if (!entry.is_regular_file(error_code) || error_code) {
+            error_code.clear();
+            continue;
+        }
+        const std::filesystem::path path = entry.path();
+        if (path.extension() != ".json") {
+            continue;
+        }
+        const std::string id =
+            nexus::runtime::path_to_utf8(path.stem());
+        if (!valid_session_id(id)) {
+            session_store_error = "ignored invalid session filename: " + id;
+            continue;
+        }
+
+        std::string payload;
+        std::string parse_error;
+        JsonValue root;
+        bool loaded = false;
+        if (read_file(path, payload)) {
+            root = JsonValue::parse(payload, parse_error, 64);
+            loaded = parse_error.empty() && root.is_object();
+        }
+        if (!loaded) {
+            const std::filesystem::path backup = path.string() + ".bak";
+            std::string backup_payload;
+            std::string backup_error;
+            if (read_file(backup, backup_payload)) {
+                root = JsonValue::parse(backup_payload, backup_error, 64);
+                if (backup_error.empty() && root.is_object()) {
+                    const std::filesystem::path corrupt =
+                        path.string() + ".corrupt-" +
+                        std::to_string(std::time(nullptr));
+                    std::error_code rename_error;
+                    std::filesystem::rename(path, corrupt, rename_error);
+                    std::filesystem::copy_file(
+                        backup, path,
+                        std::filesystem::copy_options::overwrite_existing,
+                        rename_error);
+                    session_store_error =
+                        "recovered session " + id + " from backup";
+                    loaded = true;
+                }
+            }
+        }
+        if (!loaded) {
+            const std::filesystem::path corrupt =
+                path.string() + ".corrupt-" +
+                std::to_string(std::time(nullptr));
+            std::error_code rename_error;
+            std::filesystem::rename(path, corrupt, rename_error);
+            session_store_error =
+                "ignored corrupt session file: " + id + " (" + parse_error +
+                ")";
+            std::cerr << "NEXUS session store: " << session_store_error << '\n';
+            continue;
+        }
+
+        const JsonValue* schema = root.find("schema");
+        const std::int64_t schema_version =
+            schema == nullptr ? 1 : schema->as_int(0);
+        if (schema_version != 1) {
+            session_store_error =
+                "ignored unsupported session schema in " + id;
+            continue;
+        }
+        const JsonValue* stored_id = root.find("id");
+        if (stored_id != nullptr &&
+            (!stored_id->is_string() || stored_id->string != id)) {
+            session_store_error = "session id mismatch in " + id;
+            continue;
+        }
+        {
+            std::lock_guard lock(sessions_mutex);
+            if (sessions.size() >= settings.session_max_count) {
+                session_store_error =
+                    "session count limit reached while loading " + id;
+                continue;
+            }
+            if (sessions.find(id) != sessions.end()) {
+                continue;
+            }
+            auto session = std::make_shared<Session>();
+            session->id = id;
+            const JsonValue* model = root.find("model");
+            session->model =
+                model != nullptr && model->is_string() ? model->string
+                                                       : model_id();
+            const JsonValue* system_prompt = root.find("system_prompt");
+            if (system_prompt != nullptr && system_prompt->is_string()) {
+                session->system_prompt = system_prompt->string;
+            }
+            const JsonValue* created = root.find("created");
+            session->created = created != nullptr
+                                   ? static_cast<std::time_t>(created->as_int(
+                                         static_cast<std::int64_t>(
+                                             std::time(nullptr))))
+                                   : std::time(nullptr);
+            const JsonValue* messages = root.find("messages");
+            bool valid_messages = true;
+            if (messages != nullptr) {
+                if (!messages->is_array() ||
+                    messages->array.size() > settings.session_max_messages) {
+                    valid_messages = false;
+                } else {
+                    for (const auto& message : messages->array) {
+                        if (!message.is_object()) {
+                            valid_messages = false;
+                            break;
+                        }
+                        const JsonValue* role = message.find("role");
+                        const JsonValue* content = message.find("content");
+                        if (role == nullptr || content == nullptr ||
+                            !role->is_string() || !content->is_string() ||
+                            (role->string != "system" &&
+                             role->string != "user" &&
+                             role->string != "assistant" &&
+                             role->string != "tool")) {
+                            valid_messages = false;
+                            break;
+                        }
+                        session->messages.push_back(
+                            {role->string, content->string});
+                    }
+                }
+            }
+            if (!valid_messages) {
+                session_store_error =
+                    "ignored session with invalid messages: " + id;
+                continue;
+            }
+            const JsonValue* context_used = root.find("context_used");
+            session->context_used = context_used != nullptr
+                                        ? static_cast<std::uint32_t>(
+                                              std::max<std::int64_t>(
+                                                  0, context_used->as_int(0)))
+                                        : 0;
+            const JsonValue* context_max = root.find("context_max");
+            session->context_max = context_max != nullptr
+                                       ? static_cast<std::uint32_t>(
+                                             std::max<std::int64_t>(
+                                                 0, context_max->as_int(0)))
+                                       : engine.info().context_length;
+            const JsonValue* action = root.find("last_action");
+            if (action != nullptr && action->is_string()) {
+                session->last_action = action->string;
+            }
+            const JsonValue* removed = root.find("last_removed_messages");
+            if (removed != nullptr) {
+                session->last_removed_messages = static_cast<std::size_t>(
+                    std::max<std::int64_t>(0, removed->as_int(0)));
+            }
+            sessions.emplace(id, std::move(session));
+        }
+    }
+}
+
+bool ApiServer::Impl::persist_session(const Session& session,
+                                      std::string& error)
+{
+    if (settings.session_dir.empty()) {
+        return true;
+    }
+    std::lock_guard persist_lock(persist_mutex);
+    {
+        std::lock_guard lock(sessions_mutex);
+        const auto found = sessions.find(session.id);
+        if (found == sessions.end() ||
+            found->second.get() != &session) {
+            error = "session was deleted before it could be saved";
+            return false;
+        }
+    }
+    JsonValue root = JsonValue::make_object();
+    root.object["schema"] = JsonValue::make_number(1);
+    root.object["id"] = JsonValue::make_string(session.id);
+    root.object["model"] = JsonValue::make_string(session.model);
+    root.object["system_prompt"] =
+        JsonValue::make_string(session.system_prompt);
+    root.object["created"] = JsonValue::make_number(
+        static_cast<double>(session.created));
+    JsonValue messages = JsonValue::make_array();
+    for (const auto& message : session.messages) {
+        JsonValue item = JsonValue::make_object();
+        item.object["role"] = JsonValue::make_string(message.role);
+        item.object["content"] = JsonValue::make_string(message.content);
+        messages.array.push_back(std::move(item));
+    }
+    root.object["messages"] = std::move(messages);
+    root.object["context_used"] =
+        JsonValue::make_number(session.context_used);
+    root.object["context_max"] = JsonValue::make_number(session.context_max);
+    root.object["last_action"] =
+        JsonValue::make_string(session.last_action);
+    root.object["last_removed_messages"] = JsonValue::make_number(
+        static_cast<double>(session.last_removed_messages));
+    const std::string payload = root.dump() + "\n";
+    if (payload.size() > settings.session_max_file_bytes) {
+        error = "session exceeds the configured file size limit";
+        return false;
+    }
+
+    std::error_code error_code;
+    const std::filesystem::path directory =
+        nexus::runtime::path_from_utf8(settings.session_dir);
+    std::filesystem::create_directories(directory, error_code);
+    if (error_code) {
+        error = "cannot create session directory: " + error_code.message();
+        return false;
+    }
+    const std::filesystem::path target = session_path(session.id);
+    const std::filesystem::path temporary =
+        target.string() + ".tmp";
+    const std::filesystem::path backup = target.string() + ".bak";
+    if (std::filesystem::exists(target, error_code)) {
+        std::filesystem::copy_file(
+            target, backup,
+            std::filesystem::copy_options::overwrite_existing, error_code);
+        if (error_code) {
+            error = "cannot create session backup: " + error_code.message();
+            return false;
+        }
+    }
+    {
+        std::ofstream file(temporary,
+                           std::ios::binary | std::ios::trunc);
+        if (!file) {
+            error = "cannot open temporary session file";
+            return false;
+        }
+        file.write(payload.data(),
+                   static_cast<std::streamsize>(payload.size()));
+        file.flush();
+        if (!file) {
+            error = "cannot write temporary session file";
+            file.close();
+            std::filesystem::remove(temporary, error_code);
+            return false;
+        }
+    }
+#if defined(_WIN32)
+    if (MoveFileExW(temporary.wstring().c_str(), target.wstring().c_str(),
+                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) == 0) {
+        error = "cannot atomically replace session file";
+        std::filesystem::remove(temporary, error_code);
+        return false;
+    }
+#else
+    std::filesystem::rename(temporary, target, error_code);
+    if (error_code) {
+        error = "cannot replace session file: " + error_code.message();
+        std::filesystem::remove(temporary, error_code);
+        return false;
+    }
+#endif
+    return true;
+}
+
+void ApiServer::Impl::delete_session_file(const std::string& id)
+{
+    if (settings.session_dir.empty()) {
+        return;
+    }
+    std::lock_guard persist_lock(persist_mutex);
+    std::error_code error_code;
+    const std::filesystem::path target = session_path(id);
+    std::filesystem::remove(target, error_code);
+    std::filesystem::remove(target.string() + ".bak", error_code);
+    std::filesystem::remove(target.string() + ".tmp", error_code);
+}
+
+namespace {
+
+std::string model_id_for_path(const std::string& path)
+{
+    if (path.empty()) {
+        return {};
+    }
+    const std::filesystem::path value =
+        nexus::runtime::path_from_utf8(path);
+    std::string id = nexus::runtime::path_to_utf8(value.filename());
+    if (id.empty()) {
+        id = "nexus-model";
+    }
+    return id;
+}
+
+} // namespace
+
+HttpResponse ApiServer::Impl::handle_model_status(
+    const std::string& requested)
+{
+    ModelState state;
+    std::string current_path;
+    std::string pending_path;
+    std::string stage;
+    std::string error_message;
+    std::chrono::steady_clock::time_point started;
+    {
+        std::lock_guard lock(model_mutex);
+        state = model_state;
+        current_path = current_model_path;
+        pending_path = pending_model_path;
+        stage = load_stage;
+        error_message = load_error;
+        started = load_started;
+    }
+    const std::string current_id = model_id_for_path(current_path);
+    const std::string pending_id = model_id_for_path(pending_path);
+    if (!requested.empty() && requested != current_id &&
+        requested != pending_id) {
+        return json_error(404, "model not found");
+    }
+    const std::string id = !requested.empty()
+                               ? requested
+                               : (!current_id.empty() ? current_id
+                                                      : pending_id);
+    const bool loaded = engine.loaded() && id == current_id;
+    JsonValue root = JsonValue::make_object();
+    root.object["id"] = JsonValue::make_string(id);
+    root.object["object"] = JsonValue::make_string("model.status");
+    root.object["loaded"] = JsonValue::make_bool(loaded);
+    root.object["loading"] = JsonValue::make_bool(
+        state == ModelState::loading);
+    root.object["lifecycle_supported"] =
+        JsonValue::make_bool(lifecycle_enabled);
+    const std::string state_name =
+        state == ModelState::loaded
+            ? "loaded"
+            : state == ModelState::loading
+                  ? "loading"
+                  : state == ModelState::error ? "error" : "unloaded";
+    root.object["state"] = JsonValue::make_string(state_name);
+    root.object["progress"] = JsonValue::make_string(
+        stage.empty() ? state_name : stage);
+    if (!error_message.empty()) {
+        root.object["error"] = JsonValue::make_string(error_message);
+    }
+    if (started != std::chrono::steady_clock::time_point{}) {
+        const double elapsed_ms =
+            std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - started)
+                .count();
+        root.object["elapsed_ms"] = JsonValue::make_number(elapsed_ms);
+    }
+    if (loaded) {
+        try {
+            const auto info = engine.info();
+            root.object["architecture"] =
+                JsonValue::make_string(info.architecture);
+            root.object["backend"] =
+                JsonValue::make_string(info.backend_name);
+            root.object["context_length"] =
+                JsonValue::make_number(info.context_length);
+            root.object["gpu_layers"] =
+                JsonValue::make_number(info.gpu_layers);
+            root.object["load_time_ms"] =
+                JsonValue::make_number(info.load_time_ms);
+            root.object["model_file_bytes"] =
+                JsonValue::make_number(
+                    static_cast<double>(info.model_file_bytes));
+            root.object["kv_cache_bytes"] =
+                JsonValue::make_number(
+                    static_cast<double>(info.kv_cache_bytes));
+        } catch (const std::exception&) {
+            // A concurrent unload won the race. The state fields above remain
+            // authoritative.
+        }
+    }
+    return json_ok(std::move(root));
+}
+
+void ApiServer::Impl::start_model_load(const std::string& path,
+                                       std::string& error)
+{
+    if (!lifecycle_enabled) {
+        error = "model lifecycle is not enabled for this server instance";
+        return;
+    }
+    {
+        std::lock_guard lock(model_mutex);
+        if (model_state == ModelState::loading) {
+            error = "a model load is already in progress";
+            return;
+        }
+    }
+    if (load_thread.joinable()) {
+        load_thread.join();
+    }
+    {
+        std::lock_guard lock(model_mutex);
+        if (model_state == ModelState::loading) {
+            error = "a model load is already in progress";
+            return;
+        }
+        pending_model_path = path;
+        model_state = ModelState::loading;
+        load_stage = "queued";
+        load_error.clear();
+        load_started = std::chrono::steady_clock::now();
+        load_cancel.store(false);
+    }
+    const bool previous_loaded = engine.loaded();
+    nexus::runtime::EngineOptions options = load_options;
+    options.cancel = &load_cancel;
+    options.load_progress = [this](std::string_view stage) {
+        std::lock_guard lock(model_mutex);
+        if (model_state == ModelState::loading) {
+            load_stage = std::string(stage);
+        }
+    };
+    load_thread = std::thread(
+        [this, path, options, previous_loaded]() {
+            try {
+                auto loaded = nexus::runtime::Engine::load(
+                    nexus::runtime::path_from_utf8(path), options);
+                if (load_cancel.load()) {
+                    std::lock_guard lock(model_mutex);
+                    model_state = previous_loaded ? ModelState::loaded
+                                                  : ModelState::unloaded;
+                    load_stage = "cancelled";
+                    load_error = "model load cancelled";
+                    return;
+                }
+                auto shared = std::shared_ptr<nexus::runtime::Engine>(
+                    std::move(loaded));
+                {
+                    std::lock_guard lock(model_mutex);
+                    if (model_state != ModelState::loading) {
+                        return;
+                    }
+                    engine.replace(std::move(shared));
+                    current_model_path = path;
+                    pending_model_path.clear();
+                    model_state = ModelState::loaded;
+                    load_stage = "ready";
+                    load_error.clear();
+                }
+            } catch (const nexus::runtime::Error& exception) {
+                std::lock_guard lock(model_mutex);
+                if (exception.code() == nexus::runtime::ErrorCode::cancelled) {
+                    model_state = previous_loaded ? ModelState::loaded
+                                                  : ModelState::unloaded;
+                    load_stage = "cancelled";
+                } else {
+                    model_state = ModelState::error;
+                    load_stage = "failed";
+                }
+                load_error = exception.what();
+            } catch (const std::exception& exception) {
+                std::lock_guard lock(model_mutex);
+                model_state = ModelState::error;
+                load_stage = "failed";
+                load_error = exception.what();
+            }
+        });
+}
+
+HttpResponse ApiServer::Impl::handle_model_load(const HttpRequest& request)
+{
+    if (!lifecycle_enabled) {
+        return json_error(
+            501,
+            "model lifecycle is controlled by nexus-server startup in this "
+            "build; use the owning-server constructor to enable REST loads",
+            "not_implemented");
+    }
+    std::string parse_error;
+    const JsonValue body = JsonValue::parse(request.body, parse_error, 64);
+    if (!parse_error.empty()) {
+        return json_error(400, "invalid JSON: " + parse_error);
+    }
+    if (!body.is_object()) {
+        return json_error(400, "request body must be a JSON object");
+    }
+    const JsonValue* path_value = body.find("path");
+    if (path_value == nullptr) {
+        path_value = body.find("model");
+    }
+    if (path_value == nullptr || !path_value->is_string() ||
+        path_value->string.empty() || path_value->string.size() > 4096) {
+        return json_error(400, "path must be a non-empty local model path");
+    }
+    const std::filesystem::path path =
+        nexus::runtime::path_from_utf8(path_value->string);
+    std::error_code error_code;
+    if (!std::filesystem::is_regular_file(path, error_code)) {
+        return json_error(400, "model file does not exist");
+    }
+    std::string error;
+    start_model_load(path_value->string, error);
+    if (!error.empty()) {
+        return json_error(409, error, "model_load_error");
+    }
+    JsonValue root = JsonValue::make_object();
+    root.object["object"] = JsonValue::make_string("model.load");
+    root.object["id"] = JsonValue::make_string(
+        model_id_for_path(path_value->string));
+    root.object["state"] = JsonValue::make_string("loading");
+    root.object["progress"] = JsonValue::make_string("queued");
+    HttpResponse response = json_ok(std::move(root));
+    response.status = 202;
+    return response;
+}
+
+HttpResponse ApiServer::Impl::handle_model_unload()
+{
+    if (!lifecycle_enabled) {
+        return json_error(
+            501,
+            "model lifecycle is controlled by nexus-server startup in this "
+            "build; use the owning-server constructor to enable REST unload",
+            "not_implemented");
+    }
+    {
+        std::lock_guard lock(model_mutex);
+        if (model_state == ModelState::loading) {
+            return json_error(
+                409, "cancel or wait for the in-progress model load first",
+                "model_load_in_progress");
+        }
+        engine.replace(nullptr);
+        current_model_path.clear();
+        pending_model_path.clear();
+        model_state = ModelState::unloaded;
+        load_stage = "unloaded";
+        load_error.clear();
+    }
+    JsonValue root = JsonValue::make_object();
+    root.object["object"] = JsonValue::make_string("model.unload");
+    root.object["loaded"] = JsonValue::make_bool(false);
+    root.object["state"] = JsonValue::make_string("unloaded");
+    return json_ok(std::move(root));
+}
+
+HttpResponse ApiServer::Impl::handle_model_cancel()
+{
+    if (!lifecycle_enabled) {
+        return json_error(
+            501,
+            "model lifecycle is controlled by nexus-server startup in this "
+            "build; use the owning-server constructor to enable cancellation",
+            "not_implemented");
+    }
+    {
+        std::lock_guard lock(model_mutex);
+        if (model_state != ModelState::loading) {
+            return json_error(409, "no model load is in progress",
+                              "model_load_not_active");
+        }
+        load_cancel.store(true);
+        load_stage = "cancelling";
+    }
+    JsonValue root = JsonValue::make_object();
+    root.object["object"] = JsonValue::make_string("model.load.cancel");
+    root.object["state"] = JsonValue::make_string("cancelling");
+    root.object["note"] = JsonValue::make_string(
+        "cooperative cancellation is checked at load phase boundaries");
+    HttpResponse response = json_ok(std::move(root));
+    response.status = 202;
+    return response;
 }
 
 bool ApiServer::Impl::parse_completion(
@@ -1046,8 +1820,8 @@ HttpResponse ApiServer::Impl::handle_sessions(const HttpRequest& request,
             JsonValue::make_string(session.system_prompt);
         root.object["message_count"] =
             JsonValue::make_number(static_cast<double>(session.messages.size()));
-        root.object["persistence"] =
-            JsonValue::make_string("memory");
+        root.object["persistence"] = JsonValue::make_string(
+            settings.session_dir.empty() ? "memory" : "file");
         root.object["context"] = JsonValue::make_object();
         root.object["context"].object["used"] =
             JsonValue::make_number(session.context_used);
@@ -1108,16 +1882,31 @@ HttpResponse ApiServer::Impl::handle_sessions(const HttpRequest& request,
                 system_prompt = value->string;
             }
             auto session = std::make_shared<Session>();
-            const std::uint64_t counter = ++request_counter;
-            session->id = "sess-" + std::to_string(counter) + "-" +
-                          std::to_string(std::time(nullptr));
+            session->id = make_session_id();
             session->model = model;
             session->system_prompt = system_prompt;
             session->created = std::time(nullptr);
             session->context_max = engine.info().context_length;
             {
                 std::lock_guard lock(sessions_mutex);
+                if (sessions.size() >= settings.session_max_count) {
+                    return json_error(
+                        507, "session count limit reached; delete an existing "
+                             "session or raise --session-max-count",
+                        "session_limit_error");
+                }
                 sessions[session->id] = session;
+            }
+            std::lock_guard session_lock(session->mutex);
+            std::string persist_error;
+            if (!persist_session(*session, persist_error)) {
+                {
+                    std::lock_guard lock(sessions_mutex);
+                    sessions.erase(session->id);
+                }
+                delete_session_file(session->id);
+                return json_error(507, persist_error,
+                                  "session_persistence_error");
             }
             return json_ok(session_json(*session, true));
         }
@@ -1165,6 +1954,7 @@ HttpResponse ApiServer::Impl::handle_sessions(const HttpRequest& request,
             std::lock_guard lock(sessions_mutex);
             sessions.erase(id);
         }
+        delete_session_file(id);
         JsonValue root = JsonValue::make_object();
         root.object["id"] = JsonValue::make_string(id);
         root.object["object"] = JsonValue::make_string("session.deleted");
@@ -1195,8 +1985,18 @@ HttpResponse ApiServer::Impl::handle_sessions(const HttpRequest& request,
         if (role->string == "system") {
             session->system_prompt = content->string;
         } else {
+            if (session->messages.size() >= settings.session_max_messages) {
+                return json_error(
+                    507, "session message limit reached; start a new session "
+                         "or raise --session-max-messages",
+                    "session_limit_error");
+            }
             session->messages.push_back(
                 {role->string, content->string});
+        }
+        std::string persist_error;
+        if (!persist_session(*session, persist_error)) {
+            return json_error(500, persist_error, "session_persistence_error");
         }
         return json_ok(session_json(*session, true));
     }
@@ -1243,6 +2043,13 @@ HttpResponse ApiServer::Impl::handle_sessions(const HttpRequest& request,
         }
 
         std::lock_guard lock(session->mutex);
+        if (session->model != model_id()) {
+            return json_error(
+                409,
+                "session belongs to a different model; start a new session "
+                "after switching models",
+                "session_model_mismatch");
+        }
         std::vector<shared::ContextMessage> history;
         for (const auto& message : session->messages) {
             history.push_back({message.role, message.content});
@@ -1250,9 +2057,8 @@ HttpResponse ApiServer::Impl::handle_sessions(const HttpRequest& request,
         const auto count_tokens = [&](std::string_view text) {
             try {
                 return static_cast<std::uint32_t>(
-                    engine.tokenizer()
-                        .encode(text, nexus::runtime::EncodeOptions{
-                                          false, false})
+                    engine.encode(text, nexus::runtime::EncodeOptions{
+                                            false, false})
                         .size());
             } catch (const std::exception&) {
                 return static_cast<std::uint32_t>(text.size() / 4 + 1);
@@ -1285,9 +2091,8 @@ HttpResponse ApiServer::Impl::handle_sessions(const HttpRequest& request,
         std::uint32_t framed_tokens = 0;
         try {
             framed_tokens = static_cast<std::uint32_t>(
-                engine.tokenizer()
-                    .encode(framed, nexus::runtime::EncodeOptions{
-                                        engine.info().add_bos, true})
+                engine.encode(framed, nexus::runtime::EncodeOptions{
+                                         engine.info().add_bos, true})
                     .size());
         } catch (const std::exception&) {
             framed_tokens = count_tokens(framed);
@@ -1297,6 +2102,13 @@ HttpResponse ApiServer::Impl::handle_sessions(const HttpRequest& request,
                               "session context budget is insufficient; "
                               "shorten the prompt or start a new session",
                               "context_error");
+        }
+        if (session->messages.size() + 2 >
+            settings.session_max_messages) {
+            return json_error(
+                507, "session message limit reached; start a new session or "
+                     "raise --session-max-messages",
+                "session_limit_error");
         }
         nexus::runtime::GenerationConfig config;
         config.max_new_tokens = max_tokens;
@@ -1315,6 +2127,10 @@ HttpResponse ApiServer::Impl::handle_sessions(const HttpRequest& request,
         session->context_max = context;
         session->last_action = std::string(shared::to_string(plan.action));
         session->last_removed_messages = plan.removed_messages;
+        std::string persist_error;
+        if (!persist_session(*session, persist_error)) {
+            return json_error(500, persist_error, "session_persistence_error");
+        }
 
         const std::uint64_t counter = ++request_counter;
         JsonValue root = JsonValue::make_object();
@@ -1368,11 +2184,33 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
         root.object["status"] = JsonValue::make_string("ok");
         root.object["version"] =
             JsonValue::make_string(std::string(nexus::runtime::kVersionString));
-        root.object["model_loaded"] = JsonValue::make_bool(true);
+        root.object["model_loaded"] = JsonValue::make_bool(engine.loaded());
         return json_ok(std::move(root));
     }
     if (!authorized(request)) {
         return json_error(401, "missing or invalid API key");
+    }
+    if (request.method == "POST" && request.path == "/v1/models/load") {
+        return handle_model_load(request);
+    }
+    if (request.method == "POST" && request.path == "/v1/models/unload") {
+        return handle_model_unload();
+    }
+    if (request.method == "POST" &&
+        request.path == "/v1/models/load/cancel") {
+        return handle_model_cancel();
+    }
+    const bool generation_route =
+        request.path == "/v1/completions" ||
+        request.path == "/v1/chat/completions" ||
+        request.path == "/v1/embeddings" ||
+        request.path == "/v1/sessions" ||
+        request.path.rfind("/v1/sessions/", 0) == 0;
+    if (!engine.loaded() && generation_route) {
+        return json_error(
+            503,
+            "no model is loaded; load a model before using this endpoint",
+            "model_not_loaded");
     }
     bool session_handled = false;
     HttpResponse session_response =
@@ -1472,11 +2310,35 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
         JsonValue root = JsonValue::make_object();
         root.object["object"] = JsonValue::make_string("list");
         JsonValue data = JsonValue::make_array();
-        JsonValue model = JsonValue::make_object();
-        model.object["id"] = JsonValue::make_string(model_id());
-        model.object["object"] = JsonValue::make_string("model");
-        model.object["owned_by"] = JsonValue::make_string("nexus");
-        data.array.push_back(std::move(model));
+        std::string current;
+        std::string pending;
+        ModelState state;
+        {
+            std::lock_guard lock(model_mutex);
+            current = current_model_path;
+            pending = pending_model_path;
+            state = model_state;
+        }
+        if (engine.loaded() && !current.empty()) {
+            JsonValue model = JsonValue::make_object();
+            model.object["id"] = JsonValue::make_string(
+                model_id_for_path(current));
+            model.object["object"] = JsonValue::make_string("model");
+            model.object["owned_by"] = JsonValue::make_string("nexus");
+            model.object["status"] = JsonValue::make_string("loaded");
+            data.array.push_back(std::move(model));
+        } else if (!pending.empty() &&
+                   (state == ModelState::loading ||
+                    state == ModelState::error)) {
+            JsonValue model = JsonValue::make_object();
+            model.object["id"] = JsonValue::make_string(
+                model_id_for_path(pending));
+            model.object["object"] = JsonValue::make_string("model");
+            model.object["owned_by"] = JsonValue::make_string("nexus");
+            model.object["status"] = JsonValue::make_string(
+                state == ModelState::loading ? "loading" : "error");
+            data.array.push_back(std::move(model));
+        }
         root.object["data"] = std::move(data);
         return json_ok(std::move(root));
     }
@@ -1485,36 +2347,14 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
         const std::string tail = request.path.substr(11);
         if (tail.size() > 7 &&
             tail.compare(tail.size() - 7, 7, "/status") == 0) {
-            const std::string requested = tail.substr(0, tail.size() - 7);
-            if (requested != model_id()) {
-                return json_error(404, "model not found");
-            }
-            const auto info = engine.info();
-            JsonValue root = JsonValue::make_object();
-            root.object["id"] = JsonValue::make_string(model_id());
-            root.object["object"] = JsonValue::make_string("model.status");
-            root.object["loaded"] = JsonValue::make_bool(true);
-            root.object["architecture"] =
-                JsonValue::make_string(info.architecture);
-            root.object["backend"] =
-                JsonValue::make_string(info.backend_name);
-            root.object["context_length"] =
-                JsonValue::make_number(info.context_length);
-            root.object["gpu_layers"] =
-                JsonValue::make_number(info.gpu_layers);
-            root.object["load_time_ms"] =
-                JsonValue::make_number(info.load_time_ms);
-            root.object["model_file_bytes"] =
-                JsonValue::make_number(
-                    static_cast<double>(info.model_file_bytes));
-            root.object["kv_cache_bytes"] =
-                JsonValue::make_number(
-                    static_cast<double>(info.kv_cache_bytes));
-            return json_ok(std::move(root));
+            return handle_model_status(tail.substr(0, tail.size() - 7));
         }
         const std::string requested = tail;
-        if (requested != model_id()) {
+        if (requested.empty() || requested != model_id()) {
             return json_error(404, "model not found");
+        }
+        if (!engine.loaded()) {
+            return handle_model_status(requested);
         }
         const auto info = engine.info();
         JsonValue root = JsonValue::make_object();
@@ -1536,38 +2376,53 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
             JsonValue::make_number(static_cast<double>(info.kv_cache_bytes));
         return json_ok(std::move(root));
     }
-    if (request.method == "POST" &&
-        (request.path == "/v1/models/load" ||
-         request.path == "/v1/models/unload")) {
-        return json_error(
-            501,
-            "model lifecycle is controlled by nexus-server startup in this "
-            "build; runtime replacement/unload requires a restart",
-            "not_implemented");
-    }
     if (request.method == "GET" && request.path == "/v1/node") {
         JsonValue root = JsonValue::make_object();
         root.object["node_id"] =
             JsonValue::make_string("local-" + model_id());
         root.object["runtime_version"] =
             JsonValue::make_string(std::string(nexus::runtime::kVersionString));
-        const auto info = engine.info();
-        root.object["backend"] = JsonValue::make_string(info.backend_name);
-        root.object["model"] = JsonValue::make_string(model_id());
-        root.object["context_length"] =
-            JsonValue::make_number(info.context_length);
-        root.object["gpu_layers"] = JsonValue::make_number(info.gpu_layers);
-        root.object["prefill_batch_size"] =
-            JsonValue::make_number(info.prefill_batch_size);
-        root.object["kv_cache_bytes"] =
-            JsonValue::make_number(static_cast<double>(info.kv_cache_bytes));
-        root.object["gpu_kv_paged"] = JsonValue::make_bool(info.gpu_kv_paged);
-        root.object["gpu_kv_page_size"] =
-            JsonValue::make_number(info.gpu_kv_page_size);
-        root.object["gpu_kv_pages_allocated"] =
-            JsonValue::make_number(info.gpu_kv_pages_allocated);
-        root.object["gpu_kv_pages_used"] =
-            JsonValue::make_number(info.gpu_kv_pages_used);
+        root.object["model_loaded"] = JsonValue::make_bool(engine.loaded());
+        root.object["lifecycle_supported"] =
+            JsonValue::make_bool(lifecycle_enabled);
+        {
+            std::lock_guard lock(model_mutex);
+            root.object["model_state"] = JsonValue::make_string(
+                model_state == ModelState::loaded
+                    ? "loaded"
+                    : model_state == ModelState::loading
+                          ? "loading"
+                          : model_state == ModelState::error ? "error"
+                                                             : "unloaded");
+            root.object["load_progress"] =
+                JsonValue::make_string(load_stage);
+            if (!load_error.empty()) {
+                root.object["load_error"] =
+                    JsonValue::make_string(load_error);
+            }
+        }
+        if (engine.loaded()) {
+            const auto info = engine.info();
+            root.object["backend"] =
+                JsonValue::make_string(info.backend_name);
+            root.object["model"] = JsonValue::make_string(model_id());
+            root.object["context_length"] =
+                JsonValue::make_number(info.context_length);
+            root.object["gpu_layers"] =
+                JsonValue::make_number(info.gpu_layers);
+            root.object["prefill_batch_size"] =
+                JsonValue::make_number(info.prefill_batch_size);
+            root.object["kv_cache_bytes"] = JsonValue::make_number(
+                static_cast<double>(info.kv_cache_bytes));
+            root.object["gpu_kv_paged"] =
+                JsonValue::make_bool(info.gpu_kv_paged);
+            root.object["gpu_kv_page_size"] =
+                JsonValue::make_number(info.gpu_kv_page_size);
+            root.object["gpu_kv_pages_allocated"] =
+                JsonValue::make_number(info.gpu_kv_pages_allocated);
+            root.object["gpu_kv_pages_used"] =
+                JsonValue::make_number(info.gpu_kv_pages_used);
+        }
         const auto memory = nexus::runtime::query_memory_info();
         root.object["ram_total_bytes"] =
             JsonValue::make_number(static_cast<double>(memory.total_physical_bytes));
@@ -1583,6 +2438,18 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
         root.object["api_request_timeout_ms"] =
             JsonValue::make_number(
                 static_cast<double>(settings.request_timeout_ms));
+        root.object["session_persistence"] = JsonValue::make_string(
+            settings.session_dir.empty() ? "memory" : "file");
+        root.object["session_max_count"] =
+            JsonValue::make_number(
+                static_cast<double>(settings.session_max_count));
+        root.object["session_max_messages"] =
+            JsonValue::make_number(
+                static_cast<double>(settings.session_max_messages));
+        if (!session_store_error.empty()) {
+            root.object["session_store_error"] =
+                JsonValue::make_string(session_store_error);
+        }
         JsonValue gpus = JsonValue::make_array();
         for (const auto& device : nexus::runtime::enumerate_vulkan_devices()) {
             JsonValue gpu = JsonValue::make_object();
@@ -1750,6 +2617,13 @@ bool ApiServer::Impl::handle_streaming(const HttpRequest& request,
     if (!authorized(request)) {
         return false;
     }
+    if (!engine.loaded()) {
+        early_response = json_error(
+            503,
+            "no model is loaded; load a model before requesting a stream",
+            "model_not_loaded");
+        return true;
+    }
 
     bool stream = false;
     std::string prompt;
@@ -1895,6 +2769,15 @@ ApiServer::ApiServer(nexus::runtime::Engine& engine, std::string model_path,
                      Config config)
     : impl_(std::make_unique<Impl>(engine, std::move(model_path),
                                    std::move(config)))
+{
+}
+
+ApiServer::ApiServer(std::unique_ptr<nexus::runtime::Engine> engine,
+                     std::string model_path, Config config,
+                     nexus::runtime::EngineOptions load_options)
+    : impl_(std::make_unique<Impl>(std::move(engine), std::move(model_path),
+                                   std::move(config),
+                                   std::move(load_options)))
 {
 }
 
