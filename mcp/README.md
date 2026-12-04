@@ -100,11 +100,23 @@ run; without it the CLI prompts per tool.
 
 ```powershell
 cd mcp
-python -m unittest -q test_nexus_mcp.py test_nexus_mcp_client.py
+python -m unittest -q test_nexus_mcp.py test_nexus_mcp_client.py test_nexus_mcp_external.py
 ```
 
-Tests use a local stub HTTP server and a real MCP server subprocess; no model is
-required.
+Tests use a local stub HTTP server, a real NEXUS MCP server subprocess, and an
+independent external MCP server (`mcp/external_mcp_stub.py`) for reconnect,
+timeout, malformed response, 1 MB response, schemas, and denial checks. No model
+is required for these 18 tests.
+
+Real Mistral + external MCP approval-gated agent:
+
+```powershell
+python scripts/verify-real-mcp-agent.py --backend vulkan --context 2048
+```
+
+This starts a local Mistral API server and the external MCP stub. It approves
+and executes the echo tool, then denies the side-effecting send tool. It
+requires the local Mistral GGUF and never downloads a model.
 
 ## Unsupported protocol features
 
