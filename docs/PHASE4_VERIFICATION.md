@@ -285,5 +285,5 @@ residual timeout.
 | 11. Windows/Linux clean build/tests | **PASS** |
 | 12. Installer major behavior | **PASS** (install/uninstall/reinstall/PATH + recovery) |
 | 13. Soak/stress | **NOT PASSED**: high-rate 43/1,565 timeouts; lower-rate 1/1,531 timeout; no 5xx/crash |
-| 14. Website/docs state matches implementation | in progress |
+| 14. Website/docs state matches implementation | **PASS** (committed and verified) |
 | 15. Unimplemented/unverified/BLOCKED separated | **PASS** (this document) |
