@@ -234,3 +234,89 @@ TEST(HubUiNewSurfaceTest, FiltersModelsAndPersistsAnswerLanguage)
     SetEnvironmentVariableW(L"NEXUS_HUB_LANG", nullptr);
     std::filesystem::remove_all(data, cleanup_error);
 }
+
+TEST(HubUiNewSurfaceTest, DashboardLogsAndAboutAreOperational)
+{
+    const std::filesystem::path hub =
+        executable_directory() / L"NEXUSHub.exe";
+    if (!std::filesystem::exists(hub)) {
+        GTEST_SKIP() << "NEXUSHub.exe is not next to the UI test binary";
+    }
+    const std::filesystem::path data =
+        std::filesystem::temp_directory_path() /
+        (L"nexus-hub-pages-" +
+         std::to_wstring(GetCurrentProcessId()));
+    std::error_code cleanup_error;
+    std::filesystem::remove_all(data, cleanup_error);
+    std::filesystem::create_directories(data);
+    wchar_t previous_data[32768]{};
+    const DWORD previous_length = GetEnvironmentVariableW(
+        L"NEXUS_HUB_DATA_DIR", previous_data, 32768);
+    SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", data.wstring().c_str());
+    SetEnvironmentVariableW(L"NEXUS_HUB_SKIP_WELCOME", L"1");
+    SetEnvironmentVariableW(L"NEXUS_HUB_LANG", L"en");
+
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    std::wstring command = L"\"" + hub.wstring() + L"\"";
+    ASSERT_TRUE(CreateProcessW(hub.c_str(), command.data(), nullptr, nullptr,
+                               FALSE, 0, nullptr, nullptr, &startup,
+                               &process));
+    CloseHandle(process.hThread);
+    HWND window = wait_for_window(process.dwProcessId, 10000);
+    ASSERT_NE(window, nullptr) << "Hub window was not created";
+
+    HWND dashboard_nav = nullptr;
+    ASSERT_TRUE(wait_until([&] {
+        dashboard_nav = find_control_by_id(window, 221);
+        return dashboard_nav != nullptr;
+    }, 5000));
+    SendMessageW(dashboard_nav, BM_CLICK, 0, 0);
+    HWND dash_status = nullptr;
+    ASSERT_TRUE(wait_until([&] {
+        dash_status = find_control_by_id(window, 206);
+        return dash_status != nullptr && IsWindowVisible(dash_status) &&
+               !window_text(dash_status).empty();
+    }, 3000));
+    for (int id : {200, 201, 202, 203, 204, 205}) {
+        EXPECT_NE(find_control_by_id(window, id), nullptr)
+            << "dashboard button missing: " << id;
+    }
+
+    HWND logs_nav = find_control_by_id(window, 222);
+    ASSERT_NE(logs_nav, nullptr);
+    SendMessageW(logs_nav, BM_CLICK, 0, 0);
+    HWND logs_text = nullptr;
+    ASSERT_TRUE(wait_until([&] {
+        logs_text = find_control_by_id(window, 210);
+        return logs_text != nullptr && IsWindowVisible(logs_text) &&
+               !window_text(logs_text).empty();
+    }, 3000));
+
+    HWND about_nav = find_control_by_id(window, 223);
+    ASSERT_NE(about_nav, nullptr);
+    SendMessageW(about_nav, BM_CLICK, 0, 0);
+    HWND about_text = nullptr;
+    ASSERT_TRUE(wait_until([&] {
+        about_text = find_control_by_id(window, 215);
+        return about_text != nullptr && IsWindowVisible(about_text) &&
+               window_text(about_text).find(L"NEXUS") != std::wstring::npos;
+    }, 3000));
+    EXPECT_NE(find_control_by_id(window, 216), nullptr);
+    EXPECT_NE(find_control_by_id(window, 217), nullptr);
+
+    PostMessageW(window, WM_CLOSE, 0, 0);
+    if (WaitForSingleObject(process.hProcess, 5000) != WAIT_OBJECT_0) {
+        TerminateProcess(process.hProcess, 1);
+    }
+    CloseHandle(process.hProcess);
+    if (previous_length == 0) {
+        SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", nullptr);
+    } else {
+        std::wstring previous(previous_data, previous_length);
+        SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", previous.c_str());
+    }
+    SetEnvironmentVariableW(L"NEXUS_HUB_LANG", nullptr);
+    std::filesystem::remove_all(data, cleanup_error);
+}
