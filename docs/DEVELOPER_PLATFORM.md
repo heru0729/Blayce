@@ -23,14 +23,19 @@ Implemented and tested:
 - `GET /health`
 - `GET /v1/models`
 - `GET /v1/models/{id}` (context, architecture, backend, KV metadata)
+- `GET /v1/models/{id}/status`
 - `POST /v1/completions`
 - `POST /v1/chat/completions`
 - SSE streaming
+- `POST /v1/embeddings` (experimental; only with `--embeddings pooled`)
+- `response_format` JSON object/schema validation (post-generation)
+- `/v1/sessions` in-memory sessions
 - Bearer API key, LAN key requirement, loopback default
 - `/v1/node` runtime/GPU/memory descriptor
+- Dependency-free Python SDK
 
-Not implemented: embeddings, tools, structured output, stateful sessions, SDK,
-MCP, agents.
+Not implemented: tool calling, MCP, agents, constrained decoding, persistent
+sessions, REST model hot load/unload (explicit 501), TypeScript/C++ SDK.
 
 ## 1. Embeddings
 
@@ -38,8 +43,8 @@ MCP, agents.
 |---|---|
 | Status | **Experimental, implemented** (opt-in `--embeddings pooled`) |
 | Difficulty | Medium |
-| Runtime change | Add an embedding model path or a pooled hidden-state API. The current Engine is a chat/generation loop, not an embedding encoder. |
-| API | `POST /v1/embeddings` with `model`, `input` string/array, `encoding_format` |
+| Runtime change | Implemented as a pooled mean of model token-embedding rows (`Engine::embed`). Not a dedicated embedding encoder; a true embedding model remains future work. |
+| API | `POST /v1/embeddings` with `model`, `input` string/array. `encoding_format` is not implemented. |
 | Data | Return `data[{object,index,embedding}]`, `usage.prompt_tokens`, `model` |
 | Tests | Known-vector cosine check, batching, empty input, context overflow, auth, deterministic output |
 | Dependencies | Supported embedding GGUF architecture and tokenizer; do not fake embeddings from logits |
@@ -70,7 +75,7 @@ Never execute shell/file tools automatically from model output.
 | Difficulty | High for constrained decoding; Medium for validate-and-retry |
 | Runtime change | Optional token mask/grammar hook in the sampler, or a client-side retry loop with validation |
 | API | `response_format: json_schema` |
-| Tests | Schema compliance, invalid schema rejection, max-token exhaustion, cancellation, streaming |
+| Tests | Schema definition rejection, invalid JSON 422, required/type mismatch 422, streaming 400. Constrained decoding is not tested because it is not implemented. |
 | Dependencies | Tokenizer vocabulary mapping for masks; otherwise clearly label as validated retry, not constrained decoding |
 | Priority | P1 |
 
@@ -83,10 +88,10 @@ Do not call retry-based output "constrained decoding".
 | Status | **Experimental, in-memory implemented** |
 | Difficulty | Medium |
 | Runtime change | Reuse the existing Context Manager; keep per-session tokenizer counts and prefix cache policy |
-| API | `POST /v1/sessions`, `POST /v1/sessions/{id}/chat`, `DELETE /v1/sessions/{id}` |
-| Storage | In-memory with bounded TTL/size; optional explicit save to the existing conversation text format |
+| API | `POST /v1/sessions`, `GET /v1/sessions`, `GET /v1/sessions/{id}`, `POST /v1/sessions/{id}/messages`, `POST /v1/sessions/{id}/completions`, `DELETE /v1/sessions/{id}` |
+| Storage | In-memory only; sessions are lost on restart. No TTL or size eviction yet. |
 | Security | Sessions are process-local; LAN clients still need the API key |
-| Tests | Multi-turn isolation, context compression, TTL eviction, cancellation, model switch invalidation, concurrent session limits |
+| Tests | Create/list/get/delete, message append, per-session isolation, shared Context planning, model mismatch. TTL, cancellation, model-switch invalidation, and concurrent-limit tests are not implemented. |
 | Dependencies | Context Manager (done), prefix-cache keying (engine-local) |
 | Priority | P1 |
 
@@ -97,7 +102,7 @@ Do not call retry-based output "constrained decoding".
 | Status | **Python implemented**; TypeScript/C++ planned |
 | Difficulty | Low-Medium per language |
 | Runtime change | None |
-| API | Generated from the HTTP OpenAPI contract |
+| API | Hand-written Python client for implemented endpoints; OpenAPI generation is planned |
 | Languages | Python first, then JavaScript/TypeScript |
 | Tests | Contract tests against the local server, streaming iterator, auth errors, timeout/cancel |
 | Dependencies | Stable API surface and request IDs |
@@ -120,6 +125,7 @@ Do not call retry-based output "constrained decoding".
 
 | Item | Assessment |
 |---|---|
+| Status | **Not implemented** |
 | Difficulty | High |
 | Scope | Single agent + tool registry first; multi-agent later |
 | State | Explicit task state, execution history, cancellation, timeout, recovery |

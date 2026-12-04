@@ -44,7 +44,7 @@ website/
 - English: `/`, `/products/`, `/performance/`, ...
 - Japanese: `/ja/`, `/ja/products/`, ...
 - Each page has `hreflang` alternates and a language switch.
-- The English home redirects to `/ja/` once when the browser language is
+- The English home page redirects to `/ja/` when the browser language is
   Japanese and the user has not manually selected a language.
 - Manual selection is stored in `localStorage` and wins on later visits.
 
