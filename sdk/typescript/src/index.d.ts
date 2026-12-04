@@ -164,6 +164,9 @@ export class NexusClient {
   models(options?: RequestOptions): Promise<Record<string, unknown>>;
   model(modelId: string, options?: RequestOptions): Promise<Record<string, unknown>>;
   modelStatus(modelId: string, options?: RequestOptions): Promise<Record<string, unknown>>;
+  loadModel(path: string, options?: RequestOptions): Promise<Record<string, unknown>>;
+  unloadModel(options?: RequestOptions): Promise<Record<string, unknown>>;
+  cancelModelLoad(options?: RequestOptions): Promise<Record<string, unknown>>;
 
   chat(messages: ChatMessage[], options?: ChatOptions): Promise<ChatResult>;
   chatStream(messages: ChatMessage[], options?: ChatOptions): AsyncGenerator<string, void, unknown>;

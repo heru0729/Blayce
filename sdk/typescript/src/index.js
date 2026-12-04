@@ -298,6 +298,18 @@ export class NexusClient {
       "GET", `/v1/models/${encodeURIComponent(modelId)}/status`, null, options);
   }
 
+  loadModel(path, options = {}) {
+    return this.request("POST", "/v1/models/load", { path }, options);
+  }
+
+  unloadModel(options = {}) {
+    return this.request("POST", "/v1/models/unload", {}, options);
+  }
+
+  cancelModelLoad(options = {}) {
+    return this.request("POST", "/v1/models/load/cancel", {}, options);
+  }
+
   async chat(messages, options = {}) {
     const {
       model, tools, toolChoice, parallelToolCalls, maxToolCalls,

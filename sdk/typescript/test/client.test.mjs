@@ -111,6 +111,19 @@ const server = http.createServer(async (request, response) => {
     json(response, 200, { object: "list", data: [{ embedding: [0.1, 0.2] }] });
     return;
   }
+  if (request.method === "POST" && url.pathname === "/v1/models/load") {
+    json(response, 202, { state: "loading", progress: "queued" });
+    return;
+  }
+  if (request.method === "POST" && url.pathname === "/v1/models/unload") {
+    json(response, 200, { loaded: false, state: "unloaded" });
+    return;
+  }
+  if (request.method === "POST" &&
+      url.pathname === "/v1/models/load/cancel") {
+    json(response, 202, { state: "cancelling" });
+    return;
+  }
   if (request.method === "POST" && url.pathname === "/v1/sessions") {
     json(response, 200, { id: "sess-1" });
     return;
@@ -150,6 +163,9 @@ test("health, models, status, and retry", async () => {
   assert.equal((await client.health()).status, "ok");
   assert.equal((await client.models()).object, "list");
   assert.equal((await client.modelStatus("test.gguf")).loaded, true);
+  assert.equal((await client.loadModel("test.gguf")).state, "loading");
+  assert.equal((await client.cancelModelLoad()).state, "cancelling");
+  assert.equal((await client.unloadModel()).loaded, false);
   const retried = await client.request("GET", "/retry-once", null, {
     retry: { maxAttempts: 2, baseDelayMs: 1 },
   });

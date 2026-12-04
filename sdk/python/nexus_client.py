@@ -256,6 +256,15 @@ class NexusClient:
     def model_status(self, model_id: str) -> Mapping[str, Any]:
         return self._request("GET", f"/v1/models/{model_id}/status")
 
+    def load_model(self, path: str) -> Mapping[str, Any]:
+        return self._request("POST", "/v1/models/load", {"path": path})
+
+    def unload_model(self) -> Mapping[str, Any]:
+        return self._request("POST", "/v1/models/unload", {})
+
+    def cancel_model_load(self) -> Mapping[str, Any]:
+        return self._request("POST", "/v1/models/load/cancel", {})
+
     # ----------------------------------------------------------- completions
     def chat(self, messages: Sequence[Mapping[str, Any]],
              model: str | None = None,

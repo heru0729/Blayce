@@ -32,12 +32,12 @@ for await (const delta of client.chatStream(
 | Chat completions | Available |
 | Streaming chat | Available |
 | Embeddings | Available only with `--embeddings pooled` on the server |
-| Sessions | In-memory server sessions |
+| Sessions | In-memory by default; server `--session-dir` enables persistence |
 | Structured output | Passed through to the server; validated after generation |
 | Tool calls | Available as prompt-based JSON tool calls |
 | Tool execution | Caller-supplied executor, explicit approval required |
-| Persistent sessions | Server-side persistence is separate; see repository docs |
-| MCP | Not implemented |
+| Model load/unload/cancel | Available with the owning NEXUS server |
+| MCP | Implemented as a separate stdio server in `mcp/` |
 
 ## Tool calls
 

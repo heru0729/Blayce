@@ -75,11 +75,11 @@ Without an `approve` callback, execution is denied. A tool timeout raises
 | Tool calls | Prompt-based JSON protocol; caller executes |
 | Approval-gated `run_tool_loop` | Available; timeouts and bounded rounds |
 | Embeddings | Available only when the server is started with `--embeddings pooled` |
-| Stateful sessions | In-memory only in this build; persistent storage is not implemented |
+| Stateful sessions | In-memory by default; server `--session-dir` enables JSON persistence |
 | Structured output | Request supported; validated after generation, not constrained decoding |
-| MCP | Not implemented |
-| REST model load/unload | Returns 501 in this build |
-| SDK languages | Python and TypeScript in this tree; C++ planned |
+| MCP | Implemented as a separate stdio server in `mcp/`; not inside this client |
+| REST model load/unload | Available with the owning CLI server |
+| SDK languages | Python, TypeScript/JavaScript, and Windows C++ |
 
 The client raises `NexusAPIError` with `status`, `error_type`, and the parsed
 body. It never starts a server or downloads a model.

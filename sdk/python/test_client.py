@@ -105,6 +105,12 @@ class StubHandler(BaseHTTPRequestHandler):
                 "object": "list",
                 "data": [{"embedding": [0.1, 0.2]}],
             }))
+        elif self.path == "/v1/models/load":
+            self._send(202, json.dumps({"state": "loading"}))
+        elif self.path == "/v1/models/unload":
+            self._send(200, json.dumps({"loaded": False}))
+        elif self.path == "/v1/models/load/cancel":
+            self._send(202, json.dumps({"state": "cancelling"}))
         elif self.path == "/v1/sessions":
             self._send(200, json.dumps({"id": "sess-1"}))
         elif self.path.endswith("/messages"):
@@ -165,6 +171,11 @@ class NexusClientTest(unittest.TestCase):
         self.assertEqual(self.client.health()["status"], "ok")
         self.assertEqual(self.client.models()["object"], "list")
         self.assertTrue(self.client.model_status("test.gguf")["loaded"])
+        self.assertEqual(self.client.load_model("test.gguf")["state"],
+                         "loading")
+        self.assertEqual(self.client.cancel_model_load()["state"],
+                         "cancelling")
+        self.assertFalse(self.client.unload_model()["loaded"])
 
     def test_chat_and_stream(self):
         result = self.client.chat(
