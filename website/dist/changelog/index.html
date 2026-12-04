@@ -66,6 +66,10 @@
     <li>Validated JSON object/schema output (not constrained decoding).</li>
     <li>Stateful sessions, optional JSON-file persistence, and backup/corruption recovery.</li>
     <li>Validated prompt-based tool calls with multi-turn tool results and bounded SDK loops.</li>
+    <li>Hub tool approval panel, per-tool permissions (default off), execution history, rejection, and bounded rounds.</li>
+    <li>MCP stdio client and approval-gated single-loop agent.</li>
+    <li>Context-budget errors identify tool-definition overhead and suggest reducing tools/prompt or raising context.</li>
+    <li>Persistent-session process lock, concurrent-write test, and oversized-allocation guard.</li>
     <li>REST model load/unload/cancel and cooperative phase progress.</li>
     <li>Python, TypeScript/JavaScript, and Windows C++ SDKs.</li>
     <li>MCP stdio server with allowlisted tools and resources.</li>
@@ -80,7 +84,8 @@
   <h3>Known limitations</h3>
   <ul>
     <li>Mistral-7B measurement and competitor comparison are not complete.</li>
-    <li>KV quantization, speculative decoding, native tool tokens, tool-call streaming, session TTL, MCP client/agent orchestration, and Qwen2/Gemma2/Phi-3 inference are not implemented.</li>
+    <li>KV quantization, speculative decoding, native tool tokens, tool-call streaming, session TTL, multi-agent orchestration, and Qwen2/Gemma2/Phi-3 inference are not implemented.</li>
+    <li>Real instruct-model tool-calling quality is not verified because no instruct GGUF is present locally.</li>
     <li>Real IME, Narrator, legacy Console, and physical DPI acceptance remain manual.</li>
   </ul>
 </div></section>

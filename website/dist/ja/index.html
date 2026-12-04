@@ -69,7 +69,7 @@
       </div>
       <p class="hero-note">開発ビルドです。公開ダウンロードおよび正式リリースはまだありません。</p>
     </div>
-    <div class="hero-visual" aria-label="NEXUS TUI プレビュー">
+    <div class="hero-visual" role="img" aria-label="NEXUS TUI プレビュー">
       <div class="window-bar"><span></span><span></span><span></span><div class="window-title">nexus tui</div></div>
       <div class="terminal">
         <div><span class="prompt">$</span> nexus --version</div>
@@ -94,7 +94,7 @@
     <div class="stat-grid reveal">
       <div class="stat"><div class="value">CPU + GPU</div><div class="label">独自バックエンド</div><div class="note">AMD Vulkan実測</div></div>
       <div class="stat"><div class="value">79%</div><div class="label">CPU Prefix Cache Hit</div><div class="note">tiny model・5ターン</div></div>
-      <div class="stat"><div class="value">66–80%</div><div class="label">Vulkan Prefix Cache Hit</div><div class="note">Full GPU・1/5レイヤーHybrid</div></div>
+      <div class="stat"><div class="value">66–95%</div><div class="label">Vulkan Prefix Cache Hit</div><div class="note">Full GPU・反復Hybrid</div></div>
       <div class="stat"><div class="value">MIT</div><div class="label">ソースライセンス</div><div class="note">オープンなプロジェクト</div></div>
     </div>
   </div>
@@ -139,7 +139,7 @@
 </section>
 <section class="section">
   <div class="container grid cols-2" style="align-items:center">
-    <div class="reveal"><span class="eyebrow">実測</span><h2>Prefix Cacheが2ターン目を軽くします。</h2><p>tiny test modelで、CPUのTTFTは1,441.4 msから498.3 msへ短縮し、Prompt Prefixの79%を再利用しました。Full GPU Vulkanでは66%を再利用し、TTFTは54.7 msから33.5 msへ短縮しました。1/5レイヤーのHybrid Vulkanでは80%を再利用し、単一のペア測定でTTFTが8.6 msから3.4 msへ短縮しました。</p><a class="btn" href="/ja/performance/">測定結果を読む →</a></div>
+    <div class="reveal"><span class="eyebrow">実測</span><h2>Prefix Cacheが2ターン目を軽くします。</h2><p>tiny test modelで、CPUのTTFTは1,441.4 msから498.3 msへ短縮し、Prompt Prefixの79%を再利用しました。Full GPU Vulkanでは66%を再利用し、TTFTは54.7 msから33.5 msへ短縮しました。1/5レイヤーのHybrid Vulkanでは5ペア測定（67〜76 tokensのPrompt）で94.7%を再利用し、平均TTFTが42.8 msから3.9 msへ短縮しました。</p><a class="btn" href="/ja/performance/">測定結果を読む →</a></div>
     <div class="notice reveal"><strong>tiny modelでの結果です。</strong>Mistral-7Bの結果ではなく、Ollama/LM Studioとの直接比較でもありません。Mistral-7B測定は未完了で、競合ソフトウェアは今回の監査で未導入です。</div>
   </div>
 </section>

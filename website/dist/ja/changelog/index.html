@@ -66,6 +66,10 @@
     <li>JSON object/schemaの生成後検証（制約付きデコードではない）。</li>
     <li>Stateful Sessions、任意のJSONファイル永続化、バックアップ/破損復旧。</li>
     <li>複数ターンTool結果と回数制限付きSDKループを備えた検証済みPromptベースTool Calling。</li>
+    <li>HubのTool承認パネル、Tool別許可（既定オフ）、実行履歴、拒否、回数制限。</li>
+    <li>MCP stdioクライアントと承認必須の単一ループAgent。</li>
+    <li>Context不足エラーがTool定義のオーバーヘッドを示し、Tool/Prompt削減またはContext拡大を案内。</li>
+    <li>永続セッションのプロセスロック、同時書き込みテスト、過大確保ガード。</li>
     <li>RESTモデルload/unload/cancelと協調フェーズ進捗。</li>
     <li>Python、TypeScript/JavaScript、Windows C++ SDK。</li>
     <li>許可制Tool/Resource付きMCP stdioサーバー。</li>
@@ -80,7 +84,8 @@
   <h3>既知の制限</h3>
   <ul>
     <li>Mistral-7B測定と競合比較は未完了。</li>
-    <li>KV量子化、投機的デコード、ネイティブToolトークン、Tool Callストリーミング、セッションTTL、MCPクライアント/Agent連携、Qwen2/Gemma2/Phi-3推論は未実装。</li>
+    <li>KV量子化、投機的デコード、ネイティブToolトークン、Tool Callストリーミング、セッションTTL、マルチAgent連携、Qwen2/Gemma2/Phi-3推論は未実装。</li>
+    <li>実InstructモデルのTool Calling品質は、ローカルにInstruct GGUFがないため未検証。</li>
     <li>実IME、Narrator、legacy Console、物理DPIの受入は手動。</li>
   </ul>
 </div></section>

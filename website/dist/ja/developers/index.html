@@ -79,6 +79,7 @@ curl http://127.0.0.1:8080/v1/chat/completions \
         <tr><td><code>POST /v1/models/load</code> + unload/cancel</td><td><span class="badge available">利用可能</span></td></tr>
         <tr><td>Tool Calling（呼び出し側が実行）</td><td><span class="badge experimental">実験的</span></td></tr>
         <tr><td>MCP stdio server</td><td><span class="badge available">利用可能</span></td></tr>
+        <tr><td>MCPクライアント / 単一ループAgent</td><td><span class="badge available">利用可能</span></td></tr>
       </tbody></table></div>
     </div>
   </div>
@@ -99,7 +100,8 @@ curl http://127.0.0.1:8080/v1/chat/completions \
   </div>
   <div class="grid cols-3" style="margin-top:18px">
     <div class="card reveal"><h3>Structured Output</h3><p>JSON objectと対応サブセットのJSON Schemaを生成後に検証します。文法制約デコードではなく、不正出力は422を返します。</p><span class="tag"><span class="badge experimental">実験的</span></span></div>
-    <div class="card reveal"><h3>Tool Calling</h3><p>モデルはJSON Tool Callを返し、引数をSchema検証します。サーバーはToolを自動実行しません。SDKループは明示承認・Timeout・回数制限を必須にします。</p><span class="tag"><span class="badge experimental">実験的</span></span></div>
+    <div class="card reveal"><h3>Tool Calling</h3><p>モデルはJSON Tool Callを返し、引数をSchema検証します。サーバーはToolを自動実行しません。Hubは呼び出しごとの承認パネルとTool別許可設定を追加し、既定はすべてオフです。</p><span class="tag"><span class="badge experimental">実験的</span></span></div>
+    <div class="card reveal"><h3>MCP Client / Agent</h3><p>依存なしstdio MCPクライアントがinitialize、tools/list、tools/call、resources/readを実行します。単一ループAgentはMCP Toolごとの承認を必須とし、回数とTimeoutを制限します。</p><span class="tag"><span class="badge available">利用可能</span></span></div>
     <div class="card reveal"><h3>Stateful Sessions</h3><p>セッションを作成し、メッセージを追加し、共有Context計画で継続します。既定はメモリ内。任意のJSONファイル永続化はバックアップと破損復旧付きで再起動後も保持します。</p><span class="tag"><span class="badge available">利用可能</span></span></div>
     <div class="card reveal"><h3>3つのSDK</h3><p>依存なしPython、ローカルパッケージ生成対応のTypeScript/JavaScript、streaming/async対応のWindows C++クライアント。</p><span class="tag"><span class="badge available">利用可能</span></span></div>
   </div>
