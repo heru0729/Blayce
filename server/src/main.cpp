@@ -81,6 +81,7 @@ int server_main(int argc, char** argv)
         std::size_t config_max_queue = 16;
         std::size_t config_rate_limit = 100;
         std::uint32_t config_timeout_ms = 120000;
+        std::string embeddings = "off";
         nexus::runtime::EngineOptions options;
         options.threads = 8;
         options.context_length = 0;
@@ -127,6 +128,12 @@ int server_main(int argc, char** argv)
             } else if (option == "--request-timeout-ms") {
                 config_timeout_ms = static_cast<std::uint32_t>(
                     std::stoul(require_value(argc, argv, i, option)));
+            } else if (option == "--embeddings") {
+                embeddings = require_value(argc, argv, i, option);
+                if (embeddings != "off" && embeddings != "pooled") {
+                    throw std::runtime_error(
+                        "embeddings must be off or pooled");
+                }
             } else if (option == "--backend") {
                 const std::string backend =
                     require_value(argc, argv, i, option);
@@ -162,9 +169,11 @@ int server_main(int argc, char** argv)
                     << "  --max-queue N            queued clients per pool (default 16)\n"
                     << "  --rate-limit N           requests/second, 0 disables (default 100)\n"
                     << "  --request-timeout-ms N   socket read/write timeout (default 120000)\n"
+                    << "  --embeddings off|pooled experimental pooled token embeddings\n"
                     << "  --backend cpu|vulkan|auto\n\n"
                     << "Endpoints: GET /health, GET /v1/models, GET /v1/node,\n"
-                    << "POST /v1/completions, POST /v1/chat/completions.\n"
+                    << "POST /v1/completions, POST /v1/chat/completions,\n"
+                    << "POST /v1/embeddings (only with --embeddings pooled).\n"
                     << "Streaming: set stream=true for text/event-stream SSE.\n";
                 return 0;
             } else {
@@ -219,6 +228,7 @@ int server_main(int argc, char** argv)
         config.max_queue = config_max_queue;
         config.max_requests_per_second = config_rate_limit;
         config.request_timeout_ms = config_timeout_ms;
+        config.embeddings = embeddings;
         nexus::server::ApiServer server(*engine, model, config);
         std::string error;
         if (!server.start(error)) {

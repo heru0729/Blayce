@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -128,6 +129,34 @@ TEST(EngineTest, StreamsAndResetsCacheBetweenGenerations)
     const auto second = tiny.engine->generate("a", config);
     EXPECT_EQ(second.text, "xxx");
     EXPECT_EQ(second.token_ids, result.token_ids);
+}
+
+TEST(EngineTest, ProducesNormalizedTokenEmbeddings)
+{
+    TinyEngine tiny(6);
+    const auto first = tiny.engine->embed("a a");
+    const auto second = tiny.engine->embed("a a");
+    EXPECT_EQ(first.method, "mean_token_embedding");
+    EXPECT_EQ(first.values.size(), tiny.engine->info().embedding_length);
+    EXPECT_EQ(first.prompt_tokens, 2U);
+    ASSERT_EQ(first.values.size(), second.values.size());
+    double norm = 0.0;
+    for (std::size_t index = 0; index < first.values.size(); ++index) {
+        EXPECT_FLOAT_EQ(first.values[index], second.values[index]);
+        norm += static_cast<double>(first.values[index]) *
+                first.values[index];
+    }
+    EXPECT_NEAR(std::sqrt(norm), 1.0, 1.0e-5);
+    const auto longer = tiny.engine->embed("a a a");
+    EXPECT_EQ(longer.prompt_tokens, 3U);
+    EXPECT_EQ(longer.values.size(), first.values.size());
+
+    try {
+        (void)tiny.engine->embed("");
+        FAIL() << "empty embedding input should fail";
+    } catch (const Error& error) {
+        EXPECT_EQ(error.code(), ErrorCode::invalid_argument);
+    }
 }
 
 TEST(EngineTest, ReusesCpuPromptPrefixWithoutChangingOutput)

@@ -1,8 +1,20 @@
 # Developer Platform Design
 
 Date: 2026-12-04
-Scope: design only unless marked implemented. No feature below is claimed
-complete merely because it appears here.
+Scope: implemented status plus design for not-yet-built features. No feature is
+claimed complete merely because it appears here.
+
+## Implemented in this slice
+
+- `POST /v1/embeddings` with explicit `--embeddings pooled` opt-in. It is a
+  real mean-token-embedding computation, but not a dedicated embedding model.
+- `response_format` JSON object/JSON Schema validation (post-generation; not
+  constrained decoding).
+- In-memory stateful sessions with shared Context Manager planning.
+- `GET /v1/models/{id}/status`; load/unload return explicit 501.
+- Dependency-free Python SDK with chat, streaming, embeddings, sessions, model
+  status, typed errors, and contract tests.
+- Website status mirrors these capabilities; unimplemented items are Planned.
 
 ## Current API
 
@@ -24,6 +36,7 @@ MCP, agents.
 
 | Item | Assessment |
 |---|---|
+| Status | **Experimental, implemented** (opt-in `--embeddings pooled`) |
 | Difficulty | Medium |
 | Runtime change | Add an embedding model path or a pooled hidden-state API. The current Engine is a chat/generation loop, not an embedding encoder. |
 | API | `POST /v1/embeddings` with `model`, `input` string/array, `encoding_format` |
@@ -38,6 +51,7 @@ Do not register an embedding model as chat-capable.
 
 | Item | Assessment |
 |---|---|
+| Status | **Not implemented** |
 | Difficulty | Medium-High |
 | Runtime change | Prompt/template tool schema injection; parse model tool-call output; no Runtime tool execution |
 | API | OpenAI-style `tools`, `tool_choice`, `tool_calls` in chat responses |
@@ -52,6 +66,7 @@ Never execute shell/file tools automatically from model output.
 
 | Item | Assessment |
 |---|---|
+| Status | **Experimental, implemented** (validated retry; no constrained decoding) |
 | Difficulty | High for constrained decoding; Medium for validate-and-retry |
 | Runtime change | Optional token mask/grammar hook in the sampler, or a client-side retry loop with validation |
 | API | `response_format: json_schema` |
@@ -65,6 +80,7 @@ Do not call retry-based output "constrained decoding".
 
 | Item | Assessment |
 |---|---|
+| Status | **Experimental, in-memory implemented** |
 | Difficulty | Medium |
 | Runtime change | Reuse the existing Context Manager; keep per-session tokenizer counts and prefix cache policy |
 | API | `POST /v1/sessions`, `POST /v1/sessions/{id}/chat`, `DELETE /v1/sessions/{id}` |
@@ -78,6 +94,7 @@ Do not call retry-based output "constrained decoding".
 
 | Item | Assessment |
 |---|---|
+| Status | **Python implemented**; TypeScript/C++ planned |
 | Difficulty | Low-Medium per language |
 | Runtime change | None |
 | API | Generated from the HTTP OpenAPI contract |
@@ -90,6 +107,7 @@ Do not call retry-based output "constrained decoding".
 
 | Item | Assessment |
 |---|---|
+| Status | **Not implemented** |
 | Difficulty | High |
 | Runtime change | None for the inference core; MCP is a client/orchestration layer |
 | API | Hub/agent-side MCP client; not inside the Runtime |

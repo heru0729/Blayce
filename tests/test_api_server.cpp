@@ -192,6 +192,183 @@ TEST(ServerApiTest, HealthIsOpenAndOtherRoutesRequireKey)
     HttpRequest missing = request("GET", "/v1/models/not-this-model");
     missing.headers["authorization"] = "Bearer secret";
     EXPECT_EQ(server.handle_request(missing).status, 404);
+
+    HttpRequest status = request(
+        "GET", "/v1/models/" +
+                   std::filesystem::path(model).filename().string() +
+                   "/status");
+    status.headers["authorization"] = "Bearer secret";
+    const auto status_response = server.handle_request(status);
+    EXPECT_EQ(status_response.status, 200);
+    EXPECT_NE(status_response.body.find("\"loaded\":true"),
+              std::string::npos);
+
+    HttpRequest load = request("POST", "/v1/models/load", "{}");
+    load.headers["authorization"] = "Bearer secret";
+    const auto load_response = server.handle_request(load);
+    EXPECT_EQ(load_response.status, 501);
+    EXPECT_NE(load_response.body.find("not_implemented"), std::string::npos);
+}
+
+TEST(ServerApiTest, EmbeddingsRequireExplicitOptIn)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 32;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+
+    ApiServer::Config disabled;
+    disabled.api_key = "secret";
+    ApiServer off_server(*engine, model.string(), disabled);
+    HttpRequest request;
+    request.method = "POST";
+    request.path = "/v1/embeddings";
+    request.headers["authorization"] = "Bearer secret";
+    request.body = R"({"input":"hello"})";
+    const auto disabled_response = off_server.handle_request(request);
+    EXPECT_EQ(disabled_response.status, 501);
+    EXPECT_NE(disabled_response.body.find("--embeddings pooled"),
+              std::string::npos);
+
+    ApiServer::Config pooled;
+    pooled.api_key = "secret";
+    pooled.embeddings = "pooled";
+    ApiServer server(*engine, model.string(), pooled);
+    const auto single = server.handle_request(request);
+    EXPECT_EQ(single.status, 200);
+    EXPECT_NE(single.body.find("\"embedding\""), std::string::npos);
+    EXPECT_NE(single.body.find("mean_token_embedding"), std::string::npos);
+    EXPECT_NE(single.body.find("\"usage\""), std::string::npos);
+
+    request.body = R"({"input":["hello","world"]})";
+    const auto batch = server.handle_request(request);
+    EXPECT_EQ(batch.status, 200);
+    EXPECT_NE(batch.body.find("\"index\":1"), std::string::npos);
+
+    request.body = R"({"input":42})";
+    EXPECT_EQ(server.handle_request(request).status, 400);
+    request.body = R"({"model":"other.gguf","input":"hello"})";
+    EXPECT_EQ(server.handle_request(request).status, 404);
+}
+
+TEST(ServerApiTest, StructuredOutputIsValidatedNotConstrained)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 512;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    ApiServer::Config config;
+    config.api_key = "secret";
+    ApiServer server(*engine, model.string(), config);
+
+    HttpRequest request;
+    request.method = "POST";
+    request.path = "/v1/chat/completions";
+    request.headers["authorization"] = "Bearer secret";
+    request.body =
+        R"({"messages":[{"role":"user","content":"a"}],)"
+        R"("max_tokens":2,"response_format":{"type":"json_object"}})";
+    const auto invalid_output = server.handle_request(request);
+    EXPECT_EQ(invalid_output.status, 422);
+    EXPECT_NE(invalid_output.body.find("structured_output_error"),
+              std::string::npos);
+
+    request.body =
+        R"({"messages":[{"role":"user","content":"a"}],"max_tokens":2,)"
+        R"("response_format":{"type":"json_schema","json_schema":{)"
+        R"("name":"x","schema":{"type":"object","required":["x"],)"
+        R"("properties":{"x":{"type":"string"}}}}}})";
+    const auto invalid_schema_output = server.handle_request(request);
+    EXPECT_EQ(invalid_schema_output.status, 422)
+        << invalid_schema_output.body;
+
+    request.body =
+        R"({"messages":[{"role":"user","content":"a"}],"max_tokens":2,)"
+        R"("response_format":{"type":"json_schema","json_schema":{)"
+        R"("schema":{"type":"object","anyOf":[]}}}})";
+    EXPECT_EQ(server.handle_request(request).status, 400);
+
+    request.body =
+        R"({"messages":[{"role":"user","content":"a"}],"max_tokens":2,)"
+        R"("stream":true,"response_format":{"type":"json_object"}})";
+    EXPECT_EQ(server.handle_request(request).status, 501);
+}
+
+TEST(ServerApiTest, StatefulSessionsKeepHistoryIsolated)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 512;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    ApiServer::Config config;
+    config.api_key = "secret";
+    ApiServer server(*engine, model.string(), config);
+
+    const auto call = [&](const std::string& method,
+                          const std::string& path,
+                          const std::string& body) {
+        HttpRequest request;
+        request.method = method;
+        request.path = path;
+        request.headers["authorization"] = "Bearer secret";
+        request.body = body;
+        return server.handle_request(request);
+    };
+    const auto parse = [](const HttpResponse& response) {
+        std::string error;
+        JsonValue value = JsonValue::parse(response.body, error, 64);
+        EXPECT_TRUE(error.empty()) << error << " body=" << response.body;
+        return value;
+    };
+
+    HttpResponse created = call("POST", "/v1/sessions", R"({})");
+    ASSERT_EQ(created.status, 200) << created.body;
+    const JsonValue create_json = parse(created);
+    const std::string id = create_json.find("id")->string;
+    ASSERT_FALSE(id.empty());
+
+    const auto list = call("GET", "/v1/sessions", "");
+    ASSERT_EQ(list.status, 200);
+    EXPECT_NE(list.body.find(id), std::string::npos);
+
+    ASSERT_EQ(call("POST", "/v1/sessions/" + id + "/messages",
+                   R"({"role":"user","content":"hello"})")
+                  .status,
+              200);
+    const auto completion =
+        call("POST", "/v1/sessions/" + id + "/completions",
+             R"({"prompt":"a","max_tokens":2})");
+    ASSERT_EQ(completion.status, 200) << completion.body;
+    EXPECT_NE(completion.body.find("\"session_id\":\"" + id + "\""),
+              std::string::npos);
+    EXPECT_NE(completion.body.find("\"context\""), std::string::npos);
+
+    const auto fetched = call("GET", "/v1/sessions/" + id, "");
+    ASSERT_EQ(fetched.status, 200);
+    const JsonValue fetched_json = parse(fetched);
+    EXPECT_EQ(fetched_json.find("message_count")->as_int(), 3);
+
+    EXPECT_EQ(call("DELETE", "/v1/sessions/" + id, "").status, 200);
+    EXPECT_EQ(call("GET", "/v1/sessions/" + id, "").status, 404);
+    EXPECT_EQ(call("POST", "/v1/sessions",
+                   R"({"model":"other.gguf"})")
+                  .status,
+              404);
 }
 
 TEST(ServerApiTest, CompletionValidationAndGeneration)

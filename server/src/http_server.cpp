@@ -6,11 +6,13 @@
 #include "nexus/runtime/error.h"
 #include "nexus/runtime/path.h"
 #include "nexus/runtime/version.h"
+#include "nexus/shared/context.h"
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cctype>
+#include <cmath>
 #include <condition_variable>
 #include <cstring>
 #include <ctime>
@@ -85,19 +87,163 @@ bool is_loopback_host(const std::string& host)
            host == "::1" || host == "[::1]";
 }
 
-HttpResponse json_error(int status, std::string message)
+HttpResponse json_error(int status, std::string message,
+                        std::string type = {})
 {
     JsonValue root = JsonValue::make_object();
     root.object["error"] = JsonValue::make_object();
     auto& error = root.object["error"];
     error.object["message"] = JsonValue::make_string(std::move(message));
-    error.object["type"] = JsonValue::make_string(
-        status == 401 ? "authentication_error" : "invalid_request_error");
+    if (type.empty()) {
+        type = status == 401 ? "authentication_error" : "invalid_request_error";
+    }
+    error.object["type"] = JsonValue::make_string(std::move(type));
     HttpResponse response;
     response.status = status;
     response.body = root.dump();
     return response;
 }
+
+bool supported_schema_type(const std::string& type)
+{
+    return type == "object" || type == "array" || type == "string" ||
+           type == "number" || type == "integer" || type == "boolean" ||
+           type == "null";
+}
+
+bool validate_schema_definition(const JsonValue& schema, std::string& error)
+{
+    if (!schema.is_object()) {
+        error = "schema must be an object";
+        return false;
+    }
+    const JsonValue* type = schema.find("type");
+    if (type == nullptr || !type->is_string()) {
+        error = "schema.type must be a string";
+        return false;
+    }
+    if (!supported_schema_type(type->string)) {
+        error = "unsupported schema type: " + type->string;
+        return false;
+    }
+    for (const char* unsupported :
+         {"oneOf", "anyOf", "allOf", "$ref", "not"}) {
+        if (schema.find(unsupported) != nullptr) {
+            error = std::string("unsupported schema keyword: ") + unsupported;
+            return false;
+        }
+    }
+    if (type->string == "object") {
+        const JsonValue* properties = schema.find("properties");
+        if (properties != nullptr) {
+            if (!properties->is_object()) {
+                error = "schema.properties must be an object";
+                return false;
+            }
+            for (const auto& [name, child] : properties->object) {
+                if (!validate_schema_definition(child, error)) {
+                    error = name + ": " + error;
+                    return false;
+                }
+            }
+        }
+        const JsonValue* required = schema.find("required");
+        if (required != nullptr) {
+            if (!required->is_array()) {
+                error = "schema.required must be an array";
+                return false;
+            }
+            for (const auto& name : required->array) {
+                if (!name.is_string()) {
+                    error = "schema.required entries must be strings";
+                    return false;
+                }
+            }
+        }
+    } else if (type->string == "array") {
+        const JsonValue* items = schema.find("items");
+        if (items != nullptr && !validate_schema_definition(*items, error)) {
+            error = "items: " + error;
+            return false;
+        }
+    }
+    return true;
+}
+
+bool validate_schema_value(const JsonValue& schema, const JsonValue& value,
+                           const std::string& path, std::string& error)
+{
+    if (!schema.is_object()) {
+        error = path + ": schema is not an object";
+        return false;
+    }
+    const JsonValue* type = schema.find("type");
+    if (type == nullptr || !type->is_string()) {
+        error = path + ": schema has no type";
+        return false;
+    }
+    const std::string& kind = type->string;
+    bool matches = false;
+    if (kind == "object") {
+        matches = value.is_object();
+    } else if (kind == "array") {
+        matches = value.is_array();
+    } else if (kind == "string") {
+        matches = value.is_string();
+    } else if (kind == "number") {
+        matches = value.is_number();
+    } else if (kind == "integer") {
+        matches = value.is_number() && std::floor(value.number) == value.number;
+    } else if (kind == "boolean") {
+        matches = value.is_bool();
+    } else if (kind == "null") {
+        matches = value.is_null();
+    }
+    if (!matches) {
+        error = path + ": expected " + kind;
+        return false;
+    }
+    if (kind == "object") {
+        const JsonValue* required = schema.find("required");
+        if (required != nullptr) {
+            for (const auto& name : required->array) {
+                if (value.find(name.string) == nullptr) {
+                    error = path + ": missing required field " + name.string;
+                    return false;
+                }
+            }
+        }
+        const JsonValue* properties = schema.find("properties");
+        if (properties != nullptr) {
+            for (const auto& [name, child] : properties->object) {
+                const JsonValue* member = value.find(name);
+                if (member != nullptr &&
+                    !validate_schema_value(child, *member,
+                                           path + "." + name, error)) {
+                    return false;
+                }
+            }
+        }
+    } else if (kind == "array") {
+        const JsonValue* items = schema.find("items");
+        if (items != nullptr) {
+            for (std::size_t index = 0; index < value.array.size(); ++index) {
+                if (!validate_schema_value(
+                        *items, value.array[index],
+                        path + "[" + std::to_string(index) + "]", error)) {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+struct StructuredOutput {
+    enum class Mode { none, json_object, json_schema };
+    Mode mode = Mode::none;
+    std::string schema_json;
+};
 
 HttpResponse json_ok(JsonValue value)
 {
@@ -321,7 +467,30 @@ struct ApiServer::Impl {
     bool parse_completion(const HttpRequest& request, bool chat, bool& stream,
                           std::string& prompt,
                           nexus::runtime::GenerationConfig& config,
+                          StructuredOutput& structured,
                           HttpResponse& error);
+    HttpResponse handle_sessions(const HttpRequest& request, bool& handled);
+
+    struct SessionMessage {
+        std::string role;
+        std::string content;
+    };
+
+    struct Session {
+        std::mutex mutex;
+        std::string id;
+        std::string model;
+        std::string system_prompt;
+        std::time_t created = 0;
+        std::vector<SessionMessage> messages;
+        std::uint32_t context_used = 0;
+        std::uint32_t context_max = 0;
+        std::string last_action = "none";
+        std::size_t last_removed_messages = 0;
+    };
+
+    std::mutex sessions_mutex;
+    std::map<std::string, std::shared_ptr<Session>> sessions;
     bool handle_streaming(const HttpRequest& request, const StreamSink& sink,
                           HttpResponse& early_response);
     bool authorized(const HttpRequest& request) const;
@@ -649,7 +818,8 @@ std::string ApiServer::Impl::model_id() const
 
 bool ApiServer::Impl::parse_completion(
     const HttpRequest& request, bool chat, bool& stream, std::string& prompt,
-    nexus::runtime::GenerationConfig& config, HttpResponse& error)
+    nexus::runtime::GenerationConfig& config, StructuredOutput& structured,
+    HttpResponse& error)
 {
     std::string parse_error;
     const JsonValue body = JsonValue::parse(request.body, parse_error);
@@ -660,6 +830,45 @@ bool ApiServer::Impl::parse_completion(
     if (!body.is_object()) {
         error = json_error(400, "request body must be a JSON object");
         return false;
+    }
+    if (const JsonValue* response_format = body.find("response_format");
+        response_format != nullptr) {
+        if (!response_format->is_object()) {
+            error = json_error(400, "response_format must be an object");
+            return false;
+        }
+        const JsonValue* type = response_format->find("type");
+        if (type == nullptr || !type->is_string()) {
+            error = json_error(400, "response_format.type must be a string");
+            return false;
+        }
+        if (type->string == "json_object") {
+            structured.mode = StructuredOutput::Mode::json_object;
+        } else if (type->string == "json_schema") {
+            const JsonValue* wrapper =
+                response_format->find("json_schema");
+            if (wrapper == nullptr || !wrapper->is_object()) {
+                error = json_error(
+                    400, "response_format.json_schema must be an object");
+                return false;
+            }
+            const JsonValue* schema = wrapper->find("schema");
+            if (schema == nullptr) {
+                schema = wrapper;
+            }
+            std::string schema_error;
+            if (!validate_schema_definition(*schema, schema_error)) {
+                error = json_error(400,
+                                   "invalid JSON schema: " + schema_error);
+                return false;
+            }
+            structured.mode = StructuredOutput::Mode::json_schema;
+            structured.schema_json = schema->dump();
+        } else {
+            error = json_error(
+                400, "response_format.type must be json_object or json_schema");
+            return false;
+        }
     }
     const JsonValue* stream_value = body.find("stream");
     stream = stream_value != nullptr && stream_value->as_bool(false);
@@ -702,6 +911,15 @@ bool ApiServer::Impl::parse_completion(
             error = json_error(400, "exactly one user message is supported");
             return false;
         }
+        if (structured.mode != StructuredOutput::Mode::none) {
+            system_prompt +=
+                "\nReturn only a single valid JSON object. Do not include "
+                "Markdown fences or prose.";
+            if (structured.mode == StructuredOutput::Mode::json_schema) {
+                system_prompt += "\nThe object must satisfy this JSON schema:\n" +
+                                 structured.schema_json;
+            }
+        }
         prompt = nexus::runtime::format_chat_prompt(
             engine.info().chat_template, system_prompt, prompt);
     } else {
@@ -713,6 +931,16 @@ bool ApiServer::Impl::parse_completion(
             return false;
         }
         prompt = prompt_value->string;
+        if (structured.mode != StructuredOutput::Mode::none) {
+            std::string instruction =
+                "Return only a single valid JSON object. Do not include "
+                "Markdown fences or prose.";
+            if (structured.mode == StructuredOutput::Mode::json_schema) {
+                instruction += "\nThe object must satisfy this JSON schema:\n" +
+                               structured.schema_json;
+            }
+            prompt = instruction + "\n\n" + prompt;
+        }
     }
 
     const JsonValue* max_tokens = body.find("max_tokens");
@@ -770,6 +998,344 @@ bool ApiServer::Impl::parse_completion(
     return true;
 }
 
+HttpResponse ApiServer::Impl::handle_sessions(const HttpRequest& request,
+                                             bool& handled)
+{
+    constexpr std::string_view prefix = "/v1/sessions";
+    if (request.path != prefix &&
+        request.path.rfind(std::string(prefix) + "/", 0) != 0) {
+        handled = false;
+        return {};
+    }
+    handled = true;
+
+    const auto session_json = [&](const Session& session,
+                                  bool include_messages) {
+        JsonValue root = JsonValue::make_object();
+        root.object["id"] = JsonValue::make_string(session.id);
+        root.object["object"] = JsonValue::make_string("session");
+        root.object["created"] =
+            JsonValue::make_number(static_cast<double>(session.created));
+        root.object["model"] = JsonValue::make_string(session.model);
+        root.object["system_prompt"] =
+            JsonValue::make_string(session.system_prompt);
+        root.object["message_count"] =
+            JsonValue::make_number(static_cast<double>(session.messages.size()));
+        root.object["persistence"] =
+            JsonValue::make_string("memory");
+        root.object["context"] = JsonValue::make_object();
+        root.object["context"].object["used"] =
+            JsonValue::make_number(session.context_used);
+        root.object["context"].object["max"] =
+            JsonValue::make_number(session.context_max);
+        root.object["compression"] = JsonValue::make_object();
+        root.object["compression"].object["action"] =
+            JsonValue::make_string(session.last_action);
+        root.object["compression"].object["removed_messages"] =
+            JsonValue::make_number(
+                static_cast<double>(session.last_removed_messages));
+        if (include_messages) {
+            JsonValue messages = JsonValue::make_array();
+            for (const auto& message : session.messages) {
+                JsonValue item = JsonValue::make_object();
+                item.object["role"] = JsonValue::make_string(message.role);
+                item.object["content"] =
+                    JsonValue::make_string(message.content);
+                messages.array.push_back(std::move(item));
+            }
+            root.object["messages"] = std::move(messages);
+        }
+        return root;
+    };
+
+    const auto find_session = [&](const std::string& id)
+        -> std::shared_ptr<Session> {
+        std::lock_guard lock(sessions_mutex);
+        const auto found = sessions.find(id);
+        return found == sessions.end() ? nullptr : found->second;
+    };
+
+    if (request.path == prefix) {
+        if (request.method == "POST") {
+            std::string parse_error;
+            JsonValue body = JsonValue::parse(request.body, parse_error, 64);
+            if (!parse_error.empty()) {
+                return json_error(400, "invalid JSON: " + parse_error);
+            }
+            if (!body.is_object()) {
+                body = JsonValue::make_object();
+            }
+            std::string model = model_id();
+            if (const JsonValue* value = body.find("model");
+                value != nullptr) {
+                if (!value->is_string() || value->string != model_id()) {
+                    return json_error(404, "model not found");
+                }
+                model = value->string;
+            }
+            std::string system_prompt;
+            if (const JsonValue* value = body.find("system_prompt");
+                value != nullptr) {
+                if (!value->is_string()) {
+                    return json_error(400,
+                                      "system_prompt must be a string");
+                }
+                system_prompt = value->string;
+            }
+            auto session = std::make_shared<Session>();
+            const std::uint64_t counter = ++request_counter;
+            session->id = "sess-" + std::to_string(counter) + "-" +
+                          std::to_string(std::time(nullptr));
+            session->model = model;
+            session->system_prompt = system_prompt;
+            session->created = std::time(nullptr);
+            session->context_max = engine.info().context_length;
+            {
+                std::lock_guard lock(sessions_mutex);
+                sessions[session->id] = session;
+            }
+            return json_ok(session_json(*session, true));
+        }
+        if (request.method == "GET") {
+            std::vector<std::shared_ptr<Session>> snapshot;
+            {
+                std::lock_guard lock(sessions_mutex);
+                snapshot.reserve(sessions.size());
+                for (const auto& [id, session] : sessions) {
+                    (void)id;
+                    snapshot.push_back(session);
+                }
+            }
+            JsonValue root = JsonValue::make_object();
+            root.object["object"] = JsonValue::make_string("list");
+            JsonValue data = JsonValue::make_array();
+            for (const auto& session : snapshot) {
+                std::lock_guard lock(session->mutex);
+                data.array.push_back(session_json(*session, false));
+            }
+            root.object["data"] = std::move(data);
+            return json_ok(std::move(root));
+        }
+        return json_error(405, "use GET or POST for /v1/sessions");
+    }
+
+    const std::string tail =
+        request.path.substr(prefix.size() + 1);
+    const std::size_t slash = tail.find('/');
+    const std::string id =
+        slash == std::string::npos ? tail : tail.substr(0, slash);
+    const std::string action =
+        slash == std::string::npos ? "" : tail.substr(slash + 1);
+    auto session = find_session(id);
+    if (session == nullptr) {
+        return json_error(404, "session not found");
+    }
+
+    if (action.empty() && request.method == "GET") {
+        std::lock_guard lock(session->mutex);
+        return json_ok(session_json(*session, true));
+    }
+    if (action.empty() && request.method == "DELETE") {
+        {
+            std::lock_guard lock(sessions_mutex);
+            sessions.erase(id);
+        }
+        JsonValue root = JsonValue::make_object();
+        root.object["id"] = JsonValue::make_string(id);
+        root.object["object"] = JsonValue::make_string("session.deleted");
+        root.object["deleted"] = JsonValue::make_bool(true);
+        return json_ok(std::move(root));
+    }
+    if (action == "messages" && request.method == "POST") {
+        std::string parse_error;
+        const JsonValue body =
+            JsonValue::parse(request.body, parse_error, 64);
+        if (!parse_error.empty()) {
+            return json_error(400, "invalid JSON: " + parse_error);
+        }
+        if (!body.is_object()) {
+            return json_error(400, "request body must be a JSON object");
+        }
+        const JsonValue* role = body.find("role");
+        const JsonValue* content = body.find("content");
+        if (role == nullptr || content == nullptr || !role->is_string() ||
+            !content->is_string()) {
+            return json_error(400, "role and content must be strings");
+        }
+        if (role->string != "user" && role->string != "assistant" &&
+            role->string != "system") {
+            return json_error(400, "unsupported message role");
+        }
+        std::lock_guard lock(session->mutex);
+        if (role->string == "system") {
+            session->system_prompt = content->string;
+        } else {
+            session->messages.push_back(
+                {role->string, content->string});
+        }
+        return json_ok(session_json(*session, true));
+    }
+    if (action == "completions" && request.method == "POST") {
+        std::string parse_error;
+        const JsonValue body =
+            JsonValue::parse(request.body, parse_error, 64);
+        if (!parse_error.empty()) {
+            return json_error(400, "invalid JSON: " + parse_error);
+        }
+        if (!body.is_object()) {
+            return json_error(400, "request body must be a JSON object");
+        }
+        std::string prompt;
+        if (const JsonValue* value = body.find("prompt");
+            value != nullptr) {
+            if (!value->is_string() || value->string.empty()) {
+                return json_error(400, "prompt must be a non-empty string");
+            }
+            prompt = value->string;
+        } else if (const JsonValue* messages = body.find("messages");
+                   messages != nullptr && messages->is_array()) {
+            for (const auto& message : messages->array) {
+                const JsonValue* role = message.find("role");
+                const JsonValue* content = message.find("content");
+                if (role != nullptr && content != nullptr &&
+                    role->is_string() && role->string == "user" &&
+                    content->is_string()) {
+                    prompt = content->string;
+                }
+            }
+        }
+        if (prompt.empty()) {
+            return json_error(400, "prompt is required");
+        }
+        std::uint32_t max_tokens = 128;
+        if (const JsonValue* value = body.find("max_tokens");
+            value != nullptr) {
+            if (!value->is_number()) {
+                return json_error(400, "max_tokens must be a number");
+            }
+            max_tokens = static_cast<std::uint32_t>(
+                std::clamp<std::int64_t>(value->as_int(128), 1, 4096));
+        }
+
+        std::lock_guard lock(session->mutex);
+        std::vector<shared::ContextMessage> history;
+        for (const auto& message : session->messages) {
+            history.push_back({message.role, message.content});
+        }
+        const auto count_tokens = [&](std::string_view text) {
+            try {
+                return static_cast<std::uint32_t>(
+                    engine.tokenizer()
+                        .encode(text, nexus::runtime::EncodeOptions{
+                                          false, false})
+                        .size());
+            } catch (const std::exception&) {
+                return static_cast<std::uint32_t>(text.size() / 4 + 1);
+            }
+        };
+        const std::uint32_t context = engine.info().context_length;
+        const std::uint32_t prompt_tokens = count_tokens(prompt);
+        const auto plan = shared::plan_context(
+            session->system_prompt, {}, history, context, count_tokens,
+            max_tokens + prompt_tokens + 16);
+        std::vector<nexus::runtime::ChatTurn> turns;
+        if (!session->system_prompt.empty()) {
+            turns.push_back({nexus::runtime::ChatRole::system,
+                             session->system_prompt});
+        }
+        if (!plan.summary.empty()) {
+            turns.push_back({nexus::runtime::ChatRole::system,
+                             plan.summary});
+        }
+        for (const auto& message : plan.messages) {
+            turns.push_back({message.role == "assistant"
+                                 ? nexus::runtime::ChatRole::assistant
+                                 : nexus::runtime::ChatRole::user,
+                             message.text});
+        }
+        turns.push_back({nexus::runtime::ChatRole::user, prompt});
+        const std::string framed =
+            nexus::runtime::format_chat_messages(
+                engine.info().chat_template, turns, true);
+        std::uint32_t framed_tokens = 0;
+        try {
+            framed_tokens = static_cast<std::uint32_t>(
+                engine.tokenizer()
+                    .encode(framed, nexus::runtime::EncodeOptions{
+                                        engine.info().add_bos, true})
+                    .size());
+        } catch (const std::exception&) {
+            framed_tokens = count_tokens(framed);
+        }
+        if (!plan.fits || framed_tokens + max_tokens > context) {
+            return json_error(422,
+                              "session context budget is insufficient; "
+                              "shorten the prompt or start a new session",
+                              "context_error");
+        }
+        nexus::runtime::GenerationConfig config;
+        config.max_new_tokens = max_tokens;
+        nexus::runtime::GenerationResult result;
+        try {
+            result = engine.generate(framed, config);
+        } catch (const nexus::runtime::Error& exception) {
+            return json_error(400, exception.what());
+        } catch (const std::exception& exception) {
+            return json_error(500, exception.what());
+        }
+        session->messages.push_back({"user", prompt});
+        session->messages.push_back({"assistant", result.text});
+        session->context_used =
+            framed_tokens + result.stats.generated_tokens;
+        session->context_max = context;
+        session->last_action = std::string(shared::to_string(plan.action));
+        session->last_removed_messages = plan.removed_messages;
+
+        const std::uint64_t counter = ++request_counter;
+        JsonValue root = JsonValue::make_object();
+        root.object["id"] = JsonValue::make_string(
+            request_id("chatcmpl-session-", counter));
+        root.object["object"] =
+            JsonValue::make_string("chat.completion.session");
+        root.object["session_id"] = JsonValue::make_string(session->id);
+        root.object["created"] = JsonValue::make_number(
+            static_cast<double>(std::time(nullptr)));
+        root.object["model"] = JsonValue::make_string(model_id());
+        JsonValue choices = JsonValue::make_array();
+        JsonValue choice = JsonValue::make_object();
+        choice.object["index"] = JsonValue::make_number(0);
+        JsonValue message = JsonValue::make_object();
+        message.object["role"] = JsonValue::make_string("assistant");
+        message.object["content"] = JsonValue::make_string(result.text);
+        choice.object["message"] = std::move(message);
+        choice.object["finish_reason"] =
+            JsonValue::make_string(finish_reason(result.finish_reason));
+        choices.array.push_back(std::move(choice));
+        root.object["choices"] = std::move(choices);
+        JsonValue usage = JsonValue::make_object();
+        usage.object["prompt_tokens"] =
+            JsonValue::make_number(result.stats.prompt_tokens);
+        usage.object["completion_tokens"] =
+            JsonValue::make_number(result.stats.generated_tokens);
+        usage.object["total_tokens"] = JsonValue::make_number(
+            result.stats.prompt_tokens + result.stats.generated_tokens);
+        root.object["usage"] = std::move(usage);
+        root.object["context"] = JsonValue::make_object();
+        root.object["context"].object["used"] =
+            JsonValue::make_number(session->context_used);
+        root.object["context"].object["max"] =
+            JsonValue::make_number(session->context_max);
+        root.object["compression"] = JsonValue::make_object();
+        root.object["compression"].object["action"] =
+            JsonValue::make_string(session->last_action);
+        root.object["compression"].object["removed_messages"] =
+            JsonValue::make_number(
+                static_cast<double>(session->last_removed_messages));
+        return json_ok(std::move(root));
+    }
+    return json_error(404, "session action not found");
+}
+
 HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
 {
     if (request.path == "/health" && request.method == "GET") {
@@ -782,6 +1348,100 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
     }
     if (!authorized(request)) {
         return json_error(401, "missing or invalid API key");
+    }
+    bool session_handled = false;
+    HttpResponse session_response =
+        handle_sessions(request, session_handled);
+    if (session_handled) {
+        return session_response;
+    }
+    if (request.method == "POST" && request.path == "/v1/embeddings") {
+        if (settings.embeddings != "pooled") {
+            return json_error(
+                501,
+                "embeddings are disabled; restart nexus-server with "
+                "--embeddings pooled to enable experimental pooled token "
+                "embeddings");
+        }
+        std::string parse_error;
+        const JsonValue body = JsonValue::parse(request.body, parse_error, 64);
+        if (!parse_error.empty()) {
+            return json_error(400, "invalid JSON: " + parse_error);
+        }
+        if (!body.is_object()) {
+            return json_error(400, "request body must be a JSON object");
+        }
+        const JsonValue* model_value = body.find("model");
+        if (model_value != nullptr &&
+            (!model_value->is_string() || model_value->string != model_id())) {
+            return json_error(404, "model not found");
+        }
+        const JsonValue* input = body.find("input");
+        if (input == nullptr) {
+            return json_error(400, "input is required");
+        }
+        std::vector<std::string> inputs;
+        if (input->is_string()) {
+            inputs.push_back(input->string);
+        } else if (input->is_array()) {
+            if (input->array.empty() || input->array.size() > 64) {
+                return json_error(400,
+                                  "input array must contain 1-64 strings");
+            }
+            for (const auto& entry : input->array) {
+                if (!entry.is_string()) {
+                    return json_error(400,
+                                      "input array entries must be strings");
+                }
+                inputs.push_back(entry.string);
+            }
+        } else {
+            return json_error(400, "input must be a string or string array");
+        }
+        JsonValue data = JsonValue::make_array();
+        std::uint64_t total_tokens = 0;
+        try {
+            for (std::size_t index = 0; index < inputs.size(); ++index) {
+                const auto embedding =
+                    engine.embed(inputs[index], {true});
+                total_tokens += embedding.prompt_tokens;
+                JsonValue item = JsonValue::make_object();
+                item.object["object"] = JsonValue::make_string("embedding");
+                item.object["index"] =
+                    JsonValue::make_number(static_cast<double>(index));
+                JsonValue vector = JsonValue::make_array();
+                vector.array.reserve(embedding.values.size());
+                for (const float value : embedding.values) {
+                    vector.array.push_back(
+                        JsonValue::make_number(static_cast<double>(value)));
+                }
+                item.object["embedding"] = std::move(vector);
+                data.array.push_back(std::move(item));
+            }
+        } catch (const nexus::runtime::Error& exception) {
+            return json_error(400, exception.what());
+        } catch (const std::exception& exception) {
+            return json_error(500, exception.what());
+        }
+        JsonValue root = JsonValue::make_object();
+        root.object["object"] = JsonValue::make_string("list");
+        root.object["data"] = std::move(data);
+        root.object["model"] = JsonValue::make_string(model_id());
+        JsonValue usage = JsonValue::make_object();
+        usage.object["prompt_tokens"] =
+            JsonValue::make_number(static_cast<double>(total_tokens));
+        usage.object["total_tokens"] =
+            JsonValue::make_number(static_cast<double>(total_tokens));
+        root.object["usage"] = std::move(usage);
+        JsonValue nexus = JsonValue::make_object();
+        nexus.object["method"] = JsonValue::make_string(
+            "mean_token_embedding");
+        nexus.object["normalized"] = JsonValue::make_bool(true);
+        nexus.object["note"] = JsonValue::make_string(
+            "experimental pooled token embeddings; not a dedicated embedding "
+            "model");
+        root.object["nexus"] = std::move(nexus);
+        return json_ok(std::move(root));
     }
     if (request.method == "GET" && request.path == "/v1/models") {
         JsonValue root = JsonValue::make_object();
@@ -797,7 +1457,37 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
     }
     if (request.method == "GET" &&
         request.path.rfind("/v1/models/", 0) == 0) {
-        const std::string requested = request.path.substr(11);
+        const std::string tail = request.path.substr(11);
+        if (tail.size() > 7 &&
+            tail.compare(tail.size() - 7, 7, "/status") == 0) {
+            const std::string requested = tail.substr(0, tail.size() - 7);
+            if (requested != model_id()) {
+                return json_error(404, "model not found");
+            }
+            const auto info = engine.info();
+            JsonValue root = JsonValue::make_object();
+            root.object["id"] = JsonValue::make_string(model_id());
+            root.object["object"] = JsonValue::make_string("model.status");
+            root.object["loaded"] = JsonValue::make_bool(true);
+            root.object["architecture"] =
+                JsonValue::make_string(info.architecture);
+            root.object["backend"] =
+                JsonValue::make_string(info.backend_name);
+            root.object["context_length"] =
+                JsonValue::make_number(info.context_length);
+            root.object["gpu_layers"] =
+                JsonValue::make_number(info.gpu_layers);
+            root.object["load_time_ms"] =
+                JsonValue::make_number(info.load_time_ms);
+            root.object["model_file_bytes"] =
+                JsonValue::make_number(
+                    static_cast<double>(info.model_file_bytes));
+            root.object["kv_cache_bytes"] =
+                JsonValue::make_number(
+                    static_cast<double>(info.kv_cache_bytes));
+            return json_ok(std::move(root));
+        }
+        const std::string requested = tail;
         if (requested != model_id()) {
             return json_error(404, "model not found");
         }
@@ -820,6 +1510,15 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
         root.object["kv_cache_bytes"] =
             JsonValue::make_number(static_cast<double>(info.kv_cache_bytes));
         return json_ok(std::move(root));
+    }
+    if (request.method == "POST" &&
+        (request.path == "/v1/models/load" ||
+         request.path == "/v1/models/unload")) {
+        return json_error(
+            501,
+            "model lifecycle is controlled by nexus-server startup in this "
+            "build; runtime replacement/unload requires a restart",
+            "not_implemented");
     }
     if (request.method == "GET" && request.path == "/v1/node") {
         JsonValue root = JsonValue::make_object();
@@ -888,8 +1587,9 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
     bool stream = false;
     std::string prompt;
     nexus::runtime::GenerationConfig config;
+    StructuredOutput structured;
     HttpResponse parse_error;
-    if (!parse_completion(request, chat, stream, prompt, config,
+    if (!parse_completion(request, chat, stream, prompt, config, structured,
                           parse_error)) {
         return parse_error;
     }
@@ -906,6 +1606,35 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
         return json_error(400, exception.what());
     } catch (const std::exception& exception) {
         return json_error(500, exception.what());
+    }
+
+    if (structured.mode != StructuredOutput::Mode::none) {
+        std::string json_error_text;
+        const JsonValue parsed =
+            JsonValue::parse(result.text, json_error_text, 64);
+        if (!json_error_text.empty()) {
+            return json_error(
+                422, "model output is not valid JSON: " + json_error_text,
+                "structured_output_error");
+        }
+        if (structured.mode == StructuredOutput::Mode::json_object &&
+            !parsed.is_object()) {
+            return json_error(422,
+                              "model output is not a JSON object",
+                              "structured_output_error");
+        }
+        if (structured.mode == StructuredOutput::Mode::json_schema) {
+            std::string schema_error;
+            const JsonValue schema =
+                JsonValue::parse(structured.schema_json, schema_error, 64);
+            std::string value_error;
+            if (!validate_schema_value(schema, parsed, "$", value_error)) {
+                return json_error(
+                    422, "model output does not satisfy the JSON schema: " +
+                             value_error,
+                    "structured_output_error");
+            }
+        }
     }
 
     const std::uint64_t counter = ++request_counter;
@@ -970,13 +1699,20 @@ bool ApiServer::Impl::handle_streaming(const HttpRequest& request,
     bool stream = false;
     std::string prompt;
     nexus::runtime::GenerationConfig config;
+    StructuredOutput structured;
     HttpResponse parse_error;
-    if (!parse_completion(request, chat, stream, prompt, config,
+    if (!parse_completion(request, chat, stream, prompt, config, structured,
                           parse_error)) {
         return false;
     }
     if (!stream) {
         return false;
+    }
+    if (structured.mode != StructuredOutput::Mode::none) {
+        early_response = json_error(
+            400, "structured output requires stream=false; constrained "
+                 "decoding is not implemented");
+        return true;
     }
 
     const std::string headers =

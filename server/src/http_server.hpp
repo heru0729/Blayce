@@ -52,6 +52,9 @@ public:
         std::size_t max_queue = 16;
         // Global token-bucket limit for accepted HTTP requests. 0 disables it.
         std::size_t max_requests_per_second = 100;
+        // "off" (default) or "pooled". Pooled embeddings are an explicit
+        // opt-in over model token embeddings, not a dedicated embedding model.
+        std::string embeddings = "off";
     };
 
     // The Engine must outlive the server. Only one generation runs at a time;

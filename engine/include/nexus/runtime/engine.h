@@ -180,6 +180,16 @@ struct GenerationResult {
     bool cancelled = false;
 };
 
+struct EmbeddingOptions {
+    bool normalize = true;
+};
+
+struct EmbeddingResult {
+    std::vector<float> values;
+    std::uint32_t prompt_tokens = 0;
+    std::string method;
+};
+
 // High-level, Hub-callable inference API. Loading validates the model graph and
 // weights; generation is synchronous on the calling thread and streams tokens
 // through the callback. Concurrent generate() calls on one Engine are
@@ -210,6 +220,13 @@ public:
                               const GenerationConfig& config,
                               const TokenCallback& callback = {},
                               const std::atomic<bool>* cancel = nullptr);
+
+    // Experimental pooling over the model's token-embedding weights. This is
+    // not a dedicated embedding-model encoder: it is deterministic and uses
+    // real model weights, but semantic quality may be lower than a purpose-
+    // built embedding model. No generation or KV state is used.
+    EmbeddingResult embed(std::string_view text,
+                          const EmbeddingOptions& options = {});
 
 private:
     Engine();

@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -693,6 +694,66 @@ void Engine::clear_prefix_cache() noexcept
     if (impl_) {
         impl_->reusable_tokens.clear();
     }
+}
+
+EmbeddingResult Engine::embed(std::string_view text,
+                              const EmbeddingOptions& options)
+{
+    if (text.empty()) {
+        fail(ErrorCode::invalid_argument, "embedding input must not be empty");
+    }
+    std::unique_lock lock(impl_->generation_mutex);
+    const auto tokens = impl_->tokenizer->encode(
+        text, EncodeOptions{false, impl_->parse_special_tokens});
+    if (tokens.empty()) {
+        fail(ErrorCode::invalid_argument,
+             "embedding input produced no tokens");
+    }
+    const std::uint32_t hidden =
+        impl_->model->config().embedding_length;
+    if (hidden == 0 || impl_->workspace.x.numel() < hidden) {
+        fail(ErrorCode::invalid_state,
+             "model has no usable token embedding workspace");
+    }
+    std::vector<double> sum(hidden, 0.0);
+    std::uint32_t used = 0;
+    for (const std::int32_t token : tokens) {
+        if (impl_->tokenizer->is_special(token)) {
+            continue;
+        }
+        impl_->model->embedding_token(
+            token, impl_->workspace.x, impl_->backend->context());
+        const float* row = impl_->workspace.x.f32_data();
+        for (std::uint32_t index = 0; index < hidden; ++index) {
+            sum[index] += row[index];
+        }
+        ++used;
+    }
+    if (used == 0) {
+        fail(ErrorCode::invalid_argument,
+             "embedding input contained only special tokens");
+    }
+    EmbeddingResult result;
+    result.values.resize(hidden);
+    double norm = 0.0;
+    for (std::uint32_t index = 0; index < hidden; ++index) {
+        const double mean = sum[index] / used;
+        result.values[index] = static_cast<float>(mean);
+        norm += mean * mean;
+    }
+    if (options.normalize) {
+        norm = std::sqrt(norm);
+        if (!(norm > 0.0)) {
+            fail(ErrorCode::internal,
+                 "embedding vector has zero norm");
+        }
+        for (float& value : result.values) {
+            value = static_cast<float>(value / norm);
+        }
+    }
+    result.prompt_tokens = static_cast<std::uint32_t>(tokens.size());
+    result.method = "mean_token_embedding";
+    return result;
 }
 
 GenerationResult Engine::generate(std::string_view prompt,

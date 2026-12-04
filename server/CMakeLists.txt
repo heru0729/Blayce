@@ -4,7 +4,7 @@ add_library(nexus_api STATIC
 )
 target_link_libraries(nexus_api
     PUBLIC NEXUS::Runtime
-    PRIVATE ws2_32
+    PRIVATE ws2_32 NEXUS::Shared
 )
 target_include_directories(nexus_api PUBLIC src)
 target_link_libraries(nexus_api PRIVATE nexus_warnings)
