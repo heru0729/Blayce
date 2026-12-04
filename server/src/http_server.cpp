@@ -798,19 +798,23 @@ void ApiServer::Impl::serve_client(SOCKET client)
     std::string error;
     HttpResponse response;
     bool streamed = false;
+    bool stream_started = false;
     if (!parse_http_request(raw, settings.max_body_bytes, request, error)) {
         response = json_error(
             error.find("exceeds") != std::string::npos ? 413 : 400, error);
     } else {
         streamed = handle_streaming(
             request,
-            [client](std::string_view data) { return send_all(client, data); },
+            [client, &stream_started](std::string_view data) {
+                stream_started = true;
+                return send_all(client, data);
+            },
             response);
         if (!streamed) {
             response = handle(request);
         }
     }
-    if (!streamed) {
+    if (!streamed || !stream_started) {
         (void)send_all(client, serialize_http_response(response));
     }
 }
@@ -1742,6 +1746,16 @@ bool ApiServer::Impl::parse_completion(
                                  system_prompt});
         }
         formatted.insert(formatted.end(), turns.begin(), turns.end());
+        if (tools.enabled) {
+            for (auto turn = formatted.rbegin(); turn != formatted.rend();
+                 ++turn) {
+                if (turn->role == nexus::runtime::ChatRole::user) {
+                    turn->content += "\n\n" +
+                                     build_tool_reminder(tools);
+                    break;
+                }
+            }
+        }
         prompt = nexus::runtime::format_chat_messages(
             engine.info().chat_template, formatted, true);
     } else {
@@ -1878,6 +1892,14 @@ HttpResponse ApiServer::Impl::handle_sessions(const HttpRequest& request,
         return root;
     };
 
+    const auto persistence_failure = [](std::string message) {
+        const bool limit =
+            message.rfind("session exceeds", 0) == 0;
+        return json_error(limit ? 507 : 500, std::move(message),
+                          limit ? "session_limit_error"
+                                : "session_persistence_error");
+    };
+
     const auto find_session = [&](const std::string& id)
         -> std::shared_ptr<Session> {
         std::lock_guard lock(sessions_mutex);
@@ -1936,8 +1958,7 @@ HttpResponse ApiServer::Impl::handle_sessions(const HttpRequest& request,
                     sessions.erase(session->id);
                 }
                 delete_session_file(session->id);
-                return json_error(507, persist_error,
-                                  "session_persistence_error");
+                return persistence_failure(std::move(persist_error));
             }
             return json_ok(session_json(*session, true));
         }
@@ -2027,7 +2048,7 @@ HttpResponse ApiServer::Impl::handle_sessions(const HttpRequest& request,
         }
         std::string persist_error;
         if (!persist_session(*session, persist_error)) {
-            return json_error(500, persist_error, "session_persistence_error");
+            return persistence_failure(std::move(persist_error));
         }
         return json_ok(session_json(*session, true));
     }
@@ -2160,7 +2181,7 @@ HttpResponse ApiServer::Impl::handle_sessions(const HttpRequest& request,
         session->last_removed_messages = plan.removed_messages;
         std::string persist_error;
         if (!persist_session(*session, persist_error)) {
-            return json_error(500, persist_error, "session_persistence_error");
+            return persistence_failure(std::move(persist_error));
         }
 
         const std::uint64_t counter = ++request_counter;
@@ -2667,7 +2688,7 @@ bool ApiServer::Impl::handle_streaming(const HttpRequest& request,
     if (!engine.loaded()) {
         early_response = json_error(
             503,
-            "no model is loaded; load a model before requesting a stream",
+            "no model is loaded; load a model before using this endpoint",
             "model_not_loaded");
         return true;
     }
