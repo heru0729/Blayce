@@ -259,7 +259,8 @@ residual timeout.
 - MCP multi-agent orchestration is not implemented.
 - Session TTL and schema migration are not implemented.
 - KV cache quantization and speculative decoding are not implemented.
-- Qwen2/Gemma2/Phi-3 transformer inference is not implemented.
+- Qwen2/Gemma2/Phi-3 transformer inference is not implemented. The design
+  evaluation is in `docs/PHASE4_RESEARCH.md`.
 - Linux GPU/Vulkan and C++ SDK Linux transport are unavailable.
 - Real IME/Narrator/legacy Console/physical DPI, second-machine LAN/TLS,
   full screen-reader review, and OS ACL acceptance remain manual.

@@ -184,6 +184,7 @@ not implemented.
 - [Implementation Status](docs/IMPLEMENTATION_STATUS.md)
 - [Phase 4 Verification](docs/PHASE4_VERIFICATION.md)
 - [Real-Model Tool Calling](docs/PHASE4_REAL_MODEL_TOOL_CALLING.md)
+- [Phase 4 Research](docs/PHASE4_RESEARCH.md)
 - [Phase 3 Verification](docs/PHASE3_VERIFICATION.md)
 - [Manual Verification Queue](docs/MANUAL_VERIFICATION_QUEUE.md)
 - [Website Accessibility](docs/WEBSITE_ACCESSIBILITY.md)

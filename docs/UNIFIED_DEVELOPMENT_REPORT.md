@@ -864,4 +864,5 @@ Real Mistral, context 2048, 5 trials, identical prompts, Greedy outputs matched:
   review remain manual/unavailable.
 
 See docs/PHASE4_VERIFICATION.md, docs/PHASE4_REAL_MODEL_TOOL_CALLING.md,
-docs/SECURITY_PHASE4.md, and docs/WEBSITE_ACCESSIBILITY.md for details.
+docs/PHASE4_RESEARCH.md, docs/SECURITY_PHASE4.md, and
+docs/WEBSITE_ACCESSIBILITY.md for details.
