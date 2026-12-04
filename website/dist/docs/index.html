@@ -57,13 +57,17 @@
 <div class="container docs-shell">
   <aside class="docs-nav" aria-label="Documentation sections">
     <h3>Documentation</h3>
-    <a href="#getting-started">Getting started</a><a href="#installation">Installation</a><a href="#hub">NEXUS Hub</a><a href="#cli">NEXUS CLI / TUI</a><a href="#runtime">Runtime</a><a href="#api">API</a><a href="#tools">Tool Calling</a><a href="#sdk">SDKs</a><a href="#mcp">MCP</a><a href="#model-lifecycle">Model lifecycle</a><a href="#models">Models</a><a href="#hardware">Hardware</a><a href="#troubleshooting">Troubleshooting</a><a href="#faq">FAQ</a>
+    <a href="#getting-started">Getting started</a><a href="#quickstart">Quick Start</a><a href="#errors">Errors and limits</a><a href="#installation">Installation</a><a href="#hub">NEXUS Hub</a><a href="#cli">NEXUS CLI / TUI</a><a href="#runtime">Runtime</a><a href="#api">API</a><a href="#tools">Tool Calling</a><a href="#sdk">SDKs</a><a href="#mcp">MCP</a><a href="#model-lifecycle">Model lifecycle</a><a href="#models">Models</a><a href="#hardware">Hardware</a><a href="#troubleshooting">Troubleshooting</a><a href="#faq">FAQ</a>
   </aside>
   <article class="docs-content">
     <span class="eyebrow">DOCS</span>
     <h1 style="font-size:clamp(2rem,4vw,3rem)">NEXUS documentation</h1>
     <p class="lead">Development-build documentation. Only implemented behavior is described as available.</p>
     <h2 id="getting-started">Getting started</h2><p>NEXUS is a local AI platform with an independent C++ inference runtime. The Hub, CLI/TUI, and API Server share models, conversations, context policy, and settings.</p><p>This site describes the development build <code>1.0.0-rc.9</code>. There is no public download yet. Build from source with CMake and run the local binaries.</p>
+<h2 id="quickstart">Quick Start</h2><p>Build, start a local server with a model you already have, then connect a client. No model is downloaded.</p><pre><code>cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_BUILD_SERVER=ON
+cmake --build build -j
+build/server/nexus-server --model model.gguf --api-key change-me --context 512 --backend cpu</code></pre><p>Python: <code>NexusClient("http://127.0.0.1:8080", api_key="change-me").chat(...)</code>. TypeScript: <code>new NexusClient({baseUrl, apiKey}).chat(...)</code>. Streaming uses <code>chat_stream</code>/<code>chatStream</code>. Runnable Python/TypeScript basic and streaming examples are in the repository <code>examples/</code> directory and are verified by <code>examples/verify_examples.py</code>.</p>
+<h2 id="errors">Errors and limits</h2><p>Errors are JSON <code>{error:{message,type}}</code>. Branch on the status: 400 invalid request, 401 authentication, 404 not found, 409 lifecycle/session conflict, 413 limits, 422 context/tool/structured output, 429 rate limit, 501 not implemented, 503 model not loaded or session lock, 507 session limit. Do not retry 400/422 unchanged. The Engine serializes generation; four HTTP workers are not four generation slots, so use client backpressure under sustained load.</p>
 <h2 id="installation">Installation</h2><p>Requirements: Windows with a C++20 toolchain (MinGW-w64 or MSVC), CMake 3.24+, and a GGUF model you are licensed to use. Linux CPU builds are supported by the source tree.</p><pre><code>cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 nexus --version

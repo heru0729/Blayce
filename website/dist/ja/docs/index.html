@@ -57,13 +57,17 @@
 <div class="container docs-shell">
   <aside class="docs-nav" aria-label="ドキュメント目次">
     <h3>ドキュメント</h3>
-    <a href="#getting-started">はじめに</a><a href="#installation">インストール</a><a href="#hub">NEXUS Hub</a><a href="#cli">NEXUS CLI / TUI</a><a href="#runtime">Runtime</a><a href="#api">API</a><a href="#tools">Tool Calling</a><a href="#sdk">SDK</a><a href="#mcp">MCP</a><a href="#model-lifecycle">モデルライフサイクル</a><a href="#models">モデル</a><a href="#hardware">ハードウェア</a><a href="#troubleshooting">トラブルシューティング</a><a href="#faq">FAQ</a>
+    <a href="#getting-started">はじめに</a><a href="#quickstart">クイックスタート</a><a href="#errors">エラーと制限</a><a href="#installation">インストール</a><a href="#hub">NEXUS Hub</a><a href="#cli">NEXUS CLI / TUI</a><a href="#runtime">Runtime</a><a href="#api">API</a><a href="#tools">Tool Calling</a><a href="#sdk">SDK</a><a href="#mcp">MCP</a><a href="#model-lifecycle">モデルライフサイクル</a><a href="#models">モデル</a><a href="#hardware">ハードウェア</a><a href="#troubleshooting">トラブルシューティング</a><a href="#faq">FAQ</a>
   </aside>
   <article class="docs-content">
     <span class="eyebrow">ドキュメント</span>
     <h1 style="font-size:clamp(2rem,4vw,3rem)">NEXUSドキュメント</h1>
     <p class="lead">開発ビルドのドキュメントです。実装済みの動作のみ利用可能として記載します。</p>
     <h2 id="getting-started">はじめに</h2><p>NEXUSは独自C++推論ランタイムを中心としたローカルAIプラットフォームです。Hub、CLI/TUI、API Serverはモデル、会話、Contextポリシー、設定を共有します。</p><p>本サイトは開発ビルド<code>1.0.0-rc.9</code>を説明します。公開ダウンロードはまだありません。CMakeでソースからビルドし、ローカルで実行します。</p>
+<h2 id="quickstart">クイックスタート</h2><p>既存のモデルでローカルServerを起動し、Clientから接続します。モデルのダウンロードは行いません。</p><pre><code>cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_BUILD_SERVER=ON
+cmake --build build -j
+build/server/nexus-server --model model.gguf --api-key change-me --context 512 --backend cpu</code></pre><p>Pythonは<code>NexusClient("http://127.0.0.1:8080", api_key="change-me").chat(...)</code>、TypeScriptは<code>new NexusClient({baseUrl, apiKey}).chat(...)</code>です。Streamingは<code>chat_stream</code>/<code>chatStream</code>を使用します。実行可能なPython/TypeScriptのbasic・streamingサンプルはリポジトリの<code>examples/</code>にあり、<code>examples/verify_examples.py</code>で検証できます。</p>
+<h2 id="errors">エラーと制限</h2><p>エラーはJSON <code>{error:{message,type}}</code>です。Statusで分岐します: 400不正リクエスト、401認証、404未検出、409ライフサイクル/セッション競合、413上限、422 Context/Tool/Structured Output、429 Rate Limit、501未実装、503モデル未ロード/セッションロック、507セッション上限。400/422を同一内容で再試行しないでください。Engineは生成を直列化するため、4 HTTP Workerは4生成スロットではありません。高負荷時はClient側Backpressureを使用します。</p>
 <h2 id="installation">インストール</h2><p>要件: C++20ツールチェーン（MinGW-w64またはMSVC）を備えたWindows、CMake 3.24以上、利用ライセンスを持つGGUFモデル。Linux CPUビルドもソースツリーでサポートします。</p><pre><code>cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 nexus --version

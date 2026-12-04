@@ -104,6 +104,7 @@ curl http://127.0.0.1:8080/v1/chat/completions \
     <div class="card reveal"><h3>MCP Client / Agent</h3><p>依存なしstdio MCPクライアントがinitialize、tools/list、tools/call、resources/readを実行します。単一ループAgentはMCP Toolごとの承認を必須とし、回数とTimeoutを制限します。独立した外部MCP Peerで再接続、Timeout、1MB応答を含む9テストを実施しています。</p><span class="tag"><span class="badge available">利用可能</span></span></div>
     <div class="card reveal"><h3>Stateful Sessions</h3><p>セッションを作成し、メッセージを追加し、共有Context計画で継続します。既定はメモリ内。任意のJSONファイル永続化はバックアップと破損復旧付きで再起動後も保持します。</p><span class="tag"><span class="badge available">利用可能</span></span></div>
     <div class="card reveal"><h3>3つのSDK</h3><p>依存なしPython、ローカルパッケージ生成対応のTypeScript/JavaScript、streaming/async対応のWindows C++クライアント。</p><span class="tag"><span class="badge available">利用可能</span></span></div>
+    <div class="card reveal"><h3>実行可能なサンプル</h3><p>Python/TypeScriptのbasic・streamingと承認必須Toolループを<code>examples/</code>に収録しています。basic/streamingは一時的なローカルstories260K Serverで実行検証済みで、モデルのダウンロードは行いません。</p><span class="tag"><span class="badge available">利用可能</span></span></div>
   </div>
   <p class="small muted" style="margin-top:22px">Tool Callストリーミング、ネイティブToolトークン、インタラクティブAPIリファレンスは未実装です。リポジトリ内ドキュメントが正となります。</p>
 </div></section>
