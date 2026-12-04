@@ -65,8 +65,11 @@ placeholder as a live URL.
 - Only implemented features are shown as available.
 - Experimental APIs are labelled Experimental.
 - Planned features are labelled Planned.
-- Performance figures are tiny-model measurements with explicit limits.
-- Mistral-7B measurement and Ollama/LM Studio comparison are marked not done.
+- Performance figures separate tiny-model and real Mistral measurements with
+  explicit limits.
+- Mistral-7B-Instruct Q4_K_M is measured (14/17 tool cases); Ollama/LM Studio
+  comparison is not done because equal-condition competitors were not installed.
+- MCP external-peer tests are described; multi-agent orchestration is not.
 - No public download, GitHub URL, contact email, or license URL is invented.
   The `LICENSE` file in the repository is MIT.
 - No model download is triggered by the site.

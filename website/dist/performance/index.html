@@ -54,9 +54,23 @@
   </header>
   <main id="main">
 
-<section class="product-hero"><div class="container"><span class="eyebrow">PERFORMANCE</span><h1>Measured, with context.</h1><p class="lead">These are tiny-model measurements on one development machine. They are not Mistral-7B results and not a competitor comparison.</p></div></section>
+<section class="product-hero"><div class="container"><span class="eyebrow">PERFORMANCE</span><h1>Measured, with context.</h1><p class="lead">Tiny-model and real Mistral-7B measurements on one development machine, with the conditions and failures stated. They are not competitor results.</p></div></section>
 <section class="section" style="padding-top:10px"><div class="container">
-  <div class="table-wrap reveal"><table>
+  <h3>Mistral-7B-Instruct Q4_K_M (Phase 4)</h3>
+  <div class="table-wrap reveal" tabindex="0"><table>
+    <thead><tr><th>Placement</th><th>Cache</th><th>TTFT mean ± SD</th><th>Reuse</th><th>Generation</th></tr></thead>
+    <tbody>
+      <tr><td>CPU</td><td>ON</td><td>1,353.4 ± 4.6 ms</td><td>89.19%</td><td>2.80 tok/s</td></tr>
+      <tr><td>CPU</td><td>OFF</td><td>12,219.5 ± 115.7 ms</td><td>0%</td><td>2.81 tok/s</td></tr>
+      <tr><td>Full GPU Vulkan</td><td>ON</td><td>166.4 ± 6.4 ms</td><td>89.74%</td><td>20.68 tok/s</td></tr>
+      <tr><td>Full GPU Vulkan</td><td>OFF</td><td>1,516.4 ± 9.1 ms</td><td>0%</td><td>21.45 tok/s</td></tr>
+      <tr><td>Hybrid Vulkan 8/32</td><td>ON</td><td>1,131.6 ± 8.4 ms</td><td>90.24%</td><td>3.53 tok/s</td></tr>
+      <tr><td>Hybrid Vulkan 8/32</td><td>OFF</td><td>11,536.6 ± 78.8 ms</td><td>0%</td><td>3.50 tok/s</td></tr>
+    </tbody>
+  </table></div>
+  <p class="small muted" style="margin-top:12px">5 trials, context 2048, identical prompts for ON/OFF, Greedy outputs matched. Full GPU 977-token prompt at context 4096: 38.5 s prefill / 17.5 tok/s. Hybrid 8/32 context 8192: 1,218-token prompt took 436.5 s to prefill; it is not interactive for long context. One machine, one model/quantization; not a competitor benchmark.</p>
+  <h3 style="margin-top:30px">Tiny-model baseline</h3>
+  <div class="table-wrap reveal" tabindex="0"><table>
     <thead><tr><th>Condition</th><th>Cache</th><th>TTFT</th><th>Generation</th></tr></thead>
     <tbody>
       <tr><td>CPU, 5 turns, 1,248-token prompt</td><td>998 / 250 (79%)</td><td>498.3 ms</td><td>447.7 tok/s</td></tr>
@@ -68,7 +82,7 @@
     </tbody>
   </table></div>
   <h3 style="margin-top:30px">Repeated trials (5 paired runs, context 512)</h3>
-  <div class="table-wrap reveal"><table>
+  <div class="table-wrap reveal" tabindex="0"><table>
     <thead><tr><th>Placement</th><th>Cache</th><th>TTFT mean ± SD</th><th>Median</th><th>Reuse</th></tr></thead>
     <tbody>
       <tr><td>CPU</td><td>ON</td><td>2.31 ± 0.52 ms</td><td>2.08 ms</td><td>94.03%</td></tr>
@@ -79,8 +93,8 @@
       <tr><td>Hybrid Vulkan 1/5</td><td>OFF</td><td>42.80 ± 2.58 ms</td><td>43.94 ms</td><td>0%</td></tr>
     </tbody>
   </table></div>
-  <p class="small muted" style="margin-top:12px">Repeated rows use 67-76-token prompts and five paired trials. They are a separate condition from the 1,248-token table above and are still tiny-model measurements, not Mistral-7B or competitor results.</p>
-  <div class="notice reveal" style="margin-top:22px"><strong>Important limits</strong><br>Model: stories260K.gguf (1.12 MiB weights). Environment: AMD Ryzen 7 5700X, Radeon RX 9060 XT 8GB, 32GB RAM. The first hybrid rows are a single paired run; the repeated table has five paired trials. Mistral-7B Q4_K_M was not present locally, so its baseline was not reproduced. Ollama and LM Studio were not installed, so no direct comparison was performed.</div>
+  <p class="small muted" style="margin-top:12px">The repeated tiny-model rows use 67-76-token prompts and five paired trials. They are a separate condition from both the 1,248-token tiny table and the Mistral table above.</p>
+  <div class="notice reveal" style="margin-top:22px"><strong>Important limits</strong><br>Mistral-7B-Instruct Q4_K_M is present and measured; it is not redistributed. Environment: AMD Ryzen 7 5700X, Radeon RX 9060 XT 8GB, 32GB RAM. The tiny-model rows are a separate condition. Hybrid 8/32 long-context prefill is very slow. Ollama, LM Studio, and llama.cpp were not installed for an equal-condition comparison.</div>
   <div class="stat-grid" style="margin-top:22px">
     <div class="stat reveal"><div class="value">-65.4%</div><div class="label">CPU TTFT change</div><div class="note">Same prompt, cache on/off</div></div>
     <div class="stat reveal"><div class="value">-38.7%</div><div class="label">Vulkan TTFT change</div><div class="note">Same prompt, cache on/off</div></div>

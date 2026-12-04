@@ -56,7 +56,15 @@
 
 <section class="product-hero"><div class="container"><span class="eyebrow">CHANGELOG</span><h1>Development log.</h1><p class="lead">No public version has been released. This is the unreleased development line.</p></div></section>
 <section class="section" style="padding-top:10px"><div class="container docs-content" style="max-width:820px">
-  <h2>Development (unreleased) · 2026-12-04</h2>
+  <h2>Development (unreleased) · 2026-12-05</h2>
+  <h3>Phase 4 real-model validation</h3>
+  <ul>
+    <li>Real Mistral-7B-Instruct Q4_K_M measured on CPU, Full Vulkan, and Hybrid Vulkan; no model was downloaded.</li>
+    <li>Real tool calling: 14/17 cases passed; unnecessary echo, invented missing location, and wrong-type coercion remain documented failures.</li>
+    <li>Real Hub E2E: approve executed only after approval, deny executed nothing, and two tools were presented before one approval.</li>
+    <li>External MCP peer: 9 tests for reconnect, timeout, malformed/1 MB response, schemas, and denial; real Mistral echo/deny agent passed.</li>
+    <li>Security: 9/9 local checks; unload-then-chat now returns JSON 503 instead of an empty reply.</li>
+  </ul>
   <h3>Added</h3>
   <ul>
     <li>CPU, full-GPU, and hybrid Vulkan prefix-cache reuse with cache statistics.</li>
@@ -83,10 +91,10 @@
   </ul>
   <h3>Known limitations</h3>
   <ul>
-    <li>Mistral-7B measurement and competitor comparison are not complete.</li>
+    <li>Mistral-7B tool quality is 14/17; competitor comparison is not complete because equal-condition competitors are not installed.</li>
     <li>KV quantization, speculative decoding, native tool tokens, tool-call streaming, session TTL, multi-agent orchestration, and Qwen2/Gemma2/Phi-3 inference are not implemented.</li>
-    <li>Real instruct-model tool-calling quality is not verified because no instruct GGUF is present locally.</li>
-    <li>Real IME, Narrator, legacy Console, and physical DPI acceptance remain manual.</li>
+    <li>Hybrid 8/32 long-context prefill is very slow: 1,218 tokens took 436.5 s. A large-to-large zero-downtime switch was not proven.</li>
+    <li>Real IME, Narrator, legacy Console, physical DPI, second-machine LAN/TLS, and OS ACL acceptance remain manual.</li>
   </ul>
 </div></section>
   </main>

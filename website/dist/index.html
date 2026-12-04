@@ -93,8 +93,8 @@
   <div class="container">
     <div class="stat-grid reveal">
       <div class="stat"><div class="value">CPU + GPU</div><div class="label">Independent backends</div><div class="note">AMD Vulkan measured</div></div>
-      <div class="stat"><div class="value">79%</div><div class="label">CPU prefix cache hit</div><div class="note">Tiny model, 5-turn test</div></div>
-      <div class="stat"><div class="value">66–95%</div><div class="label">Vulkan prefix cache hit</div><div class="note">Full GPU and repeated hybrid</div></div>
+      <div class="stat"><div class="value">89%</div><div class="label">Mistral CPU cache hit</div><div class="note">5 trials, context 2048</div></div>
+      <div class="stat"><div class="value">90%</div><div class="label">Mistral Vulkan cache hit</div><div class="note">Full GPU and hybrid 8/32</div></div>
       <div class="stat"><div class="value">MIT</div><div class="label">Source license</div><div class="note">Open project, no telemetry</div></div>
     </div>
   </div>
@@ -139,8 +139,8 @@
 </section>
 <section class="section">
   <div class="container grid cols-2" style="align-items:center">
-    <div class="reveal"><span class="eyebrow">MEASURED</span><h2>Prefix cache makes the second turn cheaper.</h2><p>On the tiny test model, CPU TTFT dropped from 1,441.4 ms to 498.3 ms with 79% of the prompt prefix reused. Full-GPU Vulkan reused 66% and dropped TTFT from 54.7 ms to 33.5 ms. A 1/5-layer hybrid Vulkan split reused 94.7% across five paired runs (67–76-token prompts) and reduced mean TTFT from 42.8 ms to 3.9 ms.</p><a class="btn" href="/performance/">Read the measurements →</a></div>
-    <div class="notice reveal"><strong>Tiny-model results.</strong> These figures are not Mistral-7B results and not a direct comparison with Ollama or LM Studio. Mistral-7B measurement is not complete, and competitor software was not installed for this audit.</div>
+    <div class="reveal"><span class="eyebrow">MEASURED</span><h2>Prefix cache makes the second turn cheaper.</h2><p>Real Mistral-7B Q4_K_M reused 89.2% of the CPU prompt and cut TTFT from 12,219.5 ms to 1,353.4 ms. Full GPU reused 89.7% and cut TTFT from 1,516.4 ms to 166.4 ms; hybrid 8/32 reused 90.2% and cut TTFT from 11,536.6 ms to 1,131.6 ms. A tiny-model 1,248-token TUI test reused 79% on CPU.</p><a class="btn" href="/performance/">Read the measurements →</a></div>
+    <div class="notice reveal"><strong>Real Mistral measurement added.</strong> Mistral-7B-Instruct Q4_K_M was measured on CPU, Full Vulkan, and Hybrid Vulkan. Real tool calling passed 14/17 cases; the three failures are documented. Hybrid 8/32 with a 1,218-token prompt took 436.5 s to prefill. Competitor software was not installed, so no direct comparison is claimed.</div>
   </div>
 </section>
 <section class="section">

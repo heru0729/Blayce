@@ -54,9 +54,23 @@
   </header>
   <main id="main">
 
-<section class="product-hero"><div class="container"><span class="eyebrow">性能</span><h1>条件とともに示す実測値。</h1><p class="lead">これは1台の開発機でのtiny model測定です。Mistral-7Bの結果でも、競合製品との比較でもありません。</p></div></section>
+<section class="product-hero"><div class="container"><span class="eyebrow">性能</span><h1>条件とともに示す実測値。</h1><p class="lead">1台の開発機でのtiny modelと実Mistral-7Bの測定です。条件と失敗も明記します。競合製品の結果ではありません。</p></div></section>
 <section class="section" style="padding-top:10px"><div class="container">
-  <div class="table-wrap reveal"><table>
+  <h3>Mistral-7B-Instruct Q4_K_M（Phase 4）</h3>
+  <div class="table-wrap reveal" tabindex="0"><table>
+    <thead><tr><th>配置</th><th>Cache</th><th>TTFT mean ± SD</th><th>再利用率</th><th>生成</th></tr></thead>
+    <tbody>
+      <tr><td>CPU</td><td>ON</td><td>1,353.4 ± 4.6 ms</td><td>89.19%</td><td>2.80 tok/s</td></tr>
+      <tr><td>CPU</td><td>OFF</td><td>12,219.5 ± 115.7 ms</td><td>0%</td><td>2.81 tok/s</td></tr>
+      <tr><td>Full GPU Vulkan</td><td>ON</td><td>166.4 ± 6.4 ms</td><td>89.74%</td><td>20.68 tok/s</td></tr>
+      <tr><td>Full GPU Vulkan</td><td>OFF</td><td>1,516.4 ± 9.1 ms</td><td>0%</td><td>21.45 tok/s</td></tr>
+      <tr><td>Hybrid Vulkan 8/32</td><td>ON</td><td>1,131.6 ± 8.4 ms</td><td>90.24%</td><td>3.53 tok/s</td></tr>
+      <tr><td>Hybrid Vulkan 8/32</td><td>OFF</td><td>11,536.6 ± 78.8 ms</td><td>0%</td><td>3.50 tok/s</td></tr>
+    </tbody>
+  </table></div>
+  <p class="small muted" style="margin-top:12px">5試行、Context 2048、ON/OFFで同一Prompt、Greedy出力一致。Full GPUのContext 4096・977-token PromptはPrefill 38.5秒 / 17.5 tok/s。Hybrid 8/32のContext 8192・1,218-token PromptはPrefill 436.5秒で、長いContextでは対話利用に適しません。1台・1モデル/量子化の測定で、競合Benchmarkではありません。</p>
+  <h3 style="margin-top:30px">tiny model基準値</h3>
+  <div class="table-wrap reveal" tabindex="0"><table>
     <thead><tr><th>条件</th><th>Cache</th><th>TTFT</th><th>生成</th></tr></thead>
     <tbody>
       <tr><td>CPU・5ターン・1,248 tokens</td><td>998 / 250 (79%)</td><td>498.3 ms</td><td>447.7 tok/s</td></tr>
@@ -68,7 +82,7 @@
     </tbody>
   </table></div>
   <h3 style="margin-top:30px">反復測定（5ペア、Context 512）</h3>
-  <div class="table-wrap reveal"><table>
+  <div class="table-wrap reveal" tabindex="0"><table>
     <thead><tr><th>配置</th><th>Cache</th><th>TTFT mean ± SD</th><th>中央値</th><th>再利用率</th></tr></thead>
     <tbody>
       <tr><td>CPU</td><td>ON</td><td>2.31 ± 0.52 ms</td><td>2.08 ms</td><td>94.03%</td></tr>
@@ -79,8 +93,8 @@
       <tr><td>Hybrid Vulkan 1/5</td><td>OFF</td><td>42.80 ± 2.58 ms</td><td>43.94 ms</td><td>0%</td></tr>
     </tbody>
   </table></div>
-  <p class="small muted" style="margin-top:12px">反復行は67〜76 tokensのPromptと5ペア測定を使用します。上の1,248-token表とは別条件であり、引き続きtiny modelの測定で、Mistral-7Bや競合製品の結果ではありません。</p>
-  <div class="notice reveal" style="margin-top:22px"><strong>重要な制限</strong><br>モデル: stories260K.gguf（1.12 MiB）。環境: AMD Ryzen 7 5700X、Radeon RX 9060 XT 8GB、RAM 32GB。最初のHybrid行は単一ペア測定で、反復表は5ペア測定です。Mistral-7B Q4_K_Mはローカルに存在しないため基準値を再現していません。OllamaとLM Studioは未導入のため直接比較は未実施です。</div>
+  <p class="small muted" style="margin-top:12px">反復tiny model行は67〜76 tokensのPromptと5ペア測定を使用します。上の1,248-token tiny表とMistral表とは別条件です。</p>
+  <div class="notice reveal" style="margin-top:22px"><strong>重要な制限</strong><br>Mistral-7B-Instruct Q4_K_Mは存在し測定済みですが、再配布はしません。環境: AMD Ryzen 7 5700X、Radeon RX 9060 XT 8GB、RAM 32GB。tiny modelの行は別条件です。Hybrid 8/32の長いContext Prefillは非常に低速です。Ollama、LM Studio、llama.cppは同一条件比較のために未導入です。</div>
   <div class="stat-grid" style="margin-top:22px">
     <div class="stat reveal"><div class="value">-65.4%</div><div class="label">CPU TTFT変化</div><div class="note">同一Prompt・Cache ON/OFF</div></div>
     <div class="stat reveal"><div class="value">-38.7%</div><div class="label">Vulkan TTFT変化</div><div class="note">同一Prompt・Cache ON/OFF</div></div>
