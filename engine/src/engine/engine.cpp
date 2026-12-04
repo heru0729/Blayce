@@ -315,6 +315,19 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
     const auto load_start = Clock::now();
     auto engine = std::unique_ptr<Engine>(new Engine());
     auto& impl = *engine->impl_;
+    const auto report = [&](std::string_view stage) {
+        if (options.load_progress) {
+            options.load_progress(stage);
+        }
+    };
+    const auto checkpoint = [&]() {
+        if (options.cancel != nullptr && options.cancel->load()) {
+            fail(ErrorCode::cancelled, "model load cancelled");
+        }
+    };
+
+    report("opening_model");
+    checkpoint();
 
 #if !defined(NEXUS_HAS_VULKAN)
     if (options.backend == BackendPreference::vulkan) {
@@ -324,8 +337,13 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
 #endif
     impl.gguf = GgufModel::open(model_path);
     impl.backend = std::make_unique<CpuBackend>(options.threads);
+    report("loading_tokenizer");
+    checkpoint();
     impl.tokenizer = create_tokenizer(*impl.gguf);
+    report("loading_weights");
+    checkpoint();
     impl.model = detail::LlamaModel::load(impl.gguf);
+    checkpoint();
 
     if (options.memory_budget.ram_bytes != 0 &&
         impl.model->weight_bytes() > options.memory_budget.ram_bytes) {
@@ -367,6 +385,8 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
              "EngineOptions::add_bos=false");
     }
 
+    report("allocating_workspace");
+    checkpoint();
     impl.cache = std::make_unique<KVCache>(
         config.layer_count, config.head_count_kv, config.head_dim, context,
         impl.workspace_pool,
@@ -374,6 +394,7 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
                                   : options.kv_page_size);
     impl.workspace =
         impl.model->allocate_workspace(impl.workspace_pool, context);
+    checkpoint();
     impl.gpu_kv_trim_after_generation =
         options.gpu_kv_trim_after_generation;
     impl.prefix_cache = options.prefix_cache;
@@ -388,6 +409,8 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
     }
 
 #if defined(NEXUS_HAS_VULKAN)
+    report("selecting_backend");
+    checkpoint();
     if (options.backend != BackendPreference::cpu) {
         const VulkanDeviceInfo device = query_preferred_vulkan_device();
         const bool explicit_vulkan =
@@ -601,6 +624,7 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
         impl.info.chat_template = chat.kind;
         impl.info.chat_template_name = chat.name;
     }
+    checkpoint();
     if (impl.info.backend_name.empty()) {
         impl.info.backend_name = impl.backend->info().name;
         if (impl.info.backend_reason.empty()) {
@@ -672,6 +696,8 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
     impl.info.add_bos = impl.add_bos;
     impl.info.load_time_ms = elapsed_ms(load_start, Clock::now());
 
+    report("ready");
+    checkpoint();
     log_info("NEXUS Engine loaded: " + impl.info.model_path + ", architecture=" +
              impl.info.architecture + ", context=" +
              std::to_string(impl.info.context_length) + ", load_ms=" +

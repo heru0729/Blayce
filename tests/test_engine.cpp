@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -510,3 +511,29 @@ TEST(EngineIntegrationTest, RealModelMatchesReferenceGreedyGeneration)
     EXPECT_EQ(second.token_ids, result.token_ids);
     EXPECT_EQ(second.text, result.text);
 }
+
+TEST(EngineTest, ReportsLoadProgressAndHonorsCooperativeCancellation)
+{
+    TempModelFile file;
+    file.write(build_tiny_llama(6));
+    EngineOptions options = test_options();
+    std::vector<std::string> stages;
+    options.load_progress = [&](std::string_view stage) {
+        stages.emplace_back(stage);
+    };
+    auto engine = Engine::load(file.path(), options);
+    ASSERT_NE(engine, nullptr);
+    EXPECT_NE(std::find(stages.begin(), stages.end(), "loading_weights"),
+              stages.end());
+    EXPECT_EQ(stages.back(), "ready");
+
+    std::atomic<bool> cancel{true};
+    options.cancel = &cancel;
+    try {
+        (void)Engine::load(file.path(), options);
+        FAIL() << "cancelled load returned an engine";
+    } catch (const Error& error) {
+        EXPECT_EQ(error.code(), ErrorCode::cancelled);
+    }
+}
+

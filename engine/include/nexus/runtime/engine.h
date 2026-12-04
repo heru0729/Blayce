@@ -71,6 +71,10 @@ struct EngineOptions {
     // many prefix tokens (the first tokens of the previous sequence).
     std::uint32_t prefix_cache_max_tokens = 0;
     MemoryBudgetOptions memory_budget;
+    // Optional cooperative model-load hooks. Cancellation is checked at major
+    // load phase boundaries, not inside a single weight copy.
+    const std::atomic<bool>* cancel = nullptr;
+    std::function<void(std::string_view)> load_progress;
 };
 
 struct EngineInfo {
