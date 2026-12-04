@@ -2591,6 +2591,10 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
         JsonValue::make_number(result.stats.prompt_tokens_per_second);
     nexus.object["generation_tokens_per_second"] =
         JsonValue::make_number(result.stats.generation_tokens_per_second);
+    nexus.object["cached_prompt_tokens"] =
+        JsonValue::make_number(result.stats.cached_prompt_tokens);
+    nexus.object["prefill_tokens"] =
+        JsonValue::make_number(result.stats.prefill_tokens);
     if (tools.enabled) {
         JsonValue tool_info = JsonValue::make_object();
         tool_info.object["protocol"] =
