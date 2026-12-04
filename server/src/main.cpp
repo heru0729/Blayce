@@ -82,6 +82,7 @@ int server_main(int argc, char** argv)
         std::size_t config_rate_limit = 100;
         std::uint32_t config_timeout_ms = 120000;
         std::string embeddings = "off";
+        bool prefix_cache = true;
         std::string session_dir;
         std::size_t session_max_count = 128;
         std::size_t session_max_messages = 512;
@@ -138,6 +139,8 @@ int server_main(int argc, char** argv)
                     throw std::runtime_error(
                         "embeddings must be off or pooled");
                 }
+            } else if (option == "--no-prefix-cache") {
+                prefix_cache = false;
             } else if (option == "--session-dir") {
                 session_dir = require_value(argc, argv, i, option);
             } else if (option == "--session-max-count") {
@@ -185,6 +188,7 @@ int server_main(int argc, char** argv)
                     << "  --rate-limit N           requests/second, 0 disables (default 100)\n"
                     << "  --request-timeout-ms N   socket read/write timeout (default 120000)\n"
                     << "  --embeddings off|pooled experimental pooled token embeddings\n"
+                    << "  --no-prefix-cache        disable prefix-cache reuse (measurement)\n"
                     << "  --session-dir PATH       persist sessions as JSON files\n"
                     << "  --session-max-count N    default 128\n"
                     << "  --session-max-messages N default 512\n"
@@ -203,6 +207,7 @@ int server_main(int argc, char** argv)
             std::cerr << "nexus-server requires --model <file.gguf>\n";
             return 2;
         }
+        options.prefix_cache = prefix_cache;
         if (!api_key_file.empty()) {
             if (!api_key.empty()) {
                 throw std::runtime_error(

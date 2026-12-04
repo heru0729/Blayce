@@ -293,7 +293,7 @@ bool parse_http_request(std::string_view raw, std::size_t max_body_bytes,
         return false;
     }
     if (request.method != "GET" && request.method != "POST" &&
-        request.method != "OPTIONS") {
+        request.method != "DELETE" && request.method != "OPTIONS") {
         error = "unsupported HTTP method";
         return false;
     }
@@ -458,6 +458,10 @@ struct ApiServer::Impl {
             load_cancel.store(true);
             load_thread.join();
         }
+        if (session_lock != INVALID_HANDLE_VALUE) {
+            CloseHandle(session_lock);
+            session_lock = INVALID_HANDLE_VALUE;
+        }
     }
 
     bool start(std::string& error);
@@ -501,6 +505,8 @@ struct ApiServer::Impl {
     std::map<std::string, std::shared_ptr<Session>> sessions;
     std::mutex persist_mutex;
     std::string session_store_error;
+    bool session_store_ready = false;
+    HANDLE session_lock = INVALID_HANDLE_VALUE;
     void load_sessions();
     bool persist_session(const Session& session, std::string& error);
     void delete_session_file(const std::string& id);
@@ -878,6 +884,17 @@ void ApiServer::Impl::load_sessions()
         std::cerr << "NEXUS session store: " << session_store_error << '\n';
         return;
     }
+    const std::filesystem::path lock_path = directory / "sessions.lock";
+    session_lock = CreateFileW(
+        lock_path.wstring().c_str(), GENERIC_READ | GENERIC_WRITE, 0,
+        nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (session_lock == INVALID_HANDLE_VALUE) {
+        session_store_error =
+            "session store is already open by another process";
+        std::cerr << "NEXUS session store: " << session_store_error << '\n';
+        return;
+    }
+    session_store_ready = true;
     const auto read_file = [](const std::filesystem::path& path,
                               std::string& content) {
         std::ifstream file(path, std::ios::binary);
@@ -1056,6 +1073,12 @@ bool ApiServer::Impl::persist_session(const Session& session,
 {
     if (settings.session_dir.empty()) {
         return true;
+    }
+    if (!session_store_ready) {
+        error = session_store_error.empty()
+                    ? "session store is unavailable"
+                    : session_store_error;
+        return false;
     }
     std::lock_guard persist_lock(persist_mutex);
     {
@@ -1807,6 +1830,14 @@ HttpResponse ApiServer::Impl::handle_sessions(const HttpRequest& request,
         return {};
     }
     handled = true;
+    if (!settings.session_dir.empty() && !session_store_ready) {
+        return json_error(
+            503,
+            session_store_error.empty()
+                ? "session store is unavailable"
+                : session_store_error,
+            "session_store_unavailable");
+    }
 
     const auto session_json = [&](const Session& session,
                                   bool include_messages) {
@@ -1897,7 +1928,7 @@ HttpResponse ApiServer::Impl::handle_sessions(const HttpRequest& request,
                 }
                 sessions[session->id] = session;
             }
-            std::lock_guard session_lock(session->mutex);
+            std::lock_guard session_guard(session->mutex);
             std::string persist_error;
             if (!persist_session(*session, persist_error)) {
                 {
@@ -2497,6 +2528,14 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
     try {
         result = engine.generate(prompt, config);
     } catch (const nexus::runtime::Error& exception) {
+        if (exception.code() == nexus::runtime::ErrorCode::out_of_range) {
+            return json_error(
+                422,
+                std::string(exception.what()) +
+                    "; reduce the prompt, tool definitions, or max_tokens, "
+                    "or raise the model context",
+                "context_error");
+        }
         return json_error(400, exception.what());
     } catch (const std::exception& exception) {
         return json_error(500, exception.what());
@@ -2591,6 +2630,10 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
         JsonValue::make_number(result.stats.prompt_tokens_per_second);
     nexus.object["generation_tokens_per_second"] =
         JsonValue::make_number(result.stats.generation_tokens_per_second);
+    nexus.object["prompt_tokens"] =
+        JsonValue::make_number(result.stats.prompt_tokens);
+    nexus.object["generated_tokens"] =
+        JsonValue::make_number(result.stats.generated_tokens);
     nexus.object["cached_prompt_tokens"] =
         JsonValue::make_number(result.stats.cached_prompt_tokens);
     nexus.object["prefill_tokens"] =

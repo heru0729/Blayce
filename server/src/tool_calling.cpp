@@ -277,35 +277,29 @@ std::string build_tool_instructions(const ToolRequest& request)
         definitions.array.push_back(tool_definition_json(definition));
     }
     std::string result =
-        "You are a local assistant with access to declared tools.\n"
-        "Tool definitions (JSON):\n";
+        "Tools (JSON):\n";
     result += definitions.dump();
     result +=
-        "\nTo request tools, return ONLY a JSON object in this exact shape:\n"
-        "{\"tool_calls\":[{\"name\":\"tool_name\",\"arguments\":{}}]}\n"
-        "Rules:\n"
-        "- Use only declared tool names.\n"
-        "- Arguments must satisfy the tool parameter schema.\n"
-        "- Never fabricate tool results or claim a tool ran.\n"
-        "- The client executes tools after explicit approval and sends the "
-        "real result back.\n";
+        "\nTo call tools, return ONLY "
+        "{\"tool_calls\":[{\"name\":\"tool_name\",\"arguments\":{}}]}.\n"
+        "Use only declared tools and schema-valid arguments. Never claim a "
+        "tool ran; the client executes after approval.\n";
     if (request.selection.max_calls == 1 || !request.selection.parallel) {
-        result += "- Request at most one tool call.\n";
+        result += "Request at most one tool call.\n";
     } else {
-        result += "- Request at most " +
+        result += "Request at most " +
                   std::to_string(request.selection.max_calls) +
                   " tool calls.\n";
     }
     if (request.selection.mode == ToolChoiceMode::required) {
         if (!request.selection.forced_name.empty()) {
-            result += "- You must request the tool \"" +
+            result += "You must request the tool \"" +
                       request.selection.forced_name + "\".\n";
         } else {
-            result += "- You must request at least one tool.\n";
+            result += "You must request at least one tool.\n";
         }
     } else {
-        result += "- If no tool is needed, answer normally without a "
-                  "tool_calls object.\n";
+        result += "If no tool is needed, answer normally.\n";
     }
     return result;
 }

@@ -2,6 +2,7 @@
 #include "json.hpp"
 
 #include "nexus/runtime/engine.h"
+#include "nexus/runtime/error.h"
 
 #include <gtest/gtest.h>
 
@@ -102,6 +103,12 @@ TEST(ServerHttpTest, ParsesGetAndPostRequests)
     EXPECT_EQ(parsed.path, "/v1/completions");
     EXPECT_EQ(parsed.body, body);
     EXPECT_EQ(parsed.headers.at("content-type"), "application/json");
+
+    ASSERT_TRUE(parse_http_request(
+        "DELETE /v1/sessions/sess-1 HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        1024, parsed, error)) << error;
+    EXPECT_EQ(parsed.method, "DELETE");
+    EXPECT_EQ(parsed.path, "/v1/sessions/sess-1");
 }
 
 TEST(ServerHttpTest, RejectsBadOrOversizedRequests)
@@ -703,6 +710,334 @@ TEST(ServerApiTest, NonOwningServerKeepsLifecycleExplicit501)
               501);
 }
 
+TEST(ServerApiTest, ToolContextBudgetReturnsClearError)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 64;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    ApiServer::Config config;
+    config.api_key = "secret";
+    ApiServer server(*engine, model.string(), config);
+    HttpRequest value = request(
+        "POST", "/v1/chat/completions",
+        R"({"messages":[{"role":"user","content":"time?"}],"max_tokens":1,)"
+        R"("tools":[{"type":"function","function":{"name":"clock",)"
+        R"("parameters":{"type":"object","properties":{}}}}]})");
+    value.headers["authorization"] = "Bearer secret";
+    const HttpResponse response = server.handle_request(value);
+    EXPECT_EQ(response.status, 422) << response.body;
+    EXPECT_NE(response.body.find("context_error"), std::string::npos);
+    EXPECT_NE(response.body.find("raise the model context"),
+              std::string::npos);
+}
+
+TEST(ServerApiTest, PersistentSessionStoreLockRejectsConcurrentServer)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 64;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    const std::filesystem::path directory =
+        std::filesystem::temp_directory_path() /
+        ("nexus-session-lock-" +
+         std::to_string(std::chrono::steady_clock::now()
+                            .time_since_epoch()
+                            .count()));
+    std::filesystem::remove_all(directory);
+    ApiServer::Config config;
+    config.api_key = "secret";
+    config.session_dir = directory.string();
+    const auto call = [&](ApiServer& server, const std::string& method,
+                          const std::string& path,
+                          const std::string& body = {}) {
+        HttpRequest value = request(method, path, body);
+        value.headers["authorization"] = "Bearer secret";
+        return server.handle_request(value);
+    };
+    {
+        ApiServer first(*engine, model.string(), config);
+        EXPECT_EQ(call(first, "POST", "/v1/sessions", "{}").status, 200);
+        ApiServer second(*engine, model.string(), config);
+        const auto rejected = call(second, "POST", "/v1/sessions", "{}");
+        EXPECT_EQ(rejected.status, 503) << rejected.body;
+        EXPECT_NE(rejected.body.find("already open"),
+                  std::string::npos);
+        EXPECT_EQ(call(second, "GET", "/v1/sessions").status, 503);
+    }
+    {
+        ApiServer third(*engine, model.string(), config);
+        EXPECT_EQ(call(third, "POST", "/v1/sessions", "{}").status, 200);
+    }
+    std::filesystem::remove_all(directory);
+}
+
+TEST(ServerApiTest, PersistentSessionsConcurrentWritesRemainReadable)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 64;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    const std::filesystem::path directory =
+        std::filesystem::temp_directory_path() /
+        ("nexus-session-concurrent-" +
+         std::to_string(std::chrono::steady_clock::now()
+                            .time_since_epoch()
+                            .count()));
+    std::filesystem::remove_all(directory);
+    ApiServer::Config config;
+    config.api_key = "secret";
+    config.session_dir = directory.string();
+    config.session_max_count = 16;
+    const auto call = [&](const std::string& method,
+                          const std::string& path,
+                          const std::string& body = {}) {
+        HttpRequest value = request(method, path, body);
+        value.headers["authorization"] = "Bearer secret";
+        return value;
+    };
+    std::vector<std::string> ids(6);
+    std::atomic<int> failures{0};
+    {
+        ApiServer server(*engine, model.string(), config);
+        std::vector<std::thread> writers;
+        for (int index = 0; index < 6; ++index) {
+            writers.emplace_back([&, index]() {
+                const auto created = server.handle_request(
+                    call("POST", "/v1/sessions", "{}"));
+                if (created.status != 200) {
+                    ++failures;
+                    return;
+                }
+                std::string error;
+                const JsonValue body =
+                    JsonValue::parse(created.body, error, 64);
+                if (!error.empty()) {
+                    ++failures;
+                    return;
+                }
+                const std::string id = body.find("id")->string;
+                ids[static_cast<std::size_t>(index)] = id;
+                for (int message = 0; message < 4; ++message) {
+                    const auto response = server.handle_request(call(
+                        "POST", "/v1/sessions/" + id + "/messages",
+                        "{\"role\":\"user\",\"content\":\"m" +
+                            std::to_string(message) + "\"}"));
+                    if (response.status != 200) {
+                        ++failures;
+                    }
+                }
+            });
+        }
+        for (auto& writer : writers) {
+            writer.join();
+        }
+    }
+    EXPECT_EQ(failures.load(), 0);
+    {
+        ApiServer restored(*engine, model.string(), config);
+        const auto list = restored.handle_request(call("GET", "/v1/sessions"));
+        ASSERT_EQ(list.status, 200);
+        std::string error;
+        const JsonValue body = JsonValue::parse(list.body, error, 64);
+        ASSERT_TRUE(error.empty());
+        EXPECT_EQ(body.find("data")->array.size(), 6U);
+        for (const auto& id : ids) {
+            const auto fetched = restored.handle_request(
+                call("GET", "/v1/sessions/" + id));
+            ASSERT_EQ(fetched.status, 200);
+            const JsonValue session =
+                JsonValue::parse(fetched.body, error, 64);
+            EXPECT_EQ(session.find("message_count")->as_int(), 4);
+        }
+    }
+    std::filesystem::remove_all(directory);
+}
+
+TEST(ServerApiTest, RestModelLifecycleRetriesAndFailureKeepOldModel)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    const std::filesystem::path directory =
+        std::filesystem::temp_directory_path() /
+        ("nexus-model-reliability-" +
+         std::to_string(std::chrono::steady_clock::now()
+                            .time_since_epoch()
+                            .count()));
+    std::filesystem::create_directories(directory);
+    const std::filesystem::path second = directory / "second.gguf";
+    std::filesystem::copy_file(model, second,
+                               std::filesystem::copy_options::overwrite_existing);
+    const std::filesystem::path bad = directory / "bad.gguf";
+    {
+        std::ofstream file(bad, std::ios::binary);
+        file << "not a gguf";
+    }
+
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 128;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    ApiServer::Config config;
+    config.api_key = "secret";
+    ApiServer server(std::move(engine), model.string(), config, options);
+    const auto call = [&](const std::string& method,
+                          const std::string& path,
+                          const std::string& body = {}) {
+        HttpRequest value = request(method, path, body);
+        value.headers["authorization"] = "Bearer secret";
+        return server.handle_request(value);
+    };
+    const auto load_body = [](const std::filesystem::path& path) {
+        JsonValue body = JsonValue::make_object();
+        body.object["path"] = JsonValue::make_string(path.string());
+        return body.dump();
+    };
+    const auto parse = [](const HttpResponse& response) {
+        std::string error;
+        JsonValue value = JsonValue::parse(response.body, error, 64);
+        EXPECT_TRUE(error.empty()) << error << " body=" << response.body;
+        return value;
+    };
+    const auto wait_loaded = [&](const std::string& id) {
+        for (int attempt = 0; attempt < 400; ++attempt) {
+            const auto response = call("GET", "/v1/models/" + id + "/status");
+            if (response.status == 200) {
+                const JsonValue body = parse(response);
+                if (body.find("state") != nullptr &&
+                    body.find("state")->string == "loaded") {
+                    return true;
+                }
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        return false;
+    };
+    const auto wait_error = [&](const std::string& id) {
+        for (int attempt = 0; attempt < 400; ++attempt) {
+            const auto response = call("GET", "/v1/models/" + id + "/status");
+            if (response.status == 200) {
+                const JsonValue body = parse(response);
+                if (body.find("state") != nullptr &&
+                    body.find("state")->string == "error") {
+                    return true;
+                }
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        return false;
+    };
+
+    ASSERT_EQ(call("POST", "/v1/models/unload").status, 200);
+    for (int cycle = 0; cycle < 3; ++cycle) {
+        ASSERT_EQ(call("POST", "/v1/models/load", load_body(second)).status,
+                  202);
+        ASSERT_TRUE(wait_loaded("second.gguf")) << "cycle " << cycle;
+        ASSERT_EQ(call("POST", "/v1/chat/completions",
+                       R"({"messages":[{"role":"user","content":"a"}],)"
+                       R"("max_tokens":2,"temperature":0})")
+                      .status,
+                  200);
+        ASSERT_EQ(call("POST", "/v1/models/unload").status, 200);
+        ASSERT_EQ(call("POST", "/v1/chat/completions",
+                       R"({"messages":[{"role":"user","content":"a"}],)"
+                       R"("max_tokens":1})")
+                      .status,
+                  503);
+    }
+
+    ASSERT_EQ(call("POST", "/v1/models/load", load_body(second)).status, 202);
+    ASSERT_TRUE(wait_loaded("second.gguf"));
+    ASSERT_EQ(call("POST", "/v1/models/load", load_body(bad)).status, 202);
+    ASSERT_TRUE(wait_error("bad.gguf"));
+    EXPECT_EQ(call("POST", "/v1/chat/completions",
+                   R"({"messages":[{"role":"user","content":"a"}],)"
+                   R"("max_tokens":2,"temperature":0})")
+                  .status,
+              200);
+    EXPECT_NE(call("GET", "/v1/models").body.find("second.gguf"),
+              std::string::npos);
+
+    std::atomic<int> status_failures{0};
+    ASSERT_EQ(call("POST", "/v1/models/load", load_body(model)).status, 202);
+    std::vector<std::thread> readers;
+    for (int thread = 0; thread < 4; ++thread) {
+        readers.emplace_back([&]() {
+            for (int request_index = 0; request_index < 10;
+                 ++request_index) {
+                const auto response =
+                    call("GET", "/v1/models/stories260K.gguf/status");
+                if (response.status != 200 &&
+                    response.status != 404) {
+                    ++status_failures;
+                }
+            }
+        });
+    }
+    for (auto& reader : readers) {
+        reader.join();
+    }
+    EXPECT_EQ(status_failures.load(), 0);
+    EXPECT_TRUE(wait_loaded("stories260K.gguf"));
+
+    std::filesystem::remove_all(directory);
+}
+
+TEST(ServerApiTest, ToolContextBudgetAcrossSupportedSizes)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    for (std::uint32_t context : {256U, 512U, 1024U, 2048U}) {
+        EngineOptions options;
+        options.threads = 1;
+        options.context_length = context;
+        options.backend = BackendPreference::cpu;
+        auto engine = Engine::load(model, options);
+        ApiServer server(*engine, model.string(), ApiServer::Config{});
+        HttpRequest value = request(
+            "POST", "/v1/chat/completions",
+            R"({"messages":[{"role":"user","content":"a"}],"max_tokens":1,)"
+            R"("tools":[{"type":"function","function":{"name":"clock",)"
+            R"("parameters":{"type":"object","properties":{}}}}],)"
+            R"("tool_choice":{"type":"function","function":{"name":"clock"}}})");
+        const HttpResponse response = server.handle_request(value);
+        EXPECT_EQ(response.status, 422) << "context " << context
+                                        << " body=" << response.body;
+        if (context == 256) {
+            EXPECT_NE(response.body.find("context_error"),
+                      std::string::npos);
+        } else {
+            EXPECT_NE(response.body.find("tool_call_error"),
+                      std::string::npos);
+        }
+    }
+    EngineOptions oversized;
+    oversized.threads = 1;
+    oversized.context_length = 4096;
+    oversized.backend = BackendPreference::cpu;
+    EXPECT_THROW((void)Engine::load(model, oversized), Error);
+}
+
 TEST(ServerApiTest, CompletionValidationAndGeneration)
 {
     const auto model = test_model();
@@ -879,6 +1214,44 @@ std::string http_roundtrip(std::uint16_t port, const std::string& request)
 }
 
 } // namespace
+
+TEST(ServerSocketTest, DeletesSessionOverLoopback)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 64;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    ApiServer::Config config;
+    config.api_key = "secret";
+    config.port = 0;
+    ApiServer server(*engine, model.string(), config);
+    std::string error;
+    ASSERT_TRUE(server.start(error)) << error;
+    HttpRequest create = request("POST", "/v1/sessions", "{}");
+    create.headers["authorization"] = "Bearer secret";
+    const auto created = server.handle_request(create);
+    ASSERT_EQ(created.status, 200) << created.body;
+    std::string parse_error;
+    const JsonValue body = JsonValue::parse(created.body, parse_error, 64);
+    ASSERT_TRUE(parse_error.empty());
+    const std::string id = body.find("id")->string;
+    const std::string raw =
+        "DELETE /v1/sessions/" + id + " HTTP/1.1\r\n"
+        "Host: 127.0.0.1\r\n"
+        "Authorization: Bearer secret\r\n"
+        "Content-Length: 0\r\n\r\n";
+    const std::string response = http_roundtrip(server.port(), raw);
+    EXPECT_NE(response.find("HTTP/1.1 200 OK"), std::string::npos)
+        << response;
+    EXPECT_NE(response.find("\"deleted\":true"), std::string::npos)
+        << response;
+    server.stop();
+}
 
 TEST(ServerSocketTest, StreamsSseCompletionOverLoopback)
 {

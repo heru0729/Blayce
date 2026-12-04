@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <limits>
 #include <mutex>
 #include <new>
 #include <string>
@@ -81,6 +82,11 @@ std::shared_ptr<void> MemoryPool::allocate(std::size_t bytes)
     }
     if (bytes == 0) {
         fail(ErrorCode::invalid_argument, "cannot allocate zero bytes");
+    }
+    if (bytes > static_cast<std::size_t>(
+                    std::numeric_limits<std::ptrdiff_t>::max())) {
+        fail(ErrorCode::out_of_memory,
+             "requested allocation exceeds the supported addressable size");
     }
 
     void* pointer = aligned_allocate(bytes, state_->alignment);
