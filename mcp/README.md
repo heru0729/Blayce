@@ -1,0 +1,87 @@
+# NEXUS MCP Server
+
+Dependency-free Model Context Protocol server for the local NEXUS API.
+
+## Status
+
+| Area | Status |
+|---|---|
+| stdio JSON-RPC transport | Implemented |
+| `initialize` / `ping` | Implemented |
+| Protocol versions | `2025-06-18`, `2025-03-26`, `2024-11-05` |
+| `tools/list`, `tools/call` | Implemented |
+| `resources/list`, `resources/templates/list`, `resources/read` | Implemented |
+| Prompts, sampling, subscriptions, logging control | Not implemented |
+| Arbitrary shell/filesystem tools | Deliberately not exposed |
+
+The server only calls the configured NEXUS API base URL. It does not send
+session data anywhere else.
+
+## Run
+
+```powershell
+$env:NEXUS_BASE_URL = "http://127.0.0.1:8080"
+$env:NEXUS_API_KEY = "change-me"
+python mcp/nexus_mcp.py
+```
+
+The process speaks one JSON-RPC object per line on stdin/stdout. Diagnostics
+are written to stderr.
+
+## Tools
+
+Default allowlist:
+
+- `nexus_health` — read `/health`
+- `nexus_models` — read `/v1/models`
+- `nexus_model_status` — read `/v1/models/{id}/status`
+
+`nexus_chat` is implemented but **not allowlisted by default** because it
+invokes the loaded model. Enable it explicitly:
+
+```powershell
+$env:NEXUS_MCP_ALLOW_TOOLS = "nexus_health,nexus_models,nexus_model_status,nexus_chat"
+```
+
+`nexus_chat` performs one prompt completion and does not execute tools. Tool
+execution remains caller-controlled through the NEXUS tool-call API.
+
+## Resources
+
+- `nexus://health`
+- `nexus://models`
+- `nexus://models/{model_id}/status` (resource template)
+
+## Configuration
+
+| Environment | Default | Meaning |
+|---|---|---|
+| `NEXUS_BASE_URL` | `http://127.0.0.1:8080` | Local API endpoint |
+| `NEXUS_API_KEY` | empty | Bearer token |
+| `NEXUS_MCP_TIMEOUT` | `30` | HTTP timeout in seconds |
+| `NEXUS_MCP_ALLOW_TOOLS` | three read-only tools | Comma-separated allowlist |
+
+CLI equivalents: `--base-url`, `--api-key`, `--timeout`, `--allow-tools`.
+
+## Security
+
+- Only allowlisted tools can be called; a denied call returns a JSON-RPC error.
+- No shell, filesystem, browser, or arbitrary network tool is registered.
+- Tool failures are returned as MCP `isError: true` results with the real error.
+- Do not expose the NEXUS API to untrusted networks without a TLS reverse proxy
+  and an API key.
+
+## Test
+
+```powershell
+cd mcp
+python -m unittest -q test_nexus_mcp.py
+```
+
+Tests use a local stub HTTP server; no model is required.
+
+## Unsupported protocol features
+
+The server advertises only tools and resources. It does not implement prompts,
+sampling, resource subscriptions, log-level control, or server-initiated
+requests. Unknown methods return JSON-RPC `-32601` rather than a fake success.
