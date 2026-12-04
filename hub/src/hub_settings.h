@@ -18,6 +18,12 @@ struct Settings {
     bool dark_theme = true;
     std::string language = "auto";
     bool first_run_complete = false;
+    bool tools_enabled = false;
+    bool allow_clock_tool = false;
+    bool allow_echo_tool = false;
+    bool allow_system_tool = false;
+    int tool_max_rounds = 3;
+    int tool_timeout_seconds = 5;
 };
 
 std::filesystem::path app_data_directory();

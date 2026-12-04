@@ -470,7 +470,7 @@ TEST(HubUiTest, LayoutFitsMinimumWindowOnEveryPage)
     EXPECT_TRUE(visible_control_bounds_inside(window))
         << "A visible control is outside the client area at minimum size";
     const wchar_t* tabs[] = {L"Dashboard", L"Chat", L"Models", L"Hardware",
-                             L"Performance", L"Settings", L"History",
+                             L"Performance", L"Tools", L"Settings", L"History",
                              L"Developer API", L"Logs", L"About"};
     for (const wchar_t* tab : tabs) {
         HWND button = find_child_window(window, L"BUTTON", tab);
@@ -602,7 +602,7 @@ TEST(HubUiTest, KeyboardTabChainSkipsStaticLabels)
     EXPECT_TRUE(has_api_nav) << "Developer API navigation is missing from tab order";
 
     for (const wchar_t* tab : {L"Dashboard", L"Models", L"Hardware",
-                               L"Performance", L"Settings", L"History",
+                               L"Performance", L"Tools", L"Settings", L"History",
                                L"Developer API", L"Logs", L"About"}) {
         HWND button = find_child_window(window, L"BUTTON", tab);
         ASSERT_NE(button, nullptr) << tab;

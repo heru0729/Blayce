@@ -44,6 +44,11 @@ target_link_libraries(nexus_hub
         uuid
 )
 
+if(TARGET nexus_api)
+    target_link_libraries(nexus_hub PRIVATE nexus_api)
+    target_compile_definitions(nexus_hub PRIVATE NEXUS_HUB_HAS_TOOLS=1)
+endif()
+
 if(MINGW)
     target_link_options(nexus_hub PRIVATE -municode)
 endif()

@@ -47,6 +47,12 @@ TEST(HubSettingsTest, RoundTripPreservesValues)
     original.dark_theme = false;
     original.language = "ja";
     original.first_run_complete = true;
+    original.tools_enabled = true;
+    original.allow_clock_tool = true;
+    original.allow_echo_tool = true;
+    original.allow_system_tool = false;
+    original.tool_max_rounds = 4;
+    original.tool_timeout_seconds = 7;
 
     std::string error;
     ASSERT_TRUE(save_settings_to(file, original, error)) << error;
@@ -60,6 +66,12 @@ TEST(HubSettingsTest, RoundTripPreservesValues)
     EXPECT_FALSE(loaded.dark_theme);
     EXPECT_EQ(loaded.language, "ja");
     EXPECT_TRUE(loaded.first_run_complete);
+    EXPECT_TRUE(loaded.tools_enabled);
+    EXPECT_TRUE(loaded.allow_clock_tool);
+    EXPECT_TRUE(loaded.allow_echo_tool);
+    EXPECT_FALSE(loaded.allow_system_tool);
+    EXPECT_EQ(loaded.tool_max_rounds, 4);
+    EXPECT_EQ(loaded.tool_timeout_seconds, 7);
 
     std::error_code ec;
     fs::remove_all(directory, ec);

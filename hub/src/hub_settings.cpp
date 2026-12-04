@@ -1,5 +1,6 @@
 #include "hub_settings.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <string_view>
@@ -150,6 +151,18 @@ Settings load_settings_from(const std::filesystem::path& file)
             }
         } else if (key == "first_run") {
             settings.first_run_complete = value == "1";
+        } else if (key == "tools_enabled") {
+            settings.tools_enabled = value == "1";
+        } else if (key == "tool_clock") {
+            settings.allow_clock_tool = value == "1";
+        } else if (key == "tool_echo") {
+            settings.allow_echo_tool = value == "1";
+        } else if (key == "tool_system") {
+            settings.allow_system_tool = value == "1";
+        } else if (key == "tool_max_rounds") {
+            settings.tool_max_rounds = std::atoi(value.c_str());
+        } else if (key == "tool_timeout_seconds") {
+            settings.tool_timeout_seconds = std::atoi(value.c_str());
         }
     }
     if (settings.models_directory.empty()) {
@@ -158,6 +171,9 @@ Settings load_settings_from(const std::filesystem::path& file)
     if (settings.download_directory.empty()) {
         settings.download_directory = settings.models_directory;
     }
+    settings.tool_max_rounds = std::clamp(settings.tool_max_rounds, 1, 10);
+    settings.tool_timeout_seconds =
+        std::clamp(settings.tool_timeout_seconds, 1, 60);
     return settings;
 }
 
@@ -187,7 +203,14 @@ bool save_settings_to(const std::filesystem::path& file,
                << "context=" << settings.context_length << '\n'
                << "theme=" << (settings.dark_theme ? "dark" : "light") << '\n'
                << "language=" << settings.language << '\n'
-               << "first_run=" << (settings.first_run_complete ? 1 : 0) << '\n';
+               << "first_run=" << (settings.first_run_complete ? 1 : 0) << '\n'
+               << "tools_enabled=" << (settings.tools_enabled ? 1 : 0) << '\n'
+               << "tool_clock=" << (settings.allow_clock_tool ? 1 : 0) << '\n'
+               << "tool_echo=" << (settings.allow_echo_tool ? 1 : 0) << '\n'
+               << "tool_system=" << (settings.allow_system_tool ? 1 : 0) << '\n'
+               << "tool_max_rounds=" << settings.tool_max_rounds << '\n'
+               << "tool_timeout_seconds=" << settings.tool_timeout_seconds
+               << '\n';
         output.flush();
         if (!output) {
             error = "failed to write settings";

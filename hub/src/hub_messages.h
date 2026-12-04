@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace nexus::hub {
 
@@ -18,6 +19,8 @@ constexpr UINT WM_APP_BENCHMARK_DONE = WM_APP + 25;
 constexpr UINT WM_APP_BENCHMARK_FAILED = WM_APP + 26;
 constexpr UINT WM_APP_IMPORT_DONE = WM_APP + 27;
 constexpr UINT WM_APP_CONTEXT = WM_APP + 28;
+constexpr UINT WM_APP_TOOL_DONE = WM_APP + 29;
+constexpr UINT WM_APP_TOOL_FAILED = WM_APP + 30;
 
 struct DownloadProgress {
     std::uint64_t downloaded = 0;
@@ -29,6 +32,14 @@ struct DownloadProgress {
 struct BenchmarkPayload {
     std::wstring display;
     std::string history_line;
+};
+
+struct ToolExecutionPayload {
+    std::wstring prompt;
+    std::wstring display;
+    std::vector<std::wstring> tool_names;
+    bool error = false;
+    bool limit_reached = false;
 };
 
 } // namespace nexus::hub

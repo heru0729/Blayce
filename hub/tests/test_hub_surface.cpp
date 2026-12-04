@@ -320,3 +320,123 @@ TEST(HubUiNewSurfaceTest, DashboardLogsAndAboutAreOperational)
     SetEnvironmentVariableW(L"NEXUS_HUB_LANG", nullptr);
     std::filesystem::remove_all(data, cleanup_error);
 }
+
+TEST(HubUiNewSurfaceTest, ToolApprovalExecutesOnlyAfterApproval)
+{
+    const std::filesystem::path hub =
+        executable_directory() / L"NEXUSHub.exe";
+    if (!std::filesystem::exists(hub)) {
+        GTEST_SKIP() << "NEXUSHub.exe is not next to the UI test binary";
+    }
+    const std::filesystem::path data =
+        std::filesystem::temp_directory_path() /
+        (L"nexus-hub-tools-" +
+         std::to_wstring(GetCurrentProcessId()));
+    std::error_code cleanup_error;
+    std::filesystem::remove_all(data, cleanup_error);
+    std::filesystem::create_directories(data / L"models");
+    {
+        std::ofstream settings(data / L"settings.ini", std::ios::binary);
+        settings << "models_dir=" << (data / L"models").string() << "\n"
+                 << "download_dir=" << (data / L"models").string() << "\n"
+                 << "tools_enabled=1\n"
+                 << "tool_clock=1\n"
+                 << "tool_echo=0\n"
+                 << "tool_system=0\n"
+                 << "tool_max_rounds=3\n"
+                 << "tool_timeout_seconds=5\n"
+                 << "first_run=1\n";
+    }
+    wchar_t previous_data[32768]{};
+    const DWORD previous_length = GetEnvironmentVariableW(
+        L"NEXUS_HUB_DATA_DIR", previous_data, 32768);
+    SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", data.wstring().c_str());
+    SetEnvironmentVariableW(L"NEXUS_HUB_SKIP_WELCOME", L"1");
+    SetEnvironmentVariableW(L"NEXUS_HUB_LANG", L"en");
+    SetEnvironmentVariableW(L"NEXUS_HUB_TEST_TOOL", L"1");
+
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    std::wstring command = L"\"" + hub.wstring() + L"\"";
+    ASSERT_TRUE(CreateProcessW(hub.c_str(), command.data(), nullptr, nullptr,
+                               FALSE, 0, nullptr, nullptr, &startup,
+                               &process));
+    CloseHandle(process.hThread);
+    HWND window = wait_for_window(process.dwProcessId, 10000);
+    ASSERT_NE(window, nullptr) << "Hub window was not created";
+    ASSERT_TRUE(wait_until([&] {
+        return find_control_by_id(window, 234) != nullptr &&
+               find_control_by_id(window, 112) != nullptr &&
+               find_control_by_id(window, 233) != nullptr;
+    }, 5000)) << "Chat controls were not created";
+    SendMessageW(find_control_by_id(window, 233), BM_CLICK, 0, 0);
+    HWND tools_enabled = nullptr;
+    ASSERT_TRUE(wait_until([&] {
+        tools_enabled = find_control_by_id(window, 224);
+        return tools_enabled != nullptr && IsWindowVisible(tools_enabled);
+    }, 3000)) << "Tools page did not become visible";
+    SendMessageW(tools_enabled, BM_SETCHECK, BST_CHECKED, 0);
+    HWND tool_clock = find_control_by_id(window, 225);
+    ASSERT_NE(tool_clock, nullptr);
+    SendMessageW(tool_clock, BM_SETCHECK, BST_CHECKED, 0);
+    HWND tools_save = find_control_by_id(window, 231);
+    ASSERT_NE(tools_save, nullptr);
+    SendMessageW(tools_save, BM_CLICK, 0, 0);
+    SendMessageW(find_control_by_id(window, 157), BM_CLICK, 0, 0);
+    PostMessageW(window, WM_COMMAND, MAKEWPARAM(300, BN_CLICKED), 0);
+    HWND panel = nullptr;
+    ASSERT_TRUE(wait_until([&] {
+        panel = find_control_by_id(window, 234);
+        return panel != nullptr && IsWindowVisible(panel) &&
+               window_text(panel).find(L"hub_clock") != std::wstring::npos;
+    }, 3000)) << "Tool approval panel did not appear";
+    EXPECT_NE(window_text(panel).find(L"No tool"),
+              std::wstring::npos);
+
+    HWND approve = find_control_by_id(window, 235);
+    ASSERT_NE(approve, nullptr);
+    SendMessageW(approve, BM_CLICK, 0, 0);
+    HWND transcript = nullptr;
+    ASSERT_TRUE(wait_until([&] {
+        transcript = find_control_by_id(window, 112);
+        return transcript != nullptr &&
+               IsWindowVisible(transcript) &&
+               window_text(transcript).find(L"GetLocalTime") !=
+                   std::wstring::npos;
+    }, 5000)) << "Approved tool result was not displayed";
+    EXPECT_TRUE(wait_until([&] {
+        return !IsWindowVisible(panel);
+    }, 3000)) << "Tool panel did not close after execution";
+
+    PostMessageW(window, WM_COMMAND, MAKEWPARAM(300, BN_CLICKED), 0);
+    ASSERT_TRUE(wait_until([&] {
+        panel = find_control_by_id(window, 234);
+        return panel != nullptr && IsWindowVisible(panel);
+    }, 3000));
+    HWND deny = find_control_by_id(window, 236);
+    ASSERT_NE(deny, nullptr);
+    SendMessageW(deny, BM_CLICK, 0, 0);
+    EXPECT_TRUE(wait_until([&] {
+        return window_text(transcript).find(L"Denied by user") !=
+               std::wstring::npos;
+    }, 3000)) << "Denied tool path was not displayed";
+    EXPECT_TRUE(wait_until([&] {
+        return !IsWindowVisible(panel);
+    }, 3000)) << "Tool panel did not close after denial";
+
+    PostMessageW(window, WM_CLOSE, 0, 0);
+    if (WaitForSingleObject(process.hProcess, 5000) != WAIT_OBJECT_0) {
+        TerminateProcess(process.hProcess, 1);
+    }
+    CloseHandle(process.hProcess);
+    if (previous_length == 0) {
+        SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", nullptr);
+    } else {
+        std::wstring previous(previous_data, previous_length);
+        SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", previous.c_str());
+    }
+    SetEnvironmentVariableW(L"NEXUS_HUB_LANG", nullptr);
+    SetEnvironmentVariableW(L"NEXUS_HUB_TEST_TOOL", nullptr);
+    std::filesystem::remove_all(data, cleanup_error);
+}

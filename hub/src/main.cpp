@@ -20,6 +20,10 @@
 #include "nexus/shared/model_catalog.h"
 #include "nexus/shared/context.h"
 
+#if defined(NEXUS_HUB_HAS_TOOLS)
+#include "tool_calling.hpp"
+#endif
+
 #include <windows.h>
 #include <commctrl.h>
 #include <commdlg.h>
@@ -42,6 +46,7 @@
 #include <cwctype>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iomanip>
 #include <iterator>
 #include <memory>
@@ -61,7 +66,7 @@ using namespace nexus::hub;
 using namespace nexus::runtime;
 namespace fs = std::filesystem;
 
-constexpr int kTabCount = 10;
+constexpr int kTabCount = 11;
 constexpr int kSidebarWidth = 224;
 constexpr int kSidebarCollapsedWidth = 68;
 constexpr int kContentMargin = 24;
@@ -198,6 +203,7 @@ enum TabIndex : int {
     tab_dashboard = 7,
     tab_logs = 8,
     tab_about = 9,
+    tab_tools = 10,
 };
 
 enum ControlId : int {
@@ -331,6 +337,20 @@ enum ControlId : int {
     id_nav_dashboard,
     id_nav_logs,
     id_nav_about,
+    id_set_tools_enabled,
+    id_set_tool_clock,
+    id_set_tool_echo,
+    id_set_tool_system,
+    id_set_tool_rounds,
+    id_set_tool_timeout,
+    id_set_tool_note,
+    id_tools_save,
+    id_tools_status,
+    id_nav_tools,
+    id_chat_tool_panel,
+    id_chat_tool_approve,
+    id_chat_tool_deny,
+    id_chat_tool_history,
 };
 
 enum class ButtonKind { secondary, primary, danger, ghost };
@@ -479,7 +499,7 @@ const wchar_t* tr(const wchar_t* english, const wchar_t* japanese)
 
 constexpr int kNavOrder[kTabCount] = {
     tab_dashboard, tab_chat, tab_models, tab_hardware, tab_benchmarks,
-    tab_settings, tab_history, tab_api, tab_logs, tab_about};
+    tab_tools, tab_settings, tab_history, tab_api, tab_logs, tab_about};
 
 const wchar_t* tab_label(int tab)
 {
@@ -492,6 +512,7 @@ const wchar_t* tab_label(int tab)
     case tab_settings: return tr(L"Settings", L"設定");
     case tab_history: return tr(L"History", L"履歴");
     case tab_api: return tr(L"Developer API", L"開発者API");
+    case tab_tools: return tr(L"Tools", L"ツール");
     case tab_logs: return tr(L"Logs", L"ログ");
     case tab_about: return tr(L"About", L"このアプリについて");
     default: return L"";
@@ -525,6 +546,9 @@ const wchar_t* tab_subtitle(int tab)
     case tab_api:
         return tr(L"Expose and test the local OpenAI-compatible API.",
                   L"ローカルOpenAI互換APIを公開し、テストします。");
+    case tab_tools:
+        return tr(L"Approve tool permissions. Every call still needs approval.",
+                  L"Toolの許可設定。各呼び出しには常に承認が必要です。");
     case tab_logs:
         return tr(L"Local startup and diagnostic log. Nothing is uploaded.",
                   L"ローカルの起動・診断ログです。外部送信はありません。");
@@ -547,6 +571,7 @@ int tab_for_nav_id(int id)
     case id_nav_settings: return tab_settings;
     case id_nav_history: return tab_history;
     case id_nav_api: return tab_api;
+    case id_nav_tools: return tab_tools;
     case id_nav_logs: return tab_logs;
     case id_nav_about: return tab_about;
     default: return -1;
@@ -564,6 +589,7 @@ int nav_id_for_tab(int tab)
     case tab_settings: return id_nav_settings;
     case tab_history: return id_nav_history;
     case tab_api: return id_nav_api;
+    case tab_tools: return id_nav_tools;
     case tab_logs: return id_nav_logs;
     case tab_about: return id_nav_about;
     default: return -1;
@@ -1911,7 +1937,7 @@ private:
         const wchar_t* titles[kTabCount] = {
             tab_label(0), tab_label(1), tab_label(2), tab_label(3),
             tab_label(4), tab_label(5), tab_label(6), tab_label(7),
-            tab_label(8), tab_label(9)};
+            tab_label(8), tab_label(9), tab_label(10)};
         for (int index = 0; index < kTabCount; ++index) {
             TCITEMW item{};
             item.mask = TCIF_TEXT;
@@ -1929,6 +1955,7 @@ private:
         create_dashboard_controls();
         create_logs_controls();
         create_about_controls();
+        create_tools_controls();
     }
 
     static bool ime_is_composing(HWND window)
@@ -2151,6 +2178,28 @@ private:
             SS_LEFT | SS_ENDELLIPSIS, id_chat_context_meter);
         label_surfaces_[chat_context_meter_] = 0;
         muted_labels_.push_back(chat_context_meter_);
+        chat_tool_panel_ = make_control(
+            page, L"EDIT", L"",
+            ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL,
+            id_chat_tool_panel, WS_EX_CLIENTEDGE);
+        SendMessageW(chat_tool_panel_, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(mono_font_), TRUE);
+        chat_tool_approve_ = make_control(
+            page, L"BUTTON", tr(L"Approve && Run", L"承認して実行"),
+            BS_OWNERDRAW, id_chat_tool_approve);
+        chat_tool_deny_ = make_control(
+            page, L"BUTTON", tr(L"Deny", L"拒否"), BS_OWNERDRAW,
+            id_chat_tool_deny);
+        chat_tool_history_ = make_control(
+            page, L"STATIC", L"", SS_LEFT, id_chat_tool_history);
+        label_surfaces_[chat_tool_history_] = 0;
+        muted_labels_.push_back(chat_tool_history_);
+        for (HWND control : {chat_tool_panel_, chat_tool_approve_,
+                             chat_tool_deny_, chat_tool_history_}) {
+            ShowWindow(control, SW_HIDE);
+        }
+        EnableWindow(chat_tool_approve_, FALSE);
+        EnableWindow(chat_tool_deny_, FALSE);
         EnableWindow(chat_send_, FALSE);
         EnableWindow(chat_stop_, FALSE);
         EnableWindow(chat_copy_, FALSE);
@@ -2647,6 +2696,53 @@ private:
             SS_LEFT, id_dash_hint);
     }
 
+    void create_tools_controls()
+    {
+        constexpr int page = tab_tools;
+        tools_section_ = make_section_label(
+            page, tr(L"TOOL PERMISSIONS", L"Toolの許可設定"), 0, 0, 300);
+        tools_enabled_ = make_control(
+            page, L"BUTTON",
+            tr(L"Enable tool definitions in Chat", L"ChatでTool定義を有効化"),
+            BS_AUTOCHECKBOX, id_set_tools_enabled);
+        tools_clock_ = make_control(
+            page, L"BUTTON", tr(L"Allow clock tool", L"Clock Toolを許可"),
+            BS_AUTOCHECKBOX, id_set_tool_clock);
+        tools_echo_ = make_control(
+            page, L"BUTTON", tr(L"Allow echo tool", L"Echo Toolを許可"),
+            BS_AUTOCHECKBOX, id_set_tool_echo);
+        tools_system_ = make_control(
+            page, L"BUTTON",
+            tr(L"Allow system-info tool", L"System Info Toolを許可"),
+            BS_AUTOCHECKBOX, id_set_tool_system);
+        tools_label_rounds_ = make_label(
+            page, tr(L"Max tool rounds", L"最大Tool回数"), 0, 0, 160);
+        tools_rounds_ = make_control(
+            page, L"EDIT", L"3", ES_AUTOHSCROLL, id_set_tool_rounds,
+            WS_EX_CLIENTEDGE);
+        tools_label_timeout_ = make_label(
+            page, tr(L"Tool timeout (s)", L"Tool Timeout（秒）"), 0, 0, 160);
+        tools_timeout_ = make_control(
+            page, L"EDIT", L"5", ES_AUTOHSCROLL, id_set_tool_timeout,
+            WS_EX_CLIENTEDGE);
+        tools_note_ = make_control(
+            page, L"STATIC",
+            tr(L"Tools are never executed without a per-call approval. "
+               L"Initial permissions are off. Only the three local safe tools "
+               L"below are registered; no shell or file tools exist.",
+               L"Toolは呼び出しごとの承認なしに実行しません。初期許可はすべて"
+               L"オフです。以下3つのローカル安全Toolのみ登録され、Shellや"
+               L"ファイル操作Toolは存在しません。"),
+            SS_LEFT, id_set_tool_note);
+        label_surfaces_[tools_note_] = 0;
+        tools_save_ = make_control(
+            page, L"BUTTON", tr(L"Save Tool Settings", L"Tool設定を保存"),
+            BS_OWNERDRAW, id_tools_save);
+        tools_status_ = make_control(page, L"STATIC", L"", SS_LEFT,
+                                     id_tools_status);
+        update_tools_fields();
+    }
+
     void create_logs_controls()
     {
         constexpr int page = tab_logs;
@@ -2949,6 +3045,7 @@ private:
         layout_dashboard(x, content_y, width, content_height);
         layout_logs(x, content_y, width, content_height);
         layout_about(x, content_y, width, content_height);
+        layout_tools(x, content_y, width, content_height);
         InvalidateRect(hwnd_, nullptr, TRUE);
     }
 
@@ -3017,12 +3114,40 @@ private:
         MoveWindow(chat_section_conversation_, x, body_y, 260, 18, TRUE);
         const int transcript_top = body_y + 22;
         const int composer_top = body_bottom - composer_height;
+        const int tool_height = tool_pending_ ? 116 : 0;
+        const int transcript_bottom =
+            composer_top - (tool_pending_ ? tool_height + 8 : 0);
         const int transcript_height =
-            std::max(90, composer_top - transcript_top - 12);
+            std::max(90, transcript_bottom - transcript_top - 12);
         chat_conversation_card_ = {x, transcript_top, x + main_width,
                                    transcript_top + transcript_height};
         MoveWindow(chat_transcript_, x + 1, transcript_top + 1,
                    main_width - 2, transcript_height - 2, TRUE);
+        if (tool_pending_) {
+            chat_tool_card_ = {x, transcript_bottom, x + main_width,
+                               composer_top - 8};
+            MoveWindow(chat_tool_panel_, x + 10, transcript_bottom + 6,
+                       main_width - 20, 62, TRUE);
+            MoveWindow(chat_tool_approve_, x + 10, composer_top - 38, 140, 30,
+                       TRUE);
+            MoveWindow(chat_tool_deny_, x + 158, composer_top - 38, 90, 30,
+                       TRUE);
+            MoveWindow(chat_tool_history_, x + 258, composer_top - 33,
+                       std::max(80, main_width - 268), 20, TRUE);
+            for (HWND control : {chat_tool_panel_, chat_tool_approve_,
+                                 chat_tool_deny_, chat_tool_history_}) {
+                ShowWindow(control, SW_SHOW);
+            }
+            EnableWindow(chat_tool_approve_, TRUE);
+            EnableWindow(chat_tool_deny_, TRUE);
+        } else {
+            for (HWND control : {chat_tool_panel_, chat_tool_approve_,
+                                 chat_tool_deny_, chat_tool_history_}) {
+                ShowWindow(control, SW_HIDE);
+            }
+            EnableWindow(chat_tool_approve_, FALSE);
+            EnableWindow(chat_tool_deny_, FALSE);
+        }
         const int empty_y =
             transcript_top + std::max(20, transcript_height / 2 - 28);
         MoveWindow(chat_empty_title_, x + 40, empty_y,
@@ -3376,6 +3501,30 @@ private:
                    std::max(100, width - 410), 22, TRUE);
     }
 
+    void layout_tools(int x, int y, int width, int height)
+    {
+        (void)height;
+        const int pad = 20;
+        const int card_width = std::min(860, width);
+        tools_card_ = {x, y, x + card_width, y + 430};
+        MoveWindow(tools_section_, x + pad, y + 16, 300, 18, TRUE);
+        MoveWindow(tools_enabled_, x + pad, y + 48, card_width - pad * 2, 28,
+                   TRUE);
+        MoveWindow(tools_clock_, x + pad, y + 86, 200, 28, TRUE);
+        MoveWindow(tools_echo_, x + pad + 210, y + 86, 200, 28, TRUE);
+        MoveWindow(tools_system_, x + pad + 420, y + 86, 220, 28, TRUE);
+        MoveWindow(tools_label_rounds_, x + pad, y + 132, 160, 20, TRUE);
+        MoveWindow(tools_rounds_, x + pad + 160, y + 128, 80, 28, TRUE);
+        MoveWindow(tools_label_timeout_, x + pad + 270, y + 132, 160, 20,
+                   TRUE);
+        MoveWindow(tools_timeout_, x + pad + 430, y + 128, 80, 28, TRUE);
+        MoveWindow(tools_note_, x + pad, y + 176, card_width - pad * 2, 70,
+                   TRUE);
+        MoveWindow(tools_save_, x + pad, y + 262, 170, 32, TRUE);
+        MoveWindow(tools_status_, x + pad + 184, y + 268,
+                   std::max(120, card_width - pad * 2 - 184), 22, TRUE);
+    }
+
     void layout_history(int x, int y, int width, int height)
     {
         MoveWindow(history_section_list_, x, y, 300, 18, TRUE);
@@ -3422,12 +3571,12 @@ private:
         const wchar_t* titles[kTabCount] = {
             tab_label(0), tab_label(1), tab_label(2), tab_label(3),
             tab_label(4), tab_label(5), tab_label(6), tab_label(7),
-            tab_label(8), tab_label(9)};
+            tab_label(8), tab_label(9), tab_label(10)};
         const wchar_t* subtitles[kTabCount] = {
             tab_subtitle(0), tab_subtitle(1), tab_subtitle(2),
             tab_subtitle(3), tab_subtitle(4), tab_subtitle(5),
             tab_subtitle(6), tab_subtitle(7), tab_subtitle(8),
-            tab_subtitle(9)};
+            tab_subtitle(9), tab_subtitle(10)};
         SetWindowTextW(page_title_, titles[tab]);
         SetWindowTextW(page_subtitle_, subtitles[tab]);
         for (int page = 0; page < kTabCount; ++page) {
@@ -3450,6 +3599,8 @@ private:
             refresh_logs();
         } else if (tab == tab_about) {
             refresh_about();
+        } else if (tab == tab_tools) {
+            update_tools_fields();
         }
         for (HWND nav : nav_) {
             InvalidateRect(nav, nullptr, TRUE);
@@ -3492,6 +3643,30 @@ private:
                      combo_index_for_backend(settings_.default_backend), 0);
         InvalidateRect(chat_backend_, nullptr, TRUE);
         update_context_meter();
+        update_tools_fields();
+    }
+
+    void update_tools_fields()
+    {
+        if (tools_enabled_ == nullptr) {
+            return;
+        }
+        SendMessageW(tools_enabled_, BM_SETCHECK,
+                     settings_.tools_enabled ? BST_CHECKED : BST_UNCHECKED,
+                     0);
+        SendMessageW(tools_clock_, BM_SETCHECK,
+                     settings_.allow_clock_tool ? BST_CHECKED : BST_UNCHECKED,
+                     0);
+        SendMessageW(tools_echo_, BM_SETCHECK,
+                     settings_.allow_echo_tool ? BST_CHECKED : BST_UNCHECKED,
+                     0);
+        SendMessageW(tools_system_, BM_SETCHECK,
+                     settings_.allow_system_tool ? BST_CHECKED : BST_UNCHECKED,
+                     0);
+        set_window_text(tools_rounds_,
+                        std::to_wstring(settings_.tool_max_rounds));
+        set_window_text(tools_timeout_,
+                        std::to_wstring(settings_.tool_timeout_seconds));
     }
 
     void update_models_view_controls()
@@ -4047,6 +4222,15 @@ private:
         chat_context_used_ = 0;
         chat_prompt_tokens_ = 0;
         chat_stream_tokens_ = 0;
+#if defined(NEXUS_HUB_HAS_TOOLS)
+        tool_pending_ = false;
+        pending_tool_calls_.clear();
+        pending_tool_prompt_.clear();
+        tool_rounds_used_ = 0;
+        tool_history_.clear();
+        active_tool_request_ = {};
+        update_tool_history_label();
+#endif
         {
             std::lock_guard lock(engine_mutex_);
             chat_context_max_ = engine_ != nullptr
@@ -4378,6 +4562,8 @@ private:
         EnableWindow(chat_edit_,
                      !busy && has_model && !last_prompt_.empty());
         EnableWindow(chat_copy_code_, !busy && !last_reply_.empty());
+        EnableWindow(chat_tool_approve_, !busy && tool_pending_);
+        EnableWindow(chat_tool_deny_, !busy && tool_pending_);
     }
 
     void join_worker()
@@ -4470,15 +4656,331 @@ private:
         start_generation();
     }
 
+#if defined(NEXUS_HUB_HAS_TOOLS)
+    server::ToolRequest build_hub_tool_request() const
+    {
+        server::ToolRequest request;
+        if (!settings_.tools_enabled) {
+            return request;
+        }
+        const auto object_schema = []() {
+            server::JsonValue schema = server::JsonValue::make_object();
+            schema.object["type"] = server::JsonValue::make_string("object");
+            schema.object["properties"] = server::JsonValue::make_object();
+            return schema;
+        };
+        if (settings_.allow_clock_tool) {
+            server::ToolDefinition tool;
+            tool.name = "hub_clock";
+            tool.description =
+                "Read the local system clock. Read-only and side-effect free.";
+            tool.parameters = object_schema();
+            request.definitions.push_back(std::move(tool));
+        }
+        if (settings_.allow_echo_tool) {
+            server::ToolDefinition tool;
+            tool.name = "hub_echo";
+            tool.description =
+                "Return the exact text supplied by the caller. Read-only.";
+            tool.parameters = object_schema();
+            server::JsonValue text = server::JsonValue::make_object();
+            text.object["type"] = server::JsonValue::make_string("string");
+            tool.parameters.object["properties"].object["text"] =
+                std::move(text);
+            server::JsonValue required = server::JsonValue::make_array();
+            required.array.push_back(
+                server::JsonValue::make_string("text"));
+            tool.parameters.object["required"] = std::move(required);
+            request.definitions.push_back(std::move(tool));
+        }
+        if (settings_.allow_system_tool) {
+            server::ToolDefinition tool;
+            tool.name = "hub_system_info";
+            tool.description =
+                "Read measured CPU, RAM, and GPU information. Read-only.";
+            tool.parameters = object_schema();
+            request.definitions.push_back(std::move(tool));
+        }
+        request.enabled = !request.definitions.empty();
+        request.selection.mode = server::ToolChoiceMode::automatic;
+        request.selection.parallel = true;
+        request.selection.max_calls = 4;
+        return request;
+    }
+
+    std::string execute_hub_tool(const server::ToolCall& call) const
+    {
+        if (call.name == "hub_clock") {
+            SYSTEMTIME time{};
+            GetLocalTime(&time);
+            wchar_t buffer[64]{};
+            swprintf_s(buffer, L"%04u-%02u-%02uT%02u:%02u:%02u",
+                       time.wYear, time.wMonth, time.wDay, time.wHour,
+                       time.wMinute, time.wSecond);
+            server::JsonValue root = server::JsonValue::make_object();
+            root.object["time"] = server::JsonValue::make_string(
+                narrow(buffer));
+            root.object["timezone"] =
+                server::JsonValue::make_string("local");
+            root.object["source"] =
+                server::JsonValue::make_string("GetLocalTime");
+            return root.dump();
+        }
+        if (call.name == "hub_echo") {
+            const auto* text = call.arguments.find("text");
+            if (text == nullptr || !text->is_string()) {
+                throw std::runtime_error("hub_echo requires a string text");
+            }
+            server::JsonValue root = server::JsonValue::make_object();
+            root.object["text"] =
+                server::JsonValue::make_string(text->string);
+            return root.dump();
+        }
+        if (call.name == "hub_system_info") {
+            const runtime::CpuInfo cpu = runtime::CpuInfo::query();
+            const runtime::MemoryInfo memory = runtime::query_memory_info();
+            const runtime::VulkanDeviceInfo gpu =
+                runtime::query_preferred_vulkan_device();
+            server::JsonValue root = server::JsonValue::make_object();
+            root.object["cpu"] =
+                server::JsonValue::make_string(cpu.brand);
+            root.object["logical_cores"] =
+                server::JsonValue::make_number(cpu.logical_cores);
+            root.object["physical_cores"] =
+                server::JsonValue::make_number(cpu.physical_cores);
+            root.object["ram_total_bytes"] = server::JsonValue::make_number(
+                static_cast<double>(memory.total_physical_bytes));
+            root.object["ram_available_bytes"] =
+                server::JsonValue::make_number(
+                    static_cast<double>(memory.available_physical_bytes));
+            root.object["gpu_available"] =
+                server::JsonValue::make_bool(gpu.available);
+            if (gpu.available) {
+                root.object["gpu"] =
+                    server::JsonValue::make_string(gpu.name);
+                root.object["vram_bytes"] =
+                    server::JsonValue::make_number(
+                        static_cast<double>(gpu.device_local_memory_bytes));
+            }
+            root.object["source"] =
+                server::JsonValue::make_string("NEXUS measured system info");
+            return root.dump();
+        }
+        throw std::runtime_error("unknown Hub tool: " + call.name);
+    }
+
+    std::string execute_hub_tool_with_timeout(const server::ToolCall& call,
+                                              int timeout_seconds) const
+    {
+        auto future = std::async(std::launch::async, [this, call]() {
+            return execute_hub_tool(call);
+        });
+        const auto deadline =
+            std::chrono::steady_clock::now() +
+            std::chrono::seconds(timeout_seconds);
+        while (future.wait_for(std::chrono::milliseconds(50)) !=
+               std::future_status::ready) {
+            if (cancel_.load()) {
+                throw std::runtime_error("tool cancelled");
+            }
+            if (std::chrono::steady_clock::now() >= deadline) {
+                throw std::runtime_error(
+                    "tool timed out after " +
+                    std::to_string(timeout_seconds) + " seconds");
+            }
+        }
+        return future.get();
+    }
+
+    void update_tool_history_label()
+    {
+        if (chat_tool_history_ == nullptr) {
+            return;
+        }
+        std::wstring text = tr(L"Tool calls this chat: ",
+                                L"この会話のTool呼び出し: ") +
+                            std::to_wstring(tool_history_.size());
+        if (!tool_history_.empty()) {
+            text += L"  |  " + tool_history_.back();
+        }
+        set_window_text(chat_tool_history_, text);
+    }
+
+    void present_tool_calls(const server::ParsedToolResponse& parsed)
+    {
+        pending_tool_calls_ = parsed.calls;
+        tool_pending_ = true;
+        ++tool_rounds_used_;
+        std::wostringstream display;
+        display << tr(L"Tool approval required", L"Toolの承認が必要です")
+                << L"  (" << tool_rounds_used_ << L"/"
+                << settings_.tool_max_rounds << L")\r\n";
+        for (std::size_t index = 0; index < parsed.calls.size(); ++index) {
+            display << (index + 1) << L". "
+                    << widen(parsed.calls[index].name) << L"\r\n"
+                    << widen(parsed.calls[index].arguments.dump())
+                    << L"\r\n";
+        }
+        display << tr(L"No tool has been executed. Review the name and "
+                       L"arguments, then approve or deny.",
+                      L"Toolはまだ実行されていません。名前と引数を確認し、"
+                      L"承認または拒否してください。");
+        set_window_text(chat_tool_panel_, display.str());
+        update_tool_history_label();
+        set_status(chat_status_,
+                   tr(L"Tool approval required. Nothing was executed.",
+                      L"Toolの承認待ちです。何も実行していません。"),
+                   g_palette.warning);
+        set_chat_busy(false);
+        EnableWindow(chat_send_, FALSE);
+        layout();
+        RedrawWindow(hwnd_, nullptr, nullptr,
+                     RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+    }
+
+    void deny_tool_calls()
+    {
+        if (!tool_pending_) {
+            return;
+        }
+        for (const auto& call : pending_tool_calls_) {
+            tool_history_.push_back(widen(call.name) + L": denied");
+        }
+        tool_pending_ = false;
+        pending_tool_calls_.clear();
+        append_text(chat_transcript_,
+                    L"\r\n[tool] Denied by user. No tool was executed.\r\n");
+        if (!chat_history_.empty() &&
+            chat_history_.back().role == "assistant") {
+            chat_history_.push_back(
+                {"user", "The user denied the tool call. Do not execute it."});
+        }
+        set_status(chat_status_,
+                   tr(L"Tool call denied. No tool was executed.",
+                      L"Tool呼び出しを拒否しました。何も実行していません。"),
+                   g_palette.muted);
+        update_tool_history_label();
+        set_chat_busy(false);
+        layout();
+    }
+
+    void approve_tool_calls()
+    {
+        if (!tool_pending_) {
+            return;
+        }
+        const auto calls = pending_tool_calls_;
+        const int timeout = settings_.tool_timeout_seconds;
+        const int max_rounds = settings_.tool_max_rounds;
+        const int rounds = tool_rounds_used_;
+        tool_pending_ = false;
+        pending_tool_calls_.clear();
+        set_chat_busy(true, true);
+        set_status(chat_status_,
+                   tr(L"Executing approved tool...",
+                      L"承認済みToolを実行中..."),
+                   g_palette.warning);
+        layout();
+        join_worker();
+        worker_ = std::thread([this, calls, timeout, max_rounds, rounds]() {
+            std::wostringstream display;
+            std::wostringstream prompt;
+            std::vector<std::wstring> names;
+            bool error = false;
+            display << L"\r\n[tool] Executing " << calls.size()
+                    << L" approved call(s)\r\n";
+            prompt << L"Real tool results from the application. Use only these "
+                      L"results; do not invent tool output.\r\n";
+            for (const auto& call : calls) {
+                names.push_back(widen(call.name));
+                display << L"- " << widen(call.name) << L"("
+                        << widen(call.arguments.dump()) << L")\r\n";
+                try {
+                    if (cancel_.load()) {
+                        throw std::runtime_error("cancelled");
+                    }
+                    const std::string value =
+                        execute_hub_tool_with_timeout(call, timeout);
+                    display << L"  result: " << widen(value) << L"\r\n";
+                    prompt << L"call_id=" << widen(call.id)
+                           << L" name=" << widen(call.name)
+                           << L" result=" << widen(value) << L"\r\n";
+                } catch (const std::exception& exception) {
+                    error = true;
+                    const std::string message = exception.what();
+                    display << L"  error: " << widen(message) << L"\r\n";
+                    prompt << L"call_id=" << widen(call.id)
+                           << L" name=" << widen(call.name)
+                           << L" error=" << widen(message) << L"\r\n";
+                }
+            }
+            prompt << L"Continue the answer using the real results above. "
+                      L"Do not claim to have executed any other tool.";
+            auto* payload = new hub::ToolExecutionPayload{
+                prompt.str(), display.str(), std::move(names), error,
+                rounds >= max_rounds};
+            if (!PostMessageW(hwnd_, WM_APP_TOOL_DONE, 0,
+                              reinterpret_cast<LPARAM>(payload))) {
+                delete payload;
+            }
+        });
+    }
+
+    void handle_tool_done(hub::ToolExecutionPayload* payload)
+    {
+        std::unique_ptr<hub::ToolExecutionPayload> value(payload);
+        append_text(chat_transcript_, value->display);
+        for (const auto& name : value->tool_names) {
+            tool_history_.push_back(name + L": executed");
+        }
+        tool_history_.push_back(value->error ? L"tool error" : L"tool ok");
+        update_tool_history_label();
+        save_chat_transcript(true);
+        if (value->limit_reached) {
+            chat_history_.push_back({"user", narrow(value->prompt)});
+            set_status(chat_status_,
+                       tr(L"Tool round limit reached. Review the results and "
+                          L"send a new message.",
+                          L"Tool回数上限に達しました。結果を確認し、新しい"
+                          L"メッセージを送信してください。"),
+                       g_palette.warning);
+            set_chat_busy(false);
+            return;
+        }
+        pending_tool_prompt_ = value->prompt;
+        set_chat_busy(false);
+        start_generation();
+    }
+
+    void handle_tool_failed(std::wstring* text)
+    {
+        std::unique_ptr<std::wstring> payload(text);
+        append_text(chat_transcript_, L"\r\n[tool error] " + *payload +
+                                          L"\r\n");
+        set_status(chat_status_, tr(L"Tool execution failed",
+                                    L"Tool実行に失敗しました"),
+                   g_palette.danger);
+        tool_history_.push_back(L"tool failure");
+        update_tool_history_label();
+        set_chat_busy(false);
+    }
+#endif
+
     void start_generation()
     {
         if (chat_busy_ || engine_ == nullptr) {
             return;
         }
+        const bool tool_followup = !pending_tool_prompt_.empty();
         const std::wstring prompt =
-            trim_prompt(get_window_text(chat_prompt_));
+            tool_followup ? pending_tool_prompt_
+                          : trim_prompt(get_window_text(chat_prompt_));
         if (prompt.empty()) {
             return;
+        }
+        pending_tool_prompt_.clear();
+        if (!tool_followup) {
+            tool_rounds_used_ = 0;
         }
         const auto config = generation_config_from_ui();
         const int template_index = static_cast<int>(
@@ -4499,6 +5001,16 @@ private:
                 shared::apply_language_instruction(system_text,
                                                    answer_language);
         }
+#if defined(NEXUS_HUB_HAS_TOOLS)
+        active_tool_request_ = build_hub_tool_request();
+        if (active_tool_request_.enabled) {
+            if (!system_text.empty()) {
+                system_text += "\n\n";
+            }
+            system_text +=
+                server::build_tool_instructions(active_tool_request_);
+        }
+#endif
 
         std::string framed;
         bool context_compressed = false;
@@ -4615,8 +5127,13 @@ private:
         last_prompt_ = prompt;
         last_reply_.clear();
         chat_history_.push_back({"user", narrow(prompt)});
-        append_text(chat_transcript_,
-                    L"\r\nYou: " + prompt + L"\r\nNEXUS: ");
+        if (tool_followup) {
+            append_text(chat_transcript_,
+                        L"\r\nTool results sent to model.\r\nNEXUS: ");
+        } else {
+            append_text(chat_transcript_,
+                        L"\r\nYou: " + prompt + L"\r\nNEXUS: ");
+        }
         update_chat_empty_state();
         set_chat_busy(true, true);
         set_window_text(
@@ -5322,6 +5839,9 @@ private:
                 card(chat_conversation_card_);
                 card(chat_composer_card_);
                 card(chat_advanced_card_);
+                if (tool_pending_) {
+                    card(chat_tool_card_);
+                }
             } else if (current_tab_ == tab_models) {
                 card(models_list_card_);
                 card(models_details_card_);
@@ -5349,6 +5869,8 @@ private:
                 card(logs_card_);
             } else if (current_tab_ == tab_about) {
                 card(about_card_);
+            } else if (current_tab_ == tab_tools) {
+                card(tools_card_);
             }
             return 1;
         }
@@ -5455,7 +5977,8 @@ private:
                                   ui_px(8));
                 const wchar_t* glyphs[kTabCount] = {
                     L"\xE80F", L"\xE8BD", L"\xE8F1", L"\xE950", L"\xE9D9",
-                    L"\xE713", L"\xE81C", L"\xE968", L"\xE8A5", L"\xE946"};
+                    L"\xE713", L"\xE8A5", L"\xE81C", L"\xE968", L"\xE946",
+                    L"\xE8B7"};
                 SetBkMode(item->hDC, TRANSPARENT);
                 SetTextColor(item->hDC,
                              active ? g_palette.text : g_palette.muted);
@@ -5576,6 +6099,23 @@ private:
         case WM_COMMAND: {
             const int id = LOWORD(wparam);
             const int code = HIWORD(wparam);
+#if defined(NEXUS_HUB_HAS_TOOLS)
+            if (id == 300 && code == BN_CLICKED &&
+                std::getenv("NEXUS_HUB_TEST_TOOL") != nullptr) {
+                const auto request = build_hub_tool_request();
+                if (request.enabled) {
+                    server::ParsedToolResponse parsed;
+                    parsed.is_tool_call = true;
+                    server::ToolCall call;
+                    call.id = "call-test";
+                    call.name = "hub_clock";
+                    call.arguments = server::JsonValue::make_object();
+                    parsed.calls.push_back(std::move(call));
+                    present_tool_calls(parsed);
+                }
+                return 0;
+            }
+#endif
             if (id == id_chat_model_filter && code == EN_CHANGE) {
                 populate_chat_model_combo();
                 return 0;
@@ -5648,6 +6188,10 @@ private:
                 case id_nav_dashboard:
                     refresh_dashboard();
                     show_tab(tab_dashboard);
+                    return 0;
+                case id_nav_tools:
+                    update_tools_fields();
+                    show_tab(tab_tools);
                     return 0;
                 case id_nav_logs:
                     refresh_logs();
@@ -5723,6 +6267,38 @@ private:
                     }
                     return 0;
                 }
+                case id_tools_save: {
+                    settings_.tools_enabled =
+                        SendMessageW(tools_enabled_, BM_GETCHECK, 0, 0) ==
+                        BST_CHECKED;
+                    settings_.allow_clock_tool =
+                        SendMessageW(tools_clock_, BM_GETCHECK, 0, 0) ==
+                        BST_CHECKED;
+                    settings_.allow_echo_tool =
+                        SendMessageW(tools_echo_, BM_GETCHECK, 0, 0) ==
+                        BST_CHECKED;
+                    settings_.allow_system_tool =
+                        SendMessageW(tools_system_, BM_GETCHECK, 0, 0) ==
+                        BST_CHECKED;
+                    settings_.tool_max_rounds = std::clamp(
+                        parse_int(get_window_text(tools_rounds_), 3), 1, 10);
+                    settings_.tool_timeout_seconds = std::clamp(
+                        parse_int(get_window_text(tools_timeout_), 5), 1, 60);
+                    std::string error;
+                    if (hub::save_settings(settings_, error)) {
+                        update_tools_fields();
+                        set_status(tools_status_,
+                                   tr(L"Tool settings saved.",
+                                      L"Tool設定を保存しました。"),
+                                   g_palette.success);
+                    } else {
+                        set_status(tools_status_,
+                                   tr(L"Save failed: ", L"保存失敗: ") +
+                                       widen(error),
+                                   g_palette.danger);
+                    }
+                    return 0;
+                }
                 case id_api_generate:
                     SetWindowTextW(api_key_, make_api_key().c_str());
                     return 0;
@@ -5751,6 +6327,12 @@ private:
                     return 0;
                 case id_chat_send:
                     request_send();
+                    return 0;
+                case id_chat_tool_approve:
+                    approve_tool_calls();
+                    return 0;
+                case id_chat_tool_deny:
+                    deny_tool_calls();
                     return 0;
                 case id_chat_stop:
                     if (!chat_busy_) {
@@ -6055,11 +6637,57 @@ private:
                 chat_history_.pop_back();
             }
             update_context_meter();
-            set_status(chat_status_, tr(L"Ready", L"準備完了"),
-                       g_palette.success);
-            set_chat_busy(false);
+            bool tool_presented = false;
+#if defined(NEXUS_HUB_HAS_TOOLS)
+            if (!last_reply_.empty() && active_tool_request_.enabled) {
+                const auto parsed = server::parse_tool_response(
+                    narrow(last_reply_), active_tool_request_,
+                    "hub-call-" + std::to_string(tool_rounds_used_ + 1) +
+                        "-");
+                if (!parsed.error.empty()) {
+                    append_text(chat_transcript_,
+                                L"\r\n[tool error] " +
+                                    widen(parsed.error) + L"\r\n");
+                    set_status(chat_status_,
+                               tr(L"Tool response rejected. Nothing was "
+                                  L"executed.",
+                                  L"Tool応答を拒否しました。何も実行していません。"),
+                               g_palette.danger);
+                } else if (parsed.is_tool_call) {
+                    if (tool_rounds_used_ >= settings_.tool_max_rounds) {
+                        append_text(
+                            chat_transcript_,
+                            L"\r\n[tool] Round limit reached. Nothing was "
+                            L"executed.\r\n");
+                        set_status(
+                            chat_status_,
+                            tr(L"Tool round limit reached. Nothing was "
+                               L"executed.",
+                               L"Tool回数上限に達しました。何も実行していません。"),
+                            g_palette.warning);
+                    } else {
+                        present_tool_calls(parsed);
+                        tool_presented = true;
+                    }
+                } else {
+                    active_tool_request_ = {};
+                }
+            }
+#endif
+            if (!tool_presented) {
+                set_status(chat_status_, tr(L"Ready", L"準備完了"),
+                           g_palette.success);
+                set_chat_busy(false);
+            }
             return 0;
         }
+        case WM_APP_TOOL_DONE:
+            handle_tool_done(
+                reinterpret_cast<hub::ToolExecutionPayload*>(lparam));
+            return 0;
+        case WM_APP_TOOL_FAILED:
+            handle_tool_failed(reinterpret_cast<std::wstring*>(lparam));
+            return 0;
         case WM_APP_GENERATION_FAILED:
             handle_generation_failed(reinterpret_cast<std::wstring*>(lparam));
             return 0;
@@ -6187,6 +6815,20 @@ private:
     HWND chat_regenerate_ = nullptr;
     HWND chat_edit_ = nullptr;
     HWND chat_copy_code_ = nullptr;
+    HWND chat_tool_panel_ = nullptr;
+    HWND chat_tool_approve_ = nullptr;
+    HWND chat_tool_deny_ = nullptr;
+    HWND chat_tool_history_ = nullptr;
+    RECT chat_tool_card_{};
+    bool tool_pending_ = false;
+    int tool_rounds_used_ = 0;
+    std::wstring last_tool_display_;
+    std::wstring pending_tool_prompt_;
+#if defined(NEXUS_HUB_HAS_TOOLS)
+    server::ToolRequest active_tool_request_;
+    std::vector<server::ToolCall> pending_tool_calls_;
+#endif
+    std::vector<std::wstring> tool_history_;
     std::wstring last_prompt_;
     std::wstring last_reply_;
     fs::path current_chat_file_;
@@ -6296,6 +6938,19 @@ private:
     HWND settings_language_ = nullptr;
     HWND settings_label_response_language_ = nullptr;
     HWND settings_response_language_ = nullptr;
+    HWND tools_section_ = nullptr;
+    HWND tools_enabled_ = nullptr;
+    HWND tools_clock_ = nullptr;
+    HWND tools_echo_ = nullptr;
+    HWND tools_system_ = nullptr;
+    HWND tools_label_rounds_ = nullptr;
+    HWND tools_rounds_ = nullptr;
+    HWND tools_label_timeout_ = nullptr;
+    HWND tools_timeout_ = nullptr;
+    HWND tools_note_ = nullptr;
+    HWND tools_save_ = nullptr;
+    HWND tools_status_ = nullptr;
+    RECT tools_card_{};
     HWND settings_save_ = nullptr;
     HWND settings_status_ = nullptr;
 
