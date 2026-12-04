@@ -4681,7 +4681,8 @@ private:
             server::ToolDefinition tool;
             tool.name = "hub_echo";
             tool.description =
-                "Return the exact text supplied by the caller. Read-only.";
+                "Echo back the exact text only when the user explicitly asks "
+                "to echo it. Never use this tool to answer a general question.";
             tool.parameters = object_schema();
             server::JsonValue text = server::JsonValue::make_object();
             text.object["type"] = server::JsonValue::make_string("string");

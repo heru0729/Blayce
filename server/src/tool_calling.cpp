@@ -283,7 +283,12 @@ std::string build_tool_instructions(const ToolRequest& request)
         "\nTo call tools, return ONLY "
         "{\"tool_calls\":[{\"name\":\"tool_name\",\"arguments\":{}}]}.\n"
         "Use only declared tools and schema-valid arguments. Never claim a "
-        "tool ran; the client executes after approval.\n";
+        "tool ran; the client executes after approval.\n"
+        "Call a tool only when the user asks for it or when the answer needs "
+        "live or external data. Answer general knowledge directly.\n"
+        "Do not call a tool just to repeat or format your answer.\n"
+        "Never invent a missing required argument; ask the user instead.\n"
+        "Never coerce a wrong-typed or invalid value; ask for correction.\n";
     if (request.selection.max_calls == 1 || !request.selection.parallel) {
         result += "Request at most one tool call.\n";
     } else {
@@ -294,12 +299,28 @@ std::string build_tool_instructions(const ToolRequest& request)
     if (request.selection.mode == ToolChoiceMode::required) {
         if (!request.selection.forced_name.empty()) {
             result += "You must request the tool \"" +
-                      request.selection.forced_name + "\".\n";
+                      request.selection.forced_name +
+                      "\" and no other tool.\n";
         } else {
             result += "You must request at least one tool.\n";
         }
     } else {
         result += "If no tool is needed, answer normally.\n";
+    }
+    return result;
+}
+
+std::string build_tool_reminder(const ToolRequest& request)
+{
+    std::string result =
+        "Tool policy reminder: call a tool only if the user explicitly asked "
+        "for it or the answer needs live or external data. Answer general "
+        "knowledge directly. Never invent a missing required argument or "
+        "coerce a wrong-typed or invalid value; ask the user. When calling a "
+        "tool, return ONLY the JSON tool-call envelope.";
+    if (!request.selection.forced_name.empty()) {
+        result += " You must call \"" + request.selection.forced_name +
+                  "\" and no other tool.";
     }
     return result;
 }

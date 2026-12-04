@@ -57,6 +57,11 @@ bool parse_tool_request(const JsonValue& body, ToolRequest& request,
 // tool selection, not grammar-constrained native tool tokens.
 std::string build_tool_instructions(const ToolRequest& request);
 
+// Compact reminder appended to the final user turn. Real small instruct
+// models can over-call tools when the full policy is only in the system
+// prefix; this puts the decision rule next to the actual question.
+std::string build_tool_reminder(const ToolRequest& request);
+
 // Parses a model output. A valid envelope sets is_tool_call; ordinary prose is
 // returned as content. Invalid envelopes set error and never fabricate calls.
 ParsedToolResponse parse_tool_response(std::string_view text,

@@ -97,6 +97,9 @@ TEST(ToolCallingTest, ValidatesForcedChoice)
     EXPECT_NE(nexus::server::build_tool_instructions(forced).find(
                   "must request the tool \"x\""),
               std::string::npos);
+    EXPECT_NE(nexus::server::build_tool_reminder(forced).find(
+                  "You must call \"x\" and no other tool"),
+              std::string::npos);
 }
 
 TEST(ToolCallingTest, ParsesValidCallsAndStringArguments)
