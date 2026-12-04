@@ -149,7 +149,7 @@ ${structured}
         ${nav}
       </nav>
       <div class="header-actions">
-        ${langSwitch}
+        ${langSwitch.trimStart()}
         <button class="nav-toggle" type="button" aria-expanded="false"
                 aria-controls="primary-nav" aria-label="${t(lang, "Menu", "メニュー")}">☰</button>
       </div>
