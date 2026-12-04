@@ -64,6 +64,7 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 
 - CTest: 254/254.
 - ASAN/UBSAN (Windows clang64, CPU): 201 passed, 19 skipped, 0 failed.
+- Installed binaries refreshed; backup `nexus-developer-platform-backup-20261204-201701`.
 - Shared tests: 22 (preferences/catalog/context/hardware).
 - TUI tests: 13.
 - TUI ConPTY UX: 57/57 checks.

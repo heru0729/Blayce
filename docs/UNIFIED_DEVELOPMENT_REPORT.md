@@ -442,6 +442,16 @@ context 512). This is not a large-model or dedicated-embedding benchmark.
 - Desktop and narrow screenshots inspected with local Chrome.
 - Mistral-7B: not present, not measured.
 
+### Installed binaries refreshed
+
+- Backup: `%TEMP%\nexus-developer-platform-backup-20261204-201701`.
+- `nexus.exe` SHA256 `2E139A911D80146E2627F1968A939F59574B9E8D9594F35F39C8A215CD9DC2B6`.
+- `NEXUSHub.exe` SHA256 `FC36CFCCDCBB73E55353C85663FA39AB887F367D9A1CBACD646E4B00E76C636B`.
+- `nexus-server.exe` SHA256 `713011C83A4C64C02D9E12525280FE9BD4A7DA180661CEA012DA1B0AF99D35B6`.
+- Installed `nexus --version` reports `1.0.0-rc.9`; installed server smoke test
+  returned health ok, `mean_token_embedding` (dimension 64), and loaded model
+  status on the CPU backend.
+
 ### Not implemented / not verified
 
 - Tool calling, MCP, TypeScript/C++ SDK, persistent sessions, REST hot
