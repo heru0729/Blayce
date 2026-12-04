@@ -855,8 +855,8 @@ GenerationResult Engine::generate(std::string_view prompt,
                  ") exceed context capacity " + std::to_string(cache.capacity()));
     }
 
-    bool full_gpu = false;
 #if defined(NEXUS_HAS_VULKAN)
+    bool full_gpu = false;
     if (impl_->gpu != nullptr) {
         full_gpu = impl_->gpu_has_head &&
                    impl_->gpu_layers == impl_->model->config().layer_count;
