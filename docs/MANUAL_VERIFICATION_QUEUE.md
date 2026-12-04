@@ -21,7 +21,7 @@ verification start; report commit follows):
 - Installed Server SHA-256 `E767C8F01D8CBD4CBFF319F600D7C6D49B3F3B30F12BFCEB46D35085421C644B`.
 - Installed binaries match the development build; Start Menu/registry were
   restored and are preserved by the isolated installer tests.
-- Current source: CTest 250/250, Vulkan runtime 213/213, CPU runtime
+- Current source: CTest 254/254, Vulkan runtime 213/213, CPU runtime
   195 PASS/15 SKIP, Hub core 6 cases (4 passed/2 skipped), Hub UI 9/9, Hub
   surface 1/1, CLI TUI 13/13, shared 22/22, UIA 54 PASS/1 warning,
   installer/recovery/isolated-profile PASS.
@@ -68,6 +68,7 @@ REQUIRED, COMPLETED, CANCELLED.
 | MVQ-05 | Code signing / SmartScreen / Defender scan of Setup and executables | P2 | Signing certificate and clean Windows VM | 15 min | Recommended | NOT RUN |
 | MVQ-10 | Interactive TUI acceptance: Windows Terminal / PowerShell / legacy Console, Shift+Enter, Ctrl+C, resize, scrolling, Japanese IME, SSH | P1 | Real terminals and Japanese IME | 20-30 min | Yes | NEEDS MANUAL (WT/ConPTY automated PASS incl. /lang, /catalog, differential redraw; IME/mouse/legacy Console NOT RUN) |
 | MVQ-11 | Shared language/context consistency: set `response_language` in Hub, verify `/lang` in TUI; explicit-message override; context meter near limit | P1 | CLI + Hub on one Windows profile | 10 min | Yes | NEEDS MANUAL (persistence/format automated; cross-client visual NOT RUN) |
+| MVQ-12 | Official website acceptance: all EN/JA pages, mobile nav, language persistence, contrast/keyboard, OG preview, 404 | P1 | Desktop and mobile browser | 20 min | Recommended | NEEDS MANUAL (28-page build/link/HTTP automated; visual/a11y NOT RUN) |
 | MVQ-06 | Subjective output quality/Japanese generation on TinyLlama/Mistral, CPU and GPU, long prompt | P2 | Validated AMD machine + models | 15 min | Recommended | NEEDS MANUAL (Mistral Japanese/128-token smoke PASS; quality review pending) |
 | MVQ-07 | CI execution on a real runner (GitHub Actions or self-hosted) with artifacts and failed-test propagation | P1 | Remote repository/runner and push approval | 20-30 min | Yes | BLOCKED (hosted); local graph PASS |
 | MVQ-08 | NVIDIA/Intel/ARM64/Linux GPU, real multi-GPU, P2P multi-PC | P3 | Unavailable hardware/network | - | No (1.x scope) | CANCELLED |
@@ -245,6 +246,24 @@ REQUIRED, COMPLETED, CANCELLED.
   client and confirm the other sees it.
 - **Impact if skipped:** A persistence-path or prompt-priority regression could
   make the two clients disagree even though the unit tests pass.
+
+### MVQ-12 - Official website acceptance
+
+- **Why not automated:** Visual polish, keyboard traversal, contrast perception,
+  mobile navigation behavior, and social-card previews require a real browser
+  and human judgment.
+- **Automatic fallback already done:** `website/verify.mjs` checks 28 pages,
+  internal links/assets, canonical/OGP/Twitter tags, hreflang, sitemap, robots,
+  and external script/style dependencies. `website/verify-http.mjs` checks HTTP
+  200 for every EN/JA page, assets, and a 404 response. Desktop and narrow
+  screenshots were inspected locally.
+- **Checklist:** open `/` and `/ja/`; switch language and navigate; verify the
+  choice persists; mobile menu opens/closes; keyboard-only navigation; focus
+  outlines; check contrast and text wrapping at 360-500 px; open a product,
+  performance, docs, roadmap, changelog, about, contact, and an unknown URL;
+  inspect OG images with a preview tool; confirm no console errors.
+- **Impact if skipped:** Visual, accessibility, or social-preview defects may
+  remain even though links and SEO metadata are correct.
 
 ### MVQ-05 / MVQ-06 / MVQ-07
 

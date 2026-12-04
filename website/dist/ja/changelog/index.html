@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>変更履歴 — NEXUS</title>
+  <meta name="description" content="未リリースのNEXUS開発変更履歴。">
+  <meta name="theme-color" content="#06070c">
+  <meta name="robots" content="index,follow">
+  <link rel="canonical" href="https://nexus.example/ja/changelog/">
+  <link rel="alternate" hreflang="en" href="https://nexus.example/changelog/">
+  <link rel="alternate" hreflang="ja" href="https://nexus.example/ja/changelog/">
+  <link rel="alternate" hreflang="x-default" href="https://nexus.example/changelog/">
+  <link rel="icon" href="../../assets/nexus.ico">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="NEXUS">
+  <meta property="og:title" content="変更履歴 — NEXUS">
+  <meta property="og:description" content="未リリースのNEXUS開発変更履歴。">
+  <meta property="og:url" content="https://nexus.example/ja/changelog/">
+  <meta property="og:image" content="https://nexus.example/assets/og.png">
+  <meta property="og:locale" content="ja_JP">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="変更履歴 — NEXUS">
+  <meta name="twitter:description" content="未リリースのNEXUS開発変更履歴。">
+  <meta name="twitter:image" content="https://nexus.example/assets/og.png">
+
+</head>
+<body>
+  <a class="skip-link" href="#main">本文へ移動</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/ja/" aria-label="NEXUS home">
+        <span class="brand-mark" aria-hidden="true">N</span>
+        <span>NEXUS</span>
+      </a>
+      <nav class="nav" id="primary-nav" aria-label="メイン">
+        <a href="../products/">製品</a>
+        <a href="../performance/">性能</a>
+        <a href="../developers/">開発者</a>
+        <a href="../docs/">ドキュメント</a>
+        <a href="../roadmap/">ロードマップ</a>
+      </nav>
+      <div class="header-actions">
+        
+      <div class="lang-switch" role="group" aria-label="言語">
+        <a href="../../changelog/" hreflang="en">EN</a>
+        <a href="./" hreflang="ja" aria-current="true">日本語</a>
+      </div>
+        <button class="nav-toggle" type="button" aria-expanded="false"
+                aria-controls="primary-nav" aria-label="メニュー">☰</button>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+
+<section class="product-hero"><div class="container"><span class="eyebrow">変更履歴</span><h1>開発ログ。</h1><p class="lead">公開バージョンは未リリースです。以下は未リリースの開発ラインです。</p></div></section>
+<section class="section" style="padding-top:10px"><div class="container docs-content" style="max-width:820px">
+  <h2>開発版（未リリース） · 2026-12-04</h2>
+  <h3>追加</h3>
+  <ul>
+    <li>CPU/Full GPU Vulkan Prefix Cache再利用と統計。</li>
+    <li>生成/現在メッセージ予約、目標比率、extractive圧縮を備えた共有Context Manager。</li>
+    <li>共有検証済みモデルカタログのHub表示。</li>
+    <li>実験的なpooled token embeddings（明示的opt-in）。</li>
+    <li>JSON object/schemaの生成後検証（制約付きデコードではない）。</li>
+    <li>メモリ内Stateful Sessionsとモデル状態API。</li>
+    <li>依存なしPython SDKと契約テスト。</li>
+  </ul>
+  <h3>修正</h3>
+  <ul>
+    <li>Hubページ切替の白化（二重バッファとページ順序）。</li>
+    <li>折りたたみサイドバーのアイコンフォントとTooltip。</li>
+    <li>TUIアイドル時の全画面再描画を差分描画へ。</li>
+    <li>TUIのlast-chat保存が自身を削除する問題。</li>
+  </ul>
+  <h3>既知の制限</h3>
+  <ul>
+    <li>Mistral-7B測定と競合比較は未完了。</li>
+    <li>Tool Calling、MCP、KV量子化、投機的デコード、Qwen2/Gemma2/Phi-3推論は未実装。</li>
+    <li>実IME、Narrator、legacy Console、物理DPIの受入は手動。</li>
+  </ul>
+</div></section>
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="brand" href="/ja/">
+            <span class="brand-mark" aria-hidden="true">N</span><span>NEXUS</span>
+          </a>
+          <p class="small" style="margin-top:14px;max-width:30ch">あなたのAIを、あなたのハードウェアで、あなたの管理下に。独自推論ランタイムを中心としたローカルAIプラットフォーム。</p>
+        </div>
+        <div>
+          <h4>製品</h4>
+          <a href="/ja/products/hub/">NEXUS Hub</a>
+          <a href="/ja/products/runtime/">NEXUS Runtime</a>
+          <a href="/ja/products/cli/">NEXUS CLI</a>
+          <a href="/ja/products/api-server/">API Server</a>
+        </div>
+        <div>
+          <h4>リソース</h4>
+          <a href="/ja/docs/">ドキュメント</a>
+          <a href="/ja/performance/">性能</a>
+          <a href="/ja/roadmap/">ロードマップ</a>
+          <a href="/ja/changelog/">変更履歴</a>
+        </div>
+        <div>
+          <h4>プロジェクト</h4>
+          <a href="/ja/about/">NEXUSについて</a>
+          <a href="/ja/contact/">お問い合わせ</a>
+          <span class="small muted">ライセンス: MIT</span>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© <span data-year>2026</span> NEXUS Project · 開発ビルドであり、正式公開版ではありません。</span>
+        <span>バージョン: 1.0.0-rc.9 development</span>
+      </div>
+    </div>
+  </footer>
+  <script src="../../assets/app.js" defer></script>
+</body>
+</html>

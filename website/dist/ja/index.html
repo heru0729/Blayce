@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NEXUS — ローカルAIプラットフォーム</title>
+  <meta name="description" content="NEXUSは独自推論ランタイム、CPU、AMD Vulkanを中心としたローカルAIプラットフォームです。">
+  <meta name="theme-color" content="#06070c">
+  <meta name="robots" content="index,follow">
+  <link rel="canonical" href="https://nexus.example/ja/">
+  <link rel="alternate" hreflang="en" href="https://nexus.example/">
+  <link rel="alternate" hreflang="ja" href="https://nexus.example/ja/">
+  <link rel="alternate" hreflang="x-default" href="https://nexus.example/">
+  <link rel="icon" href="../assets/nexus.ico">
+  <link rel="stylesheet" href="../assets/style.css">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="NEXUS">
+  <meta property="og:title" content="NEXUS — ローカルAIプラットフォーム">
+  <meta property="og:description" content="NEXUSは独自推論ランタイム、CPU、AMD Vulkanを中心としたローカルAIプラットフォームです。">
+  <meta property="og:url" content="https://nexus.example/ja/">
+  <meta property="og:image" content="https://nexus.example/assets/og.png">
+  <meta property="og:locale" content="ja_JP">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="NEXUS — ローカルAIプラットフォーム">
+  <meta name="twitter:description" content="NEXUSは独自推論ランタイム、CPU、AMD Vulkanを中心としたローカルAIプラットフォームです。">
+  <meta name="twitter:image" content="https://nexus.example/assets/og.png">
+
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"NEXUS","applicationCategory":"DeveloperApplication","operatingSystem":"Windows, Linux","softwareVersion":"1.0.0-rc.9 development","license":"https://opensource.org/license/mit","description":"独自推論ランタイムを中心としたローカルAIプラットフォーム。","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+</head>
+<body>
+  <a class="skip-link" href="#main">本文へ移動</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/ja/" aria-label="NEXUS home">
+        <span class="brand-mark" aria-hidden="true">N</span>
+        <span>NEXUS</span>
+      </a>
+      <nav class="nav" id="primary-nav" aria-label="メイン">
+        <a href="products/">製品</a>
+        <a href="performance/">性能</a>
+        <a href="developers/">開発者</a>
+        <a href="docs/">ドキュメント</a>
+        <a href="roadmap/">ロードマップ</a>
+      </nav>
+      <div class="header-actions">
+        
+      <div class="lang-switch" role="group" aria-label="言語">
+        <a href="../" hreflang="en">EN</a>
+        <a href="./" hreflang="ja" aria-current="true">日本語</a>
+      </div>
+        <button class="nav-toggle" type="button" aria-expanded="false"
+                aria-controls="primary-nav" aria-label="メニュー">☰</button>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+
+<section class="hero">
+  <div class="container hero-inner">
+    <div class="hero-copy">
+      <span class="eyebrow">ローカルAIプラットフォーム</span>
+      <h1><span class="gradient-text">NEXUS</span></h1>
+      <p class="lead"><strong>あなたのAIを、あなたのハードウェアで、あなたの管理下に。</strong><br>
+      独自推論ランタイムを中心に構築された、強力なローカルAIプラットフォーム。</p>
+      <div class="hero-actions">
+        <a class="btn primary" href="/ja/products/">NEXUSを見る →</a>
+        <a class="btn" href="/ja/docs/">ドキュメントを見る</a>
+        <span class="btn ghost" aria-disabled="true">ダウンロード · 準備中</span>
+      </div>
+      <p class="hero-note">開発ビルドです。公開ダウンロードおよび正式リリースはまだありません。</p>
+    </div>
+    <div class="hero-visual" aria-label="NEXUS TUI プレビュー">
+      <div class="window-bar"><span></span><span></span><span></span><div class="window-title">nexus tui</div></div>
+      <div class="terminal">
+        <div><span class="prompt">$</span> nexus --version</div>
+        <div class="dim">nexus 1.0.0-rc.9 · NEXUS Runtime 1.0.0-rc.9</div>
+        <div style="height:12px"></div>
+        <div><span class="prompt">$</span> nexus tui --model model.gguf</div>
+        <div><span class="ok">[ok]</span> <span class="accent">NEXUS CPU Backend</span> · state: loaded</div>
+        <div class="dim">model: stories260K.gguf · session: unsaved</div>
+        <div style="height:12px"></div>
+        <div><span class="prompt">&gt;</span> /stats</div>
+        <div>Context: 1,250 / 2,048 (61%)</div>
+        <div>Prefix cache: reused 998 / prefill 250 (79%)</div>
+        <div class="dim">Tok/s: 447.7 · RAM: 11.06 MiB</div>
+        <div style="height:12px"></div>
+        <div><span class="prompt">&gt;</span> <span class="cursor"></span></div>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="section">
+  <div class="container">
+    <div class="stat-grid reveal">
+      <div class="stat"><div class="value">CPU + GPU</div><div class="label">独自バックエンド</div><div class="note">AMD Vulkan実測</div></div>
+      <div class="stat"><div class="value">79%</div><div class="label">CPU Prefix Cache Hit</div><div class="note">tiny model・5ターン</div></div>
+      <div class="stat"><div class="value">66%</div><div class="label">Vulkan Prefix Cache Hit</div><div class="note">RX 9060 XT・tiny model</div></div>
+      <div class="stat"><div class="value">MIT</div><div class="label">ソースライセンス</div><div class="note">オープンなプロジェクト</div></div>
+    </div>
+  </div>
+</section>
+<section class="section" style="padding-top:20px">
+  <div class="container">
+    <div class="section-head reveal"><span class="eyebrow">NEXUSの特徴</span><h2>中身を理解できるランタイム。</h2><p>実測性能、明示された制限、Hub・CLI・APIで共有される単一のコア。</p></div>
+    <div class="grid cols-3">
+      <div class="card reveal"><div class="icon" aria-hidden="true">◎</div><h3>ローカル優先AI</h3><p>モデル、プロンプト、会話は既定でこのPC内に保持されます。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⬡</div><h3>独自ランタイム</h3><p>NEXUSはOllamaやllama.cppを推論エンジンとして組み込みません。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">▤</div><h3>CPU推論</h3><p>量子化GGUFをCPUで推論し、実測値を表示します。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">◈</div><h3>AMD Vulkan</h3><p>Full GPUのPrefix Cache再利用を含む第一級Vulkan対応。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⇄</div><h3>Prefix Cache</h3><p>CPUとFull GPUで同一Prompt Prefixを再利用。推定ではなく実測。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">◫</div><h3>Context管理</h3><p>正確なToken予算、警告、元履歴を保持するextractive圧縮。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⌁</div><h3>ローカルAPI</h3><p>OpenAI互換chat/completionsに加え、モデル情報とセッション。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⚙</div><h3>ハードウェア適応</h3><p>CPU/RAM/VRAMの実測とadvisoryなハードウェアプラン。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⊘</div><h3>オフライン対応</h3><p>通常のローカル利用にテレメトリやクラウド依存はありません。</p></div>
+    </div>
+  </div>
+</section>
+<section class="section">
+  <div class="container">
+    <div class="section-head reveal"><span class="eyebrow">製品</span><h2>ひとつの基盤、4つの入口。</h2></div>
+    <div class="grid cols-2">
+    <a class="card reveal" href="/ja/products/hub/">
+      <div class="icon" aria-hidden="true">◈</div>
+      <h3>NEXUS Hub</h3>
+      <p>チャット、ローカルモデル、カタログ、ハードウェア、Contextを扱うネイティブWindowsアプリ。</p>
+      <span class="tag">詳細を見る →</span>
+    </a>
+    <a class="card reveal" href="/ja/products/runtime/">
+      <div class="icon" aria-hidden="true">⬡</div>
+      <h3>NEXUS Runtime</h3>
+      <p>CPUとAMD Vulkanバックエンドを備えた独自C++推論エンジン。</p>
+      <span class="tag">詳細を見る →</span>
+    </a>
+    <a class="card reveal" href="/ja/products/cli/">
+      <div class="icon" aria-hidden="true">▣</div>
+      <h3>NEXUS CLI</h3>
+      <p>フルスクリーンTUI、補完、コマンドパレット、モデル切替、正確なContext表示。</p>
+      <span class="tag">詳細を見る →</span>
+    </a>
+    <a class="card reveal" href="/ja/products/api-server/">
+      <div class="icon" aria-hidden="true">⌁</div>
+      <h3>NEXUS API Server</h3>
+      <p>ストリーミング、セッション、任意のpooled embeddingsを備えたローカルAPI。</p>
+      <span class="tag">詳細を見る →</span>
+    </a></div>
+  </div>
+</section>
+<section class="section">
+  <div class="container grid cols-2" style="align-items:center">
+    <div class="reveal"><span class="eyebrow">実測</span><h2>Prefix Cacheが2ターン目を軽くします。</h2><p>tiny test modelで、CPUのTTFTは1,441.4 msから498.3 msへ短縮し、Prompt Prefixの79%を再利用しました。Full GPU Vulkanでは66%を再利用し、TTFTは54.7 msから33.5 msへ短縮しました。</p><a class="btn" href="/ja/performance/">測定結果を読む →</a></div>
+    <div class="notice reveal"><strong>tiny modelでの結果です。</strong>Mistral-7Bの結果ではなく、Ollama/LM Studioとの直接比較でもありません。Mistral-7B測定は未完了で、競合ソフトウェアは今回の監査で未導入です。</div>
+  </div>
+</section>
+<section class="section">
+  <div class="container" style="text-align:center;max-width:760px">
+    <div class="reveal"><span class="eyebrow">次のステップ</span><h2>ローカルで作り、オープンに検証する。</h2><p>ランタイム設計、API、そして主張の根拠となる実測値を確認してください。</p><div class="hero-actions" style="justify-content:center"><a class="btn primary" href="/ja/docs/">ドキュメント</a><a class="btn" href="/ja/developers/">開発者向け</a></div></div>
+  </div>
+</section>
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="brand" href="/ja/">
+            <span class="brand-mark" aria-hidden="true">N</span><span>NEXUS</span>
+          </a>
+          <p class="small" style="margin-top:14px;max-width:30ch">あなたのAIを、あなたのハードウェアで、あなたの管理下に。独自推論ランタイムを中心としたローカルAIプラットフォーム。</p>
+        </div>
+        <div>
+          <h4>製品</h4>
+          <a href="/ja/products/hub/">NEXUS Hub</a>
+          <a href="/ja/products/runtime/">NEXUS Runtime</a>
+          <a href="/ja/products/cli/">NEXUS CLI</a>
+          <a href="/ja/products/api-server/">API Server</a>
+        </div>
+        <div>
+          <h4>リソース</h4>
+          <a href="/ja/docs/">ドキュメント</a>
+          <a href="/ja/performance/">性能</a>
+          <a href="/ja/roadmap/">ロードマップ</a>
+          <a href="/ja/changelog/">変更履歴</a>
+        </div>
+        <div>
+          <h4>プロジェクト</h4>
+          <a href="/ja/about/">NEXUSについて</a>
+          <a href="/ja/contact/">お問い合わせ</a>
+          <span class="small muted">ライセンス: MIT</span>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© <span data-year>2026</span> NEXUS Project · 開発ビルドであり、正式公開版ではありません。</span>
+        <span>バージョン: 1.0.0-rc.9 development</span>
+      </div>
+    </div>
+  </footer>
+  <script src="../assets/app.js" defer></script>
+</body>
+</html>

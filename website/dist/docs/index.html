@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Documentation — NEXUS</title>
+  <meta name="description" content="NEXUS development documentation: installation, Hub, CLI, Runtime, API, models, hardware.">
+  <meta name="theme-color" content="#06070c">
+  <meta name="robots" content="index,follow">
+  <link rel="canonical" href="https://nexus.example/docs/">
+  <link rel="alternate" hreflang="en" href="https://nexus.example/docs/">
+  <link rel="alternate" hreflang="ja" href="https://nexus.example/ja/docs/">
+  <link rel="alternate" hreflang="x-default" href="https://nexus.example/docs/">
+  <link rel="icon" href="../assets/nexus.ico">
+  <link rel="stylesheet" href="../assets/style.css">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="NEXUS">
+  <meta property="og:title" content="Documentation — NEXUS">
+  <meta property="og:description" content="NEXUS development documentation: installation, Hub, CLI, Runtime, API, models, hardware.">
+  <meta property="og:url" content="https://nexus.example/docs/">
+  <meta property="og:image" content="https://nexus.example/assets/og.png">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="ja_JP">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Documentation — NEXUS">
+  <meta name="twitter:description" content="NEXUS development documentation: installation, Hub, CLI, Runtime, API, models, hardware.">
+  <meta name="twitter:image" content="https://nexus.example/assets/og.png">
+
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="NEXUS home">
+        <span class="brand-mark" aria-hidden="true">N</span>
+        <span>NEXUS</span>
+      </a>
+      <nav class="nav" id="primary-nav" aria-label="Primary">
+        <a href="../products/">Products</a>
+        <a href="../performance/">Performance</a>
+        <a href="../developers/">Developers</a>
+        <a href="./" aria-current="page">Docs</a>
+        <a href="../roadmap/">Roadmap</a>
+      </nav>
+      <div class="header-actions">
+        
+      <div class="lang-switch" role="group" aria-label="Language">
+        <a href="./" hreflang="en" aria-current="true">EN</a>
+        <a href="../ja/docs/" hreflang="ja">日本語</a>
+      </div>
+        <button class="nav-toggle" type="button" aria-expanded="false"
+                aria-controls="primary-nav" aria-label="Menu">☰</button>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+
+<div class="container docs-shell">
+  <aside class="docs-nav" aria-label="Documentation sections">
+    <h3>Documentation</h3>
+    <a href="#getting-started">Getting started</a><a href="#installation">Installation</a><a href="#hub">NEXUS Hub</a><a href="#cli">NEXUS CLI / TUI</a><a href="#runtime">Runtime</a><a href="#api">API</a><a href="#models">Models</a><a href="#hardware">Hardware</a><a href="#troubleshooting">Troubleshooting</a><a href="#faq">FAQ</a>
+  </aside>
+  <article class="docs-content">
+    <span class="eyebrow">DOCS</span>
+    <h1 style="font-size:clamp(2rem,4vw,3rem)">NEXUS documentation</h1>
+    <p class="lead">Development-build documentation. Only implemented behavior is described as available.</p>
+    <h2 id="getting-started">Getting started</h2><p>NEXUS is a local AI platform with an independent C++ inference runtime. The Hub, CLI/TUI, and API Server share models, conversations, context policy, and settings.</p><p>This site describes the development build <code>1.0.0-rc.9</code>. There is no public download yet. Build from source with CMake and run the local binaries.</p>
+<h2 id="installation">Installation</h2><p>Requirements: Windows with a C++20 toolchain (MinGW-w64 or MSVC), CMake 3.24+, and a GGUF model you are licensed to use. Linux CPU builds are supported by the source tree.</p><pre><code>cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+nexus --version
+nexus tui --model model.gguf</code></pre><p>No model is downloaded automatically. The installer adds the per-user install directory to PATH and removes only its own entry on uninstall.</p>
+<h2 id="hub">NEXUS Hub</h2><p>The native Windows Hub provides Chat, Models (installed and catalog views), Hardware, Benchmarks, Settings, History, and API Server pages. Chat uses the same Context Manager as the TUI. The catalog is reference-only; downloads require the source GGUF and an explicit import.</p>
+<h2 id="cli">NEXUS CLI / TUI</h2><p>Run <code>nexus</code> in an interactive terminal or <code>nexus tui</code>. Supported commands include <code>/help</code>, <code>/model</code>, <code>/session</code>, <code>/lang</code>, <code>/catalog</code>, <code>/stats</code>, <code>/hardware</code>, and <code>/settings</code>. Tab/Shift+Tab navigate candidates; Ctrl+P opens the command palette; Esc closes panels. Use <code>--no-prefix-cache</code> for a controlled comparison.</p>
+<h2 id="runtime">Runtime</h2><p>The Runtime exposes <code>Engine</code>, <code>Tokenizer</code>, GGUF inspection, chat templates, benchmark, and system metrics. It supports llama-family GGUF inference with CPU quantization and full-GPU/hybrid Vulkan. Qwen2, Gemma2, and Phi-3 metadata are inspectable, but transformer inference is not implemented for them.</p>
+<h2 id="api">API</h2><p>Start <code>nexus-server --model model.gguf --api-key secret</code>. Health and model list are documented in <code>docs/API_SERVER.md</code>. The server defaults to loopback. LAN mode requires an API key; internet exposure must use a TLS-terminating reverse proxy. Stateful sessions are in-memory. Embeddings require <code>--embeddings pooled</code> and are experimental.</p>
+<h2 id="models">Models</h2><p>Models are local GGUF files. The verified catalog contains seven references (Mistral, Llama 3.2, Qwen2.5, Qwen2.5-Coder, Gemma 2, Phi-3.5, DeepSeek-R1-Distill-Qwen). Catalog entries state license and runtime status. Metadata-only architectures are not shown as runnable. No automatic download.</p>
+<h2 id="hardware">Hardware</h2><p>The Hub and CLI display measured CPU, RAM, DXGI/Vulkan VRAM, and process memory. <code>/hardware</code> also prints an advisory plan for threads/backend/context/GPU layers. Manual settings are preserved and the plan is not applied automatically.</p>
+<h2 id="troubleshooting">Troubleshooting</h2><p>If a model fails to load, check the exact readiness reason in Models and <code>docs/LIMITATIONS.md</code>. If Vulkan is unavailable, use <code>--backend cpu</code>. If a message exceeds the context, shorten it or raise <code>--context</code>; the TUI refuses before generation rather than truncating silently. Logs: <code>%TEMP%\nexus-tui.log</code> and the Hub startup log.</p>
+<h2 id="faq">FAQ</h2><h3>Is this a wrapper around Ollama or llama.cpp?</h3><p>No. NEXUS Runtime is an independent C++ implementation. Competitor products are used only for comparison when available.</p><h3>Is it faster than Ollama or LM Studio?</h3><p>No claim is made. They were not installed for the current measurements, and only tiny-model results exist.</p><h3>Does it download models?</h3><p>No. You provide local GGUF files.</p><h3>Is there a public release?</h3><p>Not yet. This is a development build.</p>
+  </article>
+</div>
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="brand" href="/">
+            <span class="brand-mark" aria-hidden="true">N</span><span>NEXUS</span>
+          </a>
+          <p class="small" style="margin-top:14px;max-width:30ch">Your AI. Your Hardware. Your Control. A local AI platform built around an independent inference runtime.</p>
+        </div>
+        <div>
+          <h4>Products</h4>
+          <a href="/products/hub/">NEXUS Hub</a>
+          <a href="/products/runtime/">NEXUS Runtime</a>
+          <a href="/products/cli/">NEXUS CLI</a>
+          <a href="/products/api-server/">API Server</a>
+        </div>
+        <div>
+          <h4>Resources</h4>
+          <a href="/docs/">Documentation</a>
+          <a href="/performance/">Performance</a>
+          <a href="/roadmap/">Roadmap</a>
+          <a href="/changelog/">Changelog</a>
+        </div>
+        <div>
+          <h4>Project</h4>
+          <a href="/about/">About</a>
+          <a href="/contact/">Contact</a>
+          <span class="small muted">License: MIT</span>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© <span data-year>2026</span> NEXUS Project · Development build, not a public release.</span>
+        <span>Version: 1.0.0-rc.9 development</span>
+      </div>
+    </div>
+  </footer>
+  <script src="../assets/app.js" defer></script>
+</body>
+</html>

@@ -381,3 +381,73 @@ features are design-only and explicitly not implemented.
 - qwen2/gemma2/phi3 inference.
 - Full clean sanitizer, Linux rerun, installer PATH E2E, soak, manual IME/DPI/
   Narrator/legacy Console.
+
+## 16. Developer Platform + official website (2026-12-04)
+
+Baseline: `4c14eebae609ea999b49c45517e589c6bac63158`.
+
+### Track A implemented
+
+- **Embeddings**: real mean-token-embedding computation over model token
+  embedding weights (`Engine::embed`). `POST /v1/embeddings` is disabled by
+  default and requires `--embeddings pooled`. It is explicitly labelled
+  experimental and not a dedicated embedding model. Single/batch input,
+  1-64 inputs, token usage, dimension via vector length, invalid input/model
+  errors.
+- **Structured output**: `response_format` `json_object` and a supported
+  `json_schema` subset. The schema is validated before generation, the output
+  is parsed and validated after generation, invalid output returns 422
+  `structured_output_error`. This is not grammar-constrained decoding;
+  streaming structured output returns 400.
+- **Stateful sessions**: in-memory create/list/get/add-message/completion/delete.
+  Uses the shared Context Manager with reserve/compression. Sessions are
+  isolated and serialized per session; lost on restart. No persistence claim.
+- **Model management**: `GET /v1/models/{id}/status`; load/unload return an
+  explicit 501 because the server owns one startup model.
+- **Python SDK**: dependency-free client for chat, streaming, embeddings,
+  sessions, model status, health, typed errors; contract tests pass.
+- **Hardware/website integration**: no Runtime API break; existing 250-test
+  suite extended to 254.
+
+Measured embedding throughput on tiny model through the real local API:
+30 single-input calls in 0.122 s = **4.08 ms/call including HTTP** (CPU,
+context 512). This is not a large-model or dedicated-embedding benchmark.
+
+### Track B implemented
+
+- New independent static site at `website/`.
+- 14 page types in English and Japanese (28 pages + 404 per language):
+  Home, Products, Hub, Runtime, CLI, API Server, Performance, Developers,
+  Documentation, Roadmap, Changelog, About, Contact.
+- Dark brand system, responsive nav, cards, docs sidebar, code copy, language
+  switch, browser-language first visit, manual preference persistence.
+- SEO/OGP/Twitter/canonical/hreflang, sitemap, robots, favicon, 404,
+  JSON-LD, locally generated 1200x630 `og.png`.
+- Content status matches the repository: Available / Experimental / Planned /
+  Not implemented. Tiny-model performance only; Mistral and competitor
+  comparisons are marked not done.
+- `https://nexus.example` is a reserved placeholder base URL; no domain,
+  GitHub, contact, download, or license URL is claimed.
+- Build/verify scripts have no npm dependencies.
+
+### Verification
+
+- CTest: **254/254**.
+- Server API tests with model: **8/8** (embeddings opt-in, batch, structured
+  validation, sessions, model status/lifecycle 501).
+- ASAN/UBSAN (Windows clang64, CPU): **201 passed, 19 skipped, 0 failed**.
+- Python SDK: **4/4** contract tests.
+- Website: `verify.mjs` **PASS** (28 pages, links/assets/SEO/OGP/sitemap);
+  `verify-http.mjs` **PASS** (26 EN/JA pages, assets, 404).
+- Desktop and narrow screenshots inspected with local Chrome.
+- Mistral-7B: not present, not measured.
+
+### Not implemented / not verified
+
+- Tool calling, MCP, TypeScript/C++ SDK, persistent sessions, REST hot
+  load/unload, constrained decoding, KV quantization, speculative decoding,
+  Qwen2/Gemma2/Phi-3 inference, hybrid GPU prefix reuse.
+- Website domain, GitHub/download/contact URLs, public deployment, real
+  browser accessibility audit, OG preview on social platforms.
+- Full Linux ASAN/UBSAN/rebuild, installer PATH E2E, soak, real
+  IME/Narrator/DPI acceptance.

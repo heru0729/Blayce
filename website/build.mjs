@@ -1,0 +1,684 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const dist = path.join(root, "dist");
+const BASE = "https://nexus.example"; // reserved placeholder; replace before publish
+const VERSION = "1.0.0-rc.9 development";
+
+const t = (lang, en, ja) => (lang === "ja" ? ja : en);
+const esc = (value) =>
+  String(value).replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[c]);
+
+const navItems = [
+  { key: "products", path: "products", en: "Products", ja: "製品" },
+  { key: "performance", path: "performance", en: "Performance", ja: "性能" },
+  { key: "developers", path: "developers", en: "Developers", ja: "開発者" },
+  { key: "docs", path: "docs", en: "Docs", ja: "ドキュメント" },
+  { key: "roadmap", path: "roadmap", en: "Roadmap", ja: "ロードマップ" },
+];
+
+const pages = [
+  { key: "home", path: "", nav: "", en: "NEXUS — Local AI platform", ja: "NEXUS — ローカルAIプラットフォーム" },
+  { key: "products", path: "products", nav: "products", en: "Products — NEXUS", ja: "製品 — NEXUS" },
+  { key: "hub", path: "products/hub", nav: "products", en: "NEXUS Hub", ja: "NEXUS Hub" },
+  { key: "runtime", path: "products/runtime", nav: "products", en: "NEXUS Runtime", ja: "NEXUS Runtime" },
+  { key: "cli", path: "products/cli", nav: "products", en: "NEXUS CLI & TUI", ja: "NEXUS CLI / TUI" },
+  { key: "api", path: "products/api-server", nav: "products", en: "NEXUS API Server", ja: "NEXUS API Server" },
+  { key: "performance", path: "performance", nav: "performance", en: "Performance — NEXUS", ja: "性能 — NEXUS" },
+  { key: "developers", path: "developers", nav: "developers", en: "Developers — NEXUS", ja: "開発者 — NEXUS" },
+  { key: "docs", path: "docs", nav: "docs", en: "Documentation — NEXUS", ja: "ドキュメント — NEXUS" },
+  { key: "roadmap", path: "roadmap", nav: "roadmap", en: "Roadmap — NEXUS", ja: "ロードマップ — NEXUS" },
+  { key: "changelog", path: "changelog", nav: "", en: "Changelog — NEXUS", ja: "変更履歴 — NEXUS" },
+  { key: "about", path: "about", nav: "", en: "About — NEXUS", ja: "NEXUSについて" },
+  { key: "contact", path: "contact", nav: "", en: "Contact — NEXUS", ja: "お問い合わせ — NEXUS" },
+];
+
+function urlFor(lang, pagePath) {
+  const prefix = lang === "ja" ? "/ja/" : "/";
+  if (!pagePath) return prefix;
+  return `${prefix}${pagePath}/`;
+}
+
+function fileFor(lang, pagePath) {
+  const dir = lang === "ja" ? path.join(dist, "ja") : dist;
+  if (!pagePath) return path.join(dir, "index.html");
+  return path.join(dir, pagePath, "index.html");
+}
+
+function assetBaseForFile(file) {
+  const here = path.dirname(file);
+  const relative = path
+    .relative(here, path.join(dist, "assets"))
+    .split(path.sep)
+    .join("/");
+  return relative ? `${relative}/` : "./";
+}
+
+function relFor(fromLang, fromPath, toLang, toPath) {
+  const from = urlFor(fromLang, fromPath);
+  const to = urlFor(toLang, toPath);
+  let relative = path.posix.relative(from, to);
+  if (!relative) relative = ".";
+  if (!relative.endsWith("/")) relative += "/";
+  return relative;
+}
+
+function badge(status, lang) {
+  const labels = {
+    available: t(lang, "Available", "利用可能"),
+    experimental: t(lang, "Experimental", "実験的"),
+    planned: t(lang, "Planned", "予定"),
+    notimplemented: t(lang, "Not implemented", "未実装"),
+  };
+  return `<span class="badge ${status}">${labels[status] || status}</span>`;
+}
+
+function layout(lang, page, description, body, options = {}) {
+  const canonical = `${BASE}${urlFor(lang, page.path)}`;
+  const linkPath = options.linkPath ?? page.path;
+  const assets = assetBaseForFile(
+    options.outputFile || fileFor(lang, page.path));
+  const nav = navItems.map((item) => {
+    const href = relFor(lang, linkPath, lang, item.path);
+    const current = item.key === page.nav ? ' aria-current="page"' : "";
+    return `<a href="${href}"${current}>${t(lang, item.en, item.ja)}</a>`;
+  }).join("\n        ");
+  const switchEn = relFor(lang, linkPath, "en", linkPath);
+  const switchJa = relFor(lang, linkPath, "ja", linkPath);
+  const langSwitch = `
+      <div class="lang-switch" role="group" aria-label="${t(lang, "Language", "言語")}">
+        <a href="${switchEn}" hreflang="en"${lang === "en" ? ' aria-current="true"' : ""}>EN</a>
+        <a href="${switchJa}" hreflang="ja"${lang === "ja" ? ' aria-current="true"' : ""}>日本語</a>
+      </div>`;
+  const structured = page.key === "home" ? `
+  <script type="application/ld+json">${JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: "NEXUS",
+    applicationCategory: "DeveloperApplication",
+    operatingSystem: "Windows, Linux",
+    softwareVersion: VERSION,
+    license: "https://opensource.org/license/mit",
+    description: t(lang,
+      "A local AI platform built around an independent inference runtime.",
+      "独自推論ランタイムを中心としたローカルAIプラットフォーム。"),
+    offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  })}</script>` : "";
+  return `<!doctype html>
+<html lang="${lang}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${esc(page[lang])}</title>
+  <meta name="description" content="${esc(description)}">
+  <meta name="theme-color" content="#06070c">
+  <meta name="robots" content="${options.noindex ? "noindex,follow" : "index,follow"}">
+  <link rel="canonical" href="${canonical}">
+  <link rel="alternate" hreflang="en" href="${BASE}${urlFor("en", page.path)}">
+  <link rel="alternate" hreflang="ja" href="${BASE}${urlFor("ja", page.path)}">
+  <link rel="alternate" hreflang="x-default" href="${BASE}${urlFor("en", page.path)}">
+  <link rel="icon" href="${assets}nexus.ico">
+  <link rel="stylesheet" href="${assets}style.css">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="NEXUS">
+  <meta property="og:title" content="${esc(page[lang])}">
+  <meta property="og:description" content="${esc(description)}">
+  <meta property="og:url" content="${canonical}">
+  <meta property="og:image" content="${BASE}/assets/og.png">
+  <meta property="og:locale" content="${lang === "ja" ? "ja_JP" : "en_US"}">
+  <meta property="og:locale:alternate" content="${lang === "ja" ? "en_US" : "ja_JP"}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="${esc(page[lang])}">
+  <meta name="twitter:description" content="${esc(description)}">
+  <meta name="twitter:image" content="${BASE}/assets/og.png">
+${structured}
+</head>
+<body>
+  <a class="skip-link" href="#main">${t(lang, "Skip to content", "本文へ移動")}</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="${urlFor(lang, "")}" aria-label="NEXUS home">
+        <span class="brand-mark" aria-hidden="true">N</span>
+        <span>NEXUS</span>
+      </a>
+      <nav class="nav" id="primary-nav" aria-label="${t(lang, "Primary", "メイン")}">
+        ${nav}
+      </nav>
+      <div class="header-actions">
+        ${langSwitch}
+        <button class="nav-toggle" type="button" aria-expanded="false"
+                aria-controls="primary-nav" aria-label="${t(lang, "Menu", "メニュー")}">☰</button>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+${body}
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="brand" href="${urlFor(lang, "")}">
+            <span class="brand-mark" aria-hidden="true">N</span><span>NEXUS</span>
+          </a>
+          <p class="small" style="margin-top:14px;max-width:30ch">${t(lang,
+            "Your AI. Your Hardware. Your Control. A local AI platform built around an independent inference runtime.",
+            "あなたのAIを、あなたのハードウェアで、あなたの管理下に。独自推論ランタイムを中心としたローカルAIプラットフォーム。")}</p>
+        </div>
+        <div>
+          <h4>${t(lang, "Products", "製品")}</h4>
+          <a href="${urlFor(lang, "products/hub")}">NEXUS Hub</a>
+          <a href="${urlFor(lang, "products/runtime")}">NEXUS Runtime</a>
+          <a href="${urlFor(lang, "products/cli")}">NEXUS CLI</a>
+          <a href="${urlFor(lang, "products/api-server")}">API Server</a>
+        </div>
+        <div>
+          <h4>${t(lang, "Resources", "リソース")}</h4>
+          <a href="${urlFor(lang, "docs")}">${t(lang, "Documentation", "ドキュメント")}</a>
+          <a href="${urlFor(lang, "performance")}">${t(lang, "Performance", "性能")}</a>
+          <a href="${urlFor(lang, "roadmap")}">${t(lang, "Roadmap", "ロードマップ")}</a>
+          <a href="${urlFor(lang, "changelog")}">${t(lang, "Changelog", "変更履歴")}</a>
+        </div>
+        <div>
+          <h4>${t(lang, "Project", "プロジェクト")}</h4>
+          <a href="${urlFor(lang, "about")}">${t(lang, "About", "NEXUSについて")}</a>
+          <a href="${urlFor(lang, "contact")}">${t(lang, "Contact", "お問い合わせ")}</a>
+          <span class="small muted">${t(lang, "License: MIT", "ライセンス: MIT")}</span>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© <span data-year>2026</span> NEXUS Project · ${t(lang, "Development build, not a public release.", "開発ビルドであり、正式公開版ではありません。")}</span>
+        <span>${t(lang, "Version", "バージョン")}: ${VERSION}</span>
+      </div>
+    </div>
+  </footer>
+  <script src="${assets}app.js" defer></script>
+</body>
+</html>`;
+}
+
+function hero(lang) {
+  return `
+<section class="hero">
+  <div class="container hero-inner">
+    <div class="hero-copy">
+      <span class="eyebrow">${t(lang, "LOCAL AI PLATFORM", "ローカルAIプラットフォーム")}</span>
+      <h1><span class="gradient-text">NEXUS</span></h1>
+      <p class="lead"><strong>${t(lang, "Your AI. Your Hardware. Your Control.", "あなたのAIを、あなたのハードウェアで、あなたの管理下に。")}</strong><br>
+      ${t(lang, "A powerful local AI platform built around an independent inference runtime.", "独自推論ランタイムを中心に構築された、強力なローカルAIプラットフォーム。")}</p>
+      <div class="hero-actions">
+        <a class="btn primary" href="${urlFor(lang, "products")}">${t(lang, "Explore NEXUS", "NEXUSを見る")} →</a>
+        <a class="btn" href="${urlFor(lang, "docs")}">${t(lang, "View documentation", "ドキュメントを見る")}</a>
+        <span class="btn ghost" aria-disabled="true">${t(lang, "Download · Coming soon", "ダウンロード · 準備中")}</span>
+      </div>
+      <p class="hero-note">${t(lang,
+        "Development build. No public download or release is available yet.",
+        "開発ビルドです。公開ダウンロードおよび正式リリースはまだありません。")}</p>
+    </div>
+    <div class="hero-visual" aria-label="${t(lang, "NEXUS TUI preview", "NEXUS TUI プレビュー")}">
+      <div class="window-bar"><span></span><span></span><span></span><div class="window-title">nexus tui</div></div>
+      <div class="terminal">
+        <div><span class="prompt">$</span> nexus --version</div>
+        <div class="dim">nexus 1.0.0-rc.9 · NEXUS Runtime 1.0.0-rc.9</div>
+        <div style="height:12px"></div>
+        <div><span class="prompt">$</span> nexus tui --model model.gguf</div>
+        <div><span class="ok">[ok]</span> <span class="accent">NEXUS CPU Backend</span> · state: loaded</div>
+        <div class="dim">model: stories260K.gguf · session: unsaved</div>
+        <div style="height:12px"></div>
+        <div><span class="prompt">&gt;</span> /stats</div>
+        <div>Context: 1,250 / 2,048 (61%)</div>
+        <div>Prefix cache: reused 998 / prefill 250 (79%)</div>
+        <div class="dim">Tok/s: 447.7 · RAM: 11.06 MiB</div>
+        <div style="height:12px"></div>
+        <div><span class="prompt">&gt;</span> <span class="cursor"></span></div>
+      </div>
+    </div>
+  </div>
+</section>`;
+}
+
+const productCards = (lang) => [
+  { path: "products/hub", icon: "◈", en: "NEXUS Hub", ja: "NEXUS Hub",
+    enText: "Native Windows desktop app for chat, local models, catalog, hardware, and context.",
+    jaText: "チャット、ローカルモデル、カタログ、ハードウェア、Contextを扱うネイティブWindowsアプリ。" },
+  { path: "products/runtime", icon: "⬡", en: "NEXUS Runtime", ja: "NEXUS Runtime",
+    enText: "Independent C++ inference engine with CPU and AMD Vulkan backends.",
+    jaText: "CPUとAMD Vulkanバックエンドを備えた独自C++推論エンジン。" },
+  { path: "products/cli", icon: "▣", en: "NEXUS CLI", ja: "NEXUS CLI",
+    enText: "Full-screen TUI, completion, command palette, model switching, and exact context stats.",
+    jaText: "フルスクリーンTUI、補完、コマンドパレット、モデル切替、正確なContext表示。" },
+  { path: "products/api-server", icon: "⌁", en: "NEXUS API Server", ja: "NEXUS API Server",
+    enText: "Local OpenAI-compatible API with streaming, sessions, and optional pooled embeddings.",
+    jaText: "ストリーミング、セッション、任意のpooled embeddingsを備えたローカルAPI。" },
+];
+
+function productGrid(lang) {
+  return `<div class="grid cols-2">${productCards(lang).map((card) => `
+    <a class="card reveal" href="${urlFor(lang, card.path)}">
+      <div class="icon" aria-hidden="true">${card.icon}</div>
+      <h3>${esc(t(lang, card.en, card.ja))}</h3>
+      <p>${esc(t(lang, card.enText, card.jaText))}</p>
+      <span class="tag">${t(lang, "Learn more →", "詳細を見る →")}</span>
+    </a>`).join("")}</div>`;
+}
+
+function homePage(lang) {
+  const features = [
+    ["◎", "Local-first AI", "ローカル優先AI", "Models, prompts, and conversations stay on this PC by default.", "モデル、プロンプト、会話は既定でこのPC内に保持されます。"],
+    ["⬡", "Independent runtime", "独自ランタイム", "NEXUS does not embed Ollama or llama.cpp as its inference engine.", "NEXUSはOllamaやllama.cppを推論エンジンとして組み込みません。"],
+    ["▤", "CPU inference", "CPU推論", "Quantized GGUF inference on CPU with measured statistics.", "量子化GGUFをCPUで推論し、実測値を表示します。"],
+    ["◈", "AMD Vulkan", "AMD Vulkan", "A first-class Vulkan path, including full-GPU prefix cache reuse.", "Full GPUのPrefix Cache再利用を含む第一級Vulkan対応。"],
+    ["⇄", "Prefix cache", "Prefix Cache", "Reuse an identical prompt prefix on CPU and full GPU. Measured, not estimated.", "CPUとFull GPUで同一Prompt Prefixを再利用。推定ではなく実測。"],
+    ["◫", "Context management", "Context管理", "Exact token budgets, warnings, and extractive compression that preserves the original history.", "正確なToken予算、警告、元履歴を保持するextractive圧縮。"],
+    ["⌁", "Local API", "ローカルAPI", "OpenAI-compatible chat/completions plus model metadata and sessions.", "OpenAI互換chat/completionsに加え、モデル情報とセッション。"],
+    ["⚙", "Hardware-aware", "ハードウェア適応", "CPU/RAM/VRAM inspection and an advisory hardware plan.", "CPU/RAM/VRAMの実測とadvisoryなハードウェアプラン。"],
+    ["⊘", "Offline-capable", "オフライン対応", "No telemetry or cloud dependency for normal local use.", "通常のローカル利用にテレメトリやクラウド依存はありません。"],
+  ];
+  return `${hero(lang)}
+<section class="section">
+  <div class="container">
+    <div class="stat-grid reveal">
+      <div class="stat"><div class="value">CPU + GPU</div><div class="label">${t(lang, "Independent backends", "独自バックエンド")}</div><div class="note">${t(lang, "AMD Vulkan measured", "AMD Vulkan実測")}</div></div>
+      <div class="stat"><div class="value">79%</div><div class="label">${t(lang, "CPU prefix cache hit", "CPU Prefix Cache Hit")}</div><div class="note">${t(lang, "Tiny model, 5-turn test", "tiny model・5ターン")}</div></div>
+      <div class="stat"><div class="value">66%</div><div class="label">${t(lang, "Vulkan prefix cache hit", "Vulkan Prefix Cache Hit")}</div><div class="note">${t(lang, "RX 9060 XT, tiny model", "RX 9060 XT・tiny model")}</div></div>
+      <div class="stat"><div class="value">MIT</div><div class="label">${t(lang, "Source license", "ソースライセンス")}</div><div class="note">${t(lang, "Open project, no telemetry", "オープンなプロジェクト")}</div></div>
+    </div>
+  </div>
+</section>
+<section class="section" style="padding-top:20px">
+  <div class="container">
+    <div class="section-head reveal"><span class="eyebrow">${t(lang, "WHY NEXUS", "NEXUSの特徴")}</span><h2>${t(lang, "A runtime you can reason about.", "中身を理解できるランタイム。")}</h2><p>${t(lang, "Measured performance, explicit limits, and one shared core for the Hub, CLI, and API.", "実測性能、明示された制限、Hub・CLI・APIで共有される単一のコア。")}</p></div>
+    <div class="grid cols-3">
+      ${features.map(([icon, en, ja, enText, jaText]) => `<div class="card reveal"><div class="icon" aria-hidden="true">${icon}</div><h3>${esc(t(lang, en, ja))}</h3><p>${esc(t(lang, enText, jaText))}</p></div>`).join("")}
+    </div>
+  </div>
+</section>
+<section class="section">
+  <div class="container">
+    <div class="section-head reveal"><span class="eyebrow">${t(lang, "PRODUCTS", "製品")}</span><h2>${t(lang, "One platform, four surfaces.", "ひとつの基盤、4つの入口。")}</h2></div>
+    ${productGrid(lang)}
+  </div>
+</section>
+<section class="section">
+  <div class="container grid cols-2" style="align-items:center">
+    <div class="reveal"><span class="eyebrow">${t(lang, "MEASURED", "実測")}</span><h2>${t(lang, "Prefix cache makes the second turn cheaper.", "Prefix Cacheが2ターン目を軽くします。")}</h2><p>${t(lang, "On the tiny test model, CPU TTFT dropped from 1,441.4 ms to 498.3 ms with 79% of the prompt prefix reused. Full-GPU Vulkan reused 66% and dropped TTFT from 54.7 ms to 33.5 ms.", "tiny test modelで、CPUのTTFTは1,441.4 msから498.3 msへ短縮し、Prompt Prefixの79%を再利用しました。Full GPU Vulkanでは66%を再利用し、TTFTは54.7 msから33.5 msへ短縮しました。")}</p><a class="btn" href="${urlFor(lang, "performance")}">${t(lang, "Read the measurements", "測定結果を読む")} →</a></div>
+    <div class="notice reveal">${t(lang, "<strong>Tiny-model results.</strong> These figures are not Mistral-7B results and not a direct comparison with Ollama or LM Studio. Mistral-7B measurement is not complete, and competitor software was not installed for this audit.", "<strong>tiny modelでの結果です。</strong>Mistral-7Bの結果ではなく、Ollama/LM Studioとの直接比較でもありません。Mistral-7B測定は未完了で、競合ソフトウェアは今回の監査で未導入です。")}</div>
+  </div>
+</section>
+<section class="section">
+  <div class="container" style="text-align:center;max-width:760px">
+    <div class="reveal"><span class="eyebrow">${t(lang, "NEXT", "次のステップ")}</span><h2>${t(lang, "Build locally. Verify openly.", "ローカルで作り、オープンに検証する。")}</h2><p>${t(lang, "Explore the runtime design, API surface, and the exact measurements behind the claims.", "ランタイム設計、API、そして主張の根拠となる実測値を確認してください。")}</p><div class="hero-actions" style="justify-content:center"><a class="btn primary" href="${urlFor(lang, "docs")}">${t(lang, "Documentation", "ドキュメント")}</a><a class="btn" href="${urlFor(lang, "developers")}">${t(lang, "For developers", "開発者向け")}</a></div></div>
+  </div>
+</section>`;
+}
+
+function productsPage(lang) {
+  return `
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "PRODUCTS", "製品")}</span><h1>${t(lang, "The NEXUS stack.", "NEXUSスタック。")}</h1><p class="lead">${t(lang, "Four surfaces, one shared runtime, settings, sessions, and context model.", "4つの入口、共有される単一のRuntime・設定・セッション・Contextモデル。")}</p></div></section>
+<section class="section" style="padding-top:20px"><div class="container">${productGrid(lang)}</div></section>
+<section class="section"><div class="container"><div class="notice">${t(lang, "Development status: features marked Planned are not available. The API Server is local-only by default; LAN mode requires an API key and TLS termination for real exposure.", "開発状況: Plannedの機能は利用できません。API Serverは既定でローカルのみです。LAN公開にはAPIキーとTLS終端が必要です。")}</div></div></section>`;
+}
+
+const products = {
+  hub: {
+    key: "hub", path: "products/hub", nav: "products",
+    en: "NEXUS Hub", ja: "NEXUS Hub",
+    taglineEn: "A native desktop cockpit for local models and conversations.",
+    taglineJa: "ローカルモデルと会話のためのネイティブデスクトップ環境。",
+    availableEn: ["Local GGUF discovery and model switching", "Chat with streaming and stop", "Model search and installed/catalog views", "Context meter and answer-language settings", "Hardware and memory inspection", "History open/export/delete", "Local API Server page"],
+    availableJa: ["ローカルGGUFの検出とモデル切替", "ストリーミングチャットと停止", "モデル検索、インストール済み/カタログ表示", "Contextメーターと回答言語設定", "ハードウェア・メモリ情報", "履歴の開く/エクスポート/削除", "ローカルAPI Serverページ"],
+    plannedEn: ["One-click catalog download", "Per-message actions and full chat bubbles", "MCP and agent panels"],
+    plannedJa: ["カタログのワンクリックダウンロード", "メッセージ単位の操作と完全なチャットバブル", "MCP・Agentパネル"],
+  },
+  runtime: {
+    key: "runtime", path: "products/runtime", nav: "products",
+    en: "NEXUS Runtime", ja: "NEXUS Runtime",
+    taglineEn: "An independent C++ inference engine for CPU and AMD Vulkan.",
+    taglineJa: "CPUとAMD Vulkanのための独自C++推論エンジン。",
+    availableEn: ["Llama-family GGUF inference", "Quantized CPU matmul (Q4/Q5/Q6/Q8)", "Full-GPU and hybrid Vulkan paths", "Paged KV cache", "CPU and full-GPU prefix cache", "Prefill/decode cancellation checkpoints", "Exact TTFT, cache, and KV statistics"],
+    availableJa: ["Llama系GGUF推論", "CPU量子化Matmul（Q4/Q5/Q6/Q8）", "Full GPU / Hybrid Vulkan", "Paged KV Cache", "CPU / Full GPU Prefix Cache", "Prefill/Decodeキャンセル確認", "正確なTTFT・Cache・KV統計"],
+    plannedEn: ["KV cache quantization", "Speculative decoding", "Hybrid GPU prefix reuse", "Qwen2/Gemma2/Phi-3 inference"],
+    plannedJa: ["KV Cache量子化", "投機的デコード", "Hybrid GPU Prefix再利用", "Qwen2/Gemma2/Phi-3推論"],
+  },
+  cli: {
+    key: "cli", path: "products/cli", nav: "products",
+    en: "NEXUS CLI & TUI", ja: "NEXUS CLI / TUI",
+    taglineEn: "A terminal-first interface with exact state and fast completion.",
+    taglineJa: "正確な状態表示と高速補完を備えたターミナルUI。",
+    availableEn: ["Full-screen TUI with differential redraw", "Slash commands, descriptions, and argument completion", "Ctrl+P command palette", "Model/session/backend/settings completion", "/lang and /catalog", "Context compression and prefix-cache stats", "Mouse-wheel scroll and IME Enter guard"],
+    availableJa: ["差分描画のフルスクリーンTUI", "スラッシュコマンド、説明、引数補完", "Ctrl+Pコマンドパレット", "モデル/セッション/Backend/設定の補完", "/lang と /catalog", "Context圧縮とPrefix Cache統計", "マウスホイールとIME Enterガード"],
+    plannedEn: ["Full localized TUI strings", "Application-level text selection"],
+    plannedJa: ["TUI文字列の完全多言語化", "アプリ内テキスト選択"],
+  },
+  api: {
+    key: "api", path: "products/api-server", nav: "products",
+    en: "NEXUS API Server", ja: "NEXUS API Server",
+    taglineEn: "A local API that exposes the Runtime without hiding its limits.",
+    taglineJa: "Runtimeの限界を隠さず公開するローカルAPI。",
+    availableEn: ["GET /health", "GET /v1/models and /v1/models/{id}", "GET /v1/models/{id}/status", "POST /v1/completions", "POST /v1/chat/completions with SSE streaming", "POST /v1/embeddings (explicit --embeddings pooled)", "In-memory stateful sessions", "Bearer API key and LAN key requirement", "Validated JSON object/schema output"],
+    availableJa: ["GET /health", "GET /v1/models と /v1/models/{id}", "GET /v1/models/{id}/status", "POST /v1/completions", "POST /v1/chat/completions（SSE）", "POST /v1/embeddings（--embeddings pooled指定時）", "メモリ内Stateful Sessions", "Bearer APIキー、LANキー必須", "JSON object/schemaの生成後検証"],
+    plannedEn: ["Tool calling", "MCP", "REST model load/unload", "Constrained decoding", "Persistent sessions"],
+    plannedJa: ["Tool Calling", "MCP", "RESTモデルload/unload", "制約付きデコード", "永続セッション"],
+  },
+};
+
+function productPage(lang, product) {
+  return `
+<section class="product-hero"><div class="container">
+  <span class="eyebrow">${t(lang, "PRODUCT", "製品")}</span>
+  <h1>${esc(product[lang])}</h1>
+  <p class="lead">${esc(t(lang, product.taglineEn, product.taglineJa))}</p>
+</div></section>
+<section class="section" style="padding-top:10px"><div class="container product-grid">
+  <div>
+    <div class="panel reveal"><h3>${t(lang, "Available now", "利用可能")}</h3><ul class="checklist">${product.availableEn.map((_, i) => `<li>${esc(t(lang, product.availableEn[i], product.availableJa[i]))}</li>`).join("")}</ul></div>
+    <div class="panel reveal" style="margin-top:18px"><h3>${t(lang, "Planned / not complete", "予定 / 未完成")}</h3><ul class="checklist">${product.plannedEn.map((_, i) => `<li class="planned">${esc(t(lang, product.plannedEn[i], product.plannedJa[i]))}</li>`).join("")}</ul></div>
+  </div>
+  <aside class="panel reveal"><h3>${t(lang, "Status", "状態")}</h3>
+    <p class="small">${t(lang, "Development build. Automated tests pass for implemented features; manual terminal/DPI/IME acceptance remains.", "開発ビルドです。実装済み機能は自動テスト済みですが、ターミナル/DPI/IMEの手動受入は残っています。")}</p>
+    <hr>
+    <p class="small"><strong>${t(lang, "License", "ライセンス")}:</strong> MIT</p>
+    <p class="small"><strong>${t(lang, "Platform", "プラットフォーム")}:</strong> Windows (primary), Linux CPU build</p>
+    <p class="small"><strong>${t(lang, "Version", "バージョン")}:</strong> ${VERSION}</p>
+    <a class="btn" href="${urlFor(lang, "docs")}" style="margin-top:10px">${t(lang, "Read documentation", "ドキュメント")} →</a>
+  </aside>
+</div></section>`;
+}
+
+function performancePage(lang) {
+  return `
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "PERFORMANCE", "性能")}</span><h1>${t(lang, "Measured, with context.", "条件とともに示す実測値。")}</h1><p class="lead">${t(lang, "These are tiny-model measurements on one development machine. They are not Mistral-7B results and not a competitor comparison.", "これは1台の開発機でのtiny model測定です。Mistral-7Bの結果でも、競合製品との比較でもありません。")}</p></div></section>
+<section class="section" style="padding-top:10px"><div class="container">
+  <div class="table-wrap reveal"><table>
+    <thead><tr><th>${t(lang, "Condition", "条件")}</th><th>${t(lang, "Cache", "Cache")}</th><th>TTFT</th><th>${t(lang, "Generation", "生成")}</th></tr></thead>
+    <tbody>
+      <tr><td>${t(lang, "CPU, 5 turns, 1,248-token prompt", "CPU・5ターン・1,248 tokens")}</td><td>998 / 250 (79%)</td><td>498.3 ms</td><td>447.7 tok/s</td></tr>
+      <tr><td>${t(lang, "CPU, cache disabled", "CPU・Cache無効")}</td><td>0 / 1,248 (0%)</td><td>1,441.4 ms</td><td>375.7 tok/s</td></tr>
+      <tr><td>${t(lang, "AMD RX 9060 XT Vulkan, 3 turns, 760-token prompt", "AMD RX 9060 XT Vulkan・3ターン・760 tokens")}</td><td>506 / 254 (66%)</td><td>33.5 ms</td><td>316.4 tok/s</td></tr>
+      <tr><td>${t(lang, "AMD RX 9060 XT Vulkan, cache disabled", "AMD RX 9060 XT Vulkan・Cache無効")}</td><td>0 / 760 (0%)</td><td>54.7 ms</td><td>498.0 tok/s</td></tr>
+    </tbody>
+  </table></div>
+  <div class="notice reveal" style="margin-top:22px"><strong>${t(lang, "Important limits", "重要な制限")}</strong><br>${t(lang, "Model: stories260K.gguf (1.12 MiB weights). Environment: AMD Ryzen 7 5700X, Radeon RX 9060 XT 8GB, 32GB RAM. Mistral-7B Q4_K_M was not present locally, so its baseline was not reproduced. Ollama and LM Studio were not installed, so no direct comparison was performed.", "モデル: stories260K.gguf（1.12 MiB）。環境: AMD Ryzen 7 5700X、Radeon RX 9060 XT 8GB、RAM 32GB。Mistral-7B Q4_K_Mはローカルに存在しないため基準値を再現していません。OllamaとLM Studioは未導入のため直接比較は未実施です。")}</div>
+  <div class="grid cols-3" style="margin-top:22px">
+    <div class="stat reveal"><div class="value">-65.4%</div><div class="label">${t(lang, "CPU TTFT change", "CPU TTFT変化")}</div><div class="note">${t(lang, "Same prompt, cache on/off", "同一Prompt・Cache ON/OFF")}</div></div>
+    <div class="stat reveal"><div class="value">-38.7%</div><div class="label">${t(lang, "Vulkan TTFT change", "Vulkan TTFT変化")}</div><div class="note">${t(lang, "Same prompt, cache on/off", "同一Prompt・Cache ON/OFF")}</div></div>
+    <div class="stat reveal"><div class="value">172–185 ms</div><div class="label">${t(lang, "Cancellation", "キャンセル")}</div><div class="note">${t(lang, "Tiny model, prefill checkpoint", "tiny model・prefill checkpoint")}</div></div>
+  </div>
+  <p class="small muted" style="margin-top:22px">${t(lang, "Measurement conditions and the full methodology are documented in the repository: docs/BENCHMARK_METHODOLOGY.md and docs/PERFORMANCE_BASELINE.md.", "測定条件と完全な手法はリポジトリの docs/BENCHMARK_METHODOLOGY.md と docs/PERFORMANCE_BASELINE.md に記録しています。")}</p>
+</div></section>`;
+}
+
+function developersPage(lang) {
+  return `
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "DEVELOPERS", "開発者")}</span><h1>${t(lang, "Build against the local runtime.", "ローカルRuntimeで開発する。")}</h1><p class="lead">${t(lang, "OpenAI-compatible endpoints for chat and completions, explicit model metadata, session APIs, and a dependency-free Python client.", "OpenAI互換のchat/completions、モデル情報、セッションAPI、依存なしのPythonクライアント。")}</p></div></section>
+<section class="section" style="padding-top:10px"><div class="container">
+  <div class="grid cols-2">
+    <div class="panel reveal"><h3>${t(lang, "Quick start", "クイックスタート")}</h3>
+<pre><code><span class="c"># start the local server (no download)</span>
+nexus-server --model model.gguf --api-key secret
+
+<span class="c"># chat</span>
+curl http://127.0.0.1:8080/v1/chat/completions \\
+  -H "Authorization: Bearer secret" \\
+  -H "Content-Type: application/json" \\
+  -d '{"messages":[{"role":"user","content":"Hello"}],"max_tokens":32}'</code></pre>
+      <p class="small">${t(lang, "Embeddings are disabled by default. Add <code>--embeddings pooled</code> to opt into the experimental pooled-token method.", "Embeddingsは既定で無効です。<code>--embeddings pooled</code>を指定した場合のみ実験的なpooled-token方式を利用できます。")}</p>
+    </div>
+    <div class="panel reveal"><h3>${t(lang, "API surface", "API一覧")}</h3>
+      <div class="table-wrap"><table><thead><tr><th>Endpoint</th><th>${t(lang, "Status", "状態")}</th></tr></thead><tbody>
+        <tr><td><code>GET /health</code></td><td>${badge("available", lang)}</td></tr>
+        <tr><td><code>GET /v1/models</code></td><td>${badge("available", lang)}</td></tr>
+        <tr><td><code>GET /v1/models/{id}/status</code></td><td>${badge("available", lang)}</td></tr>
+        <tr><td><code>POST /v1/chat/completions</code></td><td>${badge("available", lang)}</td></tr>
+        <tr><td><code>POST /v1/embeddings</code></td><td>${badge("experimental", lang)}</td></tr>
+        <tr><td><code>/v1/sessions/*</code></td><td>${badge("experimental", lang)}</td></tr>
+        <tr><td><code>POST /v1/models/load</code></td><td>${badge("notimplemented", lang)}</td></tr>
+        <tr><td>${t(lang, "Tool calling / MCP", "Tool Calling / MCP")}</td><td>${badge("planned", lang)}</td></tr>
+      </tbody></table></div>
+    </div>
+  </div>
+  <div class="grid cols-3" style="margin-top:18px">
+    <div class="card reveal"><h3>${t(lang, "Structured output", "Structured Output")}</h3><p>${t(lang, "JSON object and a supported JSON Schema subset are validated after generation. This is not grammar-constrained decoding; invalid output returns 422.", "JSON objectと対応サブセットのJSON Schemaを生成後に検証します。文法制約デコードではなく、不正出力は422を返します。")}</p><span class="tag">${badge("experimental", lang)}</span></div>
+    <div class="card reveal"><h3>${t(lang, "Stateful sessions", "Stateful Sessions")}</h3><p>${t(lang, "Create a session, add messages, and continue generation with shared Context planning. Sessions are in-memory and lost on restart.", "セッションを作成し、メッセージを追加し、共有Context計画で継続生成します。メモリ内のみで再起動時に失われます。")}</p><span class="tag">${badge("experimental", lang)}</span></div>
+    <div class="card reveal"><h3>${t(lang, "Python SDK", "Python SDK")}</h3><p>${t(lang, "Dependency-free client for chat, streaming, embeddings, sessions, and model status. TypeScript/C++ clients are planned.", "chat、streaming、embeddings、セッション、モデル状態に対応した依存なしクライアント。TypeScript/C++は予定。")}</p><span class="tag">${badge("available", lang)}</span></div>
+  </div>
+  <p class="small muted" style="margin-top:22px">${t(lang, "Interactive API reference, MCP, tool calling, and SDK docs are planned. The repository documents are authoritative until then.", "インタラクティブAPIリファレンス、MCP、Tool Calling、SDKドキュメントは予定です。それまではリポジトリ内ドキュメントが正となります。")}</p>
+</div></section>`;
+}
+
+function docsPage(lang) {
+  const sections = [
+    ["getting-started", t(lang, "Getting started", "はじめに"), t(lang,
+      "<p>NEXUS is a local AI platform with an independent C++ inference runtime. The Hub, CLI/TUI, and API Server share models, conversations, context policy, and settings.</p><p>This site describes the development build <code>1.0.0-rc.9</code>. There is no public download yet. Build from source with CMake and run the local binaries.</p>",
+      "<p>NEXUSは独自C++推論ランタイムを中心としたローカルAIプラットフォームです。Hub、CLI/TUI、API Serverはモデル、会話、Contextポリシー、設定を共有します。</p><p>本サイトは開発ビルド<code>1.0.0-rc.9</code>を説明します。公開ダウンロードはまだありません。CMakeでソースからビルドし、ローカルで実行します。</p>")],
+    ["installation", t(lang, "Installation", "インストール"), t(lang,
+      "<p>Requirements: Windows with a C++20 toolchain (MinGW-w64 or MSVC), CMake 3.24+, and a GGUF model you are licensed to use. Linux CPU builds are supported by the source tree.</p><pre><code>cmake -S . -B build -DCMAKE_BUILD_TYPE=Release\ncmake --build build -j\nnexus --version\nnexus tui --model model.gguf</code></pre><p>No model is downloaded automatically. The installer adds the per-user install directory to PATH and removes only its own entry on uninstall.</p>",
+      "<p>要件: C++20ツールチェーン（MinGW-w64またはMSVC）を備えたWindows、CMake 3.24以上、利用ライセンスを持つGGUFモデル。Linux CPUビルドもソースツリーでサポートします。</p><pre><code>cmake -S . -B build -DCMAKE_BUILD_TYPE=Release\ncmake --build build -j\nnexus --version\nnexus tui --model model.gguf</code></pre><p>モデルの自動ダウンロードは行いません。インストーラーはユーザーPATHに追加し、アンインストール時は自身の項目だけを削除します。</p>")],
+    ["hub", t(lang, "NEXUS Hub", "NEXUS Hub"), t(lang,
+      "<p>The native Windows Hub provides Chat, Models (installed and catalog views), Hardware, Benchmarks, Settings, History, and API Server pages. Chat uses the same Context Manager as the TUI. The catalog is reference-only; downloads require the source GGUF and an explicit import.</p>",
+      "<p>ネイティブWindows HubはChat、Models（インストール済み/カタログ）、Hardware、Benchmarks、Settings、History、API Serverを提供します。ChatはTUIと同じContext Managerを使用します。カタログは参照用で、ダウンロードには配布元GGUFの取得と明示的なインポートが必要です。</p>")],
+    ["cli", t(lang, "NEXUS CLI / TUI", "NEXUS CLI / TUI"), t(lang,
+      "<p>Run <code>nexus</code> in an interactive terminal or <code>nexus tui</code>. Supported commands include <code>/help</code>, <code>/model</code>, <code>/session</code>, <code>/lang</code>, <code>/catalog</code>, <code>/stats</code>, <code>/hardware</code>, and <code>/settings</code>. Tab/Shift+Tab navigate candidates; Ctrl+P opens the command palette; Esc closes panels. Use <code>--no-prefix-cache</code> for a controlled comparison.</p>",
+      "<p>対話端末で<code>nexus</code>または<code>nexus tui</code>を実行します。<code>/help</code>、<code>/model</code>、<code>/session</code>、<code>/lang</code>、<code>/catalog</code>、<code>/stats</code>、<code>/hardware</code>、<code>/settings</code>に対応します。Tab/Shift+Tabで候補移動、Ctrl+Pでコマンドパレット、Escで閉じます。比較用に<code>--no-prefix-cache</code>があります。</p>")],
+    ["runtime", t(lang, "Runtime", "Runtime"), t(lang,
+      "<p>The Runtime exposes <code>Engine</code>, <code>Tokenizer</code>, GGUF inspection, chat templates, benchmark, and system metrics. It supports llama-family GGUF inference with CPU quantization and full-GPU/hybrid Vulkan. Qwen2, Gemma2, and Phi-3 metadata are inspectable, but transformer inference is not implemented for them.</p>",
+      "<p>Runtimeは<code>Engine</code>、<code>Tokenizer</code>、GGUF検査、Chat Template、Benchmark、システムメトリクスを提供します。llama系GGUFのCPU量子化推論とFull GPU/Hybrid Vulkanに対応します。Qwen2、Gemma2、Phi-3はメタデータ検査のみで、Transformer推論は未実装です。</p>")],
+    ["api", t(lang, "API", "API"), t(lang,
+      "<p>Start <code>nexus-server --model model.gguf --api-key secret</code>. Health and model list are documented in <code>docs/API_SERVER.md</code>. The server defaults to loopback. LAN mode requires an API key; internet exposure must use a TLS-terminating reverse proxy. Stateful sessions are in-memory. Embeddings require <code>--embeddings pooled</code> and are experimental.</p>",
+      "<p><code>nexus-server --model model.gguf --api-key secret</code>で起動します。Healthとモデル一覧は<code>docs/API_SERVER.md</code>に記載しています。既定はループバックです。LANではAPIキーが必須で、インターネット公開にはTLS終端リバースプロキシが必要です。Stateful Sessionsはメモリ内、Embeddingsは<code>--embeddings pooled</code>指定時の実験的機能です。</p>")],
+    ["models", t(lang, "Models", "モデル"), t(lang,
+      "<p>Models are local GGUF files. The verified catalog contains seven references (Mistral, Llama 3.2, Qwen2.5, Qwen2.5-Coder, Gemma 2, Phi-3.5, DeepSeek-R1-Distill-Qwen). Catalog entries state license and runtime status. Metadata-only architectures are not shown as runnable. No automatic download.</p>",
+      "<p>モデルはローカルGGUFファイルです。検証済みカタログには7件（Mistral、Llama 3.2、Qwen2.5、Qwen2.5-Coder、Gemma 2、Phi-3.5、DeepSeek-R1-Distill-Qwen）を収録しています。ライセンスとRuntime対応状況を明記し、メタデータのみのアーキテクチャを推論可能として表示しません。自動ダウンロードは行いません。</p>")],
+    ["hardware", t(lang, "Hardware", "ハードウェア"), t(lang,
+      "<p>The Hub and CLI display measured CPU, RAM, DXGI/Vulkan VRAM, and process memory. <code>/hardware</code> also prints an advisory plan for threads/backend/context/GPU layers. Manual settings are preserved and the plan is not applied automatically.</p>",
+      "<p>HubとCLIはCPU、RAM、DXGI/Vulkan VRAM、プロセスメモリの実測値を表示します。<code>/hardware</code>はThreads/Backend/Context/GPU layersのadvisoryプランも表示します。手動設定は保持され、自動適用はしません。</p>")],
+    ["troubleshooting", t(lang, "Troubleshooting", "トラブルシューティング"), t(lang,
+      "<p>If a model fails to load, check the exact readiness reason in Models and <code>docs/LIMITATIONS.md</code>. If Vulkan is unavailable, use <code>--backend cpu</code>. If a message exceeds the context, shorten it or raise <code>--context</code>; the TUI refuses before generation rather than truncating silently. Logs: <code>%TEMP%\\nexus-tui.log</code> and the Hub startup log.</p>",
+      "<p>モデルがロードできない場合はModelsのreadiness理由と<code>docs/LIMITATIONS.md</code>を確認してください。Vulkanが使えない場合は<code>--backend cpu</code>を使用します。メッセージがContextを超える場合は短くするか<code>--context</code>を増やします。TUIは無言で切り捨てず、生成前に拒否します。ログ: <code>%TEMP%\\nexus-tui.log</code>とHub起動ログ。</p>")],
+    ["faq", t(lang, "FAQ", "FAQ"), t(lang,
+      "<h3>Is this a wrapper around Ollama or llama.cpp?</h3><p>No. NEXUS Runtime is an independent C++ implementation. Competitor products are used only for comparison when available.</p><h3>Is it faster than Ollama or LM Studio?</h3><p>No claim is made. They were not installed for the current measurements, and only tiny-model results exist.</p><h3>Does it download models?</h3><p>No. You provide local GGUF files.</p><h3>Is there a public release?</h3><p>Not yet. This is a development build.</p>",
+      "<h3>Ollamaやllama.cppのラッパーですか？</h3><p>いいえ。NEXUS Runtimeは独自C++実装です。競合製品は比較可能な場合の参照用途に限ります。</p><h3>OllamaやLM Studioより高速ですか？</h3><p>主張しません。今回の測定では未導入で、tiny modelの結果のみです。</p><h3>モデルを自動ダウンロードしますか？</h3><p>いいえ。ローカルGGUFを利用者が用意します。</p><h3>公開版はありますか？</h3><p>まだありません。開発ビルドです。</p>")],
+  ];
+  const nav = sections.map(([id, title]) => `<a href="#${id}">${title}</a>`).join("");
+  const article = sections.map(([id, title, html]) => `<h2 id="${id}">${title}</h2>${html}`).join("\n");
+  return `
+<div class="container docs-shell">
+  <aside class="docs-nav" aria-label="${t(lang, "Documentation sections", "ドキュメント目次")}">
+    <h3>${t(lang, "Documentation", "ドキュメント")}</h3>
+    ${nav}
+  </aside>
+  <article class="docs-content">
+    <span class="eyebrow">${t(lang, "DOCS", "ドキュメント")}</span>
+    <h1 style="font-size:clamp(2rem,4vw,3rem)">${t(lang, "NEXUS documentation", "NEXUSドキュメント")}</h1>
+    <p class="lead">${t(lang, "Development-build documentation. Only implemented behavior is described as available.", "開発ビルドのドキュメントです。実装済みの動作のみ利用可能として記載します。")}</p>
+    ${article}
+  </article>
+</div>`;
+}
+
+function roadmapPage(lang) {
+  const rows = [
+    ["CPU prefix cache", "available"], ["Full-GPU prefix cache", "available"],
+    ["Context planning/compression", "available"], ["Hub catalog view", "available"],
+    ["Pooled embeddings API", "experimental"], ["Validated structured output", "experimental"],
+    ["In-memory stateful sessions", "experimental"], ["Python SDK", "available"],
+    ["Tool calling", "planned"], ["MCP", "planned"], ["REST model load/unload", "planned"],
+    ["Qwen2 / Gemma2 / Phi-3 inference", "planned"], ["KV cache quantization", "planned"],
+    ["Speculative decoding", "planned"], ["Hybrid GPU prefix cache", "planned"],
+    ["TypeScript / C++ SDK", "planned"], ["Persistent sessions", "planned"],
+  ];
+  const labels = {
+    available: t(lang, "Available", "利用可能"),
+    experimental: t(lang, "Experimental", "実験的"),
+    planned: t(lang, "Planned", "予定"),
+  };
+  return `
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "ROADMAP", "ロードマップ")}</span><h1>${t(lang, "What exists. What comes next.", "存在するもの、次に来るもの。")}</h1><p class="lead">${t(lang, "This page mirrors the repository, not marketing wishes. Planned means not implemented.", "このページはリポジトリの実状を反映します。Plannedは未実装です。")}</p></div></section>
+<section class="section" style="padding-top:10px"><div class="container"><div class="table-wrap reveal"><table><thead><tr><th>${t(lang, "Capability", "機能")}</th><th>${t(lang, "Status", "状態")}</th></tr></thead><tbody>
+${rows.map(([name, status]) => `<tr><td>${esc(name)}</td><td><span class="badge ${status}">${labels[status]}</span></td></tr>`).join("")}
+</tbody></table></div></div></section>`;
+}
+
+function changelogPage(lang) {
+  return `
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "CHANGELOG", "変更履歴")}</span><h1>${t(lang, "Development log.", "開発ログ。")}</h1><p class="lead">${t(lang, "No public version has been released. This is the unreleased development line.", "公開バージョンは未リリースです。以下は未リリースの開発ラインです。")}</p></div></section>
+<section class="section" style="padding-top:10px"><div class="container docs-content" style="max-width:820px">
+  <h2>${t(lang, "Development (unreleased)", "開発版（未リリース）")} · 2026-12-04</h2>
+  <h3>${t(lang, "Added", "追加")}</h3>
+  <ul>
+    <li>${t(lang, "CPU and full-GPU Vulkan prefix-cache reuse with cache statistics.", "CPU/Full GPU Vulkan Prefix Cache再利用と統計。")}</li>
+    <li>${t(lang, "Shared Context Manager with generation/current-message reserve, target ratio, and extractive compression.", "生成/現在メッセージ予約、目標比率、extractive圧縮を備えた共有Context Manager。")}</li>
+    <li>${t(lang, "Hub catalog view over the shared verified model catalog.", "共有検証済みモデルカタログのHub表示。")}</li>
+    <li>${t(lang, "Experimental pooled token embeddings (explicit opt-in).", "実験的なpooled token embeddings（明示的opt-in）。")}</li>
+    <li>${t(lang, "Validated JSON object/schema output (not constrained decoding).", "JSON object/schemaの生成後検証（制約付きデコードではない）。")}</li>
+    <li>${t(lang, "In-memory stateful sessions and model status API.", "メモリ内Stateful Sessionsとモデル状態API。")}</li>
+    <li>${t(lang, "Dependency-free Python SDK and contract tests.", "依存なしPython SDKと契約テスト。")}</li>
+  </ul>
+  <h3>${t(lang, "Fixed", "修正")}</h3>
+  <ul>
+    <li>${t(lang, "Hub page-switch white flash (double buffering and page sequencing).", "Hubページ切替の白化（二重バッファとページ順序）。")}</li>
+    <li>${t(lang, "Collapsed sidebar icon font and tooltips.", "折りたたみサイドバーのアイコンフォントとTooltip。")}</li>
+    <li>${t(lang, "TUI idle full-screen redraw; differential redraw is now used.", "TUIアイドル時の全画面再描画を差分描画へ。")}</li>
+    <li>${t(lang, "TUI last-chat save deleting itself.", "TUIのlast-chat保存が自身を削除する問題。")}</li>
+  </ul>
+  <h3>${t(lang, "Known limitations", "既知の制限")}</h3>
+  <ul>
+    <li>${t(lang, "Mistral-7B measurement and competitor comparison are not complete.", "Mistral-7B測定と競合比較は未完了。")}</li>
+    <li>${t(lang, "Tool calling, MCP, KV quantization, speculative decoding, and Qwen2/Gemma2/Phi-3 inference are not implemented.", "Tool Calling、MCP、KV量子化、投機的デコード、Qwen2/Gemma2/Phi-3推論は未実装。")}</li>
+    <li>${t(lang, "Real IME, Narrator, legacy Console, and physical DPI acceptance remain manual.", "実IME、Narrator、legacy Console、物理DPIの受入は手動。")}</li>
+  </ul>
+</div></section>`;
+}
+
+function aboutPage(lang) {
+  return `
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "ABOUT", "NEXUSについて")}</span><h1>${t(lang, "Local AI, without the black box.", "ブラックボックスにしないローカルAI。")}</h1><p class="lead">${t(lang, "NEXUS is an independent local AI platform: an original C++ runtime, a native desktop Hub, a terminal interface, and a local API server.", "NEXUSは独自C++ランタイム、ネイティブHub、ターミナルUI、ローカルAPI Serverを統合した独立系ローカルAIプラットフォームです。")}</p></div></section>
+<section class="section" style="padding-top:10px"><div class="container grid cols-2">
+  <div class="panel reveal"><h3>${t(lang, "Principles", "開発方針")}</h3><ul class="checklist">
+    <li>${t(lang, "Keep inference independent; do not wrap another runtime.", "推論は独自実装を維持し、他Runtimeをラップしない。")}</li>
+    <li>${t(lang, "Measure before claiming. Separate estimates from measurements.", "主張の前に測定し、推定と実測を区別する。")}</li>
+    <li>${t(lang, "Do not download models without explicit permission.", "明示的許可なくモデルをダウンロードしない。")}</li>
+    <li>${t(lang, "Report unimplemented and unverified features honestly.", "未実装・未検証機能を正直に表示する。")}</li>
+  </ul></div>
+  <div class="panel reveal"><h3>${t(lang, "Project facts", "プロジェクト情報")}</h3>
+    <p class="small"><strong>${t(lang, "License", "ライセンス")}:</strong> MIT (see repository LICENSE)</p>
+    <p class="small"><strong>${t(lang, "Primary platform", "主要プラットフォーム")}:</strong> Windows; Linux CPU source build</p>
+    <p class="small"><strong>${t(lang, "Runtime", "Runtime")}:</strong> independent C++20, CPU + AMD Vulkan</p>
+    <p class="small"><strong>${t(lang, "Public release", "公開版")}:</strong> ${t(lang, "Not yet. Development build only.", "未リリース。開発ビルドのみ。")}</p>
+    <p class="small"><strong>${t(lang, "Repository / download URL", "リポジトリ/ダウンロードURL")}:</strong> ${t(lang, "To be announced. No external repository or download is published yet.", "未定。外部リポジトリ・ダウンロードはまだ公開していません。")}</p>
+  </div>
+</div></section>`;
+}
+
+function contactPage(lang) {
+  return `
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "CONTACT", "お問い合わせ")}</span><h1>${t(lang, "Contact channels are being prepared.", "お問い合わせ窓口は準備中です。")}</h1><p class="lead">${t(lang, "No public email address, GitHub repository, or download URL has been finalized. This page will be updated only when a real channel exists.", "公開メールアドレス、GitHubリポジトリ、ダウンロードURLは未確定です。実在する窓口が決まった時点でのみ更新します。")}</p></div></section>
+<section class="section" style="padding-top:10px"><div class="container grid cols-2">
+  <div class="panel reveal"><h3>${t(lang, "What is not available", "現在利用できないもの")}</h3><ul class="checklist">
+    <li class="planned">${t(lang, "Public support email", "公開サポートメール")}</li>
+    <li class="planned">${t(lang, "GitHub issue tracker", "GitHub Issue Tracker")}</li>
+    <li class="planned">${t(lang, "Public download / installer", "公開ダウンロード/インストーラー")}</li>
+  </ul></div>
+  <div class="panel reveal"><h3>${t(lang, "Security and privacy", "セキュリティとプライバシー")}</h3><p>${t(lang, "NEXUS does not send telemetry. The local API server defaults to loopback. Do not expose the plain HTTP port directly to the internet; use a TLS-terminating reverse proxy and an API key.", "NEXUSはテレメトリを送信しません。ローカルAPI Serverは既定でループバックです。平文HTTPポートをインターネットへ直接公開せず、TLS終端リバースプロキシとAPIキーを使用してください。")}</p></div>
+</div></section>`;
+}
+
+function notFoundPage(lang) {
+  return `
+<section class="product-hero" style="min-height:60vh;display:grid;place-items:center;text-align:center"><div class="container">
+  <span class="eyebrow">404</span><h1>${t(lang, "This page does not exist.", "このページは存在しません。")}</h1>
+  <p class="lead" style="margin-inline:auto">${t(lang, "The link may be outdated, or the page is not part of this development site.", "リンクが古いか、この開発サイトに存在しないページです。")}</p>
+  <a class="btn primary" href="${urlFor(lang, "")}">${t(lang, "Back to home", "ホームへ戻る")}</a>
+</div></section>`;
+}
+
+function bodyFor(page, lang) {
+  switch (page.key) {
+    case "home": return homePage(lang);
+    case "products": return productsPage(lang);
+    case "hub": return productPage(lang, products.hub);
+    case "runtime": return productPage(lang, products.runtime);
+    case "cli": return productPage(lang, products.cli);
+    case "api": return productPage(lang, products.api);
+    case "performance": return performancePage(lang);
+    case "developers": return developersPage(lang);
+    case "docs": return docsPage(lang);
+    case "roadmap": return roadmapPage(lang);
+    case "changelog": return changelogPage(lang);
+    case "about": return aboutPage(lang);
+    case "contact": return contactPage(lang);
+    default: return "";
+  }
+}
+
+function descriptionFor(page, lang) {
+  const map = {
+    home: t(lang, "NEXUS is a local AI platform built around an independent inference runtime, with CPU and AMD Vulkan backends.", "NEXUSは独自推論ランタイム、CPU、AMD Vulkanを中心としたローカルAIプラットフォームです。"),
+    products: t(lang, "NEXUS Hub, Runtime, CLI/TUI, and local API Server.", "NEXUS Hub、Runtime、CLI/TUI、ローカルAPI Server。"),
+    hub: t(lang, "Native Windows Hub for local chat, models, catalog, hardware, and context.", "ローカルチャット、モデル、カタログ、ハードウェア、ContextのためのネイティブWindows Hub。"),
+    runtime: t(lang, "Independent C++ inference runtime with CPU and AMD Vulkan backends.", "CPUとAMD Vulkanを備えた独自C++推論ランタイム。"),
+    cli: t(lang, "NEXUS full-screen TUI with completion, palette, context, and catalog.", "補完、パレット、Context、カタログを備えたNEXUSフルスクリーンTUI。"),
+    api: t(lang, "Local OpenAI-compatible API with streaming, sessions, and experimental embeddings.", "ストリーミング、セッション、実験的Embeddingsを備えたローカルOpenAI互換API。"),
+    performance: t(lang, "Measured NEXUS prefix-cache performance on CPU and AMD Vulkan tiny models, with explicit limits.", "CPU/AMD Vulkan tiny modelでのPrefix Cache実測値と明示された制限。"),
+    developers: t(lang, "NEXUS API, Python SDK, sessions, structured output, and development status.", "NEXUS API、Python SDK、セッション、Structured Output、開発状況。"),
+    docs: t(lang, "NEXUS development documentation: installation, Hub, CLI, Runtime, API, models, hardware.", "NEXUS開発ドキュメント: インストール、Hub、CLI、Runtime、API、モデル、ハードウェア。"),
+    roadmap: t(lang, "NEXUS implementation roadmap with available, experimental, and planned features.", "利用可能・実験的・予定の機能を示すNEXUSロードマップ。"),
+    changelog: t(lang, "Unreleased NEXUS development changelog.", "未リリースのNEXUS開発変更履歴。"),
+    about: t(lang, "About NEXUS: independent local AI, MIT license, project principles.", "NEXUSについて: 独立系ローカルAI、MITライセンス、開発方針。"),
+    contact: t(lang, "NEXUS contact and security information. Public channels are not finalized.", "NEXUSのお問い合わせとセキュリティ情報。公開窓口は未確定です。"),
+  };
+  return map[page.key] || map.home;
+}
+
+function build() {
+  fs.rmSync(dist, { recursive: true, force: true });
+  fs.mkdirSync(dist, { recursive: true });
+  fs.cpSync(path.join(root, "assets"), path.join(dist, "assets"), {
+    recursive: true,
+  });
+  fs.copyFileSync(path.join(root, "..", "hub", "nexus.ico"),
+                  path.join(dist, "assets", "nexus.ico"));
+
+  for (const lang of ["en", "ja"]) {
+    for (const page of pages) {
+      const html = layout(lang, page, descriptionFor(page, lang),
+                          bodyFor(page, lang));
+      const target = fileFor(lang, page.path);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, html);
+    }
+    const nfPath = lang === "ja" ? path.join(dist, "ja", "404.html")
+                                 : path.join(dist, "404.html");
+    const notFound = layout(lang,
+      { key: "404", path: "404", nav: "", en: "404 — NEXUS",
+        ja: "404 — NEXUS" },
+      t(lang, "Page not found", "ページが見つかりません"),
+      notFoundPage(lang),
+      { noindex: true, linkPath: "", outputFile: nfPath });
+    fs.mkdirSync(path.dirname(nfPath), { recursive: true });
+    fs.writeFileSync(nfPath, notFound);
+  }
+
+  const urls = [];
+  for (const lang of ["en", "ja"]) {
+    for (const page of pages) {
+      urls.push(`${BASE}${urlFor(lang, page.path)}`);
+    }
+  }
+  const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:xhtml="http://www.w3.org/1999/xhtml">
+${urls.map((url) => `  <url><loc>${url}</loc><lastmod>2026-12-04</lastmod></url>`).join("\n")}
+</urlset>
+`;
+  fs.writeFileSync(path.join(dist, "sitemap.xml"), sitemap);
+  fs.writeFileSync(path.join(dist, "robots.txt"),
+    `User-agent: *\nAllow: /\nSitemap: ${BASE}/sitemap.xml\n`);
+  console.log(`Built ${pages.length * 2 + 2} pages into ${dist}`);
+}
+
+build();

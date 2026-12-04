@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>開発者 — NEXUS</title>
+  <meta name="description" content="NEXUS API、Python SDK、セッション、Structured Output、開発状況。">
+  <meta name="theme-color" content="#06070c">
+  <meta name="robots" content="index,follow">
+  <link rel="canonical" href="https://nexus.example/ja/developers/">
+  <link rel="alternate" hreflang="en" href="https://nexus.example/developers/">
+  <link rel="alternate" hreflang="ja" href="https://nexus.example/ja/developers/">
+  <link rel="alternate" hreflang="x-default" href="https://nexus.example/developers/">
+  <link rel="icon" href="../../assets/nexus.ico">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="NEXUS">
+  <meta property="og:title" content="開発者 — NEXUS">
+  <meta property="og:description" content="NEXUS API、Python SDK、セッション、Structured Output、開発状況。">
+  <meta property="og:url" content="https://nexus.example/ja/developers/">
+  <meta property="og:image" content="https://nexus.example/assets/og.png">
+  <meta property="og:locale" content="ja_JP">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="開発者 — NEXUS">
+  <meta name="twitter:description" content="NEXUS API、Python SDK、セッション、Structured Output、開発状況。">
+  <meta name="twitter:image" content="https://nexus.example/assets/og.png">
+
+</head>
+<body>
+  <a class="skip-link" href="#main">本文へ移動</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/ja/" aria-label="NEXUS home">
+        <span class="brand-mark" aria-hidden="true">N</span>
+        <span>NEXUS</span>
+      </a>
+      <nav class="nav" id="primary-nav" aria-label="メイン">
+        <a href="../products/">製品</a>
+        <a href="../performance/">性能</a>
+        <a href="./" aria-current="page">開発者</a>
+        <a href="../docs/">ドキュメント</a>
+        <a href="../roadmap/">ロードマップ</a>
+      </nav>
+      <div class="header-actions">
+        
+      <div class="lang-switch" role="group" aria-label="言語">
+        <a href="../../developers/" hreflang="en">EN</a>
+        <a href="./" hreflang="ja" aria-current="true">日本語</a>
+      </div>
+        <button class="nav-toggle" type="button" aria-expanded="false"
+                aria-controls="primary-nav" aria-label="メニュー">☰</button>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+
+<section class="product-hero"><div class="container"><span class="eyebrow">開発者</span><h1>ローカルRuntimeで開発する。</h1><p class="lead">OpenAI互換のchat/completions、モデル情報、セッションAPI、依存なしのPythonクライアント。</p></div></section>
+<section class="section" style="padding-top:10px"><div class="container">
+  <div class="grid cols-2">
+    <div class="panel reveal"><h3>クイックスタート</h3>
+<pre><code><span class="c"># start the local server (no download)</span>
+nexus-server --model model.gguf --api-key secret
+
+<span class="c"># chat</span>
+curl http://127.0.0.1:8080/v1/chat/completions \
+  -H "Authorization: Bearer secret" \
+  -H "Content-Type: application/json" \
+  -d '{"messages":[{"role":"user","content":"Hello"}],"max_tokens":32}'</code></pre>
+      <p class="small">Embeddingsは既定で無効です。<code>--embeddings pooled</code>を指定した場合のみ実験的なpooled-token方式を利用できます。</p>
+    </div>
+    <div class="panel reveal"><h3>API一覧</h3>
+      <div class="table-wrap"><table><thead><tr><th>Endpoint</th><th>状態</th></tr></thead><tbody>
+        <tr><td><code>GET /health</code></td><td><span class="badge available">利用可能</span></td></tr>
+        <tr><td><code>GET /v1/models</code></td><td><span class="badge available">利用可能</span></td></tr>
+        <tr><td><code>GET /v1/models/{id}/status</code></td><td><span class="badge available">利用可能</span></td></tr>
+        <tr><td><code>POST /v1/chat/completions</code></td><td><span class="badge available">利用可能</span></td></tr>
+        <tr><td><code>POST /v1/embeddings</code></td><td><span class="badge experimental">実験的</span></td></tr>
+        <tr><td><code>/v1/sessions/*</code></td><td><span class="badge experimental">実験的</span></td></tr>
+        <tr><td><code>POST /v1/models/load</code></td><td><span class="badge notimplemented">未実装</span></td></tr>
+        <tr><td>Tool Calling / MCP</td><td><span class="badge planned">予定</span></td></tr>
+      </tbody></table></div>
+    </div>
+  </div>
+  <div class="grid cols-3" style="margin-top:18px">
+    <div class="card reveal"><h3>Structured Output</h3><p>JSON objectと対応サブセットのJSON Schemaを生成後に検証します。文法制約デコードではなく、不正出力は422を返します。</p><span class="tag"><span class="badge experimental">実験的</span></span></div>
+    <div class="card reveal"><h3>Stateful Sessions</h3><p>セッションを作成し、メッセージを追加し、共有Context計画で継続生成します。メモリ内のみで再起動時に失われます。</p><span class="tag"><span class="badge experimental">実験的</span></span></div>
+    <div class="card reveal"><h3>Python SDK</h3><p>chat、streaming、embeddings、セッション、モデル状態に対応した依存なしクライアント。TypeScript/C++は予定。</p><span class="tag"><span class="badge available">利用可能</span></span></div>
+  </div>
+  <p class="small muted" style="margin-top:22px">インタラクティブAPIリファレンス、MCP、Tool Calling、SDKドキュメントは予定です。それまではリポジトリ内ドキュメントが正となります。</p>
+</div></section>
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="brand" href="/ja/">
+            <span class="brand-mark" aria-hidden="true">N</span><span>NEXUS</span>
+          </a>
+          <p class="small" style="margin-top:14px;max-width:30ch">あなたのAIを、あなたのハードウェアで、あなたの管理下に。独自推論ランタイムを中心としたローカルAIプラットフォーム。</p>
+        </div>
+        <div>
+          <h4>製品</h4>
+          <a href="/ja/products/hub/">NEXUS Hub</a>
+          <a href="/ja/products/runtime/">NEXUS Runtime</a>
+          <a href="/ja/products/cli/">NEXUS CLI</a>
+          <a href="/ja/products/api-server/">API Server</a>
+        </div>
+        <div>
+          <h4>リソース</h4>
+          <a href="/ja/docs/">ドキュメント</a>
+          <a href="/ja/performance/">性能</a>
+          <a href="/ja/roadmap/">ロードマップ</a>
+          <a href="/ja/changelog/">変更履歴</a>
+        </div>
+        <div>
+          <h4>プロジェクト</h4>
+          <a href="/ja/about/">NEXUSについて</a>
+          <a href="/ja/contact/">お問い合わせ</a>
+          <span class="small muted">ライセンス: MIT</span>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© <span data-year>2026</span> NEXUS Project · 開発ビルドであり、正式公開版ではありません。</span>
+        <span>バージョン: 1.0.0-rc.9 development</span>
+      </div>
+    </div>
+  </footer>
+  <script src="../../assets/app.js" defer></script>
+</body>
+</html>

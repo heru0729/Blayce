@@ -48,15 +48,22 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 | Hub model/installed filter | A | Core + UI tests |
 | Hub page/white-flash fix | B | Double buffer + sequencing; visual check required |
 | Hub sidebar icons/tooltips | B | Source fix; visual check required |
-| Hub catalog page | D | - |
+| Hub catalog view | A | Models page toggle; no one-click download |
 | API chat/completions/models/health | A | Existing tests |
-| API embeddings/tools/structured output | D | - |
-| API stateful context | D | - |
-| SDK/MCP/Agent framework | D | - |
+| API embeddings (pooled opt-in) | A/B | Experimental; not a dedicated embedding model |
+| API structured output | A/B | Validated after generation; not constrained decoding |
+| API stateful sessions | A/B | In-memory; shared Context planning |
+| API model status | A | `/v1/models/{id}/status` |
+| API model load/unload | D | Explicit 501 |
+| Python SDK | A | Dependency-free; contract tests |
+| TypeScript/C++ SDK | D | Planned |
+| MCP/Agent framework | D | - |
+| Official website | A/B | 28-page build/links/HTTP pass; visual/a11y manual |
 
 ## Verification snapshot
 
-- CTest: 250/250.
+- CTest: 254/254.
+- ASAN/UBSAN (Windows clang64, CPU): 201 passed, 19 skipped, 0 failed.
 - Shared tests: 22 (preferences/catalog/context/hardware).
 - TUI tests: 13.
 - TUI ConPTY UX: 57/57 checks.
@@ -69,18 +76,19 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 
 1. Extractive summaries can omit a subtle instruction; UI labels them.
 2. Hub history parsing is line-based; unusual transcripts may lose turns.
-3. Prefix reuse is CPU-only and in-memory.
+3. Hybrid GPU prefix reuse still falls back to full prefill.
 4. Compression decisions are recomputed each turn; no persistent summary.
-5. API Server does not use Context Manager yet.
+5. API Server sessions use the Context Manager; single stateless requests do not.
 6. Real IME, Narrator, legacy Console, DPI, and Hub visual acceptance remain
    manual.
-7. Full clean sanitizer, Linux rebuild, installer PATH E2E, and soak remain.
+7. Full Linux sanitizer/rebuild, installer PATH E2E, and soak remain.
 
 ## Next work (highest value)
 
-1. Run the final full regression + ASAN + UX/ConPTY.
-2. Mistral-7B benchmark with the fixed methodology.
-3. Vulkan KV rewind/prefix reuse.
-4. API embeddings and stateful sessions.
-5. Hub catalog page with explicit-download permission.
-6. Model architecture coverage (qwen2 first).
+1. Mistral-7B benchmark with the fixed methodology.
+2. Hybrid GPU KV rewind / prefix reuse.
+3. KV cache quantization and speculative-decoding research.
+4. Hub catalog explicit-download flow.
+5. Model architecture coverage (qwen2 first).
+6. TypeScript/C++ SDK and tool-calling design.
+7. Full Linux sanitizer/rebuild, installer E2E, soak.

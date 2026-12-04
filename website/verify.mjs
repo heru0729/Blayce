@@ -1,0 +1,142 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const dist = path.join(root, "dist");
+const pages = [
+  "",
+  "products",
+  "products/hub",
+  "products/runtime",
+  "products/cli",
+  "products/api-server",
+  "performance",
+  "developers",
+  "docs",
+  "roadmap",
+  "changelog",
+  "about",
+  "contact",
+];
+const failures = [];
+const check = (condition, message) => {
+  if (!condition) failures.push(message);
+};
+
+function fileFor(lang, pagePath) {
+  const dir = lang === "ja" ? path.join(dist, "ja") : dist;
+  if (!pagePath) return path.join(dir, "index.html");
+  return path.join(dir, pagePath, "index.html");
+}
+
+function resolveLocal(fromFile, href) {
+  const clean = href.split("#")[0].split("?")[0];
+  if (!clean) return fromFile;
+  if (/^[a-z]+:/i.test(clean) || clean.startsWith("//")) return null;
+  let target;
+  if (clean.startsWith("/")) {
+    target = path.join(dist, clean.replace(/^\/+/, ""));
+  } else {
+    target = path.resolve(path.dirname(fromFile), clean);
+  }
+  if (clean.endsWith("/")) target = path.join(target, "index.html");
+  return target;
+}
+
+function checkLinks(file, label, html) {
+  const ids = new Set(
+    [...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]));
+  for (const match of html.matchAll(/href="([^"]+)"/g)) {
+    const href = match[1];
+    if (href.startsWith("#")) {
+      check(ids.has(href.slice(1)), `${label}: missing anchor ${href}`);
+      continue;
+    }
+    if (href.startsWith("mailto:") || href.startsWith("tel:")) continue;
+    const target = resolveLocal(file, href);
+    if (target === null) continue;
+    check(fs.existsSync(target),
+          `${label}: broken link ${href} -> ${target}`);
+  }
+  for (const match of html.matchAll(/src="([^"]+)"/g)) {
+    const target = resolveLocal(file, match[1]);
+    if (target === null) continue;
+    check(fs.existsSync(target),
+          `${label}: broken asset ${match[1]}`);
+  }
+}
+
+for (const lang of ["en", "ja"]) {
+  for (const pagePath of pages) {
+    const file = fileFor(lang, pagePath);
+    const label = `${lang}/${pagePath || "home"}`;
+    check(fs.existsSync(file), `${label}: missing file`);
+    if (!fs.existsSync(file)) continue;
+    const html = fs.readFileSync(file, "utf8");
+    check(html.includes(`<html lang="${lang}">`), `${label}: lang`);
+    check(/<title>[^<]+<\/title>/.test(html), `${label}: title`);
+    check(/<meta name="description" content="[^"]+"/.test(html),
+          `${label}: description`);
+    check(/rel="canonical" href="https:\/\//.test(html),
+          `${label}: canonical`);
+    check(/property="og:title" content="[^"]+"/.test(html),
+          `${label}: og:title`);
+    check(/property="og:image" content="[^"]+"/.test(html),
+          `${label}: og:image`);
+    check(/name="twitter:card" content="summary_large_image"/.test(html),
+          `${label}: twitter card`);
+    check(html.includes('rel="alternate" hreflang="ja"'),
+          `${label}: ja alternate`);
+    check(html.includes('rel="alternate" hreflang="en"'),
+          `${label}: en alternate`);
+    check(!html.includes("undefined"), `${label}: literal undefined`);
+    check(!html.includes("NaN"), `${label}: literal NaN`);
+    check(!/<script[^>]+src="https?:/.test(html),
+          `${label}: external script dependency`);
+    check(!/<link[^>]+href="https?:[^"]*stylesheet/.test(html),
+          `${label}: external stylesheet dependency`);
+    checkLinks(file, label, html);
+  }
+
+  const notFound = lang === "ja"
+    ? path.join(dist, "ja", "404.html")
+    : path.join(dist, "404.html");
+  check(fs.existsSync(notFound), `${lang}: 404 missing`);
+  if (fs.existsSync(notFound)) {
+    const html = fs.readFileSync(notFound, "utf8");
+    check(html.includes('name="robots" content="noindex,follow"'),
+          `${lang}: 404 noindex`);
+    check(html.includes(`<html lang="${lang}">`), `${lang}: 404 lang`);
+    checkLinks(notFound, `${lang}/404`, html);
+  }
+}
+
+const requiredAssets = ["style.css", "app.js", "og.png", "nexus.ico"];
+for (const asset of requiredAssets) {
+  check(fs.existsSync(path.join(dist, "assets", asset)),
+        `asset missing: ${asset}`);
+}
+check(fs.existsSync(path.join(dist, "sitemap.xml")), "sitemap missing");
+check(fs.existsSync(path.join(dist, "robots.txt")), "robots missing");
+if (fs.existsSync(path.join(dist, "sitemap.xml"))) {
+  const sitemap = fs.readFileSync(path.join(dist, "sitemap.xml"), "utf8");
+  check(sitemap.includes("<urlset"), "sitemap urlset");
+  check((sitemap.match(/<loc>/g) || []).length === pages.length * 2,
+        "sitemap page count");
+}
+if (fs.existsSync(path.join(dist, "robots.txt"))) {
+  const robots = fs.readFileSync(path.join(dist, "robots.txt"), "utf8");
+  check(robots.includes("Sitemap:"), "robots sitemap");
+}
+check(!fs.existsSync(path.join(dist, "ja", "ja")), "nested ja path");
+
+if (failures.length) {
+  console.error(`Website verification FAILED (${failures.length})`);
+  for (const failure of failures.slice(0, 50)) {
+    console.error(`- ${failure}`);
+  }
+  process.exit(1);
+}
+console.log(`Website verification PASSED (${pages.length * 2 + 2} pages, `
+            + `${requiredAssets.length} assets)`);

@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NEXUS — Local AI platform</title>
+  <meta name="description" content="NEXUS is a local AI platform built around an independent inference runtime, with CPU and AMD Vulkan backends.">
+  <meta name="theme-color" content="#06070c">
+  <meta name="robots" content="index,follow">
+  <link rel="canonical" href="https://nexus.example/">
+  <link rel="alternate" hreflang="en" href="https://nexus.example/">
+  <link rel="alternate" hreflang="ja" href="https://nexus.example/ja/">
+  <link rel="alternate" hreflang="x-default" href="https://nexus.example/">
+  <link rel="icon" href="assets/nexus.ico">
+  <link rel="stylesheet" href="assets/style.css">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="NEXUS">
+  <meta property="og:title" content="NEXUS — Local AI platform">
+  <meta property="og:description" content="NEXUS is a local AI platform built around an independent inference runtime, with CPU and AMD Vulkan backends.">
+  <meta property="og:url" content="https://nexus.example/">
+  <meta property="og:image" content="https://nexus.example/assets/og.png">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="ja_JP">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="NEXUS — Local AI platform">
+  <meta name="twitter:description" content="NEXUS is a local AI platform built around an independent inference runtime, with CPU and AMD Vulkan backends.">
+  <meta name="twitter:image" content="https://nexus.example/assets/og.png">
+
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"NEXUS","applicationCategory":"DeveloperApplication","operatingSystem":"Windows, Linux","softwareVersion":"1.0.0-rc.9 development","license":"https://opensource.org/license/mit","description":"A local AI platform built around an independent inference runtime.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="NEXUS home">
+        <span class="brand-mark" aria-hidden="true">N</span>
+        <span>NEXUS</span>
+      </a>
+      <nav class="nav" id="primary-nav" aria-label="Primary">
+        <a href="products/">Products</a>
+        <a href="performance/">Performance</a>
+        <a href="developers/">Developers</a>
+        <a href="docs/">Docs</a>
+        <a href="roadmap/">Roadmap</a>
+      </nav>
+      <div class="header-actions">
+        
+      <div class="lang-switch" role="group" aria-label="Language">
+        <a href="./" hreflang="en" aria-current="true">EN</a>
+        <a href="ja/" hreflang="ja">日本語</a>
+      </div>
+        <button class="nav-toggle" type="button" aria-expanded="false"
+                aria-controls="primary-nav" aria-label="Menu">☰</button>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+
+<section class="hero">
+  <div class="container hero-inner">
+    <div class="hero-copy">
+      <span class="eyebrow">LOCAL AI PLATFORM</span>
+      <h1><span class="gradient-text">NEXUS</span></h1>
+      <p class="lead"><strong>Your AI. Your Hardware. Your Control.</strong><br>
+      A powerful local AI platform built around an independent inference runtime.</p>
+      <div class="hero-actions">
+        <a class="btn primary" href="/products/">Explore NEXUS →</a>
+        <a class="btn" href="/docs/">View documentation</a>
+        <span class="btn ghost" aria-disabled="true">Download · Coming soon</span>
+      </div>
+      <p class="hero-note">Development build. No public download or release is available yet.</p>
+    </div>
+    <div class="hero-visual" aria-label="NEXUS TUI preview">
+      <div class="window-bar"><span></span><span></span><span></span><div class="window-title">nexus tui</div></div>
+      <div class="terminal">
+        <div><span class="prompt">$</span> nexus --version</div>
+        <div class="dim">nexus 1.0.0-rc.9 · NEXUS Runtime 1.0.0-rc.9</div>
+        <div style="height:12px"></div>
+        <div><span class="prompt">$</span> nexus tui --model model.gguf</div>
+        <div><span class="ok">[ok]</span> <span class="accent">NEXUS CPU Backend</span> · state: loaded</div>
+        <div class="dim">model: stories260K.gguf · session: unsaved</div>
+        <div style="height:12px"></div>
+        <div><span class="prompt">&gt;</span> /stats</div>
+        <div>Context: 1,250 / 2,048 (61%)</div>
+        <div>Prefix cache: reused 998 / prefill 250 (79%)</div>
+        <div class="dim">Tok/s: 447.7 · RAM: 11.06 MiB</div>
+        <div style="height:12px"></div>
+        <div><span class="prompt">&gt;</span> <span class="cursor"></span></div>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="section">
+  <div class="container">
+    <div class="stat-grid reveal">
+      <div class="stat"><div class="value">CPU + GPU</div><div class="label">Independent backends</div><div class="note">AMD Vulkan measured</div></div>
+      <div class="stat"><div class="value">79%</div><div class="label">CPU prefix cache hit</div><div class="note">Tiny model, 5-turn test</div></div>
+      <div class="stat"><div class="value">66%</div><div class="label">Vulkan prefix cache hit</div><div class="note">RX 9060 XT, tiny model</div></div>
+      <div class="stat"><div class="value">MIT</div><div class="label">Source license</div><div class="note">Open project, no telemetry</div></div>
+    </div>
+  </div>
+</section>
+<section class="section" style="padding-top:20px">
+  <div class="container">
+    <div class="section-head reveal"><span class="eyebrow">WHY NEXUS</span><h2>A runtime you can reason about.</h2><p>Measured performance, explicit limits, and one shared core for the Hub, CLI, and API.</p></div>
+    <div class="grid cols-3">
+      <div class="card reveal"><div class="icon" aria-hidden="true">◎</div><h3>Local-first AI</h3><p>Models, prompts, and conversations stay on this PC by default.</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⬡</div><h3>Independent runtime</h3><p>NEXUS does not embed Ollama or llama.cpp as its inference engine.</p></div><div class="card reveal"><div class="icon" aria-hidden="true">▤</div><h3>CPU inference</h3><p>Quantized GGUF inference on CPU with measured statistics.</p></div><div class="card reveal"><div class="icon" aria-hidden="true">◈</div><h3>AMD Vulkan</h3><p>A first-class Vulkan path, including full-GPU prefix cache reuse.</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⇄</div><h3>Prefix cache</h3><p>Reuse an identical prompt prefix on CPU and full GPU. Measured, not estimated.</p></div><div class="card reveal"><div class="icon" aria-hidden="true">◫</div><h3>Context management</h3><p>Exact token budgets, warnings, and extractive compression that preserves the original history.</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⌁</div><h3>Local API</h3><p>OpenAI-compatible chat/completions plus model metadata and sessions.</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⚙</div><h3>Hardware-aware</h3><p>CPU/RAM/VRAM inspection and an advisory hardware plan.</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⊘</div><h3>Offline-capable</h3><p>No telemetry or cloud dependency for normal local use.</p></div>
+    </div>
+  </div>
+</section>
+<section class="section">
+  <div class="container">
+    <div class="section-head reveal"><span class="eyebrow">PRODUCTS</span><h2>One platform, four surfaces.</h2></div>
+    <div class="grid cols-2">
+    <a class="card reveal" href="/products/hub/">
+      <div class="icon" aria-hidden="true">◈</div>
+      <h3>NEXUS Hub</h3>
+      <p>Native Windows desktop app for chat, local models, catalog, hardware, and context.</p>
+      <span class="tag">Learn more →</span>
+    </a>
+    <a class="card reveal" href="/products/runtime/">
+      <div class="icon" aria-hidden="true">⬡</div>
+      <h3>NEXUS Runtime</h3>
+      <p>Independent C++ inference engine with CPU and AMD Vulkan backends.</p>
+      <span class="tag">Learn more →</span>
+    </a>
+    <a class="card reveal" href="/products/cli/">
+      <div class="icon" aria-hidden="true">▣</div>
+      <h3>NEXUS CLI</h3>
+      <p>Full-screen TUI, completion, command palette, model switching, and exact context stats.</p>
+      <span class="tag">Learn more →</span>
+    </a>
+    <a class="card reveal" href="/products/api-server/">
+      <div class="icon" aria-hidden="true">⌁</div>
+      <h3>NEXUS API Server</h3>
+      <p>Local OpenAI-compatible API with streaming, sessions, and optional pooled embeddings.</p>
+      <span class="tag">Learn more →</span>
+    </a></div>
+  </div>
+</section>
+<section class="section">
+  <div class="container grid cols-2" style="align-items:center">
+    <div class="reveal"><span class="eyebrow">MEASURED</span><h2>Prefix cache makes the second turn cheaper.</h2><p>On the tiny test model, CPU TTFT dropped from 1,441.4 ms to 498.3 ms with 79% of the prompt prefix reused. Full-GPU Vulkan reused 66% and dropped TTFT from 54.7 ms to 33.5 ms.</p><a class="btn" href="/performance/">Read the measurements →</a></div>
+    <div class="notice reveal"><strong>Tiny-model results.</strong> These figures are not Mistral-7B results and not a direct comparison with Ollama or LM Studio. Mistral-7B measurement is not complete, and competitor software was not installed for this audit.</div>
+  </div>
+</section>
+<section class="section">
+  <div class="container" style="text-align:center;max-width:760px">
+    <div class="reveal"><span class="eyebrow">NEXT</span><h2>Build locally. Verify openly.</h2><p>Explore the runtime design, API surface, and the exact measurements behind the claims.</p><div class="hero-actions" style="justify-content:center"><a class="btn primary" href="/docs/">Documentation</a><a class="btn" href="/developers/">For developers</a></div></div>
+  </div>
+</section>
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="brand" href="/">
+            <span class="brand-mark" aria-hidden="true">N</span><span>NEXUS</span>
+          </a>
+          <p class="small" style="margin-top:14px;max-width:30ch">Your AI. Your Hardware. Your Control. A local AI platform built around an independent inference runtime.</p>
+        </div>
+        <div>
+          <h4>Products</h4>
+          <a href="/products/hub/">NEXUS Hub</a>
+          <a href="/products/runtime/">NEXUS Runtime</a>
+          <a href="/products/cli/">NEXUS CLI</a>
+          <a href="/products/api-server/">API Server</a>
+        </div>
+        <div>
+          <h4>Resources</h4>
+          <a href="/docs/">Documentation</a>
+          <a href="/performance/">Performance</a>
+          <a href="/roadmap/">Roadmap</a>
+          <a href="/changelog/">Changelog</a>
+        </div>
+        <div>
+          <h4>Project</h4>
+          <a href="/about/">About</a>
+          <a href="/contact/">Contact</a>
+          <span class="small muted">License: MIT</span>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© <span data-year>2026</span> NEXUS Project · Development build, not a public release.</span>
+        <span>Version: 1.0.0-rc.9 development</span>
+      </div>
+    </div>
+  </footer>
+  <script src="assets/app.js" defer></script>
+</body>
+</html>
