@@ -10,9 +10,10 @@
   --text: #eef2ff;
   --muted: #96a0b5;
   --faint: #6f7a92;
-  --accent: #8b5cf6;
-  --accent-2: #38bdf8;
-  --accent-soft: rgba(139, 92, 246, 0.14);
+  --accent: #7c8cff;
+  --accent-2: #56e1e9;
+  --accent-3: #a78bfa;
+  --accent-soft: rgba(124, 140, 255, 0.14);
   --success: #34d399;
   --warning: #fbbf24;
   --danger: #fb7185;
@@ -138,16 +139,9 @@ p { margin: 0 0 16px; color: var(--muted); }
   width: 30px;
   height: 30px;
   border-radius: 9px;
-  background:
-    linear-gradient(145deg, rgba(255,255,255,0.28), transparent 45%),
-    linear-gradient(135deg, var(--accent), #4f46e5 55%, var(--accent-2));
-  box-shadow: 0 0 22px rgba(139, 92, 246, 0.42);
-  display: grid;
-  place-items: center;
-  color: #fff;
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: 0;
+  box-shadow: 0 0 22px rgba(124, 140, 255, 0.34);
+  display: block;
+  object-fit: contain;
 }
 .nav {
   display: flex;

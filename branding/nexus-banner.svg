@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" role="img" aria-label="NEXUS brand banner">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#070A12"/>
+      <stop offset="0.55" stop-color="#0B1220"/>
+      <stop offset="1" stop-color="#171232"/>
+    </linearGradient>
+    <radialGradient id="glowA" cx="0.2" cy="0.2" r="0.8">
+      <stop offset="0" stop-color="#56E1E9" stop-opacity="0.24"/>
+      <stop offset="1" stop-color="#56E1E9" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowB" cx="0.82" cy="0.78" r="0.7">
+      <stop offset="0" stop-color="#A78BFA" stop-opacity="0.24"/>
+      <stop offset="1" stop-color="#A78BFA" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="aurora" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6FF3E4"/>
+      <stop offset="0.48" stop-color="#7C9CFF"/>
+      <stop offset="1" stop-color="#B08CFF"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect width="1200" height="630" fill="url(#glowA)"/>
+  <rect width="1200" height="630" fill="url(#glowB)"/>
+  <g transform="translate(92 95) scale(0.86)">
+    <rect x="16" y="16" width="480" height="480" rx="116" fill="#0B1220"/>
+    <rect x="20" y="20" width="472" height="472" rx="112" fill="none"
+          stroke="url(#aurora)" stroke-opacity="0.38" stroke-width="3"/>
+    <path d="M150 372V150L362 362V140" fill="none" stroke="url(#aurora)"
+          stroke-width="58" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="362" cy="140" r="27" fill="#6FF3E4"/>
+    <circle cx="362" cy="140" r="13" fill="#0B1220"/>
+    <circle cx="150" cy="372" r="17" fill="#B08CFF"/>
+  </g>
+  <text x="590" y="304" fill="#F3F6FC" font-family="Segoe UI, Arial, sans-serif"
+        font-size="126" font-weight="700" letter-spacing="16">NEXUS</text>
+  <text x="596" y="374" fill="#A6B3C9" font-family="Segoe UI, Arial, sans-serif"
+        font-size="34" letter-spacing="2">Local intelligence, composed.</text>
+  <rect x="596" y="422" width="360" height="2" fill="url(#aurora)" opacity="0.8"/>
+  <text x="596" y="486" fill="#7C8CFF" font-family="Segoe UI, Arial, sans-serif"
+        font-size="25" letter-spacing="4">INDEPENDENT RUNTIME</text>
+</svg>

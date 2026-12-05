@@ -148,7 +148,7 @@ ${structured}
   <header class="site-header">
     <div class="container header-inner">
       <a class="brand" href="${urlFor(lang, "")}" aria-label="NEXUS home">
-        <span class="brand-mark" aria-hidden="true">N</span>
+        <img class="brand-mark" src="${assets}nexus-mark.svg" alt="">
         <span>NEXUS</span>
       </a>
       <nav class="nav" id="primary-nav" aria-label="${t(lang, "Primary", "メイン")}">
@@ -169,7 +169,7 @@ ${body}
       <div class="footer-grid">
         <div>
           <a class="brand" href="${urlFor(lang, "")}">
-            <span class="brand-mark" aria-hidden="true">N</span><span>NEXUS</span>
+            <img class="brand-mark" src="${assets}nexus-mark.svg" alt=""><span>NEXUS</span>
           </a>
           <p class="small" style="margin-top:14px;max-width:30ch">${t(lang,
             "Your AI. Your Hardware. Your Control. A local AI platform built around an independent inference runtime.",

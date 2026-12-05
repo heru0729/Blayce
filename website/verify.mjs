@@ -134,7 +134,8 @@ for (const lang of ["en", "ja"]) {
   }
 }
 
-const requiredAssets = ["style.css", "app.js", "og.png", "nexus.ico"];
+const requiredAssets = ["style.css", "app.js", "og.png", "nexus.ico",
+                        "nexus-mark.svg", "nexus-mark.png"];
 for (const asset of requiredAssets) {
   check(fs.existsSync(path.join(dist, "assets", asset)),
         `asset missing: ${asset}`);

@@ -33,6 +33,10 @@ VIAddVersionKey "LegalCopyright" "NEXUS Project"
 !define MUI_ABORTWARNING
 !define MUI_ICON "..\hub\nexus.ico"
 !define MUI_UNICON "..\hub\nexus.ico"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "nexus-welcome.bmp"
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_BITMAP "nexus-header.bmp"
+!define MUI_HEADERIMAGE_RIGHT
 !define MUI_FINISHPAGE_RUN "$INSTDIR\NEXUSHub.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Launch NEXUS Hub"
 

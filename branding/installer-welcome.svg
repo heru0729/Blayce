@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 164 314" width="164" height="314">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#080B14"/>
+      <stop offset="0.6" stop-color="#0D1526"/>
+      <stop offset="1" stop-color="#1A1435"/>
+    </linearGradient>
+    <linearGradient id="aurora" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6FF3E4"/>
+      <stop offset="0.5" stop-color="#7C9CFF"/>
+      <stop offset="1" stop-color="#B08CFF"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.3" cy="0.24" r="0.75">
+      <stop offset="0" stop-color="#56E1E9" stop-opacity="0.20"/>
+      <stop offset="1" stop-color="#56E1E9" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="164" height="314" fill="url(#bg)"/>
+  <rect width="164" height="314" fill="url(#glow)"/>
+  <g transform="translate(42 74)">
+    <rect x="0" y="0" width="80" height="80" rx="20" fill="#0B1220"/>
+    <rect x="1" y="1" width="78" height="78" rx="19" fill="none"
+          stroke="url(#aurora)" stroke-opacity="0.35" stroke-width="1.5"/>
+    <path d="M22 60V22L58 58V20" fill="none" stroke="url(#aurora)"
+          stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="58" cy="20" r="4.6" fill="#6FF3E4"/>
+    <circle cx="58" cy="20" r="2.2" fill="#0B1220"/>
+    <circle cx="22" cy="60" r="2.8" fill="#B08CFF"/>
+  </g>
+  <text x="82" y="190" text-anchor="middle" fill="#F3F6FC"
+        font-family="Segoe UI, Arial, sans-serif" font-size="20"
+        font-weight="700" letter-spacing="3">NEXUS</text>
+  <text x="82" y="210" text-anchor="middle" fill="#92A0B8"
+        font-family="Segoe UI, Arial, sans-serif" font-size="8"
+        letter-spacing="1.4">LOCAL INTELLIGENCE</text>
+  <rect x="40" y="286" width="84" height="1" fill="url(#aurora)"
+        opacity="0.7"/>
+</svg>
