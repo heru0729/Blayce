@@ -67,7 +67,7 @@
 <h2 id="quickstart">クイックスタート</h2><p>既存のモデルでローカルServerを起動し、Clientから接続します。モデルのダウンロードは行いません。</p><pre><code>cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_BUILD_SERVER=ON
 cmake --build build -j
 build/server/nexus-server --model model.gguf --api-key change-me --context 512 --backend cpu</code></pre><p>Pythonは<code>NexusClient("http://127.0.0.1:8080", api_key="change-me").chat(...)</code>、TypeScriptは<code>new NexusClient({baseUrl, apiKey}).chat(...)</code>です。Streamingは<code>chat_stream</code>/<code>chatStream</code>を使用します。実行可能なPython/TypeScriptのbasic・streamingサンプルはリポジトリの<code>examples/</code>にあり、<code>examples/verify_examples.py</code>で検証できます。</p>
-<h2 id="errors">エラーと制限</h2><p>エラーはJSON <code>{error:{message,type}}</code>です。Statusで分岐します: 400不正リクエスト、401認証、404未検出、409ライフサイクル/セッション競合、413上限、422 Context/Tool/Structured Output、429 Rate Limit、501未実装、503モデル未ロード/セッションロック、507セッション上限。400/422を同一内容で再試行しないでください。Engineは生成を直列化するため、4 HTTP Workerは4生成スロットではありません。高負荷時はClient側Backpressureを使用します。</p>
+<h2 id="errors">エラーと制限</h2><p>エラーはJSON <code>{error:{message,type}}</code>です。Statusで分岐します: 400不正リクエスト、401認証、404未検出、409ライフサイクル/セッション競合、413上限、422 Context/Tool/Structured Output、429 Rate Limit、501未実装、503モデル未ロード/セッションロック/生成混雑、507セッション上限。400/422を同一内容で再試行しないでください。生成Admissionは既定で同時1件＋待機1件で、超過時は<code>503 server_busy</code>と<code>Retry-After</code>を返します。Health、Models、Node、Session metadataは生成スロットの外です。</p>
 <h2 id="installation">インストール</h2><p>要件: C++20ツールチェーン（MinGW-w64またはMSVC）を備えたWindows、CMake 3.24以上、利用ライセンスを持つGGUFモデル。Linux CPUビルドもソースツリーでサポートします。</p><pre><code>cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 nexus --version
