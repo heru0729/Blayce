@@ -1,5 +1,7 @@
 # NEXUS
 
+![NEXUS brand banner](docs/assets/nexus-banner.png)
+
 NEXUS is a local AI platform built around an independent C++20 inference
 runtime. It provides a native Windows Hub, a full-screen CLI/TUI, a local API
 Server, Python/TypeScript/C++ SDKs, an MCP server/client, and a bilingual
@@ -23,7 +25,7 @@ RC.9 tags and artifacts are not modified.
 | AMD Vulkan full-GPU / hybrid inference | Available, Mistral-7B/8GB hardware-verified |
 | CPU / full-GPU / hybrid prefix cache | Available; Mistral 5-trial CPU/GPU/hybrid measurements |
 | Context planning and extractive compression | Available; 416/512 observed with system prompt preserved |
-| Hub Chat / Dashboard / Models / Hardware / Performance / Tools / Logs / About | Available; visual/DPI/IME acceptance manual |
+| Hub Chat / Dashboard / Models / Hardware / Performance / Tools / Logs / About | Available; conversation-first redesign with unified brand; visual/DPI/IME acceptance manual |
 | Hub tool approval and per-tool permissions | Available; real Mistral approve/deny/parallel E2E passed |
 | API chat/completions/embeddings/sessions/model lifecycle | Available with documented limits |
 | Generation admission / backpressure | Available; strict FIFO, 1 active + bounded waiter default; 503 `server_busy` + `Retry-After`; disconnect cleanup |
@@ -36,6 +38,25 @@ RC.9 tags and artifacts are not modified.
 | Qwen2 / Gemma2 / Phi-3 transformer inference | Planned; Qwen2.5 GGUF is inspectable only |
 | KV cache quantization / speculative decoding | Planned |
 | Mistral-7B measured | CPU/full-GPU/hybrid; competitor comparison not run |
+
+## Hub redesign
+
+NEXUS Hub now uses a conversation-first interface: a slim navigation rail with
+new chat and search, a branded empty state, one integrated composer, a
+collapsible generation drawer, and contextual transcript actions. The app,
+installer, website, favicon, and README share one node-N mark and aurora palette.
+
+![NEXUS Hub chat](docs/ui-redesign/final/hub-chat.png)
+
+- Design system: `docs/ui-redesign/DESIGN_SYSTEM.md`
+- Audit and rationale: `docs/ui-redesign/PHASE0_AUDIT.md`
+- Final UI report: `docs/ui-redesign/FINAL_REPORT.md`
+- Reference study: `learning/README.md` and
+  `learning/analysis/design-analysis.md` (third-party references, not shipped)
+
+Control IDs, RTL/Japanese localization, light/dark themes, the 1100x720 minimum,
+model/session storage, Runtime, API, SDK, and MCP behavior are unchanged. The
+Hub UI and surface test suites pass (9/9 and 3/3 plus the real-model test).
 
 ## Build (Windows)
 

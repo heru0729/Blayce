@@ -33,5 +33,14 @@ __pycache__/
 
 # Release artifacts are kept under release/rcN
 
-# Local third-party UI reference captures; not redistributed
-learning/
+# Local third-party UI reference images; not redistributed.
+# Text analysis and capture scripts are committed.
+learning/*
+!learning/README.md
+!learning/references.json
+!learning/analysis/
+!learning/tools/
+learning/analysis/*
+!learning/analysis/*.md
+learning/tools/*
+!learning/tools/*.mjs

@@ -45,6 +45,8 @@ Status: development site, not published.
 
 ## Verification
 
+- Brand: one node-N mark across favicon, header/footer, OG image, Hub, and
+  installer; the website uses the same aurora palette as the desktop app.
 - `verify.mjs`: 30 pages, Contact/Explorer checks, internal links/assets,
   canonical/OGP/Twitter, hreflang alternates, sitemap/robots, 404 navigation
   links, no literal `undefined`, no external script/style dependency.

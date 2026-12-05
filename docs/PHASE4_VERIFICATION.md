@@ -268,6 +268,8 @@ a competitor comparison and is not extrapolated to other models.
 - OpenAPI served at `/openapi.json`; validator PASS (16 paths, 18 operations).
 - Contact `/contact/` and `/ja/contact/` embed the existing Google Form, keep
   the direct external link and failure fallback, and do not modify the form.
+- Brand mark/favicon/OG/header/footer use the same node-N asset as the Hub,
+  EXE, and installer.
 - API Explorer `/explorer/` and `/ja/explorer/`: browser E2E loaded OpenAPI,
   selected `GET /v1/models`, and received 200 from a local authenticated API.
 - axe-core 4.10.2 on all 30 pages: **0 WCAG A/AA violations**. `color-contrast`
@@ -282,7 +284,7 @@ a competitor comparison and is not extrapolated to other models.
 
 - Development installer:
   `dist/NEXUS-1.1.0-phase4-dev-Setup.exe`
-  SHA256 `2B6075AF6B3D9E691779DE83C9908CD943EB500CD346C6DC0BEC10435100B437`.
+  SHA256 `DC656A8FF6AF9EA67E0002642D33F0364ED0B4BBE7CFFE2C947EC8C540F92535`.
   It is a development artifact, not a public release.
 - `verify-installer.ps1`: PASS (install/uninstall/reinstall/PATH, Hub smoke,
   user-data retention).
@@ -292,9 +294,9 @@ a competitor comparison and is not extrapolated to other models.
   API auth/generation, uninstall/reinstall, real profile unchanged). This is an
   isolated profile, not a clean Windows VM.
 - Installed binaries refreshed after backup
-  `%TEMP%\nexus-final-backup-20261205-202008`; they match the final build:
+  `%TEMP%\nexus-ui-final-backup-20261205-221018` (final UI build):
   - CLI `BF1DF22E92BEDC80D650C0A7099971BB2D4A9FC372ED584BD640ABF7C6D0D97D`
-  - Hub `738505278C4DE7EECA133154053ECE7845A4B0B7E551B2926839CBC09E290611`
+  - Hub `367A92A1DF4418A8C2A02C93AF583CBBB0D05711788ADBCB53923A51F5B09325`
   - Server `B03D8A59E637C1F7C66403701E56268FC416733FFA1F01151DFCA995C3F1FC92`
 
 ## Soak and high-load stress

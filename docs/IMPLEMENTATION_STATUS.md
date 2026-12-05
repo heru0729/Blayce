@@ -48,7 +48,8 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 | Hub context meter/compression | A | Shared policy |
 | Hub model/installed filter | A | Core + UI tests |
 | Hub page/white-flash fix | B | Double buffer + sequencing; visual check required |
-| Hub sidebar icons/tooltips | B | Source fix; visual check required |
+| Hub conversation-first redesign | A/B | New rail, empty state, composer, generation drawer, transcript actions, light/dark/Japanese; visual/IME review pending |
+| Hub sidebar icons/tooltips | A | New brand icon and semantic glyphs; screenshot verified |
 | Hub catalog view | A | Models page toggle; no one-click download |
 | Hub Dashboard/Logs/About/Tools | A/B | Controls, bounds, and tool approval UI tests; visual acceptance pending |
 | Hub Performance/Developer API labels | A | Renamed with existing pages |
@@ -70,7 +71,7 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 | MCP client + single-loop agent | A | 12 tests incl. 9 external-peer; approval required |
 | MCP external integration | A | External tools/resources/reconnect/timeout/large/error |
 | Multi-agent orchestration | D | - |
-| Official website | A/B | 30-page build/links/HTTP; Contact and Explorer; axe 0 violations; manual SR/visual pending |
+| Official website | A/B | 30-page build/links/HTTP; Contact and Explorer; unified brand mark/favicon/OG; axe 0 violations; manual SR/visual pending |
 
 ## Verification snapshot
 
