@@ -176,8 +176,9 @@ context fails explicitly. Unload then generation returns 503.
 ## 10. Errors and limits
 
 See `docs/API_ERRORS.md` for status codes and retry guidance. Do not retry 400
-or 422 unchanged. The Engine serializes generation; 4 HTTP workers do not mean
-4 generation slots. Use client backpressure.
+or 422 unchanged. The Engine serializes generation and the default admission is
+one active generation plus one bounded waiter; excess generation returns 503
+`server_busy` with `Retry-After`. Use client backpressure.
 
 ## 11. Runnable examples
 
