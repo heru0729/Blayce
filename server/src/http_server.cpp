@@ -1,5 +1,6 @@
 #include "http_server.hpp"
 
+#include "generation_queue.hpp"
 #include "json.hpp"
 #include "json_schema.hpp"
 #include "tool_calling.hpp"
@@ -44,6 +45,41 @@ namespace {
 
 constexpr std::size_t kMaxHeaderBytes = 64 * 1024;
 constexpr std::size_t kMaxRequestLine = 8 * 1024;
+
+thread_local SOCKET current_client_socket = INVALID_SOCKET;
+
+bool current_client_disconnected()
+{
+    if (current_client_socket == INVALID_SOCKET) {
+        return false;
+    }
+    fd_set readable;
+    FD_ZERO(&readable);
+    FD_SET(current_client_socket, &readable);
+    timeval zero{};
+    const int ready =
+        select(0, &readable, nullptr, nullptr, &zero);
+    if (ready <= 0) {
+        return false;
+    }
+    u_long available = 0;
+    if (ioctlsocket(current_client_socket, FIONREAD, &available) != 0) {
+        return true;
+    }
+    return available == 0;
+}
+
+struct CurrentClientScope {
+    explicit CurrentClientScope(SOCKET client)
+        : previous(current_client_socket)
+    {
+        current_client_socket = client;
+    }
+    ~CurrentClientScope() { current_client_socket = previous; }
+    CurrentClientScope(const CurrentClientScope&) = delete;
+    CurrentClientScope& operator=(const CurrentClientScope&) = delete;
+    SOCKET previous;
+};
 
 bool valid_session_id(std::string_view id)
 {
@@ -364,6 +400,7 @@ std::string serialize_http_response(const HttpResponse& response)
     const char* reason = "OK";
     switch (response.status) {
     case 200: reason = "OK"; break;
+    case 204: reason = "No Content"; break;
     case 400: reason = "Bad Request"; break;
     case 401: reason = "Unauthorized"; break;
     case 404: reason = "Not Found"; break;
@@ -381,6 +418,16 @@ std::string serialize_http_response(const HttpResponse& response)
         << "Content-Length: " << response.body.size() << "\r\n";
     if (!response.retry_after.empty()) {
         out << "Retry-After: " << response.retry_after << "\r\n";
+    }
+    if (!response.cors_origin.empty()) {
+        out << "Access-Control-Allow-Origin: " << response.cors_origin
+            << "\r\n"
+            << "Vary: Origin\r\n";
+        if (response.cors_preflight) {
+            out << "Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n"
+                << "Access-Control-Allow-Headers: Authorization, Content-Type\r\n"
+                << "Access-Control-Max-Age: 600\r\n";
+        }
     }
     out << "Connection: close\r\n"
         << "Cache-Control: no-store\r\n"
@@ -435,6 +482,10 @@ struct ApiServer::Impl {
         if (!settings.session_dir.empty()) {
             load_sessions();
         }
+        generation_queue.reset(
+            std::max<std::size_t>(1, settings.max_generation_inflight),
+            settings.generation_queue_capacity,
+            settings.generation_queue_timeout_ms);
     }
 
     Impl(std::unique_ptr<nexus::runtime::Engine> engine_value,
@@ -452,6 +503,10 @@ struct ApiServer::Impl {
         if (!settings.session_dir.empty()) {
             load_sessions();
         }
+        generation_queue.reset(
+            std::max<std::size_t>(1, settings.max_generation_inflight),
+            settings.generation_queue_capacity,
+            settings.generation_queue_timeout_ms);
     }
 
     ~Impl()
@@ -486,7 +541,7 @@ struct ApiServer::Impl {
     HttpResponse handle_model_cancel();
     void start_model_load(const std::string& path, std::string& error);
 
-    enum class GenerationAdmission { acquired, busy, shutdown };
+    enum class GenerationAdmission { acquired, busy, shutdown, disconnected };
     GenerationAdmission acquire_generation();
     void release_generation();
     HttpResponse generation_busy_error(GenerationAdmission admission) const;
@@ -561,14 +616,10 @@ struct ApiServer::Impl {
     std::mutex rate_mutex;
     double rate_tokens = 0.0;
     std::chrono::steady_clock::time_point rate_last_refill;
-    std::mutex generation_mutex;
-    std::condition_variable generation_cv;
-    std::size_t generation_active = 0;
-    std::size_t generation_waiters = 0;
-    std::size_t generation_rejected = 0;
-    std::size_t generation_timeouts = 0;
-    std::size_t generation_completed = 0;
-    std::atomic<bool> generation_shutdown{false};
+    GenerationQueue generation_queue;
+    std::atomic<std::uint64_t> http_requests_total{0};
+    std::atomic<std::uint64_t> http_errors_total{0};
+    std::atomic<std::uint64_t> http_duration_us_total{0};
     std::atomic<bool> running{false};
     std::uint16_t bound_port = 0;
     std::chrono::steady_clock::time_point started_at;
@@ -652,15 +703,9 @@ bool ApiServer::Impl::start(std::string& error)
         std::max<std::size_t>(1, settings.max_generation_inflight);
     settings.generation_retry_after_seconds =
         std::max<std::uint32_t>(1, settings.generation_retry_after_seconds);
-    {
-        std::lock_guard lock(generation_mutex);
-        generation_shutdown.store(false, std::memory_order_release);
-        generation_active = 0;
-        generation_waiters = 0;
-        generation_rejected = 0;
-        generation_timeouts = 0;
-        generation_completed = 0;
-    }
+    generation_queue.reset(settings.max_generation_inflight,
+                           settings.generation_queue_capacity,
+                           settings.generation_queue_timeout_ms);
     rate_last_refill = std::chrono::steady_clock::now();
     rate_tokens = static_cast<double>(
         settings.max_requests_per_second == 0
@@ -690,8 +735,7 @@ void ApiServer::Impl::stop() noexcept
         shutting_down = true;
         pending.swap(client_queue);
     }
-    generation_shutdown.store(true, std::memory_order_release);
-    generation_cv.notify_all();
+    generation_queue.shutdown();
     queue_cv.notify_all();
     for (SOCKET client : pending) {
         closesocket(client);
@@ -796,6 +840,8 @@ void ApiServer::Impl::serve_client(SOCKET client)
             client, json_error(429, "request rate limit exceeded"));
         return;
     }
+    const auto request_started = std::chrono::steady_clock::now();
+    CurrentClientScope client_scope(client);
     DWORD timeout = settings.request_timeout_ms;
     setsockopt(client, SOL_SOCKET, SO_RCVTIMEO,
                reinterpret_cast<const char*>(&timeout), sizeof(timeout));
@@ -846,19 +892,43 @@ void ApiServer::Impl::serve_client(SOCKET client)
         response = json_error(
             error.find("exceeds") != std::string::npos ? 413 : 400, error);
     } else {
-        streamed = handle_streaming(
-            request,
-            [client, &stream_started](std::string_view data) {
-                stream_started = true;
-                return send_all(client, data);
-            },
-            response);
-        if (!streamed) {
-            response = handle(request);
+        const auto origin = request.headers.find("origin");
+        if (request.method == "OPTIONS" && !settings.cors_origin.empty() &&
+            origin != request.headers.end() &&
+            origin->second == settings.cors_origin) {
+            response.status = 204;
+            response.body.clear();
+            response.cors_origin = settings.cors_origin;
+            response.cors_preflight = true;
+        } else {
+            streamed = handle_streaming(
+                request,
+                [client, &stream_started](std::string_view data) {
+                    stream_started = true;
+                    return send_all(client, data);
+                },
+                response);
+            if (!streamed) {
+                response = handle(request);
+            }
+        }
+        if (!settings.cors_origin.empty() &&
+            origin != request.headers.end() &&
+            origin->second == settings.cors_origin) {
+            response.cors_origin = settings.cors_origin;
         }
     }
     if (!streamed || !stream_started) {
         (void)send_all(client, serialize_http_response(response));
+    }
+    http_requests_total.fetch_add(1, std::memory_order_relaxed);
+    http_duration_us_total.fetch_add(
+        static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - request_started).count()),
+        std::memory_order_relaxed);
+    if (response.status >= 500) {
+        http_errors_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
 
@@ -1476,6 +1546,10 @@ HttpResponse ApiServer::Impl::generation_busy_error(
         return json_error(503, "server is shutting down; retry later",
                           "server_shutting_down");
     }
+    if (admission == GenerationAdmission::disconnected) {
+        return json_error(499, "client disconnected while waiting",
+                          "client_disconnected");
+    }
     HttpResponse response = json_error(
         503, "generation capacity is busy; retry after a short delay",
         "server_busy");
@@ -1487,51 +1561,24 @@ HttpResponse ApiServer::Impl::generation_busy_error(
 ApiServer::Impl::GenerationAdmission
 ApiServer::Impl::acquire_generation()
 {
-    std::unique_lock lock(generation_mutex);
-    if (generation_shutdown.load(std::memory_order_acquire)) {
-        return GenerationAdmission::shutdown;
-    }
-    const std::size_t inflight =
-        std::max<std::size_t>(1, settings.max_generation_inflight);
-    if (generation_active < inflight) {
-        ++generation_active;
+    const AdmissionResult result = generation_queue.acquire(
+        []() { return !current_client_disconnected(); });
+    switch (result) {
+    case AdmissionResult::acquired:
         return GenerationAdmission::acquired;
-    }
-    if (generation_waiters >= settings.generation_queue_capacity) {
-        ++generation_rejected;
+    case AdmissionResult::shutdown:
+        return GenerationAdmission::shutdown;
+    case AdmissionResult::disconnected:
+        return GenerationAdmission::disconnected;
+    case AdmissionResult::busy:
+    default:
         return GenerationAdmission::busy;
     }
-    ++generation_waiters;
-    const auto deadline = std::chrono::steady_clock::now() +
-                          std::chrono::milliseconds(
-                              settings.generation_queue_timeout_ms);
-    while (generation_active >= inflight) {
-        if (generation_shutdown.load(std::memory_order_acquire)) {
-            --generation_waiters;
-            return GenerationAdmission::shutdown;
-        }
-        if (generation_cv.wait_until(lock, deadline) ==
-            std::cv_status::timeout) {
-            --generation_waiters;
-            ++generation_timeouts;
-            return GenerationAdmission::busy;
-        }
-    }
-    --generation_waiters;
-    ++generation_active;
-    return GenerationAdmission::acquired;
 }
 
 void ApiServer::Impl::release_generation()
 {
-    {
-        std::lock_guard lock(generation_mutex);
-        if (generation_active > 0) {
-            --generation_active;
-            ++generation_completed;
-        }
-    }
-    generation_cv.notify_one();
+    generation_queue.release();
 }
 
 HttpResponse ApiServer::Impl::handle_model_unload()
@@ -2360,6 +2407,104 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
     if (!authorized(request)) {
         return json_error(401, "missing or invalid API key");
     }
+    if (request.path == "/metrics" && request.method == "GET") {
+        std::ostringstream metrics;
+        metrics << "# HELP nexus_http_requests_total HTTP requests accepted\n"
+                << "# TYPE nexus_http_requests_total counter\n"
+                << "nexus_http_requests_total "
+                << http_requests_total.load() << "\n"
+                << "# HELP nexus_http_errors_total HTTP responses with status "
+                   ">= 500\n"
+                << "# TYPE nexus_http_errors_total counter\n"
+                << "nexus_http_errors_total "
+                << http_errors_total.load() << "\n"
+                << "# HELP nexus_http_request_duration_milliseconds_total "
+                   "Cumulative request handling time\n"
+                << "# TYPE nexus_http_request_duration_milliseconds_total "
+                   "counter\n"
+                << "nexus_http_request_duration_milliseconds_total "
+                << std::fixed << std::setprecision(3)
+                << (http_duration_us_total.load() / 1000.0) << "\n"
+                << std::defaultfloat;
+        {
+            const std::size_t generation_active = generation_queue.active();
+            const std::size_t generation_waiters = generation_queue.waiters();
+            const std::size_t generation_rejected =
+                generation_queue.rejected();
+            const std::size_t generation_timeouts =
+                generation_queue.timeouts();
+            const std::size_t generation_disconnected =
+                generation_queue.disconnected();
+            const std::size_t generation_completed =
+                generation_queue.completed();
+            metrics << "# HELP nexus_generation_active Active generation slots\n"
+                    << "# TYPE nexus_generation_active gauge\n"
+                    << "nexus_generation_active " << generation_active << "\n"
+                    << "# HELP nexus_generation_waiters Waiting generation requests\n"
+                    << "# TYPE nexus_generation_waiters gauge\n"
+                    << "nexus_generation_waiters " << generation_waiters << "\n"
+                    << "# HELP nexus_generation_rejected_total Requests rejected by admission\n"
+                    << "# TYPE nexus_generation_rejected_total counter\n"
+                    << "nexus_generation_rejected_total " << generation_rejected << "\n"
+                    << "# HELP nexus_generation_timeouts_total Admission wait timeouts\n"
+                    << "# TYPE nexus_generation_timeouts_total counter\n"
+                    << "nexus_generation_timeouts_total " << generation_timeouts << "\n"
+                    << "# HELP nexus_generation_disconnected_total Waiters whose client disconnected\n"
+                    << "# TYPE nexus_generation_disconnected_total counter\n"
+                    << "nexus_generation_disconnected_total "
+                    << generation_disconnected << "\n"
+                    << "# HELP nexus_generation_completed_total Completed generations\n"
+                    << "# TYPE nexus_generation_completed_total counter\n"
+                    << "nexus_generation_completed_total " << generation_completed << "\n"
+                    << "# HELP nexus_generation_max_inflight Configured generation slots\n"
+                    << "# TYPE nexus_generation_max_inflight gauge\n"
+                    << "nexus_generation_max_inflight "
+                    << generation_queue.max_inflight() << "\n"
+                    << "# HELP nexus_generation_queue_capacity Configured waiter capacity\n"
+                    << "# TYPE nexus_generation_queue_capacity gauge\n"
+                    << "nexus_generation_queue_capacity "
+                    << generation_queue.queue_capacity() << "\n";
+        }
+        const bool loaded = engine.loaded();
+        metrics << "# HELP nexus_model_loaded Whether a model is loaded\n"
+                << "# TYPE nexus_model_loaded gauge\n"
+                << "nexus_model_loaded " << (loaded ? 1 : 0) << "\n";
+        {
+            std::lock_guard lock(model_mutex);
+            metrics << "# HELP nexus_model_state Model lifecycle state "
+                       "(0=unloaded,1=loaded,2=loading,3=error)\n"
+                    << "# TYPE nexus_model_state gauge\n"
+                    << "nexus_model_state "
+                    << (model_state == ModelState::loaded ? 1 :
+                        model_state == ModelState::loading ? 2 :
+                        model_state == ModelState::error ? 3 : 0) << "\n";
+        }
+        {
+            std::lock_guard lock(sessions_mutex);
+            metrics << "# HELP nexus_sessions Number of in-memory sessions\n"
+                    << "# TYPE nexus_sessions gauge\n"
+                    << "nexus_sessions " << sessions.size() << "\n";
+        }
+        const auto memory = nexus::runtime::query_memory_info();
+        metrics << "# HELP nexus_ram_total_bytes System RAM total\n"
+                << "# TYPE nexus_ram_total_bytes gauge\n"
+                << "nexus_ram_total_bytes " << memory.total_physical_bytes << "\n"
+                << "# HELP nexus_ram_available_bytes System RAM available\n"
+                << "# TYPE nexus_ram_available_bytes gauge\n"
+                << "nexus_ram_available_bytes "
+                << memory.available_physical_bytes << "\n";
+        if (const auto gpu = nexus::runtime::query_preferred_vulkan_device();
+            !gpu.name.empty()) {
+            metrics << "# HELP nexus_gpu_vram_bytes Device-local VRAM\n"
+                    << "# TYPE nexus_gpu_vram_bytes gauge\n"
+                    << "nexus_gpu_vram_bytes " << gpu.device_local_memory_bytes
+                    << "\n";
+        }
+        HttpResponse response;
+        response.content_type = "text/plain; version=0.0.4; charset=utf-8";
+        response.body = metrics.str();
+        return response;
+    }
     if (request.method == "POST" && request.path == "/v1/models/load") {
         return handle_model_load(request);
     }
@@ -2603,23 +2748,30 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
         root.object["api_max_queue"] =
             JsonValue::make_number(static_cast<double>(settings.max_queue));
         {
-            std::lock_guard lock(generation_mutex);
             root.object["generation_active"] =
-                JsonValue::make_number(static_cast<double>(generation_active));
+                JsonValue::make_number(
+                    static_cast<double>(generation_queue.active()));
             root.object["generation_waiters"] =
-                JsonValue::make_number(static_cast<double>(generation_waiters));
+                JsonValue::make_number(
+                    static_cast<double>(generation_queue.waiters()));
             root.object["generation_queue_capacity"] =
                 JsonValue::make_number(
-                    static_cast<double>(settings.generation_queue_capacity));
+                    static_cast<double>(generation_queue.queue_capacity()));
             root.object["generation_max_inflight"] =
                 JsonValue::make_number(
-                    static_cast<double>(settings.max_generation_inflight));
+                    static_cast<double>(generation_queue.max_inflight()));
             root.object["generation_rejected"] =
-                JsonValue::make_number(static_cast<double>(generation_rejected));
+                JsonValue::make_number(
+                    static_cast<double>(generation_queue.rejected()));
             root.object["generation_timeouts"] =
-                JsonValue::make_number(static_cast<double>(generation_timeouts));
+                JsonValue::make_number(
+                    static_cast<double>(generation_queue.timeouts()));
+            root.object["generation_disconnected"] =
+                JsonValue::make_number(
+                    static_cast<double>(generation_queue.disconnected()));
             root.object["generation_completed"] =
-                JsonValue::make_number(static_cast<double>(generation_completed));
+                JsonValue::make_number(
+                    static_cast<double>(generation_queue.completed()));
         }
         root.object["api_rate_limit_per_second"] =
             JsonValue::make_number(

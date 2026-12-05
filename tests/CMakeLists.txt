@@ -34,6 +34,7 @@ endif()
 
 if(TARGET nexus_api)
     target_sources(nexus_runtime_tests PRIVATE test_api_server.cpp
+                                                test_generation_queue.cpp
                                                 test_tool_calling.cpp)
     target_link_libraries(nexus_runtime_tests PRIVATE nexus_api ws2_32)
 endif()

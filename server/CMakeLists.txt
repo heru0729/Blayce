@@ -1,4 +1,5 @@
 add_library(nexus_api STATIC
+    src/generation_queue.cpp
     src/json.cpp
     src/json_schema.cpp
     src/tool_calling.cpp

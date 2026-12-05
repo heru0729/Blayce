@@ -33,6 +33,35 @@ bool validate_schema_definition(const JsonValue& schema, std::string& error)
             return false;
         }
     }
+    for (const char* keyword : {"minLength", "maxLength", "minimum",
+                                "maximum", "minItems", "maxItems"}) {
+        const JsonValue* value = schema.find(keyword);
+        if (value != nullptr &&
+            (!value->is_number() || value->number < 0)) {
+            error = std::string("schema.") + keyword +
+                    " must be a non-negative number";
+            return false;
+        }
+    }
+    if (const JsonValue* additional = schema.find("additionalProperties");
+        additional != nullptr && !additional->is_bool()) {
+        error = "schema.additionalProperties must be a boolean";
+        return false;
+    }
+    if (const JsonValue* values = schema.find("enum"); values != nullptr) {
+        if (!values->is_array() || values->array.empty() ||
+            values->array.size() > 64) {
+            error = "schema.enum must be a non-empty array of at most 64 values";
+            return false;
+        }
+        for (const auto& value : values->array) {
+            if (!(value.is_string() || value.is_number() || value.is_bool() ||
+                  value.is_null())) {
+                error = "schema.enum entries must be scalar JSON values";
+                return false;
+            }
+        }
+    }
     if (type->string == "object") {
         const JsonValue* properties = schema.find("properties");
         if (properties != nullptr) {
@@ -82,6 +111,20 @@ bool validate_schema_definition(const JsonValue& schema, std::string& error)
     return true;
 }
 
+bool scalar_equal(const JsonValue& left, const JsonValue& right)
+{
+    if (left.is_string() && right.is_string()) {
+        return left.string == right.string;
+    }
+    if (left.is_number() && right.is_number()) {
+        return left.number == right.number;
+    }
+    if (left.is_bool() && right.is_bool()) {
+        return left.boolean == right.boolean;
+    }
+    return left.is_null() && right.is_null();
+}
+
 bool validate_schema_value(const JsonValue& schema, const JsonValue& value,
                            const std::string& path, std::string& error)
 {
@@ -115,6 +158,55 @@ bool validate_schema_value(const JsonValue& schema, const JsonValue& value,
         error = path + ": expected " + kind;
         return false;
     }
+    if (kind == "string") {
+        if (const JsonValue* min = schema.find("minLength");
+            min != nullptr && value.string.size() < min->number) {
+            error = path + ": string is shorter than minLength";
+            return false;
+        }
+        if (const JsonValue* max = schema.find("maxLength");
+            max != nullptr && value.string.size() > max->number) {
+            error = path + ": string is longer than maxLength";
+            return false;
+        }
+    }
+    if (kind == "number" || kind == "integer") {
+        if (const JsonValue* min = schema.find("minimum");
+            min != nullptr && value.number < min->number) {
+            error = path + ": number is below minimum";
+            return false;
+        }
+        if (const JsonValue* max = schema.find("maximum");
+            max != nullptr && value.number > max->number) {
+            error = path + ": number is above maximum";
+            return false;
+        }
+    }
+    if (kind == "array") {
+        if (const JsonValue* min = schema.find("minItems");
+            min != nullptr && value.array.size() < min->number) {
+            error = path + ": array has fewer than minItems";
+            return false;
+        }
+        if (const JsonValue* max = schema.find("maxItems");
+            max != nullptr && value.array.size() > max->number) {
+            error = path + ": array has more than maxItems";
+            return false;
+        }
+    }
+    if (const JsonValue* allowed = schema.find("enum"); allowed != nullptr) {
+        bool found = false;
+        for (const auto& candidate : allowed->array) {
+            if (scalar_equal(candidate, value)) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            error = path + ": value is not in enum";
+            return false;
+        }
+    }
     if (kind == "object") {
         const JsonValue* required = schema.find("required");
         if (required != nullptr) {
@@ -132,6 +224,18 @@ bool validate_schema_value(const JsonValue& schema, const JsonValue& value,
                 if (member != nullptr &&
                     !validate_schema_value(child, *member,
                                            path + "." + name, error)) {
+                    return false;
+                }
+            }
+        }
+        const JsonValue* additional = schema.find("additionalProperties");
+        if (additional != nullptr && additional->is_bool() &&
+            !additional->boolean) {
+            for (const auto& [name, member] : value.object) {
+                (void)member;
+                if (properties == nullptr ||
+                    properties->find(name) == nullptr) {
+                    error = path + ": additional property not allowed: " + name;
                     return false;
                 }
             }

@@ -30,6 +30,44 @@ ToolRequest request_for(const JsonValue& body)
 
 } // namespace
 
+TEST(ToolCallingTest, EnforcesStringLengthNumberBoundsEnumAndExtraFields)
+{
+    const JsonValue body = parse_json(R"({
+        "tools":[{"type":"function","function":{
+            "name":"weather",
+            "parameters":{
+                "type":"object",
+                "properties":{
+                    "location":{"type":"string","minLength":3},
+                    "value":{"type":"number","minimum":1},
+                    "unit":{"type":"string","enum":["celsius","fahrenheit"]}
+                },
+                "required":["location"],
+                "additionalProperties":false
+            }
+        }}]
+    })");
+    const ToolRequest request = request_for(body);
+    const auto parse = [&](const std::string& arguments) {
+        return nexus::server::parse_tool_response(
+            "{\"tool_calls\":[{\"name\":\"weather\",\"arguments\":" +
+                arguments + "}]}",
+            request, "call-9-");
+    };
+    EXPECT_TRUE(parse(R"({"location":"Tokyo","value":1,"unit":"celsius"})")
+                    .error.empty());
+    EXPECT_NE(parse(R"({"location":"","value":1})").error.find("minLength"),
+              std::string::npos);
+    EXPECT_NE(parse(R"({"location":"Tokyo","value":0})").error.find("minimum"),
+              std::string::npos);
+    EXPECT_NE(parse(R"({"location":"Tokyo","unit":"kelvin"})")
+                  .error.find("enum"),
+              std::string::npos);
+    EXPECT_NE(parse(R"({"location":"Tokyo","extra":true})")
+                  .error.find("additional property"),
+              std::string::npos);
+}
+
 TEST(ToolCallingTest, ParsesDefinitionsAndLimits)
 {
     const JsonValue body = parse_json(R"({
@@ -129,6 +167,14 @@ TEST(ToolCallingTest, ParsesValidCallsAndStringArguments)
     ASSERT_TRUE(string_arguments.error.empty()) << string_arguments.error;
     ASSERT_TRUE(string_arguments.is_tool_call);
     EXPECT_EQ(string_arguments.calls[0].arguments.find("city")->string, "Oslo");
+
+    const ParsedToolResponse trailing = nexus::server::parse_tool_response(
+        R"({"tool_calls":[{"name":"weather","arguments":{"city":"Rome"}}]})"
+        R"({"trailing":"ignored"})",
+        request, "call-9-");
+    ASSERT_TRUE(trailing.error.empty()) << trailing.error;
+    ASSERT_TRUE(trailing.is_tool_call);
+    EXPECT_EQ(trailing.calls[0].arguments.find("city")->string, "Rome");
 }
 
 TEST(ToolCallingTest, ValidatesArgumentSchema)

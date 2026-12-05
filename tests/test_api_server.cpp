@@ -1127,6 +1127,51 @@ TEST(ServerApiTest, NodeReportsApiLimits)
     EXPECT_EQ(body.find("api_request_timeout_ms")->as_int(), 1234);
 }
 
+TEST(ServerApiTest, PrometheusMetricsExposeRuntimeAndAdmission)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 32;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    ApiServer server(*engine, model.string(), ApiServer::Config{});
+    const auto response = server.handle_request(request("GET", "/metrics"));
+    EXPECT_EQ(response.status, 200) << response.body;
+    EXPECT_NE(response.content_type.find("text/plain"), std::string::npos);
+    EXPECT_NE(response.body.find("nexus_generation_active"),
+              std::string::npos);
+    EXPECT_NE(response.body.find("nexus_generation_rejected_total"),
+              std::string::npos);
+    EXPECT_NE(response.body.find("nexus_generation_disconnected_total"),
+              std::string::npos);
+    EXPECT_NE(response.body.find("nexus_http_requests_total"),
+              std::string::npos);
+    EXPECT_NE(response.body.find("nexus_ram_total_bytes"),
+              std::string::npos);
+}
+
+TEST(ServerApiTest, SerializesCorsPreflightHeaders)
+{
+    HttpResponse response;
+    response.status = 204;
+    response.body.clear();
+    response.cors_origin = "http://127.0.0.1:4174";
+    response.cors_preflight = true;
+    const std::string serialized = serialize_http_response(response);
+    EXPECT_NE(serialized.find("HTTP/1.1 204 No Content"), std::string::npos);
+    EXPECT_NE(serialized.find(
+                  "Access-Control-Allow-Origin: http://127.0.0.1:4174"),
+              std::string::npos);
+    EXPECT_NE(serialized.find("Access-Control-Allow-Methods:"),
+              std::string::npos);
+    EXPECT_NE(serialized.find("Access-Control-Allow-Headers:"),
+              std::string::npos);
+}
+
 TEST(ServerApiTest, SerializesRetryAfterHeader)
 {
     HttpResponse response;

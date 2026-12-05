@@ -164,6 +164,37 @@ bool parse_tool_definitions(const JsonValue* tools, ToolRequest& request,
     return true;
 }
 
+std::size_t balanced_object_end(std::string_view text, std::size_t begin)
+{
+    int depth = 0;
+    bool in_string = false;
+    bool escaped = false;
+    for (std::size_t index = begin; index < text.size(); ++index) {
+        const char character = text[index];
+        if (in_string) {
+            if (escaped) {
+                escaped = false;
+            } else if (character == '\\') {
+                escaped = true;
+            } else if (character == '"') {
+                in_string = false;
+            }
+            continue;
+        }
+        if (character == '"') {
+            in_string = true;
+        } else if (character == '{') {
+            ++depth;
+        } else if (character == '}') {
+            --depth;
+            if (depth == 0) {
+                return index;
+            }
+        }
+    }
+    return std::string_view::npos;
+}
+
 } // namespace
 
 bool parse_tool_request(const JsonValue& body, ToolRequest& request,
@@ -288,7 +319,16 @@ std::string build_tool_instructions(const ToolRequest& request)
         "live or external data. Answer general knowledge directly.\n"
         "Do not call a tool just to repeat or format your answer.\n"
         "Never invent a missing required argument; ask the user instead.\n"
-        "Never coerce a wrong-typed or invalid value; ask for correction.\n";
+        "Never coerce a wrong-typed or invalid value; ask for correction.\n"
+        "For a numeric field, never replace a non-numeric user value with 0, "
+        "1, or any other number; ask for a valid number.\n"
+        "Examples:\n"
+        "User: \"What is the capital of France?\" -> answer directly; no tool "
+        "call.\n"
+        "User: \"Look up the weather\" when a required location is missing -> "
+        "ask for the location; do not invent a placeholder.\n"
+        "User: \"Convert banana kilometers to miles\" when a number is required "
+        "-> explain that the value is invalid; do not substitute a number.\n";
     if (request.selection.max_calls == 1 || !request.selection.parallel) {
         result += "Request at most one tool call.\n";
     } else {
@@ -301,6 +341,10 @@ std::string build_tool_instructions(const ToolRequest& request)
             result += "You must request the tool \"" +
                       request.selection.forced_name +
                       "\" and no other tool.\n";
+            result += "Even a greeting or a question that normally needs no "
+                      "tool must return {\"tool_calls\":[{\"name\":\"" +
+                      request.selection.forced_name +
+                      "\",\"arguments\":{}}]} for this forced choice.\n";
         } else {
             result += "You must request at least one tool.\n";
         }
@@ -345,7 +389,9 @@ ParsedToolResponse parse_tool_response(std::string_view text,
     }
     candidate = trim_copy(candidate);
     const std::size_t begin = candidate.find('{');
-    const std::size_t end = candidate.rfind('}');
+    const std::size_t end = begin == std::string::npos
+                                ? std::string::npos
+                                : balanced_object_end(candidate, begin);
     if (begin == std::string::npos || end == std::string::npos ||
         end < begin) {
         const bool looks_like_envelope =

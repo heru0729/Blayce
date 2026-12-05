@@ -26,6 +26,9 @@ struct HttpResponse {
     std::string body;
     // Optional Retry-After header value (seconds). Empty omits the header.
     std::string retry_after;
+    // Exact allowed origin; empty omits CORS headers.
+    std::string cors_origin;
+    bool cors_preflight = false;
 };
 
 // Strict parser for one HTTP/1.1 request. `max_body_bytes` and header limits
@@ -60,6 +63,9 @@ public:
         std::size_t generation_queue_capacity = 1;
         std::uint32_t generation_queue_timeout_ms = 2000;
         std::uint32_t generation_retry_after_seconds = 1;
+        // Optional exact browser origin for the local API Explorer. Empty
+        // disables CORS. Example: http://127.0.0.1:4174
+        std::string cors_origin;
         // Global token-bucket limit for accepted HTTP requests. 0 disables it.
         std::size_t max_requests_per_second = 100;
         // "off" (default) or "pooled". Pooled embeddings are an explicit

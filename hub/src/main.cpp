@@ -4686,6 +4686,7 @@ private:
             tool.parameters = object_schema();
             server::JsonValue text = server::JsonValue::make_object();
             text.object["type"] = server::JsonValue::make_string("string");
+            text.object["minLength"] = server::JsonValue::make_number(1);
             tool.parameters.object["properties"].object["text"] =
                 std::move(text);
             server::JsonValue required = server::JsonValue::make_array();

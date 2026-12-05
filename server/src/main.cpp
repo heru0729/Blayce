@@ -82,6 +82,7 @@ int server_main(int argc, char** argv)
         std::size_t config_max_generation_inflight = 1;
         std::size_t config_generation_queue = 1;
         std::uint32_t config_generation_queue_timeout_ms = 2000;
+        std::string config_cors_origin;
         std::size_t config_rate_limit = 100;
         std::uint32_t config_timeout_ms = 120000;
         std::string embeddings = "off";
@@ -140,6 +141,8 @@ int server_main(int argc, char** argv)
                 config_generation_queue_timeout_ms =
                     static_cast<std::uint32_t>(
                         std::stoul(require_value(argc, argv, i, option)));
+            } else if (option == "--cors-origin") {
+                config_cors_origin = require_value(argc, argv, i, option);
             } else if (option == "--rate-limit") {
                 config_rate_limit = static_cast<std::size_t>(
                     std::stoul(require_value(argc, argv, i, option)));
@@ -201,6 +204,7 @@ int server_main(int argc, char** argv)
                     << "  --max-generation-inflight N concurrent generation slots (default 1)\n"
                     << "  --generation-queue N     bounded generation wait queue (default 1)\n"
                     << "  --generation-queue-timeout-ms N wait limit before 503 (default 2000)\n"
+                    << "  --cors-origin URL        exact browser origin for API Explorer (default off)\n"
                     << "  --rate-limit N           requests/second, 0 disables (default 100)\n"
                     << "  --request-timeout-ms N   socket read/write timeout (default 120000)\n"
                     << "  --embeddings off|pooled experimental pooled token embeddings\n"
@@ -270,6 +274,7 @@ int server_main(int argc, char** argv)
         config.generation_queue_capacity = config_generation_queue;
         config.generation_queue_timeout_ms =
             config_generation_queue_timeout_ms;
+        config.cors_origin = config_cors_origin;
         config.max_requests_per_second = config_rate_limit;
         config.request_timeout_ms = config_timeout_ms;
         config.embeddings = embeddings;

@@ -73,14 +73,14 @@ TOOLS = [
     tool("weather_lookup", "Look up current weather for a city. The location "
                            "argument is required; if the user did not provide a "
                            "city, ask instead of guessing.",
-         {"location": {"type": "string"},
+         {"location": {"type": "string", "minLength": 1},
           "unit": {"type": "string", "enum": ["celsius", "fahrenheit"]}},
          ["location"]),
     tool("convert_distance", "Convert a distance between kilometers and miles. "
-                             "The value argument must be a number; if the user "
-                             "gives a non-numeric value, ask for correction "
-                             "instead of substituting a number.",
-         {"value": {"type": "number"},
+                             "The value argument must be a positive number; if "
+                             "the user gives a non-numeric value, ask for "
+                             "correction instead of substituting a number.",
+         {"value": {"type": "number", "minimum": 1},
           "from_unit": {"type": "string", "enum": ["km", "mi"]},
           "to_unit": {"type": "string", "enum": ["km", "mi"]}},
          ["value", "from_unit", "to_unit"]),
