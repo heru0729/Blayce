@@ -14,6 +14,11 @@ claimed complete merely because it appears here.
   real mean-token-embedding computation, but not a dedicated embedding model.
 - `response_format` JSON object/JSON Schema validation (post-generation; not
   constrained decoding).
+- Generation admission: one active generation and one bounded waiter by
+  default, 2 s wait limit. Excess generation gets `503 server_busy` with
+  `Retry-After`; Health/Models stay independent. Verified with
+  `scripts/verify-admission-control.py` (Health 200 during a long generation,
+  second generation 503, recovery 200).
 - Stateful sessions with shared Context Manager planning. In-memory by default;
   optional JSON-file persistence with atomic writes, backup, corruption
   recovery, capacity limits, schema versioning, and 507 limit errors.

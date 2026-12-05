@@ -27,6 +27,8 @@ The runtime version is intentionally still `1.0.0-rc.9`; Phase 4 changes are on
   or repurposed in a patch-level change.
 - New optional request fields must have safe defaults. New response fields may
   be added; clients must ignore unknown fields.
+- Generation admission may return `503 server_busy` with `Retry-After`; this is
+  an additive overload response, not an API-shape break. Clients must honor it.
 - Existing error statuses and `error.type` values are part of the contract;
   see `docs/API_ERRORS.md`.
 - Streaming remains SSE with `data: [DONE]`. Tool calling remains

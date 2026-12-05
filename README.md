@@ -26,6 +26,7 @@ RC.9 tags and artifacts are not modified.
 | Hub Chat / Dashboard / Models / Hardware / Performance / Tools / Logs / About | Available; visual/DPI/IME acceptance manual |
 | Hub tool approval and per-tool permissions | Available; real Mistral approve/deny/parallel E2E passed |
 | API chat/completions/embeddings/sessions/model lifecycle | Available with documented limits |
+| Generation admission / backpressure | Available; 1 active + 1 waiter default; 503 `server_busy` + `Retry-After` |
 | Prompt-based tool calling | Experimental; real Mistral measured 14/17; caller executes |
 | Python / TypeScript / Windows C++ SDKs | Available |
 | MCP stdio server, client, single-loop agent | Available; 18 tests including 9 external-peer tests |
@@ -128,9 +129,9 @@ not implemented.
 
 ## Verification snapshot
 
-- Windows clean build: **278/278 CTest**.
+- Windows clean build: **280/280 CTest**.
 - Linux clean CPU build: **222/222 CTest**.
-- Windows ASAN/UBSAN: **221 passed, 20 skipped**.
+- Windows ASAN/UBSAN: **223 passed, 20 skipped**.
 - Linux ASAN/UBSAN: **171 passed, 28 skipped**.
 - Hub UI 9/9, Hub surface 4/4 including a real-Mistral approve/deny/parallel
   E2E; TUI ConPTY 4/4; TUI UX PASS; CLI PASS.
@@ -140,14 +141,16 @@ not implemented.
 - Security local checks: **9/9 PASS**; LAN/TLS/ACL manual items remain.
 - Website: 28 pages, links/SEO/HTTP PASS; axe-core 0 WCAG A/AA violations.
 - Installer `dist/NEXUS-1.1.0-phase4-dev-Setup.exe` SHA256
-  `6CD96EC13A23D71781112B651BD9687CDFE4A4AAB16DF0F52836733C3CA99522`;
+  `30A2977CBDF0BF9AC7DE39CC55A7A679BC0F5E5B921CB5DFBAFF46A8E6EDBD68`;
   install/uninstall/reinstall/PATH and recovery PASS. It is a development
   artifact, not a public release.
-- Backups of installed binaries: `%TEMP%\nexus-phase4-backup-20261205-010341`.
-  CLI `7161...A05A`, Hub `85B7...E8CD`, Server `9FFE...DDDE`.
-- 30-minute API soak: **not a clean pass**. High-rate Mistral run: 43/1,565
-  client timeouts; lower-rate run: 1/1,531 timeout, p95 19.1 s. No HTTP 5xx or
-  crash. See `docs/PHASE4_VERIFICATION.md` for both datasets.
+- Backups of installed binaries: `%TEMP%\nexus-final-backup-20261205-152529`.
+  CLI `BF1D...D97D`, Hub `D29F...912E`, Server `E0CE...8B36`.
+- 30-minute admission-enabled Mistral high-load stress: **68,350 requests /
+  0 failures / 29,560 expected `503 server_busy` / 0 timeouts / 0 unexpected
+  HTTP 5xx / 0 crashes**; p95 32 ms, p99 2,016 ms, working set 4.47 GiB. See
+  `docs/PHASE4_VERIFICATION.md`. Pre-admission timeout runs are retained as
+  historical failures.
 
 ## Limitations
 
@@ -169,13 +172,11 @@ not implemented.
   full screen-reader acceptance remain manual or unavailable.
 - Hybrid 8/32 layers with context 8192 took 436.5 s to prefill 1,218 tokens;
   long-context hybrid is not interactive.
-- The high-rate Mistral soak (0.05 s interval, 4 workers) overloaded the
-  serialized generation path: 43/1,565 requests hit the client 30 s timeout
-  (no HTTP 5xx, no crash). Lower-rate runs still had 1/1,531 and 1/1,086
-  timeouts, with p95 19.1 s and 9.6 s. Soak/stress is **not a clean Phase 4
-  pass**; this is a capacity/backpressure limit, not a claim of unlimited
-  concurrent generation.
-- A large-to-large zero-downtime model switch was not proven; VRAM can require
+- The pre-admission Mistral soak overloaded the serialized generation path
+  (43/1,565 timeouts at 0.05 s and 1/1,531 and 1/1,086 at lower rates). The
+  admission-enabled 30-minute run returned **29,560 intentional 503
+  `server_busy`** and had **0 timeouts, 0 unexpected 5xx, 0 crashes**. The
+  intentional 503 is the documented backpressure response, not silent loss.- A large-to-large zero-downtime model switch was not proven; VRAM can require
   unloading the old model first.
 
 ## Documentation

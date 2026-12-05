@@ -37,6 +37,9 @@ Model and session options:
 ```text
 --gpu-layers N          0=auto
 --prefill-batch N       Runtime prefill batch size
+--max-generation-inflight N  concurrent generation slots (default 1)
+--generation-queue N     bounded generation wait queue (default 1)
+--generation-queue-timeout-ms N  wait limit before 503 (default 2000)
 --embeddings off|pooled pooled token embeddings (experimental)
 --session-dir PATH      persist sessions as JSON files (default: memory only)
 --session-max-count N   default 128
@@ -307,6 +310,18 @@ can replace it:
 - Socket read/write timeout: 120000 ms by default (`--request-timeout-ms N`).
 - Generation is serialized by the Engine; health/models/node requests can be
   served concurrently. No multi-generation parallelism or built-in TLS.
+- Generation admission is separate from the HTTP worker pool. The default is
+  one active generation, one bounded waiter, and a 2 s wait limit. Excess
+  generation requests receive HTTP 503 `server_busy` with `Retry-After: 1`
+  instead of waiting for a client timeout. Health, models, node, and session
+  metadata do not acquire a generation slot. Set the three
+  `--max-generation-inflight`, `--generation-queue`, and
+  `--generation-queue-timeout-ms` options explicitly for stress tests.
+- `/v1/node` reports `generation_active`, `generation_waiters`,
+  `generation_max_inflight`, `generation_queue_capacity`,
+  `generation_rejected`, `generation_timeouts`, and `generation_completed`.
+- `--max-generation-inflight` is a capacity limit, not a promise of parallel
+  generation; the Engine still serializes the actual decode.
 - Tool definitions consume context. With the final tool policy, a forced clock
   request used 713 tokens with the tiny stories260K tokenizer and 364 with the
   Mistral tokenizer. When the prompt exceeds the model context, generation

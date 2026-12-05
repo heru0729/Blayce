@@ -104,13 +104,14 @@ does not mean real-terminal, real-IME, or competitor-equivalent acceptance.
 | MCP | A | Server, client, single-loop agent; 9 external-peer tests; multi-agent not implemented |
 | SDK | A | Python, TypeScript, Windows C++ |
 | Model load/unload/download REST | A/B | Status/load/unload/cancel; no download endpoint; large-to-large zero-downtime switch unproven |
+| Generation admission / backpressure | A | 1 active + 1 waiter default; 503 server_busy + Retry-After; control plane independent |
 
 ## Stability and delivery
 
 | Feature | Status | Evidence / limitation |
 |---|---|---|
-| CTest suite | A | Windows clean 278/278; Linux clean 222/222 |
-| ASAN/UBSAN changed targets | A | Windows 221 Pass/20 Skip; Linux 171 Pass/28 Skip |
+| CTest suite | A | Windows clean 280/280; Linux clean 222/222 |
+| ASAN/UBSAN changed targets | A | Windows 223 Pass/20 Skip; Linux 171 Pass/28 Skip |
 | Full clean ASAN rebuild | A | Windows clang64 and Linux GCC |
 | Windows CPU/Vulkan Mistral | A | CPU/full GPU/hybrid measured; 8 GB VRAM tested |
 | Linux build | A | WSL Ubuntu CPU clean build/tests |

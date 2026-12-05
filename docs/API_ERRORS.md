@@ -27,13 +27,15 @@ must not parse the message text for control flow.
 | 503 | `model_not_loaded` | No model is loaded; unload leaves this state until reload |
 | 503 | `session_store_unavailable` | Session directory lock is held by another process |
 | 503 | `invalid_request_error` | Client queue or worker pool is full |
+| 503 | `server_busy` | Generation admission queue is full or wait timeout; `Retry-After` header is set |
+| 503 | `server_shutting_down` | Server shutdown is in progress; retry after restart |
 | 507 | `session_limit_error` | Session count/message/byte limit reached |
 
 ## Retry guidance
 
-- `429` and queue-full `503`: retry after a delay with jitter; do not loop
-  immediately. A `Retry-After` header is not currently emitted, so use a local
-  backoff policy.
+- `429` and `503 server_busy`: retry after a delay with jitter; use the
+  `Retry-After` header when present. Do not loop immediately.
+- `503 server_shutting_down`: do not retry until the server is restarted.
 - `503 model_not_loaded`: load a model, then retry.
 - `503 session_store_unavailable`: stop the other server or use a different
   session directory.
@@ -47,7 +49,8 @@ must not parse the message text for control flow.
 ## Generation capacity
 
 The Engine serializes generation. Four HTTP workers do not create four
-independent generation slots. Under sustained load, clients can wait longer
-than their timeout; this was observed in the Phase 4 Mistral soak. Use a lower
-request rate, add client backpressure, or run a stability-only workload until a
-generation admission policy is implemented.
+independent generation slots. The server now applies a bounded generation
+admission policy: one active generation and one waiter by default, with a 2 s
+wait limit. Excess requests receive `503 server_busy` and `Retry-After: 1`
+instead of waiting for a client timeout. Health, models, node, and session
+metadata do not acquire a generation slot.

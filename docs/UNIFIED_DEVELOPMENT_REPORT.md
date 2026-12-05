@@ -830,9 +830,9 @@ Real Mistral, context 2048, 5 trials, identical prompts, Greedy outputs matched:
 
 ## Build/test status
 
-- Windows clean CTest: 278/278.
+- Windows clean CTest: 280/280.
 - Linux clean CTest: 222/222.
-- Windows ASAN: 221 pass / 20 skip; Linux ASAN: 171 pass / 28 skip.
+- Windows ASAN: 223 pass / 20 skip; Linux ASAN: 171 pass / 28 skip.
 - Hub surface 4/4 including real model; Hub UI 9/9; Hub core 6/6.
 - Python 7/7; TypeScript 6/6 + strict tsc; C++ 3/3; MCP 18/18.
 - Developer examples 4/4: Python/TypeScript basic and streaming against a
@@ -840,20 +840,17 @@ Real Mistral, context 2048, 5 trials, identical prompts, Greedy outputs matched:
 - TUI ConPTY 4/4; TUI UX PASS; CLI PASS.
 - Website 28 pages, links/SEO/HTTP PASS; accessibility rechecked.
 - Development installer `dist/NEXUS-1.1.0-phase4-dev-Setup.exe`, SHA256
-  `6CD96EC13A23D71781112B651BD9687CDFE4A4AAB16DF0F52836733C3CA99522`;
+  `30A2977CBDF0BF9AC7DE39CC55A7A679BC0F5E5B921CB5DFBAFF46A8E6EDBD68`;
   install/uninstall/reinstall/PATH and recovery PASS.
 - Installed binaries refreshed after backup
-  `%TEMP%\nexus-phase4-backup-20261205-010341`: CLI `7161...A05A`, Hub
-  `85B7...E8CD`, Server `9FFE...DDDE`; installed server smoke passed including
+  `%TEMP%\nexus-final-backup-20261205-152529`: CLI `BF1D...D97D`, Hub
+  `D29F...912E`, Server `E0CE...8B36`; installed server smoke passed including
   unload → JSON 503.
-- High-rate Mistral soak (0.05 s interval, 4 workers, Full Vulkan) ran 1,801.7 s:
-  **1,565 requests, 43 client 30 s timeouts**, 129 expected tool 422s, 172
-  sessions, p50 31 ms, p95 29,188 ms, working set 4.50 GiB. There was no HTTP
-  5xx and no crash; the serialized Engine could not sustain the generation
-  arrival rate. This is a capacity/backpressure finding, not a pass.
-- A lower-rate 30-minute Mistral run (0.5 s interval) had **1/1,531 client
-  timeout**, p95 19.1 s. A 5 s interval run had **1/1,086 timeout**, p95 9.6 s.
-  Neither is a clean soak pass; see `docs/PHASE4_VERIFICATION.md`.
+- Admission-enabled 30-minute Mistral high-load stress: **68,350 requests,
+  0 failures, 29,560 expected 503 server_busy, 0 timeouts, 0 unexpected 5xx,
+  0 crashes**; p95 32 ms, p99 2,016 ms, working set 4.47 GiB.
+- Pre-admission runs had 43/1,565, 1/1,531, and 1/1,086 client timeouts; they
+  are retained as historical failures, not as a pass.
 
 ## Remaining blockers / not verified
 

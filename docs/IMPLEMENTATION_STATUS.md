@@ -61,6 +61,7 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 | API context-budget error | A | 422 `context_error`; 713 tiny / 364 Mistral prompt tokens |
 | API model status | A | `/v1/models/{id}/status` |
 | API model load/unload/cancel | A/B | Mistral CPU/full GPU; large-to-large zero-downtime switch not proven |
+| API generation admission | A | 1 active + 1 bounded waiter default; 503 server_busy + Retry-After; Health tested during generation |
 | Python SDK | A | 7 tests Windows/Linux |
 | TypeScript SDK | A | 6 tests + strict tsc; local package generation |
 | C++ SDK | A/B | 3 WinSock stub tests; Windows/WinHTTP only |
@@ -72,9 +73,9 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 
 ## Verification snapshot
 
-- Windows clean build: CTest 278/278.
+- Windows clean build: CTest 280/280.
 - Linux clean CPU build (WSL Ubuntu): CTest 222/222.
-- ASAN/UBSAN Windows clang64: 221 passed, 20 skipped, 0 failed.
+- ASAN/UBSAN Windows clang64: 223 passed, 20 skipped, 0 failed.
 - ASAN/UBSAN Linux GCC: 171 passed, 28 skipped, 0 failed.
 - Python SDK: 7/7 Windows and Linux; TypeScript: 6/6 + strict tsc; C++: 3/3; MCP: 18/18.
 - Developer examples: 4/4 Python/TypeScript basic/streaming against stories260K.
@@ -84,17 +85,17 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 - Real external MCP agent: approved echo executed, side-effect denied.
 - Security local checks: 9/9.
 - Installer: `NEXUS-1.1.0-phase4-dev-Setup.exe`
-  SHA256 `6CD96EC13A23D71781112B651BD9687CDFE4A4AAB16DF0F52836733C3CA99522`;
+  SHA256 `30A2977CBDF0BF9AC7DE39CC55A7A679BC0F5E5B921CB5DFBAFF46A8E6EDBD68`;
   install/uninstall/reinstall/PATH and recovery PASS. Development artifact only.
 - Installed binaries refreshed after backup
-  `%TEMP%\nexus-phase4-backup-20261205-010341`: CLI
-  `71618963004482BB8912DAF450299EDFD1DD725AAAD3D59C284F6E8C46E9A05A`, Hub
-  `85B7F40352A84AA6099567AAF22BEE840FAD04D3110181991D4562D4570AE8CD`, Server
-  `9FFE5CA54893FFA727B6D74484445AEB7B88B509F274F1C0F908310DF533DDDE`.
+  `%TEMP%\nexus-final-backup-20261205-152529`: CLI
+  `BF1DF22E92BEDC80D650C0A7099971BB2D4A9FC372ED584BD640ABF7C6D0D97D`, Hub
+  `D29FBD5CA7D73A51E700BF0740F4261ADD5A8AE6E3B5C2538A562B4BEC71912E`, Server
+  `E0CE70CFC134496DEE6574AB4BAFE2DC58FCAD52EA8A88A40EDDCCB8ECBD8B36`.
 - Website: 28 pages; link/SEO/HTTP PASS; axe 0 WCAG A/AA violations.
-- Soak: **not a clean pass**. Mistral high-rate 43/1,565 client timeouts;
-  lower-rate 1/1,531 and 1/1,086 timeouts, p95 19.1 s and 9.6 s. No HTTP 5xx or
-  crash; see `docs/PHASE4_VERIFICATION.md`.
+- Soak: **PASS** for admission-enabled high-load: 68,350 requests, 0 failures,
+  29,560 expected 503, 0 timeouts, 0 unexpected 5xx, 0 crashes, p95 32ms,
+  working set 4.47GiB. Pre-admission timeout runs are documented as historical.
 
 ## Known risks
 
@@ -110,9 +111,10 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 8. Tool definitions plus policy consume context: 713 tiny-tokenizer tokens and
    364 Mistral tokens; context 512 returns 422 with the tiny model.
 9. Hybrid 8/32 context 8192 prefill is 436.5 s for 1,218 tokens.
-10. Sustained high-rate generation overloads the serialized Engine: 43/1,565
-    client timeouts at 0.05 s intervals; no HTTP 5xx or crash. Use backpressure
-    or a lower request rate.
+10. Pre-admission high-rate generation overloaded the serialized Engine:
+    43/1,565 client timeouts. Admission now returns `503 server_busy` instead;
+    the 30-minute admission-enabled run had 29,560 intentional 503s and 0
+    timeouts.
 11. A large-to-large zero-downtime model switch was not proven; VRAM may require
     unloading the old model first.
 12. Full Linux GPU/Vulkan and second-machine LAN/TLS acceptance remain

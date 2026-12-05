@@ -167,6 +167,31 @@ Script: `scripts/verify-phase4-security.py`. **9/9 PASS.**
 - Website `/docs/` now includes Quick Start and Errors/Limits sections in
   English and Japanese; `/developers/` links the runnable examples.
 
+## Generation admission and backpressure
+
+- Added `--max-generation-inflight` (default 1),
+  `--generation-queue` (default 1), and
+  `--generation-queue-timeout-ms` (default 2000).
+- Generation admission is independent of the HTTP worker pool. Excess
+  generation receives **503 `server_busy`** with **`Retry-After: 1`** instead of
+  occupying an unbounded queue. Health/models/node/session metadata do not
+  acquire a generation slot.
+- `/v1/node` reports active/waiting/rejected/timeout/completed generation
+  counters.
+- `scripts/verify-admission-control.py` on real Mistral Full Vulkan:
+  - first 64-token generation: 200 in 3.0 s
+  - `/health` during generation: 200
+  - second generation: 503 `server_busy`, `Retry-After: 1`
+  - after the first completed: 200
+- 60-second high-load probe with 1 active + 1 waiter:
+  - 2,245 requests, **0 failures**
+  - 972 expected 503 rejections
+  - 7 expected tool 422
+  - p50 15 ms, p95 32 ms, p99 2,016 ms, max 10,672 ms
+  - no client timeout, no HTTP 5xx, no crash
+- New tests: `GenerationAdmissionRejectsSecondRequestAndRecovers`,
+  `SerializesRetryAfterHeader`, and node admission fields.
+
 ## Prefix-cache performance (real Mistral)
 
 `scripts/measure-prefix-cache.py`, context 2048, 5 trials, identical prompts
@@ -186,9 +211,9 @@ a competitor comparison and is not extrapolated to other models.
 
 ## Build and automated tests
 
-- Windows clean build: **278/278 CTest PASS**.
+- Windows clean build: **280/280 CTest PASS**.
 - Linux clean CPU build (WSL): **222/222 CTest PASS**.
-- Windows ASAN/UBSAN: **221 passed, 20 skipped, 0 failed**.
+- Windows ASAN/UBSAN: **223 passed, 20 skipped, 0 failed**.
 - Linux ASAN/UBSAN: **171 passed, 28 skipped, 0 failed**.
 - Hub core: 6/6; Hub UI: 9/9; Hub surface: 4/4 including the real-model test.
 - Python SDK: 7/7; TypeScript: 6/6 + strict `tsc`; C++ SDK: 3/3.
@@ -213,69 +238,56 @@ a competitor comparison and is not extrapolated to other models.
 
 - Development installer:
   `dist/NEXUS-1.1.0-phase4-dev-Setup.exe`
-  SHA256 `6CD96EC13A23D71781112B651BD9687CDFE4A4AAB16DF0F52836733C3CA99522`.
+  SHA256 `30A2977CBDF0BF9AC7DE39CC55A7A679BC0F5E5B921CB5DFBAFF46A8E6EDBD68`.
   It is a development artifact, not a public release.
-- `verify-installer.ps1`: PASS (install, offline binaries, Hub smoke, user-data
-  startup, uninstall, reinstall, data retention, PATH).
-- `verify-installer-recovery.ps1`: PASS (repair, install/uninstall interruption,
-  invalid path, permission-denied, real-profile preservation).
+- `verify-installer.ps1`: PASS.
+- `verify-installer-recovery.ps1`: PASS.
 - Installed binaries refreshed after backup
-  `%TEMP%\nexus-phase4-backup-20261205-010341`:
-  - CLI `71618963004482BB8912DAF450299EDFD1DD725AAAD3D59C284F6E8C46E9A05A`
-  - Hub `85B7F40352A84AA6099567AAF22BEE840FAD04D3110181991D4562D4570AE8CD`
-  - Server `9FFE5CA54893FFA727B6D74484445AEB7B88B509F274F1C0F908310DF533DDDE`
+  `%TEMP%\nexus-final-backup-20261205-152529`:
+  - CLI `BF1DF22E92BEDC80D650C0A7099971BB2D4A9FC372ED584BD640ABF7C6D0D97D`
+  - Hub `D29FBD5CA7D73A51E700BF0740F4261ADD5A8AE6E3B5C2538A562B4BEC71912E`
+  - Server `E0CE70CFC134496DEE6574AB4BAFE2DC58FCAD52EA8A88A40EDDCCB8ECBD8B36`
 - Installed server smoke: health OK, session file created, messages 1, chat
   returned text, unload `loaded:false`, next chat 503 `model_not_loaded`.
 
-## 30-minute soak
+## 30-minute soak and high-load stress
 
-Three Mistral Full Vulkan runs are recorded. None is a clean zero-failure
-soak; the results separate a high-rate capacity failure from lower-rate
-residual timeouts.
+### Pre-admission failures (historical)
 
-### Capacity-overload run (failed, recorded honestly)
+Three Mistral Full Vulkan runs before generation admission was implemented:
 
-`--threads 4 --interval 0.05`, 1,801.7 s:
+| Run | Requests | Timeouts | p95 | p99 |
+|---|---:|---:|---:|---:|
+| 0.05s interval | 1,565 | 43 | 29,188ms | 30,016ms |
+| 0.5s interval | 1,531 | 1 | 19,125ms | 28,562ms |
+| 5.0s interval | 1,086 | 1 | 9,625ms | 14,110ms |
 
-- Requests: **1,565**; HTTP responses: 1,393 × 200, 129 × 422 expected tool
-  validation; **43 client timeouts**.
-- Failure rate: **43 / 1,565 (2.75%)**. All 43 were `exception: timed out` at
-  the client's 30 s request timeout. There was no HTTP 5xx and no crash.
-- Latency: p50 31 ms, p95 **29,188 ms**, p99 **30,016 ms**, max 30,047 ms.
-- Working set 4.50 GiB, peak 4.55 GiB; 172 sessions.
-- Interpretation: at 0.05 s intervals, about 25% of requests were generation
-  requests. The Engine serializes generation; four workers cannot sustain that
-  arrival rate, so the queue exceeded the client timeout. This is a capacity
-  limit/backpressure finding, not a pass. The server should not be described as
-  supporting unlimited concurrent generation.
+There were no HTTP 5xx responses and no crashes. The failures were client
+30-second timeouts caused by the serialized Engine being fed faster than it
+could generate, especially forced-tool prompts. These pre-admission runs are
+not passes.
 
-### Lower-rate run (1 failure, not a pass)
+### Admission-enabled high-load stress (PASS)
 
-`--threads 4 --interval 0.5`, 1,804.7 s:
+`--threads 4 --interval 0.05`, 1,801.6 seconds, one active generation plus one
+bounded waiter, 2-second queue limit:
 
-- Requests: **1,531**; HTTP responses: 1,362 × 200, 168 × 422 expected tool
-  validation; **1 client timeout**.
-- Failure rate: **1 / 1,531 (0.065%)**. No HTTP 5xx and no crash.
-- Latency: p50 31 ms, p95 **19,125 ms**, p99 **28,562 ms**, max 30,016 ms.
-- Working set 4.47 GiB, peak 4.56 GiB; 169 sessions.
-- This is not a clean pass. The forced-tool request carries a larger prompt
-  than the small chat/completion requests; with four workers, tool prefill can
-  cluster and delay queued requests. Generation is serialized and the client
-  timeout is 30 s. A stability-only run, per-request-type latency split, or an
-  explicit generation admission/backpressure policy is future work.
+- Requests: **68,350**
+- Failures: **0**
+- Expected backpressure: **29,560** HTTP 503 `server_busy`
+- Expected tool validation: **174** HTTP 422
+- Sessions created/deleted: **7,594**
+- HTTP status: 38,616 × 200, 29,560 × 503, 174 × 422
+- Latency: p50 **15ms**, p95 **32ms**, p99 **2,016ms**, max **10,829ms**
+- Working set 4.47GiB, peak 4.55GiB
+- Client timeouts: **0**; HTTP 5xx other than the designed 503: **0**;
+  crashes: **0**; errors list: empty
 
-### Lowest-rate stability run (1 failure, not a pass)
-
-`--threads 4 --interval 5.0`, 1,808.6 s:
-
-- Requests: **1,086**; HTTP responses: 966 × 200, 119 × 422 expected tool
-  validation; **1 client timeout**.
-- Failure rate: **1 / 1,086 (0.092%)**. No HTTP 5xx and no crash.
-- Latency: p50 31 ms, p95 **9,625 ms**, p99 **14,110 ms**, max 30,000 ms.
-- Working set 4.47 GiB, peak 4.56 GiB; 120 sessions.
-- The lower rate reduced p95 from 19.1 s to 9.6 s but did not eliminate the
-  timeout. A forced-tool request can still take 9-14 s and occasionally queues
-  behind other generation. This remains a capacity/backpressure issue.
+The intentional 503 is the backpressure policy, not an unhandled failure. The
+server remained healthy, the queue recovered to 200 after generation completed,
+and `/health` was independently verified as 200 while a generation held the
+slot. This run used the admission-enabled clean build; the final clean build
+also passed 280/280 CTest with the unload-race check added.
 
 ## Not complete / blocked
 
@@ -311,6 +323,6 @@ residual timeouts.
 | 10. Hub/CLI major UX | **PARTIAL**: automated PASS; visual/IME/Narrator manual |
 | 11. Windows/Linux clean build/tests | **PASS** |
 | 12. Installer major behavior | **PASS** (install/uninstall/reinstall/PATH + recovery) |
-| 13. Soak/stress | **NOT PASSED**: high-rate 43/1,565; 0.5s 1/1,531; 5s 1/1,086 timeouts; no 5xx/crash |
+| 13. Soak/stress | **PASS**: admission-enabled 30-min high-load 68,350 requests, 0 failures, 29,560 expected 503, no timeouts/5xx/crash |
 | 14. Website/docs state matches implementation | **PASS** (committed and verified) |
 | 15. Unimplemented/unverified/BLOCKED separated | **PASS** (this document) |

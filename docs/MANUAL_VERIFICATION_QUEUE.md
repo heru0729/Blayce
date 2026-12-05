@@ -74,8 +74,9 @@ Phase 3 snapshot (2026-12-04, development HEAD before final Phase 3 commits):
 - Real Mistral-7B-Instruct Q4_K_M is present locally and was measured; no model
   was downloaded. Real tool-calling quality is **14/17** with three documented
   failures (unnecessary echo, invented missing location, wrong-type coercion).
-- 30-minute API soak: Phase 4 Mistral runs did **not** pass cleanly
-  (43/1,565 high-rate; 1/1,531 at 0.5 s; 1/1,086 at 5 s). See
+- 30-minute API soak: **PASS** with admission control (68,350 requests,
+  0 failures, 29,560 expected 503, 0 timeouts, 0 unexpected 5xx, 0 crashes).
+  Pre-admission timeout runs are retained as historical failures. See
   `docs/PHASE4_VERIFICATION.md`.
 
 Earlier RC.9/post-RC.9 evidence remains in the referenced reports. Manual items
@@ -105,7 +106,7 @@ REQUIRED, COMPLETED, CANCELLED.
 | MVQ-14 | Persistent-session acceptance: user-selected directory, restart restore, backup/corruption recovery, capacity limits, delete, no external send, second-server lock | P1 | Windows profile + local API server | 15 min | Yes | NEEDS MANUAL (automated restart/recovery/concurrency/lock PASS) |
 | MVQ-15 | Hub new pages: Dashboard actions, Logs open/copy, About license/data actions, Tools permissions, resize/DPI/keyboard/Japanese | P1 | Windows desktop | 15 min | Yes | NEEDS MANUAL (UI/layout/tool approval tests PASS; visual/a11y NOT RUN) |
 | MVQ-16 | MCP client/agent manual connection: external MCP client, reconnect after failure, timeout/cancel, permission denial | P2 | MCP client + local NEXUS API | 15 min | Recommended | AUTOMATED PASS (9 external-peer tests + real Mistral echo/deny agent); human third-party server review remains |
-| MVQ-17 | 30-minute API soak and long-running memory/error review | P1 | Windows local API + Mistral/tiny model | 30 min | Yes | **NOT PASSED**: Mistral 43/1,565, 1/1,531, 1/1,086 timeouts; no 5xx/crash. Tiny Phase 3 runs passed |
+| MVQ-17 | 30-minute API soak and long-running memory/error review | P1 | Windows local API + Mistral/tiny model | 30 min | Yes | **PASS** with admission: 68,350 requests, 0 failures, 29,560 expected 503, 0 timeouts, 0 unexpected 5xx, 0 crashes. Pre-admission failures documented |
 | MVQ-06 | Subjective output quality/Japanese generation on TinyLlama/Mistral, CPU and GPU, long prompt | P2 | Validated AMD machine + models | 15 min | Recommended | NEEDS MANUAL (Mistral Japanese/128-token smoke PASS; quality review pending) |
 | MVQ-07 | CI execution on a real runner (GitHub Actions or self-hosted) with artifacts and failed-test propagation | P1 | Remote repository/runner and push approval | 20-30 min | Yes | BLOCKED (hosted); local graph PASS |
 | MVQ-08 | NVIDIA/Intel/ARM64/Linux GPU, real multi-GPU, P2P multi-PC | P3 | Unavailable hardware/network | - | No (1.x scope) | CANCELLED |
