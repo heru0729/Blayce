@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Contact — NEXUS</title>
-  <meta name="description" content="NEXUS contact and security information. Public channels are not finalized.">
+  <meta name="description" content="Contact NEXUS using the existing Google Form: general questions, support, bugs, feature requests, development, partnership, and other topics.">
   <meta name="theme-color" content="#06070c">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://nexus.example/contact/">
@@ -16,14 +16,14 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="NEXUS">
   <meta property="og:title" content="Contact — NEXUS">
-  <meta property="og:description" content="NEXUS contact and security information. Public channels are not finalized.">
+  <meta property="og:description" content="Contact NEXUS using the existing Google Form: general questions, support, bugs, feature requests, development, partnership, and other topics.">
   <meta property="og:url" content="https://nexus.example/contact/">
   <meta property="og:image" content="https://nexus.example/assets/og.png">
   <meta property="og:locale" content="en_US">
   <meta property="og:locale:alternate" content="ja_JP">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Contact — NEXUS">
-  <meta name="twitter:description" content="NEXUS contact and security information. Public channels are not finalized.">
+  <meta name="twitter:description" content="Contact NEXUS using the existing Google Form: general questions, support, bugs, feature requests, development, partnership, and other topics.">
   <meta name="twitter:image" content="https://nexus.example/assets/og.png">
 
 </head>
@@ -41,6 +41,7 @@
         <a href="../developers/">Developers</a>
         <a href="../docs/">Docs</a>
         <a href="../roadmap/">Roadmap</a>
+        <a href="./" aria-current="page">Contact</a>
       </nav>
       <div class="header-actions">
         <div class="lang-switch" role="group" aria-label="Language">
@@ -54,15 +55,39 @@
   </header>
   <main id="main">
 
-<section class="product-hero"><div class="container"><span class="eyebrow">CONTACT</span><h1>Contact channels are being prepared.</h1><p class="lead">No public email address, GitHub repository, or download URL has been finalized. This page will be updated only when a real channel exists.</p></div></section>
-<section class="section" style="padding-top:10px"><div class="container grid cols-2">
-  <div class="panel reveal"><h3>What is not available</h3><ul class="checklist">
-    <li class="planned">Public support email</li>
-    <li class="planned">GitHub issue tracker</li>
-    <li class="planned">Public download / installer</li>
-  </ul></div>
-  <div class="panel reveal"><h3>Security and privacy</h3><p>NEXUS does not send telemetry. The local API server defaults to loopback. Do not expose the plain HTTP port directly to the internet; use a TLS-terminating reverse proxy and an API key.</p></div>
-</div></section>
+<section class="product-hero"><div class="container"><span class="eyebrow">CONTACT</span><h1>Contact NEXUS.</h1><p class="lead">Use the existing Google Form for questions, support, bug reports, feature requests, development, partnership, or other topics. The form is not modified from this site.</p></div></section>
+<section class="section" style="padding-top:10px"><div class="container contact-layout">
+  <aside class="panel reveal">
+    <h3>What can we help with?</h3>
+    <ul class="checklist contact-topics">
+      <li>General Questions</li>
+      <li>Technical Support</li>
+      <li>Bug Reports</li>
+      <li>Feature Requests</li>
+      <li>Development</li>
+      <li>Partnership</li>
+      <li>Other</li>
+    </ul>
+    <p class="small muted">These are page guidance only. The existing Google Form remains the authoritative intake form, including its questions and required fields.</p>
+  </aside>
+  <div class="panel reveal">
+    <h3>Contact form</h3>
+    <p class="small">The form opens inside this page. If your browser blocks third-party embeds, use the direct link below.</p>
+    <div class="contact-form" id="contact-form">
+      <div class="form-loading" role="status">Loading contact form…</div>
+      <iframe src="https://docs.google.com/forms/d/e/1FAIpQLScdN6D25VTEMAvp0nkEiqIKmIoQ0ThbqGcr7lAdiER8zUIpWg/viewform?embedded=true"
+              title="NEXUS contact form"
+              loading="lazy" referrerpolicy="strict-origin-when-cross-origin"
+              onload="this.closest('.contact-form').classList.add('is-loaded')"></iframe>
+    </div>
+    <p class="small" style="margin-top:12px">
+      <a href="https://docs.google.com/forms/d/1bnFIaZDYyrVpOX0qhVZ7AogHoUDwyEsbxmZD6qA4pbw/viewform" target="_blank" rel="noopener noreferrer">Open the Google Form in a new tab ↗</a>
+    </p>
+    <p class="small muted">If the embedded form does not load, the direct link above is the fallback. Do not send passwords, API keys, model files, or other secrets through the form.</p>
+  </div>
+</div>
+<div class="container" style="margin-top:18px"><div class="notice reveal"><strong>Privacy</strong><br>The form is hosted by Google. NEXUS does not receive telemetry from this website. Do not include secrets or private model data in a support request.</div></div>
+</section>
   </main>
   <footer class="site-footer">
     <div class="container">

@@ -13,6 +13,7 @@ const pages = [
   "products/api-server",
   "performance",
   "developers",
+  "explorer",
   "docs",
   "roadmap",
   "changelog",
@@ -97,6 +98,27 @@ for (const lang of ["en", "ja"]) {
     check(!/<link[^>]+href="https?:[^"]*stylesheet/.test(html),
           `${label}: external stylesheet dependency`);
     checkLinks(file, label, html);
+    if (pagePath === "contact") {
+      check(html.includes(
+              "https://docs.google.com/forms/d/e/1FAIpQLScdN6D25VTEMAvp0nkEiqIKmIoQ0ThbqGcr7lAdiER8zUIpWg/viewform?embedded=true"),
+            `${label}: Google Form embed URL`);
+      check(html.includes(
+              "https://docs.google.com/forms/d/1bnFIaZDYyrVpOX0qhVZ7AogHoUDwyEsbxmZD6qA4pbw/viewform"),
+            `${label}: Google Form direct URL`);
+      check(/<iframe[^>]+title="[^"]+"/.test(html),
+            `${label}: iframe title`);
+      check(html.includes('target="_blank"') &&
+            html.includes('rel="noopener noreferrer"'),
+            `${label}: external link rel`);
+      check(html.includes('id="contact-form"'),
+            `${label}: contact form container`);
+    }
+    if (pagePath === "explorer") {
+      check(html.includes('id="api-endpoint"') &&
+            html.includes('id="api-send"') &&
+            html.includes('id="api-response"'),
+            `${label}: explorer controls`);
+    }
   }
 
   const notFound = lang === "ja"
@@ -119,6 +141,19 @@ for (const asset of requiredAssets) {
 }
 check(fs.existsSync(path.join(dist, "sitemap.xml")), "sitemap missing");
 check(fs.existsSync(path.join(dist, "robots.txt")), "robots missing");
+check(fs.existsSync(path.join(dist, "openapi.json")), "openapi missing");
+if (fs.existsSync(path.join(dist, "openapi.json"))) {
+  try {
+    const spec = JSON.parse(
+      fs.readFileSync(path.join(dist, "openapi.json"), "utf8"));
+    check(spec.openapi === "3.1.0", "openapi version");
+    check(Object.keys(spec.paths || {}).length >= 10, "openapi paths");
+    check(!!spec.components?.securitySchemes?.BearerAuth,
+          "openapi bearer auth");
+  } catch (error) {
+    check(false, `openapi parse: ${error.message}`);
+  }
+}
 if (fs.existsSync(path.join(dist, "sitemap.xml"))) {
   const sitemap = fs.readFileSync(path.join(dist, "sitemap.xml"), "utf8");
   check(sitemap.includes("<urlset"), "sitemap urlset");

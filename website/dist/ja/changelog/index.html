@@ -41,6 +41,7 @@
         <a href="../developers/">開発者</a>
         <a href="../docs/">ドキュメント</a>
         <a href="../roadmap/">ロードマップ</a>
+        <a href="../contact/">お問い合わせ</a>
       </nav>
       <div class="header-actions">
         <div class="lang-switch" role="group" aria-label="言語">
@@ -60,7 +61,7 @@
   <h3>Phase 4 実モデル検証</h3>
   <ul>
     <li>実Mistral-7B-Instruct Q4_K_MをCPU、Full Vulkan、Hybrid Vulkanで測定。モデルのダウンロードはなし。</li>
-    <li>実Tool Calling: 14/17成功。不要なecho、必須引数の捏造、型の誤変換は記録済みの失敗として残存。</li>
+    <li>実Tool Calling: ポリシーとJSON Schema修正後にPromptベースの17件すべてに成功。ネイティブToolトークンではありません。</li>
     <li>実Hub E2E: 承認後のみ実行、拒否時は非実行、2 Toolを一括提示して1回の承認で実行。</li>
     <li>外部MCP Peer: 再接続、Timeout、不正/1MB応答、Schema、拒否の9テスト。実Mistralのecho/拒否Agentも成功。</li>
     <li>セキュリティ: ローカル9/9。unload後chatは空応答ではなくJSON 503を返却。</li>
@@ -79,7 +80,7 @@
     <li>Context不足エラーがTool定義のオーバーヘッドを示し、Tool/Prompt削減またはContext拡大を案内。</li>
     <li>永続セッションのプロセスロック、同時書き込みテスト、過大確保ガード。</li>
     <li>RESTモデルload/unload/cancelと協調フェーズ進捗。</li>
-    <li>Python、TypeScript/JavaScript、Windows C++ SDK。</li>
+    <li>Python、TypeScript/JavaScript、クロスプラットフォームC++ SDK。</li>
     <li>許可制Tool/Resource付きMCP stdioサーバー。</li>
   </ul>
   <h3>修正</h3>
@@ -91,7 +92,7 @@
   </ul>
   <h3>既知の制限</h3>
   <ul>
-    <li>Mistral-7BのTool品質は14/17。同一条件の競合が未導入のため競合比較は未完了。</li>
+    <li>Mistral-7BのPromptベースTool品質は現行セットで17/17。同一条件の競合が未導入のため競合比較は未完了。</li>
     <li>KV量子化、投機的デコード、ネイティブToolトークン、Tool Callストリーミング、セッションTTL、マルチAgent連携、Qwen2/Gemma2/Phi-3推論は未実装。</li>
     <li>Hybrid 8/32の長いContext Prefillは非常に低速: 1,218 tokensで436.5秒。大規模同士の無停止切替は未実証。</li>
     <li>実IME、Narrator、legacy Console、物理DPI、第2マシンLAN/TLS、OS ACLの受入は手動。</li>

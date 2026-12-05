@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>お問い合わせ — NEXUS</title>
-  <meta name="description" content="NEXUSのお問い合わせとセキュリティ情報。公開窓口は未確定です。">
+  <meta name="description" content="既存のGoogleフォームでNEXUSへお問い合わせ: 一般的な質問、サポート、不具合、機能要望、開発、パートナーシップ、その他。">
   <meta name="theme-color" content="#06070c">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://nexus.example/ja/contact/">
@@ -16,14 +16,14 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="NEXUS">
   <meta property="og:title" content="お問い合わせ — NEXUS">
-  <meta property="og:description" content="NEXUSのお問い合わせとセキュリティ情報。公開窓口は未確定です。">
+  <meta property="og:description" content="既存のGoogleフォームでNEXUSへお問い合わせ: 一般的な質問、サポート、不具合、機能要望、開発、パートナーシップ、その他。">
   <meta property="og:url" content="https://nexus.example/ja/contact/">
   <meta property="og:image" content="https://nexus.example/assets/og.png">
   <meta property="og:locale" content="ja_JP">
   <meta property="og:locale:alternate" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="お問い合わせ — NEXUS">
-  <meta name="twitter:description" content="NEXUSのお問い合わせとセキュリティ情報。公開窓口は未確定です。">
+  <meta name="twitter:description" content="既存のGoogleフォームでNEXUSへお問い合わせ: 一般的な質問、サポート、不具合、機能要望、開発、パートナーシップ、その他。">
   <meta name="twitter:image" content="https://nexus.example/assets/og.png">
 
 </head>
@@ -41,6 +41,7 @@
         <a href="../developers/">開発者</a>
         <a href="../docs/">ドキュメント</a>
         <a href="../roadmap/">ロードマップ</a>
+        <a href="./" aria-current="page">お問い合わせ</a>
       </nav>
       <div class="header-actions">
         <div class="lang-switch" role="group" aria-label="言語">
@@ -54,15 +55,39 @@
   </header>
   <main id="main">
 
-<section class="product-hero"><div class="container"><span class="eyebrow">お問い合わせ</span><h1>お問い合わせ窓口は準備中です。</h1><p class="lead">公開メールアドレス、GitHubリポジトリ、ダウンロードURLは未確定です。実在する窓口が決まった時点でのみ更新します。</p></div></section>
-<section class="section" style="padding-top:10px"><div class="container grid cols-2">
-  <div class="panel reveal"><h3>現在利用できないもの</h3><ul class="checklist">
-    <li class="planned">公開サポートメール</li>
-    <li class="planned">GitHub Issue Tracker</li>
-    <li class="planned">公開ダウンロード/インストーラー</li>
-  </ul></div>
-  <div class="panel reveal"><h3>セキュリティとプライバシー</h3><p>NEXUSはテレメトリを送信しません。ローカルAPI Serverは既定でループバックです。平文HTTPポートをインターネットへ直接公開せず、TLS終端リバースプロキシとAPIキーを使用してください。</p></div>
-</div></section>
+<section class="product-hero"><div class="container"><span class="eyebrow">お問い合わせ</span><h1>NEXUSへのお問い合わせ。</h1><p class="lead">ご質問、サポート、不具合報告、機能要望、開発、パートナーシップ、その他は既存のGoogleフォームをご利用ください。このサイトからフォームの内容は変更しません。</p></div></section>
+<section class="section" style="padding-top:10px"><div class="container contact-layout">
+  <aside class="panel reveal">
+    <h3>お問い合わせ内容</h3>
+    <ul class="checklist contact-topics">
+      <li>一般的なご質問</li>
+      <li>技術サポート</li>
+      <li>不具合報告</li>
+      <li>機能要望</li>
+      <li>開発</li>
+      <li>パートナーシップ</li>
+      <li>その他</li>
+    </ul>
+    <p class="small muted">これらはページ上の案内です。質問項目・必須設定を含め、既存Googleフォームが正式な受付フォームです。</p>
+  </aside>
+  <div class="panel reveal">
+    <h3>お問い合わせフォーム</h3>
+    <p class="small">このページ内にフォームを表示します。ブラウザが埋め込みをブロックする場合は下の直接リンクを使用してください。</p>
+    <div class="contact-form" id="contact-form">
+      <div class="form-loading" role="status">お問い合わせフォームを読み込み中…</div>
+      <iframe src="https://docs.google.com/forms/d/e/1FAIpQLScdN6D25VTEMAvp0nkEiqIKmIoQ0ThbqGcr7lAdiER8zUIpWg/viewform?embedded=true"
+              title="NEXUSお問い合わせフォーム"
+              loading="lazy" referrerpolicy="strict-origin-when-cross-origin"
+              onload="this.closest('.contact-form').classList.add('is-loaded')"></iframe>
+    </div>
+    <p class="small" style="margin-top:12px">
+      <a href="https://docs.google.com/forms/d/1bnFIaZDYyrVpOX0qhVZ7AogHoUDwyEsbxmZD6qA4pbw/viewform" target="_blank" rel="noopener noreferrer">Googleフォームを新しいタブで開く ↗</a>
+    </p>
+    <p class="small muted">埋め込みフォームが表示されない場合は上の直接リンクを使用してください。パスワード、APIキー、モデルファイル、その他の秘密情報はフォームに送信しないでください。</p>
+  </div>
+</div>
+<div class="container" style="margin-top:18px"><div class="notice reveal"><strong>プライバシー</strong><br>フォームはGoogleがホストします。このWebsiteからNEXUSへテレメトリは送信されません。サポート依頼に秘密情報や非公開モデルデータを含めないでください。</div></div>
+</section>
   </main>
   <footer class="site-footer">
     <div class="container">

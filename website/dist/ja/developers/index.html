@@ -41,6 +41,7 @@
         <a href="./" aria-current="page">開発者</a>
         <a href="../docs/">ドキュメント</a>
         <a href="../roadmap/">ロードマップ</a>
+        <a href="../contact/">お問い合わせ</a>
       </nav>
       <div class="header-actions">
         <div class="lang-switch" role="group" aria-label="言語">
@@ -83,6 +84,7 @@ curl http://127.0.0.1:8080/v1/chat/completions \
       </tbody></table></div>
     </div>
   </div>
+  <div class="panel reveal" style="margin-top:18px"><h3>API ExplorerとOpenAPI</h3><p>OpenAPI 3.1仕様を確認し、ブラウザからローカルAPIへリクエストを送信できます。CORSはopt-inで、APIキーをURLへ含めません。</p><div class="hero-actions"><a class="btn primary" href="/ja/explorer/">API Explorerを開く →</a><a class="btn" href="/openapi.json" target="_blank" rel="noopener">OpenAPI 3.1 JSON</a></div></div>
   <div class="panel reveal" style="margin-top:18px"><h3>Tool Callリクエスト</h3>
 <pre><code>curl http://127.0.0.1:8080/v1/chat/completions \
   -H "Authorization: Bearer secret" \
@@ -100,13 +102,13 @@ curl http://127.0.0.1:8080/v1/chat/completions \
   </div>
   <div class="grid cols-3" style="margin-top:18px">
     <div class="card reveal"><h3>Structured Output</h3><p>JSON objectと対応サブセットのJSON Schemaを生成後に検証します。文法制約デコードではなく、不正出力は422を返します。</p><span class="tag"><span class="badge experimental">実験的</span></span></div>
-    <div class="card reveal"><h3>Tool Calling</h3><p>モデルはJSON Tool Callを返し、引数をSchema検証します。サーバーはToolを自動実行しません。Hubは呼び出しごとの承認パネルとTool別許可設定を追加し、既定はすべてオフです。実Mistralは測定17件中14件成功で、3件の品質失敗を記録しています。</p><span class="tag"><span class="badge experimental">実験的</span></span></div>
+    <div class="card reveal"><h3>Tool Calling</h3><p>モデルはJSON Tool Callを返し、引数をSchema検証します。サーバーはToolを自動実行しません。Hubは呼び出しごとの承認パネルとTool別許可設定を追加し、既定はすべてオフです。実MistralはPromptポリシーとJSON Schema修正後にPromptベースの17件すべてへ成功しました。ネイティブToolトークンではありません。</p><span class="tag"><span class="badge experimental">実験的</span></span></div>
     <div class="card reveal"><h3>MCP Client / Agent</h3><p>依存なしstdio MCPクライアントがinitialize、tools/list、tools/call、resources/readを実行します。単一ループAgentはMCP Toolごとの承認を必須とし、回数とTimeoutを制限します。独立した外部MCP Peerで再接続、Timeout、1MB応答を含む9テストを実施しています。</p><span class="tag"><span class="badge available">利用可能</span></span></div>
     <div class="card reveal"><h3>Stateful Sessions</h3><p>セッションを作成し、メッセージを追加し、共有Context計画で継続します。既定はメモリ内。任意のJSONファイル永続化はバックアップと破損復旧付きで再起動後も保持します。</p><span class="tag"><span class="badge available">利用可能</span></span></div>
-    <div class="card reveal"><h3>3つのSDK</h3><p>依存なしPython、ローカルパッケージ生成対応のTypeScript/JavaScript、streaming/async対応のWindows C++クライアント。</p><span class="tag"><span class="badge available">利用可能</span></span></div>
+    <div class="card reveal"><h3>3つのSDK</h3><p>依存なしPython、ローカルパッケージ生成対応のTypeScript/JavaScript、WindowsはWinHTTP・LinuxはPOSIX Socketを使うC++クライアント。streaming/async対応。</p><span class="tag"><span class="badge available">利用可能</span></span></div>
     <div class="card reveal"><h3>実行可能なサンプル</h3><p>Python/TypeScriptのbasic・streamingと承認必須Toolループを<code>examples/</code>に収録しています。basic/streamingは一時的なローカルstories260K Serverで実行検証済みで、モデルのダウンロードは行いません。</p><span class="tag"><span class="badge available">利用可能</span></span></div>
   </div>
-  <p class="small muted" style="margin-top:22px">Tool Callストリーミング、ネイティブToolトークン、インタラクティブAPIリファレンスは未実装です。リポジトリ内ドキュメントが正となります。</p>
+  <p class="small muted" style="margin-top:22px">Tool CallストリーミングとネイティブToolトークンは未実装です。API ExplorerはOpenAPI 3.1仕様を使用し、リポジトリ内ドキュメントが正となります。</p>
 </div></section>
   </main>
   <footer class="site-footer">

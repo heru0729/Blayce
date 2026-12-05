@@ -42,6 +42,7 @@
         <a href="developers/">開発者</a>
         <a href="docs/">ドキュメント</a>
         <a href="roadmap/">ロードマップ</a>
+        <a href="contact/">お問い合わせ</a>
       </nav>
       <div class="header-actions">
         <div class="lang-switch" role="group" aria-label="言語">
@@ -103,7 +104,7 @@
   <div class="container">
     <div class="section-head reveal"><span class="eyebrow">NEXUSの特徴</span><h2>中身を理解できるランタイム。</h2><p>実測性能、明示された制限、Hub・CLI・APIで共有される単一のコア。</p></div>
     <div class="grid cols-3">
-      <div class="card reveal"><div class="icon" aria-hidden="true">◎</div><h3>ローカル優先AI</h3><p>モデル、プロンプト、会話は既定でこのPC内に保持されます。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⬡</div><h3>独自ランタイム</h3><p>NEXUSはOllamaやllama.cppを推論エンジンとして組み込みません。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">▤</div><h3>CPU推論</h3><p>量子化GGUFをCPUで推論し、実測値を表示します。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">◈</div><h3>AMD Vulkan</h3><p>Full GPUのPrefix Cache再利用を含む第一級Vulkan対応。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⇄</div><h3>Prefix Cache</h3><p>CPU、Full GPU、Hybrid Vulkanで同一Prompt Prefixを再利用。推定ではなく実測。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">◫</div><h3>Context管理</h3><p>正確なToken予算、警告、元履歴を保持するextractive圧縮。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⌁</div><h3>ローカルAPI</h3><p>chat/completions、検証済みTool Calling、永続セッション、モデルライフサイクル。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⇢</div><h3>検証優先Tool Calling</h3><p>Tool引数をSchema検証。サーバーはモデル要求のToolを自動実行しません。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⌘</div><h3>3つのSDK</h3><p>依存なしのPython、TypeScript/JavaScript、Windows C++クライアント。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⚙</div><h3>ハードウェア適応</h3><p>CPU/RAM/VRAMの実測とadvisoryなハードウェアプラン。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⊘</div><h3>オフライン対応</h3><p>通常のローカル利用にテレメトリやクラウド依存はありません。</p></div>
+      <div class="card reveal"><div class="icon" aria-hidden="true">◎</div><h3>ローカル優先AI</h3><p>モデル、プロンプト、会話は既定でこのPC内に保持されます。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⬡</div><h3>独自ランタイム</h3><p>NEXUSはOllamaやllama.cppを推論エンジンとして組み込みません。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">▤</div><h3>CPU推論</h3><p>量子化GGUFをCPUで推論し、実測値を表示します。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">◈</div><h3>AMD Vulkan</h3><p>Full GPUのPrefix Cache再利用を含む第一級Vulkan対応。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⇄</div><h3>Prefix Cache</h3><p>CPU、Full GPU、Hybrid Vulkanで同一Prompt Prefixを再利用。推定ではなく実測。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">◫</div><h3>Context管理</h3><p>正確なToken予算、警告、元履歴を保持するextractive圧縮。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⌁</div><h3>ローカルAPI</h3><p>chat/completions、検証済みTool Calling、永続セッション、モデルライフサイクル。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⇢</div><h3>検証優先Tool Calling</h3><p>Tool引数をSchema検証。サーバーはモデル要求のToolを自動実行しません。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⌘</div><h3>3つのSDK</h3><p>依存なしのPython、TypeScript/JavaScript、クロスプラットフォームC++クライアント。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⚙</div><h3>ハードウェア適応</h3><p>CPU/RAM/VRAMの実測とadvisoryなハードウェアプラン。</p></div><div class="card reveal"><div class="icon" aria-hidden="true">⊘</div><h3>オフライン対応</h3><p>通常のローカル利用にテレメトリやクラウド依存はありません。</p></div>
     </div>
   </div>
 </section>
@@ -140,7 +141,7 @@
 <section class="section">
   <div class="container grid cols-2" style="align-items:center">
     <div class="reveal"><span class="eyebrow">実測</span><h2>Prefix Cacheが2ターン目を軽くします。</h2><p>実Mistral-7B Q4_K_MはCPUでPromptの89.2%を再利用し、TTFTを12,219.5 msから1,353.4 msへ短縮しました。Full GPUは89.7%を再利用して1,516.4 msから166.4 msへ、Hybrid 8/32は90.2%を再利用して11,536.6 msから1,131.6 msへ短縮しました。tiny modelの1,248-token TUI試験ではCPUで79%を再利用しました。</p><a class="btn" href="/ja/performance/">測定結果を読む →</a></div>
-    <div class="notice reveal"><strong>Mistral実測を追加しました。</strong>Mistral-7B-Instruct Q4_K_MをCPU、Full Vulkan、Hybrid Vulkanで測定しました。実Tool Callingは14/17で、3件の失敗を記録しています。Hybrid 8/32の1,218-token PromptはPrefillに436.5秒かかりました。競合ソフトウェアは未導入のため直接比較は主張しません。</div>
+    <div class="notice reveal"><strong>Mistral実測を追加しました。</strong>Mistral-7B-Instruct Q4_K_MをCPU、Full Vulkan、Hybrid Vulkanで測定しました。実PromptベースTool CallingはSchemaとポリシー修正後に17/17成功しました。Hybrid 8/32の1,218-token PromptはPrefillに436.5秒かかりました。競合ソフトウェアは未導入のため直接比較は主張しません。</div>
   </div>
 </section>
 <section class="section">

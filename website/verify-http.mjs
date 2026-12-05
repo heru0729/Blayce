@@ -7,7 +7,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.join(root, "dist");
 const pages = [
   "", "products", "products/hub", "products/runtime", "products/cli",
-  "products/api-server", "performance", "developers", "docs", "roadmap",
+  "products/api-server", "performance", "developers", "explorer", "docs", "roadmap",
   "changelog", "about", "contact",
 ];
 
@@ -19,6 +19,7 @@ const types = {
   ".ico": "image/x-icon",
   ".xml": "application/xml; charset=utf-8",
   ".txt": "text/plain; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
 };
 
 const server = http.createServer((request, response) => {
@@ -61,7 +62,7 @@ for (const lang of ["en", "ja"]) {
 
 for (const asset of ["/assets/style.css", "/assets/app.js",
                      "/assets/og.png", "/assets/nexus.ico",
-                     "/sitemap.xml", "/robots.txt"]) {
+                     "/openapi.json", "/sitemap.xml", "/robots.txt"]) {
   const response = await fetch(base + asset);
   if (response.status !== 200) failures.push(`${asset}: ${response.status}`);
 }

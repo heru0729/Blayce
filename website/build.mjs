@@ -6,6 +6,10 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.join(root, "dist");
 const BASE = "https://nexus.example"; // reserved placeholder; replace before publish
 const VERSION = "1.0.0-rc.9 development";
+const CONTACT_FORM_URL =
+  "https://docs.google.com/forms/d/1bnFIaZDYyrVpOX0qhVZ7AogHoUDwyEsbxmZD6qA4pbw/viewform";
+const CONTACT_FORM_EMBED_URL =
+  "https://docs.google.com/forms/d/e/1FAIpQLScdN6D25VTEMAvp0nkEiqIKmIoQ0ThbqGcr7lAdiER8zUIpWg/viewform?embedded=true";
 
 const t = (lang, en, ja) => (lang === "ja" ? ja : en);
 const esc = (value) =>
@@ -19,6 +23,7 @@ const navItems = [
   { key: "developers", path: "developers", en: "Developers", ja: "開発者" },
   { key: "docs", path: "docs", en: "Docs", ja: "ドキュメント" },
   { key: "roadmap", path: "roadmap", en: "Roadmap", ja: "ロードマップ" },
+  { key: "contact", path: "contact", en: "Contact", ja: "お問い合わせ" },
 ];
 
 const pages = [
@@ -30,11 +35,12 @@ const pages = [
   { key: "api", path: "products/api-server", nav: "products", en: "NEXUS API Server", ja: "NEXUS API Server" },
   { key: "performance", path: "performance", nav: "performance", en: "Performance — NEXUS", ja: "性能 — NEXUS" },
   { key: "developers", path: "developers", nav: "developers", en: "Developers — NEXUS", ja: "開発者 — NEXUS" },
+  { key: "explorer", path: "explorer", nav: "developers", en: "API Explorer — NEXUS", ja: "API Explorer — NEXUS" },
   { key: "docs", path: "docs", nav: "docs", en: "Documentation — NEXUS", ja: "ドキュメント — NEXUS" },
   { key: "roadmap", path: "roadmap", nav: "roadmap", en: "Roadmap — NEXUS", ja: "ロードマップ — NEXUS" },
   { key: "changelog", path: "changelog", nav: "", en: "Changelog — NEXUS", ja: "変更履歴 — NEXUS" },
   { key: "about", path: "about", nav: "", en: "About — NEXUS", ja: "NEXUSについて" },
-  { key: "contact", path: "contact", nav: "", en: "Contact — NEXUS", ja: "お問い合わせ — NEXUS" },
+  { key: "contact", path: "contact", nav: "contact", en: "Contact — NEXUS", ja: "お問い合わせ — NEXUS" },
 ];
 
 function urlFor(lang, pagePath) {
@@ -276,7 +282,7 @@ function homePage(lang) {
     ["◫", "Context management", "Context管理", "Exact token budgets, warnings, and extractive compression that preserves the original history.", "正確なToken予算、警告、元履歴を保持するextractive圧縮。"],
     ["⌁", "Local API", "ローカルAPI", "Chat/completions, validated tool calls, persistent sessions, and model lifecycle.", "chat/completions、検証済みTool Calling、永続セッション、モデルライフサイクル。"],
     ["⇢", "Validation-first tools", "検証優先Tool Calling", "Tool arguments are schema-validated. The server never executes a model-requested tool.", "Tool引数をSchema検証。サーバーはモデル要求のToolを自動実行しません。"],
-    ["⌘", "Three SDKs", "3つのSDK", "Dependency-free Python, TypeScript/JavaScript, and Windows C++ clients.", "依存なしのPython、TypeScript/JavaScript、Windows C++クライアント。"],
+    ["⌘", "Three SDKs", "3つのSDK", "Dependency-free Python, TypeScript/JavaScript, and cross-platform C++ clients.", "依存なしのPython、TypeScript/JavaScript、クロスプラットフォームC++クライアント。"],
     ["⚙", "Hardware-aware", "ハードウェア適応", "CPU/RAM/VRAM inspection and an advisory hardware plan.", "CPU/RAM/VRAMの実測とadvisoryなハードウェアプラン。"],
     ["⊘", "Offline-capable", "オフライン対応", "No telemetry or cloud dependency for normal local use.", "通常のローカル利用にテレメトリやクラウド依存はありません。"],
   ];
@@ -308,7 +314,7 @@ function homePage(lang) {
 <section class="section">
   <div class="container grid cols-2" style="align-items:center">
     <div class="reveal"><span class="eyebrow">${t(lang, "MEASURED", "実測")}</span><h2>${t(lang, "Prefix cache makes the second turn cheaper.", "Prefix Cacheが2ターン目を軽くします。")}</h2><p>${t(lang, "Real Mistral-7B Q4_K_M reused 89.2% of the CPU prompt and cut TTFT from 12,219.5 ms to 1,353.4 ms. Full GPU reused 89.7% and cut TTFT from 1,516.4 ms to 166.4 ms; hybrid 8/32 reused 90.2% and cut TTFT from 11,536.6 ms to 1,131.6 ms. A tiny-model 1,248-token TUI test reused 79% on CPU.", "実Mistral-7B Q4_K_MはCPUでPromptの89.2%を再利用し、TTFTを12,219.5 msから1,353.4 msへ短縮しました。Full GPUは89.7%を再利用して1,516.4 msから166.4 msへ、Hybrid 8/32は90.2%を再利用して11,536.6 msから1,131.6 msへ短縮しました。tiny modelの1,248-token TUI試験ではCPUで79%を再利用しました。")}</p><a class="btn" href="${urlFor(lang, "performance")}">${t(lang, "Read the measurements", "測定結果を読む")} →</a></div>
-    <div class="notice reveal">${t(lang, "<strong>Real Mistral measurement added.</strong> Mistral-7B-Instruct Q4_K_M was measured on CPU, Full Vulkan, and Hybrid Vulkan. Real tool calling passed 14/17 cases; the three failures are documented. Hybrid 8/32 with a 1,218-token prompt took 436.5 s to prefill. Competitor software was not installed, so no direct comparison is claimed.", "<strong>Mistral実測を追加しました。</strong>Mistral-7B-Instruct Q4_K_MをCPU、Full Vulkan、Hybrid Vulkanで測定しました。実Tool Callingは14/17で、3件の失敗を記録しています。Hybrid 8/32の1,218-token PromptはPrefillに436.5秒かかりました。競合ソフトウェアは未導入のため直接比較は主張しません。")}</div>
+    <div class="notice reveal">${t(lang, "<strong>Real Mistral measurement added.</strong> Mistral-7B-Instruct Q4_K_M was measured on CPU, Full Vulkan, and Hybrid Vulkan. Real prompt-based tool calling passed 17/17 cases after schema and policy fixes. Hybrid 8/32 with a 1,218-token prompt took 436.5 s to prefill. Competitor software was not installed, so no direct comparison is claimed.", "<strong>Mistral実測を追加しました。</strong>Mistral-7B-Instruct Q4_K_MをCPU、Full Vulkan、Hybrid Vulkanで測定しました。実PromptベースTool CallingはSchemaとポリシー修正後に17/17成功しました。Hybrid 8/32の1,218-token PromptはPrefillに436.5秒かかりました。競合ソフトウェアは未導入のため直接比較は主張しません。")}</div>
   </div>
 </section>
 <section class="section">
@@ -361,8 +367,8 @@ const products = {
     en: "NEXUS API Server", ja: "NEXUS API Server",
     taglineEn: "A local API that exposes the Runtime without hiding its limits.",
     taglineJa: "Runtimeの限界を隠さず公開するローカルAPI。",
-    availableEn: ["GET /health", "GET /v1/models and /v1/models/{id}", "GET /v1/models/{id}/status", "POST /v1/completions", "POST /v1/chat/completions with SSE streaming", "Multi-turn assistant and tool-result messages", "Prompt-based tool calls with JSON Schema validation", "POST /v1/embeddings (explicit --embeddings pooled)", "In-memory sessions; optional JSON-file persistence", "REST model load/unload/cancel with progress", "Bounded generation admission with 503 + Retry-After", "Bearer API key and LAN key requirement", "Validated JSON object/schema output"],
-    availableJa: ["GET /health", "GET /v1/models と /v1/models/{id}", "GET /v1/models/{id}/status", "POST /v1/completions", "POST /v1/chat/completions（SSE）", "複数ターンとTool結果メッセージ", "JSON Schema検証付きPromptベースTool Calling", "POST /v1/embeddings（--embeddings pooled指定時）", "メモリ内セッション、任意のJSONファイル永続化", "RESTモデルload/unload/cancelと進捗", "503 + Retry-After付きの有限Generation Admission", "Bearer APIキー、LANキー必須", "JSON object/schemaの生成後検証"],
+    availableEn: ["GET /health", "GET /v1/models and /v1/models/{id}", "GET /v1/models/{id}/status", "POST /v1/completions", "POST /v1/chat/completions with SSE streaming", "Multi-turn assistant and tool-result messages", "Prompt-based tool calls with JSON Schema validation", "POST /v1/embeddings (explicit --embeddings pooled)", "In-memory sessions; optional JSON-file persistence", "REST model load/unload/cancel with progress", "Bounded generation admission with 503 + Retry-After", "GET /metrics Prometheus text", "OpenAPI 3.1 + API Explorer", "Bearer API key and LAN key requirement", "Validated JSON object/schema output"],
+    availableJa: ["GET /health", "GET /v1/models と /v1/models/{id}", "GET /v1/models/{id}/status", "POST /v1/completions", "POST /v1/chat/completions（SSE）", "複数ターンとTool結果メッセージ", "JSON Schema検証付きPromptベースTool Calling", "POST /v1/embeddings（--embeddings pooled指定時）", "メモリ内セッション、任意のJSONファイル永続化", "RESTモデルload/unload/cancelと進捗", "503 + Retry-After付きの有限Generation Admission", "GET /metrics Prometheusテキスト", "OpenAPI 3.1 + API Explorer", "Bearer APIキー、LANキー必須", "JSON object/schemaの生成後検証"],
     plannedEn: ["Native/grammar-constrained tool tokens", "Tool-call streaming", "Session TTL eviction", "Constrained decoding"],
     plannedJa: ["ネイティブ/文法制約Toolトークン", "Tool Callストリーミング", "セッションTTL削除", "制約付きデコード"],
   },
@@ -475,6 +481,7 @@ curl http://127.0.0.1:8080/v1/chat/completions \\
       </tbody></table></div>
     </div>
   </div>
+  <div class="panel reveal" style="margin-top:18px"><h3>${t(lang, "API Explorer and OpenAPI", "API ExplorerとOpenAPI")}</h3><p>${t(lang, "Inspect the OpenAPI 3.1 document and send local requests from the browser. CORS is opt-in; API keys stay out of the URL.", "OpenAPI 3.1仕様を確認し、ブラウザからローカルAPIへリクエストを送信できます。CORSはopt-inで、APIキーをURLへ含めません。")}</p><div class="hero-actions"><a class="btn primary" href="${urlFor(lang, "explorer")}">${t(lang, "Open API Explorer", "API Explorerを開く")} →</a><a class="btn" href="/openapi.json" target="_blank" rel="noopener">OpenAPI 3.1 JSON</a></div></div>
   <div class="panel reveal" style="margin-top:18px"><h3>${t(lang, "Tool call request", "Tool Callリクエスト")}</h3>
 <pre><code>curl http://127.0.0.1:8080/v1/chat/completions \\
   -H "Authorization: Bearer secret" \\
@@ -492,13 +499,51 @@ curl http://127.0.0.1:8080/v1/chat/completions \\
   </div>
   <div class="grid cols-3" style="margin-top:18px">
     <div class="card reveal"><h3>${t(lang, "Structured output", "Structured Output")}</h3><p>${t(lang, "JSON object and a supported JSON Schema subset are validated after generation. This is not grammar-constrained decoding; invalid output returns 422.", "JSON objectと対応サブセットのJSON Schemaを生成後に検証します。文法制約デコードではなく、不正出力は422を返します。")}</p><span class="tag">${badge("experimental", lang)}</span></div>
-    <div class="card reveal"><h3>${t(lang, "Tool calling", "Tool Calling")}</h3><p>${t(lang, "The model returns JSON tool calls; arguments are schema-validated. The server never executes a tool. The Hub adds a per-call approval panel and per-tool permissions, defaulting to off. Real Mistral passed 14/17 measured cases; three quality failures are documented.", "モデルはJSON Tool Callを返し、引数をSchema検証します。サーバーはToolを自動実行しません。Hubは呼び出しごとの承認パネルとTool別許可設定を追加し、既定はすべてオフです。実Mistralは測定17件中14件成功で、3件の品質失敗を記録しています。")}</p><span class="tag">${badge("experimental", lang)}</span></div>
+    <div class="card reveal"><h3>${t(lang, "Tool calling", "Tool Calling")}</h3><p>${t(lang, "The model returns JSON tool calls; arguments are schema-validated. The server never executes a tool. The Hub adds a per-call approval panel and per-tool permissions, defaulting to off. Real Mistral passed 17/17 prompt-based cases after prompt-policy and JSON Schema fixes; this is not native tool-token calling.", "モデルはJSON Tool Callを返し、引数をSchema検証します。サーバーはToolを自動実行しません。Hubは呼び出しごとの承認パネルとTool別許可設定を追加し、既定はすべてオフです。実MistralはPromptポリシーとJSON Schema修正後にPromptベースの17件すべてへ成功しました。ネイティブToolトークンではありません。")}</p><span class="tag">${badge("experimental", lang)}</span></div>
     <div class="card reveal"><h3>${t(lang, "MCP client / agent", "MCP Client / Agent")}</h3><p>${t(lang, "A dependency-free stdio MCP client performs initialize, tools/list, tools/call, and resources/read. The single-loop agent requires approval for every MCP tool and bounds rounds and timeouts. Nine tests use an independent external MCP peer, including reconnect, timeout, and a 1 MB response.", "依存なしstdio MCPクライアントがinitialize、tools/list、tools/call、resources/readを実行します。単一ループAgentはMCP Toolごとの承認を必須とし、回数とTimeoutを制限します。独立した外部MCP Peerで再接続、Timeout、1MB応答を含む9テストを実施しています。")}</p><span class="tag">${badge("available", lang)}</span></div>
     <div class="card reveal"><h3>${t(lang, "Stateful sessions", "Stateful Sessions")}</h3><p>${t(lang, "Create a session, add messages, and continue with shared Context planning. In-memory by default; optional JSON-file persistence survives restart with backup and corruption recovery.", "セッションを作成し、メッセージを追加し、共有Context計画で継続します。既定はメモリ内。任意のJSONファイル永続化はバックアップと破損復旧付きで再起動後も保持します。")}</p><span class="tag">${badge("available", lang)}</span></div>
-    <div class="card reveal"><h3>${t(lang, "Three SDKs", "3つのSDK")}</h3><p>${t(lang, "Dependency-free Python, TypeScript/JavaScript with local package generation, and a Windows C++ client with streaming and async calls.", "依存なしPython、ローカルパッケージ生成対応のTypeScript/JavaScript、streaming/async対応のWindows C++クライアント。")}</p><span class="tag">${badge("available", lang)}</span></div>
+    <div class="card reveal"><h3>${t(lang, "Three SDKs", "3つのSDK")}</h3><p>${t(lang, "Dependency-free Python, TypeScript/JavaScript with local package generation, and a C++ client with WinHTTP on Windows or POSIX sockets on Linux, including streaming and async calls.", "依存なしPython、ローカルパッケージ生成対応のTypeScript/JavaScript、WindowsはWinHTTP・LinuxはPOSIX Socketを使うC++クライアント。streaming/async対応。")}</p><span class="tag">${badge("available", lang)}</span></div>
     <div class="card reveal"><h3>${t(lang, "Runnable examples", "実行可能なサンプル")}</h3><p>${t(lang, "Python and TypeScript basic/streaming examples plus an approval-gated tool loop live in <code>examples/</code>. The basic/streaming set is executed against a temporary local stories260K server; no model is downloaded.", "Python/TypeScriptのbasic・streamingと承認必須Toolループを<code>examples/</code>に収録しています。basic/streamingは一時的なローカルstories260K Serverで実行検証済みで、モデルのダウンロードは行いません。")}</p><span class="tag">${badge("available", lang)}</span></div>
   </div>
-  <p class="small muted" style="margin-top:22px">${t(lang, "Tool-call streaming, native tool tokens, and an interactive API reference are not implemented. The repository docs remain authoritative.", "Tool Callストリーミング、ネイティブToolトークン、インタラクティブAPIリファレンスは未実装です。リポジトリ内ドキュメントが正となります。")}</p>
+  <p class="small muted" style="margin-top:22px">${t(lang, "Tool-call streaming and native tool tokens are not implemented. The API Explorer uses the OpenAPI 3.1 document; the repository docs remain authoritative.", "Tool CallストリーミングとネイティブToolトークンは未実装です。API ExplorerはOpenAPI 3.1仕様を使用し、リポジトリ内ドキュメントが正となります。")}</p>
+</div></section>`;
+}
+
+function explorerPage(lang) {
+  return `
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "DEVELOPER TOOLS", "開発ツール")}</span><h1>${t(lang, "API Explorer.", "API Explorer。")}</h1><p class="lead">${t(lang, "Inspect the OpenAPI 3.1 surface and send requests to a local NEXUS API Server. Requests are sent only when you click Send, and the API key is never placed in the URL.", "OpenAPI 3.1のAPI一覧を確認し、ローカルNEXUS API Serverへリクエストを送信できます。送信はSendを押した時だけ行われ、APIキーをURLへ含めません。")}</p></div></section>
+<section class="section" style="padding-top:10px"><div class="container api-explorer">
+  <div class="grid cols-2" style="align-items:start">
+    <div class="panel reveal">
+      <h3>${t(lang, "Request", "リクエスト")}</h3>
+      <label>${t(lang, "Base URL", "Base URL")}
+        <input id="api-base" value="http://127.0.0.1:8080" autocomplete="off" spellcheck="false">
+      </label>
+      <label>${t(lang, "API key", "APIキー")}
+        <input id="api-key" type="password" autocomplete="off" placeholder="${t(lang, "Required if the server has a key", "Serverがキーを要求する場合に入力")}">
+      </label>
+      <label>${t(lang, "Endpoint", "エンドポイント")}
+        <select id="api-endpoint"><option>${t(lang, "Loading OpenAPI…", "OpenAPIを読み込み中…")}</option></select>
+      </label>
+      <label>${t(lang, "Path", "Path")}
+        <input id="api-path" autocomplete="off" spellcheck="false">
+      </label>
+      <label>${t(lang, "Request body (JSON)", "Request Body（JSON）")}
+        <textarea id="api-body" rows="11" spellcheck="false"></textarea>
+      </label>
+      <div class="api-actions">
+        <button type="button" class="btn primary" id="api-send">${t(lang, "Send request", "リクエスト送信")}</button>
+        <button type="button" class="btn" id="api-copy">${t(lang, "Copy curl", "curlをコピー")}</button>
+      </div>
+      <p class="small muted" id="api-status" role="status">${t(lang, "Local requests only. The Explorer does not run tools automatically.", "ローカルリクエストのみ。Toolを自動実行しません。")}</p>
+    </div>
+    <div class="panel reveal">
+      <h3>${t(lang, "Response", "レスポンス")}</h3>
+      <pre id="api-response" class="api-response" aria-live="polite">${t(lang, "No request sent yet.", "まだリクエストを送信していません。")}</pre>
+      <p class="small muted">${t(lang, "The API server must allow this site's origin. Start it with, for example, <code>--cors-origin http://127.0.0.1:4174</code>. CORS is off by default.", "API ServerがこのサイトのOriginを許可する必要があります。例: <code>--cors-origin http://127.0.0.1:4174</code>。CORSは既定で無効です。")}</p>
+    </div>
+  </div>
+  <div class="notice reveal" style="margin-top:18px"><strong>${t(lang, "Safety", "安全性")}</strong><br>${t(lang, "The Explorer sends only the request you construct. Model-requested tools are never executed, and API keys are not stored or placed in the URL. Use a local API URL only.", "Explorerはあなたが構成したリクエストだけを送信します。モデル要求のToolは実行せず、APIキーは保存せずURLにも含めません。ローカルAPI URLのみを使用してください。")}</div>
 </div></section>`;
 }
 
@@ -526,14 +571,14 @@ function docsPage(lang) {
       "<p>The Runtime exposes <code>Engine</code>, <code>Tokenizer</code>, GGUF inspection, chat templates, benchmark, and system metrics. It supports llama-family GGUF inference with CPU quantization and full-GPU/hybrid Vulkan. CPU, full-GPU, and hybrid placements reuse identical prompt prefixes through the real KV rewind path. Qwen2, Gemma2, and Phi-3 metadata are inspectable, but transformer inference is not implemented for them.</p>",
       "<p>Runtimeは<code>Engine</code>、<code>Tokenizer</code>、GGUF検査、Chat Template、Benchmark、システムメトリクスを提供します。llama系GGUFのCPU量子化推論とFull GPU/Hybrid Vulkanに対応します。CPU、Full GPU、Hybridの各配置で実KV rewindによる同一Prompt Prefix再利用を行います。Qwen2、Gemma2、Phi-3はメタデータ検査のみで、Transformer推論は未実装です。</p>")],
     ["api", t(lang, "API", "API"), t(lang,
-      "<p>Start <code>nexus-server --model model.gguf --api-key secret</code>. Health and model list are documented in <code>docs/API_SERVER.md</code>. The server defaults to loopback. LAN mode requires an API key; internet exposure must use a TLS-terminating reverse proxy. Sessions are in-memory by default and can persist to a user-selected directory with <code>--session-dir</code>; a process lock rejects concurrent writers. Embeddings require <code>--embeddings pooled</code> and are experimental. <code>--no-prefix-cache</code> supports controlled measurements.</p>",
-      "<p><code>nexus-server --model model.gguf --api-key secret</code>で起動します。Healthとモデル一覧は<code>docs/API_SERVER.md</code>に記載しています。既定はループバックです。LANではAPIキーが必須で、インターネット公開にはTLS終端リバースプロキシが必要です。セッションは既定でメモリ内、<code>--session-dir</code>でユーザー選択のディレクトリへ永続化でき、プロセスロックが同時書き込みを拒否します。Embeddingsは<code>--embeddings pooled</code>指定時の実験的機能です。<code>--no-prefix-cache</code>は比較測定用です。</p>")],
+      "<p>Start <code>nexus-server --model model.gguf --api-key secret</code>. Health and model list are documented in <code>docs/API_SERVER.md</code>. The server defaults to loopback. LAN mode requires an API key; internet exposure must use a TLS-terminating reverse proxy. Sessions are in-memory by default and can persist to a user-selected directory with <code>--session-dir</code>; a process lock rejects concurrent writers. Embeddings require <code>--embeddings pooled</code> and are experimental. Generation admission returns 503 <code>server_busy</code> with Retry-After. <code>/metrics</code> exposes Prometheus text. OpenAPI 3.1 is at <code>/openapi.json</code>, and the local API Explorer is at <code>/explorer/</code>; CORS is opt-in with <code>--cors-origin</code>.</p>",
+      "<p><code>nexus-server --model model.gguf --api-key secret</code>で起動します。Healthとモデル一覧は<code>docs/API_SERVER.md</code>に記載しています。既定はループバックです。LANではAPIキーが必須で、インターネット公開にはTLS終端リバースプロキシが必要です。セッションは既定でメモリ内、<code>--session-dir</code>でユーザー選択のディレクトリへ永続化でき、プロセスロックが同時書き込みを拒否します。Embeddingsは<code>--embeddings pooled</code>指定時の実験的機能です。Generation Admissionは503 <code>server_busy</code>とRetry-Afterを返します。<code>/metrics</code>はPrometheusテキストを公開します。OpenAPI 3.1は<code>/openapi.json</code>、ローカルAPI Explorerは<code>/explorer/</code>にあり、CORSは<code>--cors-origin</code>でopt-inです。</p>")],
     ["tools", t(lang, "Tool Calling", "Tool Calling"), t(lang,
-      "<p><code>tools</code>, <code>tool_choice</code>, <code>parallel_tool_calls</code>, and <code>max_tool_calls</code> request a prompt-based JSON tool call. Arguments are validated against the supported JSON Schema subset. The server returns <code>tool_calls</code> and <code>auto_executed:false</code>; it never runs a model-requested tool. The Hub adds a per-call approval panel, per-tool permissions defaulting to off, execution history, and bounded rounds. Send the real result back as a <code>tool</code> message after approval. Real Mistral-7B-Instruct Q4_K_M passed 14/17 measured cases on Full Vulkan; a general question used echo, a missing location was invented, and a wrong-typed value was coerced. Tool-call streaming and native tool tokens are not implemented.</p>",
-      "<p><code>tools</code>、<code>tool_choice</code>、<code>parallel_tool_calls</code>、<code>max_tool_calls</code>でPromptベースのJSON Tool Callを要求します。引数は対応JSON Schemaサブセットで検証されます。サーバーは<code>tool_calls</code>と<code>auto_executed:false</code>を返し、モデル要求のToolを実行しません。Hubは呼び出しごとの承認パネル、既定オフのTool別許可、実行履歴、回数制限を追加します。承認後に実際の結果を<code>tool</code>メッセージとして返してください。実Mistral-7B-Instruct Q4_K_MはFull Vulkanで測定17件中14件成功しましたが、一般質問でechoを使用し、必須locationを捏造し、誤った型を数値へ変換しました。Tool CallストリーミングとネイティブToolトークンは未実装です。</p>")],
+      "<p><code>tools</code>, <code>tool_choice</code>, <code>parallel_tool_calls</code>, and <code>max_tool_calls</code> request a prompt-based JSON tool call. Arguments are validated against the supported JSON Schema subset. The server returns <code>tool_calls</code> and <code>auto_executed:false</code>; it never runs a model-requested tool. The Hub adds a per-call approval panel, per-tool permissions defaulting to off, execution history, and bounded rounds. Send the real result back as a <code>tool</code> message after approval. Real Mistral-7B-Instruct Q4_K_M passed 17/17 prompt-based cases on Full Vulkan after prompt-policy and JSON Schema fixes. Tool-call streaming and native tool tokens are not implemented.</p>",
+      "<p><code>tools</code>、<code>tool_choice</code>、<code>parallel_tool_calls</code>、<code>max_tool_calls</code>でPromptベースのJSON Tool Callを要求します。引数は対応JSON Schemaサブセットで検証されます。サーバーは<code>tool_calls</code>と<code>auto_executed:false</code>を返し、モデル要求のToolを実行しません。Hubは呼び出しごとの承認パネル、既定オフのTool別許可、実行履歴、回数制限を追加します。承認後に実際の結果を<code>tool</code>メッセージとして返してください。実Mistral-7B-Instruct Q4_K_MはPromptポリシーとJSON Schema修正後にFull VulkanでPromptベースの17件すべてへ成功しました。Tool CallストリーミングとネイティブToolトークンは未実装です。</p>")],
     ["sdk", t(lang, "SDKs", "SDK"), t(lang,
-      "<p>Python (<code>sdk/python</code>) is dependency-free. TypeScript/JavaScript (<code>sdk/typescript</code>) provides ESM, typed declarations, streaming, retries for safe methods, and local <code>npm pack</code>. The Windows C++ SDK (<code>sdk/cpp</code>, target <code>NEXUS::CppSdk</code>) uses WinHTTP with streaming and async calls. All three expose caller-executed tool calls; Python and TypeScript include approval-gated, timeout-bound tool loops.</p>",
-      "<p>Python（<code>sdk/python</code>）は依存なしです。TypeScript/JavaScript（<code>sdk/typescript</code>）はESM、型定義、streaming、安全なメソッドのretry、ローカル<code>npm pack</code>に対応します。Windows C++ SDK（<code>sdk/cpp</code>、ターゲット<code>NEXUS::CppSdk</code>）はWinHTTPでstreamingとasync呼び出しを提供します。3つとも呼び出し側実行のTool Callに対応し、PythonとTypeScriptは承認必須・Timeout付きのToolループを提供します。</p>")],
+      "<p>Python (<code>sdk/python</code>) is dependency-free. TypeScript/JavaScript (<code>sdk/typescript</code>) provides ESM, typed declarations, streaming, retries for safe methods, and local <code>npm pack</code>. The C++ SDK (<code>sdk/cpp</code>, target <code>NEXUS::CppSdk</code>) uses WinHTTP on Windows and POSIX sockets on Linux, with streaming and async calls. All three expose caller-executed tool calls; Python and TypeScript include approval-gated, timeout-bound tool loops.</p>",
+      "<p>Python（<code>sdk/python</code>）は依存なしです。TypeScript/JavaScript（<code>sdk/typescript</code>）はESM、型定義、streaming、安全なメソッドのretry、ローカル<code>npm pack</code>に対応します。C++ SDK（<code>sdk/cpp</code>、ターゲット<code>NEXUS::CppSdk</code>）はWindowsでWinHTTP、LinuxでPOSIX Socketを使用し、streamingとasync呼び出しを提供します。3つとも呼び出し側実行のTool Callに対応し、PythonとTypeScriptは承認必須・Timeout付きのToolループを提供します。</p>")],
     ["mcp", t(lang, "MCP", "MCP"), t(lang,
       "<p><code>mcp/nexus_mcp.py</code> implements a dependency-free stdio MCP server. It negotiates supported protocol versions, exposes allowlisted tools and read-only resources, and returns method-not-found for unimplemented features. Default tools read health/models/status; <code>nexus_chat</code> requires an explicit allowlist entry. <code>mcp/nexus_mcp_client.py</code> provides initialize, tools/list, tools/call, resources/list, and resources/read, plus a bounded single-loop agent that requires approval for every MCP tool. Nine tests use an independent external MCP peer for reconnect, timeout, malformed response, a 1 MB response, schemas, and denial. Prompts, sampling, subscriptions, and multi-agent orchestration are not implemented.</p>",
       "<p><code>mcp/nexus_mcp.py</code>は依存なしのstdio MCPサーバーです。対応Protocol Versionを交渉し、許可制Toolと読み取り専用Resourceを公開し、未実装機能にはmethod-not-foundを返します。既定Toolはhealth/models/statusの読み取りで、<code>nexus_chat</code>は明示的な許可リスト登録が必要です。<code>mcp/nexus_mcp_client.py</code>はinitialize、tools/list、tools/call、resources/list、resources/readと、MCP Toolごとの承認を必須とする回数制限付き単一ループAgentを提供します。独立した外部MCP Peerで再接続、Timeout、不正応答、1MB応答、Schema、拒否の9テストを実施しています。Prompts、sampling、subscriptions、マルチAgent連携は未実装です。</p>")],
@@ -578,10 +623,10 @@ function roadmapPage(lang) {
     ["Pooled embeddings API", "experimental"], ["Validated structured output", "experimental"],
     ["Stateful sessions", "available"], ["Persistent JSON sessions", "available"],
     ["Prompt-based tool calling", "experimental"], ["Hub tool approval / permissions", "available"],
-    ["Real Mistral tool calling (14/17 measured)", "experimental"],
+    ["Real Mistral tool calling (17/17 measured)", "experimental"],
     ["External MCP peer / reconnect / timeout", "available"],
     ["Python SDK", "available"],
-    ["TypeScript / JavaScript SDK", "available"], ["C++ SDK (Windows)", "available"],
+    ["TypeScript / JavaScript SDK", "available"], ["C++ SDK (Windows / Linux)", "available"],
     ["MCP stdio server", "available"], ["MCP client / single-loop agent", "available"],
     ["REST model load/unload", "available"], ["Linux CPU build", "available"],
     ["Qwen2 / Gemma2 / Phi-3 inference", "planned"], ["KV cache quantization", "planned"],
@@ -609,7 +654,7 @@ function changelogPage(lang) {
   <h3>${t(lang, "Phase 4 real-model validation", "Phase 4 実モデル検証")}</h3>
   <ul>
     <li>${t(lang, "Real Mistral-7B-Instruct Q4_K_M measured on CPU, Full Vulkan, and Hybrid Vulkan; no model was downloaded.", "実Mistral-7B-Instruct Q4_K_MをCPU、Full Vulkan、Hybrid Vulkanで測定。モデルのダウンロードはなし。")}</li>
-    <li>${t(lang, "Real tool calling: 14/17 cases passed; unnecessary echo, invented missing location, and wrong-type coercion remain documented failures.", "実Tool Calling: 14/17成功。不要なecho、必須引数の捏造、型の誤変換は記録済みの失敗として残存。")}</li>
+    <li>${t(lang, "Real tool calling: 17/17 prompt-based cases passed after policy and JSON Schema fixes; this is not native tool-token calling.", "実Tool Calling: ポリシーとJSON Schema修正後にPromptベースの17件すべてに成功。ネイティブToolトークンではありません。")}</li>
     <li>${t(lang, "Real Hub E2E: approve executed only after approval, deny executed nothing, and two tools were presented before one approval.", "実Hub E2E: 承認後のみ実行、拒否時は非実行、2 Toolを一括提示して1回の承認で実行。")}</li>
     <li>${t(lang, "External MCP peer: 9 tests for reconnect, timeout, malformed/1 MB response, schemas, and denial; real Mistral echo/deny agent passed.", "外部MCP Peer: 再接続、Timeout、不正/1MB応答、Schema、拒否の9テスト。実Mistralのecho/拒否Agentも成功。")}</li>
     <li>${t(lang, "Security: 9/9 local checks; unload-then-chat now returns JSON 503 instead of an empty reply.", "セキュリティ: ローカル9/9。unload後chatは空応答ではなくJSON 503を返却。")}</li>
@@ -628,7 +673,7 @@ function changelogPage(lang) {
     <li>${t(lang, "Context-budget errors identify tool-definition overhead and suggest reducing tools/prompt or raising context.", "Context不足エラーがTool定義のオーバーヘッドを示し、Tool/Prompt削減またはContext拡大を案内。")}</li>
     <li>${t(lang, "Persistent-session process lock, concurrent-write test, and oversized-allocation guard.", "永続セッションのプロセスロック、同時書き込みテスト、過大確保ガード。")}</li>
     <li>${t(lang, "REST model load/unload/cancel and cooperative phase progress.", "RESTモデルload/unload/cancelと協調フェーズ進捗。")}</li>
-    <li>${t(lang, "Python, TypeScript/JavaScript, and Windows C++ SDKs.", "Python、TypeScript/JavaScript、Windows C++ SDK。")}</li>
+    <li>${t(lang, "Python, TypeScript/JavaScript, and cross-platform C++ SDKs.", "Python、TypeScript/JavaScript、クロスプラットフォームC++ SDK。")}</li>
     <li>${t(lang, "MCP stdio server with allowlisted tools and resources.", "許可制Tool/Resource付きMCP stdioサーバー。")}</li>
   </ul>
   <h3>${t(lang, "Fixed", "修正")}</h3>
@@ -640,7 +685,7 @@ function changelogPage(lang) {
   </ul>
   <h3>${t(lang, "Known limitations", "既知の制限")}</h3>
   <ul>
-    <li>${t(lang, "Mistral-7B tool quality is 14/17; competitor comparison is not complete because equal-condition competitors are not installed.", "Mistral-7BのTool品質は14/17。同一条件の競合が未導入のため競合比較は未完了。")}</li>
+    <li>${t(lang, "Mistral-7B prompt-based tool quality is 17/17 in the current set; competitor comparison is not complete because equal-condition competitors are not installed.", "Mistral-7BのPromptベースTool品質は現行セットで17/17。同一条件の競合が未導入のため競合比較は未完了。")}</li>
     <li>${t(lang, "KV quantization, speculative decoding, native tool tokens, tool-call streaming, session TTL, multi-agent orchestration, and Qwen2/Gemma2/Phi-3 inference are not implemented.", "KV量子化、投機的デコード、ネイティブToolトークン、Tool Callストリーミング、セッションTTL、マルチAgent連携、Qwen2/Gemma2/Phi-3推論は未実装。")}</li>
     <li>${t(lang, "Hybrid 8/32 long-context prefill is very slow: 1,218 tokens took 436.5 s. A large-to-large zero-downtime switch was not proven.", "Hybrid 8/32の長いContext Prefillは非常に低速: 1,218 tokensで436.5秒。大規模同士の無停止切替は未実証。")}</li>
     <li>${t(lang, "Real IME, Narrator, legacy Console, physical DPI, second-machine LAN/TLS, and OS ACL acceptance remain manual.", "実IME、Narrator、legacy Console、物理DPI、第2マシンLAN/TLS、OS ACLの受入は手動。")}</li>
@@ -662,7 +707,7 @@ function aboutPage(lang) {
     <p class="small"><strong>${t(lang, "License", "ライセンス")}:</strong> MIT (see repository LICENSE)</p>
     <p class="small"><strong>${t(lang, "Primary platform", "主要プラットフォーム")}:</strong> Windows; Linux CPU source build</p>
     <p class="small"><strong>${t(lang, "Runtime", "Runtime")}:</strong> independent C++20, CPU + AMD Vulkan (full and hybrid)</p>
-    <p class="small"><strong>${t(lang, "SDKs", "SDK")}:</strong> Python, TypeScript/JavaScript, Windows C++</p>
+    <p class="small"><strong>${t(lang, "SDKs", "SDK")}:</strong> Python, TypeScript/JavaScript, C++ (Windows/Linux)</p>
     <p class="small"><strong>${t(lang, "Developer surface", "開発者向け機能")}:</strong> ${t(lang, "tool calling, persistent sessions, REST model lifecycle, MCP stdio", "Tool Calling、永続セッション、RESTモデルライフサイクル、MCP stdio")}</p>
     <p class="small"><strong>${t(lang, "Public release", "公開版")}:</strong> ${t(lang, "Not yet. Development build only.", "未リリース。開発ビルドのみ。")}</p>
     <p class="small"><strong>${t(lang, "Repository / download URL", "リポジトリ/ダウンロードURL")}:</strong> ${t(lang, "To be announced. No external repository or download is published yet.", "未定。外部リポジトリ・ダウンロードはまだ公開していません。")}</p>
@@ -672,15 +717,39 @@ function aboutPage(lang) {
 
 function contactPage(lang) {
   return `
-<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "CONTACT", "お問い合わせ")}</span><h1>${t(lang, "Contact channels are being prepared.", "お問い合わせ窓口は準備中です。")}</h1><p class="lead">${t(lang, "No public email address, GitHub repository, or download URL has been finalized. This page will be updated only when a real channel exists.", "公開メールアドレス、GitHubリポジトリ、ダウンロードURLは未確定です。実在する窓口が決まった時点でのみ更新します。")}</p></div></section>
-<section class="section" style="padding-top:10px"><div class="container grid cols-2">
-  <div class="panel reveal"><h3>${t(lang, "What is not available", "現在利用できないもの")}</h3><ul class="checklist">
-    <li class="planned">${t(lang, "Public support email", "公開サポートメール")}</li>
-    <li class="planned">${t(lang, "GitHub issue tracker", "GitHub Issue Tracker")}</li>
-    <li class="planned">${t(lang, "Public download / installer", "公開ダウンロード/インストーラー")}</li>
-  </ul></div>
-  <div class="panel reveal"><h3>${t(lang, "Security and privacy", "セキュリティとプライバシー")}</h3><p>${t(lang, "NEXUS does not send telemetry. The local API server defaults to loopback. Do not expose the plain HTTP port directly to the internet; use a TLS-terminating reverse proxy and an API key.", "NEXUSはテレメトリを送信しません。ローカルAPI Serverは既定でループバックです。平文HTTPポートをインターネットへ直接公開せず、TLS終端リバースプロキシとAPIキーを使用してください。")}</p></div>
-</div></section>`;
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "CONTACT", "お問い合わせ")}</span><h1>${t(lang, "Contact NEXUS.", "NEXUSへのお問い合わせ。")}</h1><p class="lead">${t(lang, "Use the existing Google Form for questions, support, bug reports, feature requests, development, partnership, or other topics. The form is not modified from this site.", "ご質問、サポート、不具合報告、機能要望、開発、パートナーシップ、その他は既存のGoogleフォームをご利用ください。このサイトからフォームの内容は変更しません。")}</p></div></section>
+<section class="section" style="padding-top:10px"><div class="container contact-layout">
+  <aside class="panel reveal">
+    <h3>${t(lang, "What can we help with?", "お問い合わせ内容")}</h3>
+    <ul class="checklist contact-topics">
+      <li>${t(lang, "General Questions", "一般的なご質問")}</li>
+      <li>${t(lang, "Technical Support", "技術サポート")}</li>
+      <li>${t(lang, "Bug Reports", "不具合報告")}</li>
+      <li>${t(lang, "Feature Requests", "機能要望")}</li>
+      <li>${t(lang, "Development", "開発")}</li>
+      <li>${t(lang, "Partnership", "パートナーシップ")}</li>
+      <li>${t(lang, "Other", "その他")}</li>
+    </ul>
+    <p class="small muted">${t(lang, "These are page guidance only. The existing Google Form remains the authoritative intake form, including its questions and required fields.", "これらはページ上の案内です。質問項目・必須設定を含め、既存Googleフォームが正式な受付フォームです。")}</p>
+  </aside>
+  <div class="panel reveal">
+    <h3>${t(lang, "Contact form", "お問い合わせフォーム")}</h3>
+    <p class="small">${t(lang, "The form opens inside this page. If your browser blocks third-party embeds, use the direct link below.", "このページ内にフォームを表示します。ブラウザが埋め込みをブロックする場合は下の直接リンクを使用してください。")}</p>
+    <div class="contact-form" id="contact-form">
+      <div class="form-loading" role="status">${t(lang, "Loading contact form…", "お問い合わせフォームを読み込み中…")}</div>
+      <iframe src="${CONTACT_FORM_EMBED_URL}"
+              title="${t(lang, "NEXUS contact form", "NEXUSお問い合わせフォーム")}"
+              loading="lazy" referrerpolicy="strict-origin-when-cross-origin"
+              onload="this.closest('.contact-form').classList.add('is-loaded')"></iframe>
+    </div>
+    <p class="small" style="margin-top:12px">
+      <a href="${CONTACT_FORM_URL}" target="_blank" rel="noopener noreferrer">${t(lang, "Open the Google Form in a new tab", "Googleフォームを新しいタブで開く")} ↗</a>
+    </p>
+    <p class="small muted">${t(lang, "If the embedded form does not load, the direct link above is the fallback. Do not send passwords, API keys, model files, or other secrets through the form.", "埋め込みフォームが表示されない場合は上の直接リンクを使用してください。パスワード、APIキー、モデルファイル、その他の秘密情報はフォームに送信しないでください。")}</p>
+  </div>
+</div>
+<div class="container" style="margin-top:18px"><div class="notice reveal"><strong>${t(lang, "Privacy", "プライバシー")}</strong><br>${t(lang, "The form is hosted by Google. NEXUS does not receive telemetry from this website. Do not include secrets or private model data in a support request.", "フォームはGoogleがホストします。このWebsiteからNEXUSへテレメトリは送信されません。サポート依頼に秘密情報や非公開モデルデータを含めないでください。")}</div></div>
+</section>`;
 }
 
 function notFoundPage(lang) {
@@ -702,6 +771,7 @@ function bodyFor(page, lang) {
     case "api": return productPage(lang, products.api);
     case "performance": return performancePage(lang);
     case "developers": return developersPage(lang);
+    case "explorer": return explorerPage(lang);
     case "docs": return docsPage(lang);
     case "roadmap": return roadmapPage(lang);
     case "changelog": return changelogPage(lang);
@@ -721,11 +791,12 @@ function descriptionFor(page, lang) {
     api: t(lang, "Local API with streaming, tool calling, sessions, model lifecycle, and experimental embeddings.", "ストリーミング、Tool Calling、セッション、モデルライフサイクル、実験的Embeddingsを備えたローカルAPI。"),
     performance: t(lang, "Measured NEXUS prefix-cache performance on CPU, full-GPU, and hybrid Vulkan tiny models, with explicit limits.", "CPU/Full GPU/Hybrid Vulkan tiny modelでのPrefix Cache実測値と明示された制限。"),
     developers: t(lang, "NEXUS API, Python/TypeScript/C++ SDKs, tool calling, sessions, and MCP.", "NEXUS API、Python/TypeScript/C++ SDK、Tool Calling、セッション、MCP。"),
+    explorer: t(lang, "Interactive local NEXUS API Explorer driven by the OpenAPI 3.1 specification.", "OpenAPI 3.1仕様に基づくローカルNEXUS API Explorer。"),
     docs: t(lang, "NEXUS development documentation: installation, Hub, CLI, Runtime, API, models, hardware.", "NEXUS開発ドキュメント: インストール、Hub、CLI、Runtime、API、モデル、ハードウェア。"),
     roadmap: t(lang, "NEXUS implementation roadmap with available, experimental, and planned features.", "利用可能・実験的・予定の機能を示すNEXUSロードマップ。"),
     changelog: t(lang, "Unreleased NEXUS development changelog.", "未リリースのNEXUS開発変更履歴。"),
     about: t(lang, "About NEXUS: independent local AI, MIT license, project principles.", "NEXUSについて: 独立系ローカルAI、MITライセンス、開発方針。"),
-    contact: t(lang, "NEXUS contact and security information. Public channels are not finalized.", "NEXUSのお問い合わせとセキュリティ情報。公開窓口は未確定です。"),
+    contact: t(lang, "Contact NEXUS using the existing Google Form: general questions, support, bugs, feature requests, development, partnership, and other topics.", "既存のGoogleフォームでNEXUSへお問い合わせ: 一般的な質問、サポート、不具合、機能要望、開発、パートナーシップ、その他。"),
   };
   return map[page.key] || map.home;
 }
@@ -738,6 +809,8 @@ function build() {
   });
   fs.copyFileSync(path.join(root, "..", "hub", "nexus.ico"),
                   path.join(dist, "assets", "nexus.ico"));
+  fs.copyFileSync(path.join(root, "openapi.json"),
+                  path.join(dist, "openapi.json"));
 
   for (const lang of ["en", "ja"]) {
     for (const page of pages) {
@@ -768,7 +841,7 @@ function build() {
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${urls.map((url) => `  <url><loc>${url}</loc><lastmod>2026-12-04</lastmod></url>`).join("\n")}
+${urls.map((url) => `  <url><loc>${url}</loc><lastmod>2026-12-05</lastmod></url>`).join("\n")}
 </urlset>
 `;
   fs.writeFileSync(path.join(dist, "sitemap.xml"), sitemap);

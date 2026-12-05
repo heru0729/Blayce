@@ -41,6 +41,7 @@
         <a href="../developers/">Developers</a>
         <a href="../docs/">Docs</a>
         <a href="../roadmap/">Roadmap</a>
+        <a href="../contact/">Contact</a>
       </nav>
       <div class="header-actions">
         <div class="lang-switch" role="group" aria-label="Language">
@@ -60,7 +61,7 @@
   <h3>Phase 4 real-model validation</h3>
   <ul>
     <li>Real Mistral-7B-Instruct Q4_K_M measured on CPU, Full Vulkan, and Hybrid Vulkan; no model was downloaded.</li>
-    <li>Real tool calling: 14/17 cases passed; unnecessary echo, invented missing location, and wrong-type coercion remain documented failures.</li>
+    <li>Real tool calling: 17/17 prompt-based cases passed after policy and JSON Schema fixes; this is not native tool-token calling.</li>
     <li>Real Hub E2E: approve executed only after approval, deny executed nothing, and two tools were presented before one approval.</li>
     <li>External MCP peer: 9 tests for reconnect, timeout, malformed/1 MB response, schemas, and denial; real Mistral echo/deny agent passed.</li>
     <li>Security: 9/9 local checks; unload-then-chat now returns JSON 503 instead of an empty reply.</li>
@@ -79,7 +80,7 @@
     <li>Context-budget errors identify tool-definition overhead and suggest reducing tools/prompt or raising context.</li>
     <li>Persistent-session process lock, concurrent-write test, and oversized-allocation guard.</li>
     <li>REST model load/unload/cancel and cooperative phase progress.</li>
-    <li>Python, TypeScript/JavaScript, and Windows C++ SDKs.</li>
+    <li>Python, TypeScript/JavaScript, and cross-platform C++ SDKs.</li>
     <li>MCP stdio server with allowlisted tools and resources.</li>
   </ul>
   <h3>Fixed</h3>
@@ -91,7 +92,7 @@
   </ul>
   <h3>Known limitations</h3>
   <ul>
-    <li>Mistral-7B tool quality is 14/17; competitor comparison is not complete because equal-condition competitors are not installed.</li>
+    <li>Mistral-7B prompt-based tool quality is 17/17 in the current set; competitor comparison is not complete because equal-condition competitors are not installed.</li>
     <li>KV quantization, speculative decoding, native tool tokens, tool-call streaming, session TTL, multi-agent orchestration, and Qwen2/Gemma2/Phi-3 inference are not implemented.</li>
     <li>Hybrid 8/32 long-context prefill is very slow: 1,218 tokens took 436.5 s. A large-to-large zero-downtime switch was not proven.</li>
     <li>Real IME, Narrator, legacy Console, physical DPI, second-machine LAN/TLS, and OS ACL acceptance remain manual.</li>

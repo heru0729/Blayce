@@ -41,6 +41,7 @@
         <a href="./" aria-current="page">Developers</a>
         <a href="../docs/">Docs</a>
         <a href="../roadmap/">Roadmap</a>
+        <a href="../contact/">Contact</a>
       </nav>
       <div class="header-actions">
         <div class="lang-switch" role="group" aria-label="Language">
@@ -83,6 +84,7 @@ curl http://127.0.0.1:8080/v1/chat/completions \
       </tbody></table></div>
     </div>
   </div>
+  <div class="panel reveal" style="margin-top:18px"><h3>API Explorer and OpenAPI</h3><p>Inspect the OpenAPI 3.1 document and send local requests from the browser. CORS is opt-in; API keys stay out of the URL.</p><div class="hero-actions"><a class="btn primary" href="/explorer/">Open API Explorer →</a><a class="btn" href="/openapi.json" target="_blank" rel="noopener">OpenAPI 3.1 JSON</a></div></div>
   <div class="panel reveal" style="margin-top:18px"><h3>Tool call request</h3>
 <pre><code>curl http://127.0.0.1:8080/v1/chat/completions \
   -H "Authorization: Bearer secret" \
@@ -100,13 +102,13 @@ curl http://127.0.0.1:8080/v1/chat/completions \
   </div>
   <div class="grid cols-3" style="margin-top:18px">
     <div class="card reveal"><h3>Structured output</h3><p>JSON object and a supported JSON Schema subset are validated after generation. This is not grammar-constrained decoding; invalid output returns 422.</p><span class="tag"><span class="badge experimental">Experimental</span></span></div>
-    <div class="card reveal"><h3>Tool calling</h3><p>The model returns JSON tool calls; arguments are schema-validated. The server never executes a tool. The Hub adds a per-call approval panel and per-tool permissions, defaulting to off. Real Mistral passed 14/17 measured cases; three quality failures are documented.</p><span class="tag"><span class="badge experimental">Experimental</span></span></div>
+    <div class="card reveal"><h3>Tool calling</h3><p>The model returns JSON tool calls; arguments are schema-validated. The server never executes a tool. The Hub adds a per-call approval panel and per-tool permissions, defaulting to off. Real Mistral passed 17/17 prompt-based cases after prompt-policy and JSON Schema fixes; this is not native tool-token calling.</p><span class="tag"><span class="badge experimental">Experimental</span></span></div>
     <div class="card reveal"><h3>MCP client / agent</h3><p>A dependency-free stdio MCP client performs initialize, tools/list, tools/call, and resources/read. The single-loop agent requires approval for every MCP tool and bounds rounds and timeouts. Nine tests use an independent external MCP peer, including reconnect, timeout, and a 1 MB response.</p><span class="tag"><span class="badge available">Available</span></span></div>
     <div class="card reveal"><h3>Stateful sessions</h3><p>Create a session, add messages, and continue with shared Context planning. In-memory by default; optional JSON-file persistence survives restart with backup and corruption recovery.</p><span class="tag"><span class="badge available">Available</span></span></div>
-    <div class="card reveal"><h3>Three SDKs</h3><p>Dependency-free Python, TypeScript/JavaScript with local package generation, and a Windows C++ client with streaming and async calls.</p><span class="tag"><span class="badge available">Available</span></span></div>
+    <div class="card reveal"><h3>Three SDKs</h3><p>Dependency-free Python, TypeScript/JavaScript with local package generation, and a C++ client with WinHTTP on Windows or POSIX sockets on Linux, including streaming and async calls.</p><span class="tag"><span class="badge available">Available</span></span></div>
     <div class="card reveal"><h3>Runnable examples</h3><p>Python and TypeScript basic/streaming examples plus an approval-gated tool loop live in <code>examples/</code>. The basic/streaming set is executed against a temporary local stories260K server; no model is downloaded.</p><span class="tag"><span class="badge available">Available</span></span></div>
   </div>
-  <p class="small muted" style="margin-top:22px">Tool-call streaming, native tool tokens, and an interactive API reference are not implemented. The repository docs remain authoritative.</p>
+  <p class="small muted" style="margin-top:22px">Tool-call streaming and native tool tokens are not implemented. The API Explorer uses the OpenAPI 3.1 document; the repository docs remain authoritative.</p>
 </div></section>
   </main>
   <footer class="site-footer">
