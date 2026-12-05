@@ -7,9 +7,11 @@
 #include <gtest/gtest.h>
 
 #include <cstdlib>
+#include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <random>
 #include <string>
 #include <thread>
@@ -1106,6 +1108,9 @@ TEST(ServerApiTest, NodeReportsApiLimits)
     ApiServer::Config config;
     config.worker_threads = 3;
     config.max_queue = 7;
+    config.max_generation_inflight = 2;
+    config.generation_queue_capacity = 5;
+    config.generation_queue_timeout_ms = 2500;
     config.max_requests_per_second = 42;
     config.request_timeout_ms = 1234;
     ApiServer server(*engine, model.string(), config);
@@ -1116,8 +1121,23 @@ TEST(ServerApiTest, NodeReportsApiLimits)
     ASSERT_TRUE(error.empty()) << error;
     EXPECT_EQ(body.find("api_worker_threads")->as_int(), 3);
     EXPECT_EQ(body.find("api_max_queue")->as_int(), 7);
+    EXPECT_EQ(body.find("generation_max_inflight")->as_int(), 2);
+    EXPECT_EQ(body.find("generation_queue_capacity")->as_int(), 5);
     EXPECT_EQ(body.find("api_rate_limit_per_second")->as_int(), 42);
     EXPECT_EQ(body.find("api_request_timeout_ms")->as_int(), 1234);
+}
+
+TEST(ServerApiTest, SerializesRetryAfterHeader)
+{
+    HttpResponse response;
+    response.status = 503;
+    response.body = R"({"error":{"type":"server_busy"}})";
+    response.retry_after = "3";
+    const std::string serialized = serialize_http_response(response);
+    EXPECT_NE(serialized.find("HTTP/1.1 503 Service Unavailable"),
+              std::string::npos);
+    EXPECT_NE(serialized.find("Retry-After: 3\r\n"), std::string::npos);
+    EXPECT_NE(serialized.find("\"server_busy\""), std::string::npos);
 }
 
 TEST(ServerApiTest, LanBindRequiresApiKey)
@@ -1190,6 +1210,62 @@ TEST(ServerApiTest, StreamsSseCompletionChunks)
         "POST", "/v1/completions",
         R"({"prompt":"a","stream":true})"));
     EXPECT_EQ(response.status, 501);
+}
+
+TEST(ServerApiTest, GenerationAdmissionRejectsSecondRequestAndRecovers)
+{
+    const auto model = test_model();
+    if (model.empty() || !std::filesystem::exists(model)) {
+        GTEST_SKIP() << "NEXUS_TEST_MODEL is not set";
+    }
+    EngineOptions options;
+    options.threads = 1;
+    options.context_length = 256;
+    options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(model, options);
+    ApiServer::Config config;
+    config.max_generation_inflight = 1;
+    config.generation_queue_capacity = 0;
+    config.generation_queue_timeout_ms = 0;
+    ApiServer server(*engine, model.string(), config);
+
+    std::promise<void> first_token;
+    std::promise<void> release_first;
+    std::atomic<bool> token_signaled{false};
+    std::thread first([&]() {
+        HttpResponse early;
+        (void)server.handle_stream_request(
+            request("POST", "/v1/chat/completions",
+                    R"({"messages":[{"role":"user","content":"Once upon a time"}],)"
+                    R"("max_tokens":16,"temperature":0,"stream":true})"),
+            [&](std::string_view chunk) {
+                if (!token_signaled.load() &&
+                    chunk.find("\"content\":\"") != std::string_view::npos &&
+                    chunk.find("\"content\":\"\"") == std::string_view::npos) {
+                    token_signaled.store(true);
+                    first_token.set_value();
+                    release_first.get_future().wait();
+                }
+                return true;
+            },
+            early);
+    });
+    ASSERT_EQ(first_token.get_future().wait_for(std::chrono::seconds(10)),
+              std::future_status::ready);
+    const auto busy = server.handle_request(request(
+        "POST", "/v1/chat/completions",
+        R"({"messages":[{"role":"user","content":"a"}],)"
+        R"("max_tokens":4,"temperature":0})"));
+    EXPECT_EQ(busy.status, 503) << busy.body;
+    EXPECT_NE(busy.body.find("server_busy"), std::string::npos);
+    EXPECT_FALSE(busy.retry_after.empty());
+    release_first.set_value();
+    first.join();
+    const auto after = server.handle_request(request(
+        "POST", "/v1/chat/completions",
+        R"({"messages":[{"role":"user","content":"a"}],)"
+        R"("max_tokens":4,"temperature":0})"));
+    EXPECT_EQ(after.status, 200) << after.body;
 }
 
 #if defined(_WIN32)

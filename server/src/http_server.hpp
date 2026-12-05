@@ -24,6 +24,8 @@ struct HttpResponse {
     int status = 200;
     std::string content_type = "application/json; charset=utf-8";
     std::string body;
+    // Optional Retry-After header value (seconds). Empty omits the header.
+    std::string retry_after;
 };
 
 // Strict parser for one HTTP/1.1 request. `max_body_bytes` and header limits
@@ -50,6 +52,14 @@ public:
         // HTTP 503 once max_queue is reached.
         std::size_t worker_threads = 4;
         std::size_t max_queue = 16;
+        // Generation admission is separate from the HTTP worker pool. The
+        // Engine serializes generation, so one active generation plus a small
+        // bounded wait queue is the safe default. Excess requests receive 503
+        // server_busy with Retry-After instead of waiting for a client timeout.
+        std::size_t max_generation_inflight = 1;
+        std::size_t generation_queue_capacity = 1;
+        std::uint32_t generation_queue_timeout_ms = 2000;
+        std::uint32_t generation_retry_after_seconds = 1;
         // Global token-bucket limit for accepted HTTP requests. 0 disables it.
         std::size_t max_requests_per_second = 100;
         // "off" (default) or "pooled". Pooled embeddings are an explicit

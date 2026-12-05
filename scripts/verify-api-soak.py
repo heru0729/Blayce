@@ -99,7 +99,11 @@ def run(args) -> int:
         [str(server), "--model", str(model),
          "--host", "127.0.0.1", "--port", str(port),
          "--api-key", args.api_key, "--context", str(args.context),
-         "--workers", "4", "--backend", args.backend],
+         "--workers", "4", "--backend", args.backend,
+         "--max-generation-inflight", str(args.max_generation_inflight),
+         "--generation-queue", str(args.generation_queue),
+         "--generation-queue-timeout-ms",
+         str(args.generation_queue_timeout_ms)],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     base = f"http://127.0.0.1:{port}"
     client = Client(base, args.api_key, args.request_timeout)
@@ -128,6 +132,7 @@ def run(args) -> int:
             "requests": 0,
             "failures": 0,
             "expected_tool_errors": 0,
+            "expected_backpressure": 0,
             "valid_tool_calls": 0,
             "sessions_created": 0,
             "latencies": [],
@@ -136,6 +141,13 @@ def run(args) -> int:
         }
         lock = threading.Lock()
         deadline = time.monotonic() + args.duration
+
+        def is_backpressure(payload, status: int) -> bool:
+            if status != 503 or not isinstance(payload, dict):
+                return False
+            error = payload.get("error")
+            return isinstance(error, dict) and \
+                error.get("type") == "server_busy"
 
         def record(ok: bool, elapsed: float, detail: str,
                    status: int | None = None) -> None:
@@ -172,19 +184,31 @@ def run(args) -> int:
                         record(status == 200, time.monotonic() - started,
                                f"status:{status}", status)
                     elif mode in (3, 4):
-                        status, _ = client.request(
+                        status, payload = client.request(
                             "POST", "/v1/completions",
                             {"prompt": "Once upon a time", "max_tokens": 2,
                              "temperature": 0})
-                        record(status == 200, time.monotonic() - started,
-                               f"completion:{status}", status)
+                        if is_backpressure(payload, status):
+                            with lock:
+                                counters["expected_backpressure"] += 1
+                            record(True, time.monotonic() - started,
+                                   "completion:503-backpressure", status)
+                        else:
+                            record(status == 200, time.monotonic() - started,
+                                   f"completion:{status}", status)
                     elif mode == 5:
-                        status, _ = client.request(
+                        status, payload = client.request(
                             "POST", "/v1/chat/completions",
                             {"messages": [{"role": "user", "content": "a"}],
                              "max_tokens": 2, "temperature": 0})
-                        record(status == 200, time.monotonic() - started,
-                               f"chat:{status}", status)
+                        if is_backpressure(payload, status):
+                            with lock:
+                                counters["expected_backpressure"] += 1
+                            record(True, time.monotonic() - started,
+                                   "chat:503-backpressure", status)
+                        else:
+                            record(status == 200, time.monotonic() - started,
+                                   f"chat:{status}", status)
                     elif mode == 6:
                         status, created = client.request(
                             "POST", "/v1/sessions", {})
@@ -219,6 +243,11 @@ def run(args) -> int:
                                 counters["expected_tool_errors"] += 1
                             record(True, time.monotonic() - started,
                                    "tool:422", status)
+                        elif is_backpressure(payload, status):
+                            with lock:
+                                counters["expected_backpressure"] += 1
+                            record(True, time.monotonic() - started,
+                                   "tool:503-backpressure", status)
                         elif status == 200 and isinstance(payload, dict) and \
                                 payload.get("nexus", {}).get(
                                     "tool_calling", {}).get(
@@ -262,6 +291,7 @@ def run(args) -> int:
             "requests": counters["requests"],
             "failures": counters["failures"],
             "expected_tool_errors": counters["expected_tool_errors"],
+            "expected_backpressure": counters["expected_backpressure"],
             "valid_tool_calls": counters["valid_tool_calls"],
             "sessions_created": counters["sessions_created"],
             "status_counts": counters["status_counts"],
@@ -306,6 +336,10 @@ def main() -> int:
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--interval", type=float, default=0.05)
     parser.add_argument("--request-timeout", type=float, default=30)
+    parser.add_argument("--max-generation-inflight", type=int, default=1)
+    parser.add_argument("--generation-queue", type=int, default=1)
+    parser.add_argument("--generation-queue-timeout-ms", type=int,
+                        default=2000)
     return run(parser.parse_args())
 
 

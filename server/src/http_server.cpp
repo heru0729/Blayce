@@ -378,8 +378,11 @@ std::string serialize_http_response(const HttpResponse& response)
     std::ostringstream out;
     out << "HTTP/1.1 " << response.status << ' ' << reason << "\r\n"
         << "Content-Type: " << response.content_type << "\r\n"
-        << "Content-Length: " << response.body.size() << "\r\n"
-        << "Connection: close\r\n"
+        << "Content-Length: " << response.body.size() << "\r\n";
+    if (!response.retry_after.empty()) {
+        out << "Retry-After: " << response.retry_after << "\r\n";
+    }
+    out << "Connection: close\r\n"
         << "Cache-Control: no-store\r\n"
         << "\r\n"
         << response.body;
@@ -483,6 +486,23 @@ struct ApiServer::Impl {
     HttpResponse handle_model_cancel();
     void start_model_load(const std::string& path, std::string& error);
 
+    enum class GenerationAdmission { acquired, busy, shutdown };
+    GenerationAdmission acquire_generation();
+    void release_generation();
+    HttpResponse generation_busy_error(GenerationAdmission admission) const;
+    struct GenerationLease {
+        Impl* owner = nullptr;
+        explicit GenerationLease(Impl* value) : owner(value) {}
+        ~GenerationLease()
+        {
+            if (owner != nullptr) {
+                owner->release_generation();
+            }
+        }
+        GenerationLease(const GenerationLease&) = delete;
+        GenerationLease& operator=(const GenerationLease&) = delete;
+    };
+
     struct SessionMessage {
         std::string role;
         std::string content;
@@ -541,6 +561,14 @@ struct ApiServer::Impl {
     std::mutex rate_mutex;
     double rate_tokens = 0.0;
     std::chrono::steady_clock::time_point rate_last_refill;
+    std::mutex generation_mutex;
+    std::condition_variable generation_cv;
+    std::size_t generation_active = 0;
+    std::size_t generation_waiters = 0;
+    std::size_t generation_rejected = 0;
+    std::size_t generation_timeouts = 0;
+    std::size_t generation_completed = 0;
+    std::atomic<bool> generation_shutdown{false};
     std::atomic<bool> running{false};
     std::uint16_t bound_port = 0;
     std::chrono::steady_clock::time_point started_at;
@@ -620,6 +648,19 @@ bool ApiServer::Impl::start(std::string& error)
     if (settings.worker_threads == 0) {
         settings.worker_threads = 1;
     }
+    settings.max_generation_inflight =
+        std::max<std::size_t>(1, settings.max_generation_inflight);
+    settings.generation_retry_after_seconds =
+        std::max<std::uint32_t>(1, settings.generation_retry_after_seconds);
+    {
+        std::lock_guard lock(generation_mutex);
+        generation_shutdown.store(false, std::memory_order_release);
+        generation_active = 0;
+        generation_waiters = 0;
+        generation_rejected = 0;
+        generation_timeouts = 0;
+        generation_completed = 0;
+    }
     rate_last_refill = std::chrono::steady_clock::now();
     rate_tokens = static_cast<double>(
         settings.max_requests_per_second == 0
@@ -649,6 +690,8 @@ void ApiServer::Impl::stop() noexcept
         shutting_down = true;
         pending.swap(client_queue);
     }
+    generation_shutdown.store(true, std::memory_order_release);
+    generation_cv.notify_all();
     queue_cv.notify_all();
     for (SOCKET client : pending) {
         closesocket(client);
@@ -1426,6 +1469,71 @@ HttpResponse ApiServer::Impl::handle_model_load(const HttpRequest& request)
     return response;
 }
 
+HttpResponse ApiServer::Impl::generation_busy_error(
+    GenerationAdmission admission) const
+{
+    if (admission == GenerationAdmission::shutdown) {
+        return json_error(503, "server is shutting down; retry later",
+                          "server_shutting_down");
+    }
+    HttpResponse response = json_error(
+        503, "generation capacity is busy; retry after a short delay",
+        "server_busy");
+    response.retry_after = std::to_string(
+        std::max<std::uint32_t>(1, settings.generation_retry_after_seconds));
+    return response;
+}
+
+ApiServer::Impl::GenerationAdmission
+ApiServer::Impl::acquire_generation()
+{
+    std::unique_lock lock(generation_mutex);
+    if (generation_shutdown.load(std::memory_order_acquire)) {
+        return GenerationAdmission::shutdown;
+    }
+    const std::size_t inflight =
+        std::max<std::size_t>(1, settings.max_generation_inflight);
+    if (generation_active < inflight) {
+        ++generation_active;
+        return GenerationAdmission::acquired;
+    }
+    if (generation_waiters >= settings.generation_queue_capacity) {
+        ++generation_rejected;
+        return GenerationAdmission::busy;
+    }
+    ++generation_waiters;
+    const auto deadline = std::chrono::steady_clock::now() +
+                          std::chrono::milliseconds(
+                              settings.generation_queue_timeout_ms);
+    while (generation_active >= inflight) {
+        if (generation_shutdown.load(std::memory_order_acquire)) {
+            --generation_waiters;
+            return GenerationAdmission::shutdown;
+        }
+        if (generation_cv.wait_until(lock, deadline) ==
+            std::cv_status::timeout) {
+            --generation_waiters;
+            ++generation_timeouts;
+            return GenerationAdmission::busy;
+        }
+    }
+    --generation_waiters;
+    ++generation_active;
+    return GenerationAdmission::acquired;
+}
+
+void ApiServer::Impl::release_generation()
+{
+    {
+        std::lock_guard lock(generation_mutex);
+        if (generation_active > 0) {
+            --generation_active;
+            ++generation_completed;
+        }
+    }
+    generation_cv.notify_one();
+}
+
 HttpResponse ApiServer::Impl::handle_model_unload()
 {
     if (!lifecycle_enabled) {
@@ -2165,6 +2273,16 @@ HttpResponse ApiServer::Impl::handle_sessions(const HttpRequest& request,
         nexus::runtime::GenerationConfig config;
         config.max_new_tokens = max_tokens;
         nexus::runtime::GenerationResult result;
+        const auto admission = acquire_generation();
+        if (admission != GenerationAdmission::acquired) {
+            return generation_busy_error(admission);
+        }
+        GenerationLease generation_lease{this};
+        if (!engine.loaded()) {
+            return json_error(
+                503, "no model is loaded; load a model before using this endpoint",
+                "model_not_loaded");
+        }
         try {
             result = engine.generate(framed, config);
         } catch (const nexus::runtime::Error& exception) {
@@ -2484,6 +2602,25 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
             JsonValue::make_number(static_cast<double>(settings.worker_threads));
         root.object["api_max_queue"] =
             JsonValue::make_number(static_cast<double>(settings.max_queue));
+        {
+            std::lock_guard lock(generation_mutex);
+            root.object["generation_active"] =
+                JsonValue::make_number(static_cast<double>(generation_active));
+            root.object["generation_waiters"] =
+                JsonValue::make_number(static_cast<double>(generation_waiters));
+            root.object["generation_queue_capacity"] =
+                JsonValue::make_number(
+                    static_cast<double>(settings.generation_queue_capacity));
+            root.object["generation_max_inflight"] =
+                JsonValue::make_number(
+                    static_cast<double>(settings.max_generation_inflight));
+            root.object["generation_rejected"] =
+                JsonValue::make_number(static_cast<double>(generation_rejected));
+            root.object["generation_timeouts"] =
+                JsonValue::make_number(static_cast<double>(generation_timeouts));
+            root.object["generation_completed"] =
+                JsonValue::make_number(static_cast<double>(generation_completed));
+        }
         root.object["api_rate_limit_per_second"] =
             JsonValue::make_number(
                 static_cast<double>(settings.max_requests_per_second));
@@ -2546,6 +2683,16 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
 
     const std::uint64_t counter = ++request_counter;
     nexus::runtime::GenerationResult result;
+    const auto admission = acquire_generation();
+    if (admission != GenerationAdmission::acquired) {
+        return generation_busy_error(admission);
+    }
+    GenerationLease generation_lease{this};
+    if (!engine.loaded()) {
+        return json_error(
+            503, "no model is loaded; load a model before using this endpoint",
+            "model_not_loaded");
+    }
     try {
         result = engine.generate(prompt, config);
     } catch (const nexus::runtime::Error& exception) {
@@ -2721,6 +2868,18 @@ bool ApiServer::Impl::handle_streaming(const HttpRequest& request,
         "X-Accel-Buffering: no\r\n"
         "Connection: close\r\n"
         "\r\n";
+    const auto admission = acquire_generation();
+    if (admission != GenerationAdmission::acquired) {
+        early_response = generation_busy_error(admission);
+        return true;
+    }
+    GenerationLease generation_lease{this};
+    if (!engine.loaded()) {
+        early_response = json_error(
+            503, "no model is loaded; load a model before using this endpoint",
+            "model_not_loaded");
+        return true;
+    }
     if (!sink(headers)) {
         return true;
     }
