@@ -26,12 +26,13 @@ RC.9 tags and artifacts are not modified.
 | Hub Chat / Dashboard / Models / Hardware / Performance / Tools / Logs / About | Available; visual/DPI/IME acceptance manual |
 | Hub tool approval and per-tool permissions | Available; real Mistral approve/deny/parallel E2E passed |
 | API chat/completions/embeddings/sessions/model lifecycle | Available with documented limits |
-| Generation admission / backpressure | Available; 1 active + 1 waiter default; 503 `server_busy` + `Retry-After` |
-| Prompt-based tool calling | Experimental; real Mistral measured 14/17; caller executes |
-| Python / TypeScript / Windows C++ SDKs | Available |
+| Generation admission / backpressure | Available; strict FIFO, 1 active + bounded waiter default; 503 `server_busy` + `Retry-After`; disconnect cleanup |
+| Prompt-based tool calling | Experimental; real Mistral measured 17/17 after policy/schema fixes; caller executes |
+| Python / TypeScript / cross-platform C++ SDKs | Available (WinHTTP / POSIX) |
 | MCP stdio server, client, single-loop agent | Available; 18 tests including 9 external-peer tests |
-| Linux CPU build | Available; 222/222 CTest in WSL Ubuntu |
-| Linux GPU / C++ SDK Linux transport | Not verified / not implemented |
+| Linux CPU build | Available; 225/225 CTest in WSL Ubuntu (incl. C++ SDK) |
+| Linux GPU / C++ SDK Linux transport | Linux GPU unavailable; C++ SDK POSIX HTTP transport available |
+| OpenAPI 3.1 / API Explorer / Prometheus metrics | Available; `/openapi.json`, `/explorer/`, `/metrics` |
 | Qwen2 / Gemma2 / Phi-3 transformer inference | Planned; Qwen2.5 GGUF is inspectable only |
 | KV cache quantization / speculative decoding | Planned |
 | Mistral-7B measured | CPU/full-GPU/hybrid; competitor comparison not run |
@@ -56,7 +57,7 @@ Linux CPU build:
 ```bash
 cmake -S . -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DNEXUS_BUILD_SERVER=OFF -DNEXUS_BUILD_HUB=OFF \
-  -DNEXUS_BUILD_CPP_SDK=OFF -DNEXUS_ENABLE_VULKAN=OFF
+  -DNEXUS_BUILD_CPP_SDK=ON -DNEXUS_ENABLE_VULKAN=OFF
 cmake --build build-linux -j
 ctest --test-dir build-linux --output-on-failure
 ```
@@ -103,12 +104,12 @@ tools are deliberately not registered.
 The protocol is prompt-based JSON (`prompt_json_v1`), not native tool tokens.
 Tool-call streaming and constrained tool decoding are not implemented.
 
-Real Mistral-7B-Instruct-v0.3 Q4_K_M measured **14/17** tool-calling cases on
-Full Vulkan. The pass includes clock/echo/weather/numeric arguments, parallel
-calls, forced choice, `tool_choice=none`, result/error follow-up, prompt
-injection resistance, denial, timeout, and cancellation. The failures are a
-general question that used `hub_echo`, an invented missing weather location, and
-coercing `"banana"` to `1`. See
+Real Mistral-7B-Instruct-v0.3 Q4_K_M measured **17/17** prompt-based
+tool-calling cases on Full Vulkan after prompt-policy and JSON Schema fixes.
+The set includes clock/echo/weather/numeric arguments, parallel calls, forced
+choice, `tool_choice=none`, result/error follow-up, prompt injection resistance,
+missing-argument rejection, wrong-type rejection, denial, timeout, and
+cancellation. See
 [`docs/PHASE4_REAL_MODEL_TOOL_CALLING.md`](docs/PHASE4_REAL_MODEL_TOOL_CALLING.md).
 This is not a general model benchmark or a native tool-calling claim.
 
@@ -120,7 +121,7 @@ both calls before one approval executed both.
 
 - Python: `sdk/python` (7 tests, Windows/Linux)
 - TypeScript/JavaScript: `sdk/typescript` (6 tests, strict `tsc`, local `npm pack`)
-- C++: `sdk/cpp` (Windows/WinHTTP, `NEXUS::CppSdk`, 3 stub-server tests)
+- C++: `sdk/cpp` (WinHTTP on Windows, POSIX sockets on Linux, `NEXUS::CppSdk`, 3 stub-server tests per platform)
 - MCP: `mcp/nexus_mcp.py` server, `mcp/nexus_mcp_client.py` client and
   single-loop agent (9 tests)
 
@@ -129,26 +130,29 @@ not implemented.
 
 ## Verification snapshot
 
-- Windows clean build: **280/280 CTest**.
-- Linux clean CPU build: **222/222 CTest**.
-- Windows ASAN/UBSAN: **223 passed, 20 skipped**.
-- Linux ASAN/UBSAN: **171 passed, 28 skipped**.
+- Windows clean build: **289/289 CTest**.
+- Linux clean CPU build: **225/225 CTest** (including 3 C++ SDK tests).
+- Windows ASAN/UBSAN: **232 passed, 20 skipped** (252 total).
+- Linux ASAN/UBSAN: **171 passed, 28 skipped**; C++ SDK 3/3.
 - Hub UI 9/9, Hub surface 4/4 including a real-Mistral approve/deny/parallel
   E2E; TUI ConPTY 4/4; TUI UX PASS; CLI PASS.
 - MCP 18/18 (9 external-peer tests); Python 7/7; TypeScript 6/6 + strict tsc;
-  C++ 3/3; examples verifier 4/4.
-- Real Mistral tool calling: **14/17** measured; 3 quality failures remain.
+  C++ 3/3 on Windows and 3/3 on Linux; examples verifier 4/4.
+- Real Mistral prompt-based tool calling: **17/17** measured after policy/schema
+  fixes; not native tool tokens.
+- FIFO/disconnect E2E: completion order A→B→C, `generation_disconnected` 1,
+  waiters returned to 0.
 - Security local checks: **9/9 PASS**; LAN/TLS/ACL manual items remain.
-- Website: 28 pages, links/SEO/HTTP PASS; axe-core 0 WCAG A/AA violations.
-- Installer `dist/NEXUS-1.1.0-phase4-dev-Setup.exe` SHA256
-  `30A2977CBDF0BF9AC7DE39CC55A7A679BC0F5E5B921CB5DFBAFF46A8E6EDBD68`;
-  install/uninstall/reinstall/PATH and recovery PASS. It is a development
-  artifact, not a public release.
-- Backups of installed binaries: `%TEMP%\nexus-final-backup-20261205-152529`.
-  CLI `BF1D...D97D`, Hub `D29F...912E`, Server `E0CE...8B36`.
-- 30-minute admission-enabled Mistral high-load stress: **68,350 requests /
-  0 failures / 29,560 expected `503 server_busy` / 0 timeouts / 0 unexpected
-  HTTP 5xx / 0 crashes**; p95 32 ms, p99 2,016 ms, working set 4.47 GiB. See
+- Website: 30 pages, links/SEO/HTTP/OpenAPI PASS; axe-core 0 WCAG A/AA
+  violations on all 30 pages; Contact and Explorer included.
+- Installer: `dist/NEXUS-1.1.0-phase4-dev-Setup.exe`; final SHA256 is recorded
+  in `docs/PHASE4_VERIFICATION.md`; install/uninstall/reinstall/PATH and
+  recovery PASS. Development artifact only.
+- 60-minute final soak: **17,600 requests / 0 failures / 6,893 expected
+  `503 server_busy` / 240 expected 422 / 0 timeouts / 0 unexpected 5xx / 0
+  crashes**; p95 2,031 ms, p99 13,890 ms. A 10-minute final-code FIFO run
+  added 2,966 requests with 0 failures. The 30-minute high-load run remains
+  68,350 requests / 0 failures / 29,560 expected 503. See
   `docs/PHASE4_VERIFICATION.md`. Pre-admission timeout runs are retained as
   historical failures.
 
@@ -156,9 +160,9 @@ not implemented.
 
 - No instruct GGUF was downloaded. The locally present Mistral-7B-Instruct
   Q4_K_M was used only after confirming it exists; it is not redistributed.
-- Real tool quality is 14/17: a general question used `hub_echo`, a missing
-  weather location was invented, and `"banana"` was coerced to `1`. These are
-  not native tool-token or general model-quality claims.
+- Prompt-based tool quality is 17/17 on the current Mistral set, but this is not
+  a native tool-token or general model-quality claim; fresh prompts can still
+  produce invalid JSON.
 - Tool-definition prompts consume context: 713 tiny-tokenizer tokens for a
   forced clock request and 364 Mistral tokens with the final policy. Context
   512 returns 422 `context_error` on the tiny model.

@@ -57,45 +57,49 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 | API embeddings (pooled opt-in) | A/B | Experimental; not a dedicated embedding model |
 | API structured output | A/B | Validated after generation; not constrained decoding |
 | API stateful sessions | A | JSON persistence, backup/recovery, process lock, limits, compression |
-| API tool calling | A/B | Prompt-based JSON; real Mistral 14/17 |
+| API tool calling | A/B | Prompt-based JSON; real Mistral 17/17 after policy/schema fixes |
 | API context-budget error | A | 422 `context_error`; 713 tiny / 364 Mistral prompt tokens |
 | API model status | A | `/v1/models/{id}/status` |
 | API model load/unload/cancel | A/B | Mistral CPU/full GPU; large-to-large zero-downtime switch not proven |
-| API generation admission | A | 1 active + 1 bounded waiter default; 503 server_busy + Retry-After; Health tested during generation |
+| API generation admission | A | FIFO 1 active + bounded waiter default; 503 server_busy + Retry-After; queued client disconnect releases the ticket; Health tested during generation |
+| API metrics/OpenAPI | A | Prometheus `/metrics`; OpenAPI 3.1 + local API Explorer; exact-origin opt-in CORS |
 | Python SDK | A | 7 tests Windows/Linux |
 | TypeScript SDK | A | 6 tests + strict tsc; local package generation |
-| C++ SDK | A/B | 3 WinSock stub tests; Windows/WinHTTP only |
+| C++ SDK | A | 3 stub-server tests on Windows and 3 on Linux; WinHTTP / POSIX transports |
 | MCP server | A | 6 tests; stdio tools/resources |
 | MCP client + single-loop agent | A | 12 tests incl. 9 external-peer; approval required |
 | MCP external integration | A | External tools/resources/reconnect/timeout/large/error |
 | Multi-agent orchestration | D | - |
-| Official website | A/B | 28-page build/links/HTTP; axe 0 violations; manual SR/visual pending |
+| Official website | A/B | 30-page build/links/HTTP; Contact and Explorer; axe 0 violations; manual SR/visual pending |
 
 ## Verification snapshot
 
-- Windows clean build: CTest 280/280.
-- Linux clean CPU build (WSL Ubuntu): CTest 222/222.
-- ASAN/UBSAN Windows clang64: 223 passed, 20 skipped, 0 failed.
-- ASAN/UBSAN Linux GCC: 171 passed, 28 skipped, 0 failed.
-- Python SDK: 7/7 Windows and Linux; TypeScript: 6/6 + strict tsc; C++: 3/3; MCP: 18/18.
+- Windows clean build: CTest 289/289.
+- Linux clean CPU build (WSL Ubuntu): CTest 225/225 (including C++ SDK).
+- ASAN/UBSAN Windows clang64: 232 passed, 20 skipped, 0 failed.
+- ASAN/UBSAN Linux GCC: 171 passed, 28 skipped, 0 failed; C++ SDK 3/3.
+- Python SDK: 7/7 Windows and Linux; TypeScript: 6/6 + strict tsc; C++: 3/3
+  Windows and 3/3 Linux; MCP: 18/18.
 - Developer examples: 4/4 Python/TypeScript basic/streaming against stories260K.
 - TUI ConPTY: 4/4; TUI UX: PASS; CLI verification: PASS.
 - Hub: 9 UI + 4 surface including real-Mistral tool E2E.
-- Real Mistral tool calling: 14/17; 3 failures documented.
+- Real Mistral prompt-based tool calling: 17/17 after policy and JSON Schema fixes.
 - Real external MCP agent: approved echo executed, side-effect denied.
 - Security local checks: 9/9.
-- Installer: `NEXUS-1.1.0-phase4-dev-Setup.exe`
-  SHA256 `30A2977CBDF0BF9AC7DE39CC55A7A679BC0F5E5B921CB5DFBAFF46A8E6EDBD68`;
-  install/uninstall/reinstall/PATH and recovery PASS. Development artifact only.
-- Installed binaries refreshed after backup
-  `%TEMP%\nexus-final-backup-20261205-152529`: CLI
-  `BF1DF22E92BEDC80D650C0A7099971BB2D4A9FC372ED584BD640ABF7C6D0D97D`, Hub
-  `D29FBD5CA7D73A51E700BF0740F4261ADD5A8AE6E3B5C2538A562B4BEC71912E`, Server
-  `E0CE70CFC134496DEE6574AB4BAFE2DC58FCAD52EA8A88A40EDDCCB8ECBD8B36`.
-- Website: 28 pages; link/SEO/HTTP PASS; axe 0 WCAG A/AA violations.
-- Soak: **PASS** for admission-enabled high-load: 68,350 requests, 0 failures,
-  29,560 expected 503, 0 timeouts, 0 unexpected 5xx, 0 crashes, p95 32ms,
-  working set 4.47GiB. Pre-admission timeout runs are documented as historical.
+- Installer: `NEXUS-1.1.0-phase4-dev-Setup.exe`; final SHA256 is recorded in
+  `docs/PHASE4_VERIFICATION.md`; install/uninstall/reinstall/PATH and recovery
+  PASS. Development artifact only.
+- Installed binaries refreshed after the final build; exact hashes are in
+  `docs/PHASE4_VERIFICATION.md`.
+- Website: 30 pages with Contact and API Explorer; link/SEO/HTTP PASS; axe 0
+  WCAG A/AA violations on all 30 pages.
+- Coverage gate PASS: engine 82.56%, shared 78.80%, SDK 71.68%, non-test total
+  62.58% against a 60% threshold.
+- Soak: **PASS**. 60-minute final soak: 17,600 requests, 0 failures, 6,893
+  expected 503, 240 expected 422, 0 timeouts/5xx/crash; p95 2,031 ms. A
+  10-minute final-code FIFO soak added 2,966 requests, 0 failures. The earlier
+  30-minute high-load run remains 68,350 requests, 0 failures, 29,560 expected
+  503. Pre-admission timeout runs are historical.
 
 ## Known risks
 
@@ -106,8 +110,8 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 5. API Server sessions use the Context Manager; single stateless requests do not.
 6. Real IME, Narrator, legacy Console, DPI, Hub visual, and screen-reader
    acceptance remain manual.
-7. Real Mistral tool calling is 14/17: unnecessary echo use, an invented missing
-   location, and wrong-type coercion remain.
+7. Prompt-based tool calling is 17/17 on the current Mistral set, but it is not
+   native tool-token calling and fresh prompts can still produce invalid JSON.
 8. Tool definitions plus policy consume context: 713 tiny-tokenizer tokens and
    364 Mistral tokens; context 512 returns 422 with the tiny model.
 9. Hybrid 8/32 context 8192 prefill is 436.5 s for 1,218 tokens.
@@ -122,8 +126,8 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 
 ## Next work (highest value)
 
-1. Improve real-model no-tool/missing-argument/wrong-type behavior without
-   hiding the measured 14/17 result.
+1. Keep the 17/17 prompt set and schema fixes regression-tested; extend the set
+   with fresh prompts without hiding failures.
 2. Mistral-7B competitor benchmark under equal model/context/hardware
    conditions, if the competitors can be installed.
 3. KV cache quantization and speculative-decoding research.

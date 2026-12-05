@@ -16,7 +16,7 @@ line. It is not a public release policy.
 | MCP stdio protocol | `2025-06-18`, `2025-03-26`, `2024-11-05` | Negotiated on initialize |
 | Python SDK | source module | No separate package version yet |
 | TypeScript SDK | `0.1.0` | `@nexus/local-client` |
-| C++ SDK | repository build | Windows/WinHTTP only |
+| C++ SDK | repository build | WinHTTP on Windows; POSIX HTTP on Linux |
 
 The runtime version is intentionally still `1.0.0-rc.9`; Phase 4 changes are on
 `development` and no release tag has been created.
@@ -53,7 +53,9 @@ The runtime version is intentionally still `1.0.0-rc.9`; Phase 4 changes are on
   model lifecycle where the transport supports them.
 - Python and TypeScript provide approval-gated bounded tool loops; C++ exposes
   manual history helpers and never executes a tool.
-- The C++ SDK is Windows/WinHTTP-only. Linux transport is not implemented.
+- The C++ SDK uses WinHTTP on Windows and a self-contained POSIX socket
+  transport on Linux. The POSIX transport is plain HTTP only; terminate TLS in
+  a local reverse proxy.
 - SDKs do not download models or start servers.
 
 ## MCP compatibility

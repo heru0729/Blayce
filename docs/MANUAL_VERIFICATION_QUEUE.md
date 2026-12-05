@@ -69,15 +69,35 @@ Phase 3 snapshot (2026-12-04, development HEAD before final Phase 3 commits):
 - TUI ConPTY 4/4; TUI UX PASS; CLI PASS.
 - Installer `NEXUS-1.1.0-phase3-dev-Setup.exe` install/uninstall/reinstall/PATH
   smoke PASS; RC tags/artifacts untouched.
-- axe-core: 0 WCAG A/AA violations on 9 audited pages; gradient contrast
-  incomplete/manual.
+- axe-core: 0 WCAG A/AA violations on all 30 audited pages; gradient
+  contrast incomplete/manual; Contact and Explorer included.
 - Real Mistral-7B-Instruct Q4_K_M is present locally and was measured; no model
-  was downloaded. Real tool-calling quality is **14/17** with three documented
-  failures (unnecessary echo, invented missing location, wrong-type coercion).
+  was downloaded. **Historical Phase 3 result: 14/17**; the final increment
+  reached **17/17** after prompt-policy and JSON Schema fixes (see below).
 - 30-minute API soak: **PASS** with admission control (68,350 requests,
   0 failures, 29,560 expected 503, 0 timeouts, 0 unexpected 5xx, 0 crashes).
   Pre-admission timeout runs are retained as historical failures. See
   `docs/PHASE4_VERIFICATION.md`.
+
+Final 1.0.0 increment snapshot (2026-12-05, `development`):
+
+- Windows CTest **289/289**; Linux CTest **225/225** (including C++ SDK).
+- Windows ASAN/UBSAN **232 passed / 20 skipped**; Linux ASAN/UBSAN **171
+  passed / 28 skipped**; C++ SDK 3/3 on both platforms.
+- Real Mistral prompt-based tool calling **17/17** after policy and JSON Schema
+  fixes; missing/empty arguments and wrong types now return 422.
+- FIFO admission and queued-client disconnect E2E **PASS**; disconnect counter
+  reaches 1 and waiters return to 0.
+- 60-minute soak **PASS**: 17,600 requests, 0 failures, 6,893 expected 503,
+  240 expected 422, 0 timeouts/5xx/crash; p95 2,031 ms. Final FIFO build also
+  passed a 10-minute soak with 2,966 requests and 0 failures.
+- OpenAPI 3.1 validator PASS (16 paths, 18 operations); API Explorer browser
+  E2E returned 200; Prometheus `/metrics` PASS.
+- Website 30 pages; Contact and Explorer; axe 0 violations on all 30 pages.
+- Installer rebuilt and verified; isolated-profile E2E PASS. Clean VM still
+  NOT RUN because Windows Sandbox is absent.
+- Coverage gate PASS (engine 82.56%, shared 78.80%, SDK 71.68%, non-test total
+  62.58%; exact values in the final report).
 
 Earlier RC.9/post-RC.9 evidence remains in the referenced reports. Manual items
 below remain.
@@ -93,20 +113,20 @@ REQUIRED, COMPLETED, CANCELLED.
 
 | ID | Verification | Priority | Environment | Estimated | Release required | Status |
 |---|---|---|---|---|---|---|
-| MVQ-01 | Clean Windows 11 VM end-to-end: install, Hub launch, model load/inference, CLI, API Server, update, uninstall, user-data retention, Japanese/space paths | P0 | Clean Windows 11 x64 VM, no MinGW/Vulkan SDK | 30-45 min | Yes | NOT RUN (clean VM unavailable) |
+| MVQ-01 | Clean Windows 11 VM end-to-end: install, Hub launch, model load/inference, CLI, API Server, update, uninstall, user-data retention, Japanese/space paths | P0 | Clean Windows 11 x64 VM, no MinGW/Vulkan SDK | 30-45 min | Yes | NOT RUN (Windows Sandbox absent; isolated-profile E2E PASS on same OS/user) |
 | MVQ-02 | Windows-specific memory-safety run: ASAN/UBSAN covering Win32, Winsock, Hub, Server/API, and Vulkan | P1 | Windows with Clang64 ASAN/UBSAN runtime | 30-60 min | Yes | PASS (Clang64 current source) |
 | MVQ-02b | MSVC-ABI ASAN/UBSAN run | P2 | MSVC Build Tools/Windows SDK + MSVC sanitizer runtime | 30-60 min | Recommended | BLOCKED |
 | MVQ-03 | Hub visual/DPI/accessibility acceptance: 100/125/150/200% scaling, resize, keyboard focus, Markdown/code styling, History open/delete/new, copy/regenerate/edit-last, tool approval panel | P1 | Windows desktop, 1080p and high-DPI display | 25-35 min | Yes | NEEDS MANUAL (automated 9 UI + 3 surface PASS) |
-| MVQ-04 | TLS reverse-proxy/LAN security: certificate validation, API key, SSE unbuffered, 401/429/503, client disconnect/cancel, multiple clients | P1 | Second machine or LAN + Caddy/nginx + certificate | 20-30 min | Yes if LAN is supported | NEEDS MANUAL (virtual LAN PASS; real LAN NOT RUN) |
+| MVQ-04 | TLS reverse-proxy/LAN security: certificate validation, API key, SSE unbuffered, 401/429/503, client disconnect/cancel, multiple clients | P1 | Second machine or LAN + Caddy/nginx + certificate | 20-30 min | Yes if LAN is supported | NEEDS MANUAL (virtual LAN PASS; client-disconnect E2E PASS; real LAN/TLS NOT RUN) |
 | MVQ-05 | Code signing / SmartScreen / Defender scan of Setup and executables | P2 | Signing certificate and clean Windows VM | 15 min | Recommended | NOT RUN |
 | MVQ-10 | Interactive TUI acceptance: Windows Terminal / PowerShell / legacy Console, Shift+Enter, Ctrl+C, resize, scrolling, Japanese IME, SSH | P1 | Real terminals and Japanese IME | 20-30 min | Yes | NEEDS MANUAL (WT/ConPTY automated PASS incl. /lang, /catalog, differential redraw; IME/mouse/legacy Console NOT RUN) |
 | MVQ-11 | Shared language/context consistency: set `response_language` in Hub, verify `/lang` in TUI; explicit-message override; context meter near limit | P1 | CLI + Hub on one Windows profile | 10 min | Yes | NEEDS MANUAL (persistence/format automated; cross-client visual NOT RUN) |
-| MVQ-12 | Official website acceptance: all EN/JA pages, mobile nav, language persistence, contrast/keyboard, OG preview, 404 | P1 | Desktop and mobile browser | 20 min | Recommended | NEEDS MANUAL (28-page build/link/HTTP automated; visual/a11y NOT RUN) |
-| MVQ-13 | Tool calling quality: model actually emits valid tool calls, forced/parallel limits, multi-turn tool result, no auto execution | P1 | Real instruct model with tool protocol | 20 min | Yes | PARTIAL: real Mistral 14/17; no-tool, missing-argument, wrong-type failures |
+| MVQ-12 | Official website acceptance: all EN/JA pages, mobile nav, language persistence, contrast/keyboard, OG preview, 404 | P1 | Desktop and mobile browser | 20 min | Recommended | NEEDS MANUAL (30-page build/link/HTTP/OpenAPI automated; Contact/Explorer/mobile automated; visual/a11y NOT RUN) |
+| MVQ-13 | Tool calling quality: model actually emits valid tool calls, forced/parallel limits, multi-turn tool result, no auto execution | P1 | Real instruct model with tool protocol | 20 min | Yes | **PASS**: real Mistral 17/17 prompt-based cases after policy/schema fixes; not native tool tokens |
 | MVQ-14 | Persistent-session acceptance: user-selected directory, restart restore, backup/corruption recovery, capacity limits, delete, no external send, second-server lock | P1 | Windows profile + local API server | 15 min | Yes | NEEDS MANUAL (automated restart/recovery/concurrency/lock PASS) |
 | MVQ-15 | Hub new pages: Dashboard actions, Logs open/copy, About license/data actions, Tools permissions, resize/DPI/keyboard/Japanese | P1 | Windows desktop | 15 min | Yes | NEEDS MANUAL (UI/layout/tool approval tests PASS; visual/a11y NOT RUN) |
 | MVQ-16 | MCP client/agent manual connection: external MCP client, reconnect after failure, timeout/cancel, permission denial | P2 | MCP client + local NEXUS API | 15 min | Recommended | AUTOMATED PASS (9 external-peer tests + real Mistral echo/deny agent); human third-party server review remains |
-| MVQ-17 | 30-minute API soak and long-running memory/error review | P1 | Windows local API + Mistral/tiny model | 30 min | Yes | **PASS** with admission: 68,350 requests, 0 failures, 29,560 expected 503, 0 timeouts, 0 unexpected 5xx, 0 crashes. Pre-admission failures documented |
+| MVQ-17 | 30-minute API soak and long-running memory/error review | P1 | Windows local API + Mistral/tiny model | 30 min | Yes | **PASS**: 60-minute final soak plus 30-minute high-load admission run; details in `docs/PHASE4_VERIFICATION.md` |
 | MVQ-06 | Subjective output quality/Japanese generation on TinyLlama/Mistral, CPU and GPU, long prompt | P2 | Validated AMD machine + models | 15 min | Recommended | NEEDS MANUAL (Mistral Japanese/128-token smoke PASS; quality review pending) |
 | MVQ-07 | CI execution on a real runner (GitHub Actions or self-hosted) with artifacts and failed-test propagation | P1 | Remote repository/runner and push approval | 20-30 min | Yes | BLOCKED (hosted); local graph PASS |
 | MVQ-08 | NVIDIA/Intel/ARM64/Linux GPU, real multi-GPU, P2P multi-PC | P3 | Unavailable hardware/network | - | No (1.x scope) | CANCELLED |

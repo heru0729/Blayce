@@ -97,21 +97,22 @@ does not mean real-terminal, real-IME, or competitor-equivalent acceptance.
 | Bearer API key + LAN guard | A | Server tests/ADR |
 | Request IDs/error codes | B | Existing server behavior; not reprofiled here |
 | Embeddings | A/B | Experimental pooled token embeddings; explicit opt-in |
-| Tool calling | A/B | Prompt-based JSON; caller executes; Hub real-Mistral approval; 14/17 quality cases |
-| Real-model tool quality | B | Mistral-7B-Instruct Q4_K_M 14/17; unnecessary echo, invented missing location, coerced bad type |
+| Tool calling | A/B | Prompt-based JSON; caller executes; Hub real-Mistral approval; 17/17 quality cases |
+| Real-model tool quality | A | Mistral-7B-Instruct Q4_K_M 17/17; unnecessary echo, missing location, and wrong-type coercion corrected by policy + schema rejection |
 | MCP external peer | A | 9/9 tests: reconnect, timeout, large response, malformed response, schemas, denial |
 | Structured outputs/JSON Schema | A/B | Post-generation validation; no constrained decoding |
 | MCP | A | Server, client, single-loop agent; 9 external-peer tests; multi-agent not implemented |
-| SDK | A | Python, TypeScript, Windows C++ |
+| SDK | A | Python, TypeScript, cross-platform C++ (WinHTTP / POSIX) |
 | Model load/unload/download REST | A/B | Status/load/unload/cancel; no download endpoint; large-to-large zero-downtime switch unproven |
-| Generation admission / backpressure | A | 1 active + 1 waiter default; 503 server_busy + Retry-After; control plane independent |
+| Generation admission / backpressure | A | Strict FIFO; 1 active + 1 waiter default; 503 server_busy + Retry-After; disconnect removes the ticket; control plane independent |
+| OpenAPI / API Explorer / metrics | A | OpenAPI 3.1 validator; browser E2E; Prometheus `/metrics` with disconnected counter |
 
 ## Stability and delivery
 
 | Feature | Status | Evidence / limitation |
 |---|---|---|
-| CTest suite | A | Windows clean 280/280; Linux clean 222/222 |
-| ASAN/UBSAN changed targets | A | Windows 223 Pass/20 Skip; Linux 171 Pass/28 Skip |
+| CTest suite | A | Windows clean 289/289; Linux clean 225/225 |
+| ASAN/UBSAN changed targets | A | Windows 232 Pass/20 Skip; Linux 171 Pass/28 Skip; SDK 3/3 |
 | Full clean ASAN rebuild | A | Windows clang64 and Linux GCC |
 | Windows CPU/Vulkan Mistral | A | CPU/full GPU/hybrid measured; 8 GB VRAM tested |
 | Linux build | A | WSL Ubuntu CPU clean build/tests |

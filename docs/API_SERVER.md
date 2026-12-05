@@ -40,6 +40,7 @@ Model and session options:
 --max-generation-inflight N  concurrent generation slots (default 1)
 --generation-queue N     bounded generation wait queue (default 1)
 --generation-queue-timeout-ms N  wait limit before 503 (default 2000)
+--cors-origin URL        exact browser origin for API Explorer (default off)
 --embeddings off|pooled pooled token embeddings (experimental)
 --session-dir PATH      persist sessions as JSON files (default: memory only)
 --session-max-count N   default 128
@@ -60,6 +61,7 @@ Model and session options:
 | POST | `/v1/models/unload` | drops the current model; in-flight requests keep a safe snapshot |
 | POST | `/v1/models/load/cancel` | cooperative cancel request for an active load |
 | GET | `/v1/node` | runtime/GPU/RAM descriptor plus API/session settings |
+| GET | `/metrics` | Prometheus text metrics (requires the API key when configured) |
 | POST | `/v1/completions` | text completion |
 | POST | `/v1/chat/completions` | multi-turn chat, tool calls, structured output |
 | POST | `/v1/embeddings` | experimental pooled token embeddings; explicit opt-in |
@@ -184,9 +186,10 @@ never invent missing required arguments or coerce wrong-typed values; and obey
 a forced `tool_choice` exactly. A compact reminder is appended to the final user
 turn. This is still prompt-based JSON, not native function-call tokens.
 
-Real Mistral-7B-Instruct-v0.3 Q4_K_M measured 14/17 quality cases; the failures
-are documented in `docs/PHASE4_REAL_MODEL_TOOL_CALLING.md`. Do not treat that
-number as general model quality or native tool-calling quality.
+Real Mistral-7B-Instruct-v0.3 Q4_K_M measured 17/17 prompt-based quality cases
+after policy and schema fixes; see
+`docs/PHASE4_REAL_MODEL_TOOL_CALLING.md`. Do not treat that number as general
+model quality or native tool-calling quality.
 
 ## Structured Outputs
 
@@ -317,9 +320,21 @@ can replace it:
   metadata do not acquire a generation slot. Set the three
   `--max-generation-inflight`, `--generation-queue`, and
   `--generation-queue-timeout-ms` options explicitly for stress tests.
+- Waiters are served in strict arrival order by ticket. A waiter that times out
+  or whose TCP client disconnects is removed without consuming a slot; the
+  server records `generation_disconnected` and the next ticket proceeds.
 - `/v1/node` reports `generation_active`, `generation_waiters`,
   `generation_max_inflight`, `generation_queue_capacity`,
-  `generation_rejected`, `generation_timeouts`, and `generation_completed`.
+  `generation_rejected`, `generation_timeouts`, `generation_disconnected`, and
+  `generation_completed`.
+- `/metrics` exposes Prometheus text metrics for HTTP count/errors/duration,
+  generation active/waiters/rejected/timeouts/disconnected/completed, model
+  state, sessions, RAM, and device-local VRAM when available. User input and
+  prompts are not included.
+- `--cors-origin URL` enables exact-origin CORS (default off) for the local API
+  Explorer. Preflight is supported. Keep it loopback-only.
+- The OpenAPI 3.1 document is `website/openapi.json` (served as
+  `/openapi.json` by the development website).
 - `--max-generation-inflight` is a capacity limit, not a promise of parallel
   generation; the Engine still serializes the actual decode.
 - Tool definitions consume context. With the final tool policy, a forced clock

@@ -22,6 +22,7 @@ must not parse the message text for control flow.
 | 422 | `tool_call_error` | Model returned an invalid/undeclared/malformed tool call |
 | 422 | `structured_output_error` | Output did not satisfy the requested JSON shape |
 | 429 | `invalid_request_error` | Global token-bucket rate limit exceeded |
+| 499 | `client_disconnected` | Internal: a queued client closed its TCP connection before a slot was granted; no response is delivered |
 | 500 | `invalid_request_error` or `session_persistence_error` | Unexpected generation failure or session write failure |
 | 501 | `not_implemented` | Endpoint requires an owning server or an unavailable feature |
 | 503 | `model_not_loaded` | No model is loaded; unload leaves this state until reload |
@@ -49,8 +50,10 @@ must not parse the message text for control flow.
 ## Generation capacity
 
 The Engine serializes generation. Four HTTP workers do not create four
-independent generation slots. The server now applies a bounded generation
-admission policy: one active generation and one waiter by default, with a 2 s
-wait limit. Excess requests receive `503 server_busy` and `Retry-After: 1`
-instead of waiting for a client timeout. Health, models, node, and session
-metadata do not acquire a generation slot.
+independent generation slots. The server applies a bounded generation admission
+policy: one active generation and one waiter by default, with a 2 s wait limit.
+Waiters are served in arrival (FIFO) order. Excess requests receive
+`503 server_busy` and `Retry-After: 1` instead of waiting for a client timeout.
+A queued client that disconnects is removed and counted without consuming a
+slot. Health, models, node, and session metadata do not acquire a generation
+slot.

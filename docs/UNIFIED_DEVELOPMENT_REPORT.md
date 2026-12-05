@@ -1,5 +1,12 @@
 # Unified CLI + Hub Development Report
 
+> Historical report (2026-12-04). Current verification results, including the
+> 17/17 tool-calling run, OpenAPI/Explorer, Prometheus metrics, FIFO admission,
+> C++ Linux transport, and 60-minute soak, are recorded in
+> `docs/PHASE4_VERIFICATION.md` and
+> `docs/AUTONOMOUS_DEVELOPMENT_FINAL_REPORT.md`. Numbers below that predate
+> those changes are retained only as history.
+
 Date: 2026-12-04
 Branch: `development`
 Scope: Runtime, shared Core services, CLI/TUI, Hub GUI, model catalog,

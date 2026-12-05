@@ -98,15 +98,25 @@ console.log(result.content);
 For a local source run without npm install, import
 `../../sdk/typescript/src/index.js` directly (see `examples/typescript/`).
 
-## 5. C++ SDK (Windows)
+## 5. C++ SDK (Windows and Linux)
+
+Windows:
 
 ```powershell
 cmake --build build --target nexus_sdk_cpp nexus_sdk_cpp_example
 .\build\sdk\cpp\nexus_sdk_cpp_example.exe
 ```
 
+Linux:
+
+```bash
+cmake --build build --target nexus_sdk_cpp nexus_sdk_cpp_example
+./build/sdk/cpp/nexus_sdk_cpp_example
+```
+
 CMake target: `NEXUS::CppSdk`. Public header:
-`#include "nexus/sdk/client.hpp"`.
+`#include "nexus/sdk/client.hpp"`. The POSIX transport is plain HTTP; use a
+local TLS-terminating reverse proxy when encryption is required.
 
 ## 6. Streaming
 
@@ -158,8 +168,9 @@ for call in result.tool_calls:
 ```
 
 For a bounded approval-gated loop, use `client.run_tool_loop(...)`; without an
-`approve` callback it denies execution. Real Mistral tool quality measured
-14/17; see `docs/PHASE4_REAL_MODEL_TOOL_CALLING.md`.
+`approve` callback it denies execution. Real Mistral prompt-based tool quality
+measured 17/17 after policy/schema fixes; see
+`docs/PHASE4_REAL_MODEL_TOOL_CALLING.md`.
 
 ## 9. Model lifecycle
 
@@ -180,7 +191,30 @@ or 422 unchanged. The Engine serializes generation and the default admission is
 one active generation plus one bounded waiter; excess generation returns 503
 `server_busy` with `Retry-After`. Use client backpressure.
 
-## 11. Runnable examples
+## 11. Metrics, OpenAPI, and API Explorer
+
+```powershell
+curl.exe http://127.0.0.1:8080/metrics `
+  -H "Authorization: Bearer change-me"
+```
+
+The `/metrics` response is Prometheus text: HTTP count/errors/duration,
+generation active/waiters/rejected/timeouts/completed, model state, sessions,
+RAM, and device-local VRAM when available. It never includes prompts or API
+keys.
+
+OpenAPI 3.1 is `website/openapi.json`. The website serves it as
+`/openapi.json` and provides `/explorer/` (and `/ja/explorer/`). The Explorer
+restricts requests to loopback and sends only after an explicit click. For
+browser requests, start the server with an exact origin:
+
+```powershell
+.\build\server\nexus-server.exe ... --cors-origin http://127.0.0.1:4174
+```
+
+CORS is off by default.
+
+## 12. Runnable examples
 
 - `examples/python/basic_chat.py`
 - `examples/python/streaming_chat.py`
@@ -196,7 +230,7 @@ python examples\verify_examples.py
 The verifier starts a temporary stories260K server and runs the Python and
 TypeScript basic/streaming examples. It never downloads a model.
 
-## 12. Troubleshooting
+## 13. Troubleshooting
 
 - `401`: use the same key in the server and client; check the key file has no
   unexpected newline.

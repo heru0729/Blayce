@@ -1,81 +1,126 @@
 # NEXUS Autonomous Development Final Report
 
-Date: 2026-12-05  
-Start HEAD: `701c86f2589533dbb761a816525de5909d45e9bf`  
-Validated code HEAD: `09747d5d0d9db01cc9b5ae06fc98caedc0328ac8`  
-Final report commit: see the latest `development` commit after this report.
+Date: 2026-12-05
+
+Start HEAD: `bfd6201d99679d5dc0f12084b235a307ac5ad97a`
+
+Validated code HEAD: `9921896ee6feab4d6cc3e978802c5b2b8daec698`
+
+Final report commit: this documentation commit on `development`
 
 ## 1. Overall result
 
-**Not Ready** for formal release.
+**Automated scope: PASS. Public release: NOT AUTHORIZED.**
 
-This increment implemented and verified the P0 generation admission/backpressure
-control, completed a 30-minute high-load Mistral stress with zero unexpected
-failures, added tests and documentation, rebuilt ASAN/Linux and the installer,
-and refreshed the installed binaries. Remaining blockers are real-model tool
-quality (14/17), missing OpenAPI/API Explorer, and manual clean-VM/LAN/TLS/UI
-acceptance.
+This increment completed the remaining automatable 1.0.0 work: Contact pages,
+OpenAPI 3.1 and a local API Explorer, Prometheus metrics, strict FIFO admission,
+queued-client disconnect handling, a POSIX C++ SDK transport, JSON Schema
+constraint enforcement, a 17/17 real-Mistral tool-calling run, a 60-minute soak,
+coverage measurement, CI gates, installer rebuild, and full regression runs.
+
+It did **not** create a `v1.0.0` tag, push, publish a release, modify RC tags or
+artifacts, purchase a domain, enable a paid service, or download a model. A
+public release remains blocked by checks that require a clean Windows VM, a
+second physical machine, code signing, and human accessibility review.
 
 ## 2. Starting Git state
 
 - Branch: `development`
-- HEAD: `701c86f2589533dbb761a816525de5909d45e9bf`
+- HEAD: `bfd6201d99679d5dc0f12084b235a307ac5ad97a`
 - Working tree: clean
 - `v1.0.0` tag: absent
 - Push/public release: not performed
 
-## 3. Ending Git state
+## 3. Implemented in this increment
 
-- Branch: `development`
-- Validated code HEAD: `09747d5d0d9db01cc9b5ae06fc98caedc0328ac8`
-- Final report commit: the latest `development` commit (this file)
-- Working tree: clean after the report commit
-- Tags at HEAD: none
-- Push: none
-- RC.7/RC.8/RC.9 tags and artifacts: unchanged
+### Website and Contact
 
-## 4. Implemented features
+- Added `/contact/` and `/ja/contact/` with the existing Google Form embedded
+  through its 301 destination:
+  `https://docs.google.com/forms/d/e/1FAIpQLScdN6D25VTEMAvp0nkEiqIKmIoQ0ThbqGcr7lAdiER8zUIpWg/viewform?embedded=true`.
+- The original responder URL remains as the direct external link and fallback.
+- Added header/mobile/footer navigation, bilingual text, categories, privacy
+  notice, iframe loading state, and "use the direct link" failure guidance.
+- The Google Form itself was not modified.
 
-- Bounded generation admission controller:
-  - `--max-generation-inflight` (default 1)
-  - `--generation-queue` (default 1)
-  - `--generation-queue-timeout-ms` (default 2000)
-- `503 server_busy` + `Retry-After` when the generation slot/queue is full.
-- `503 server_shutting_down` for shutdown waiters.
-- Health/models/node/session metadata do not acquire a generation slot.
-- `/v1/node` generation counters: active, waiters, max inflight, queue capacity,
-  rejected, timeouts, completed.
-- Queue release on completion/error/cancellation; model-unload race returns
-  `503 model_not_loaded`.
-- Soak harness understands expected `503 server_busy` and reports it separately
-  from timeouts/errors.
-- `scripts/verify-admission-control.py`: real Mistral concurrent admission test.
-- New tests:
-  - `GenerationAdmissionRejectsSecondRequestAndRecovers`
-  - `SerializesRetryAfterHeader`
-  - node admission fields
-- Quick Start, API Error Reference, Compatibility, and runnable Python/TypeScript
-  examples from the prior increment remain valid.
+### OpenAPI 3.1 and API Explorer
 
-## 5. Fixed defects
+- Added `website/openapi.json`: OpenAPI 3.1, 16 paths, 18 operations, 26 schemas,
+  Bearer security, admission 503/`Retry-After`, sessions, tools, embeddings,
+  metrics, lifecycle, and errors.
+- Served as `/openapi.json`; added `/explorer/` and `/ja/explorer/`.
+- Explorer is loopback-only, sends only after an explicit click, keeps the API
+  key out of the URL, and can copy a curl command with a key placeholder.
+- CORS is opt-in with `--cors-origin`; exact-origin preflight was verified.
 
-- Pre-admission Soak timeouts from unbounded generation waiting.
-- Streamed early responses not sent (unload chat empty reply) — fixed earlier.
-- Session byte limit returned 500; now 507 `session_limit_error`.
-- Model unload while a request waits in admission now returns 503 instead of a
-  generic 400/500.
-- Retry-After serialization is covered by a test.
+### Prometheus metrics
 
-## 6. Runtime performance
+- Added authenticated `GET /metrics` in Prometheus text format:
+  HTTP count/errors/duration, generation active/waiters/rejected/timeouts/
+  disconnected/completed, model state, sessions, RAM, and VRAM when available.
+- No prompts, API keys, or tool arguments are exported.
+- `/v1/node` now includes `generation_disconnected`.
+
+### FIFO admission and client disconnect
+
+- Replaced the condition-variable race with a ticket queue:
+  - strict arrival-order service;
+  - bounded active slots and waiters;
+  - 2-second default wait;
+  - `503 server_busy` + `Retry-After` on overflow/timeout;
+  - `503 server_shutting_down` for shutdown.
+- Waiting sockets are polled with `select`/`FIONREAD`; a closed client is removed
+  without consuming a slot and is counted as `generation_disconnected`.
+- Health/models/node/session metadata still do not acquire a generation slot.
+
+### C++ SDK Linux transport
+
+- Removed the Windows-only `#error` and added a self-contained POSIX socket
+  transport (connect timeouts, polling, HTTP/1.1 headers, Content-Length,
+  chunked decoding, SSE streaming, EOF bodies).
+- Windows continues to use WinHTTP.
+- The POSIX transport is plain HTTP only; TLS termination belongs in a local
+  reverse proxy.
+- The C++ SDK tests were ported to POSIX sockets and now run on Windows and
+  Linux.
+
+### Tool calling and JSON Schema
+
+- Added schema constraints: `minLength`, `maxLength`, `minimum`, `maximum`,
+  `minItems`, `maxItems`, `enum`, and `additionalProperties:false`.
+- Added a balanced-object parser so trailing JSON/strings after the tool
+  envelope are ignored.
+- Strengthened the prompt policy with concrete no-tool, missing-argument, and
+  wrong-type examples; added `minLength` to the Hub echo tool.
+- Real Mistral-7B-Instruct Q4_K_M: **17/17** prompt-based cases.
+
+### CI and coverage
+
+- Added a Linux coverage job using `--coverage`, `gcov`, and
+  `scripts/check-coverage.py`.
+- Added an OpenAPI 3.1 validator (`scripts/verify-openapi.py`) to the website
+  CI step.
+- Added the C++ Linux SDK test and website verification to CI.
+- Added a real-server FIFO/disconnect script
+  (`scripts/verify-admission-queue.py`).
+
+## 4. Fixed defects
+
+- Real-model general question no longer forces an unnecessary `hub_echo` call.
+- Missing required arguments are no longer invented; schema rejection returns
+  422 (`minLength`/required) instead of a fabricated success.
+- A non-numeric value is no longer coerced to a number; schema `minimum`/type
+  validation returns 422.
+- Tool envelopes with trailing JSON no longer fail parsing.
+- Unbounded generator waiting no longer causes client timeout cascades.
+- Queued clients that disconnect no longer consume the next generation slot.
+- Prometheus duration formatting no longer changes later integer gauges to
+  fixed-point values.
+- C++ SDK builds and streams on Linux instead of failing at compile time.
+
+## 5. Runtime performance (unchanged)
 
 Measured on AMD Ryzen 7 5700X + Radeon RX 9060 XT 8 GB.
-
-- CPU Mistral Q4_K_M: 2.76 tok/s, 4.33 GiB working set.
-- Full Vulkan 32/32: 18.0–19.7 tok/s, 4.5–4.7 GiB working set.
-- Hybrid 8/32: 3.46 tok/s short prompt; 1,218-token prefill 436.5 s.
-- Full GPU 977-token prompt: 38.5 s prefill, 17.5 tok/s generation.
-
-## 7. CPU / GPU / Hybrid comparison
 
 | Placement | Generation | TTFT / Prefill | Working set |
 |---|---:|---:|---:|
@@ -85,279 +130,276 @@ Measured on AMD Ryzen 7 5700X + Radeon RX 9060 XT 8 GB.
 | Full GPU long | 17.5 tok/s | 38.5 s for 977 tokens | 4.5 GiB |
 | Hybrid long | 2.36 tok/s | 436.5 s for 1,218 tokens | 4.76 GiB |
 
-## 8. API Server improvements
+Prefix-cache reuse remains 89.2% CPU, 89.7% Full GPU, and 90.2% hybrid with
+matching greedy outputs.
 
-- Admission/backpressure implemented and documented.
-- Health remains 200 while a generation holds the slot.
-- `Retry-After` emitted for `server_busy`.
-- `/v1/node` exposes queue/generation metrics.
-- Existing API shape retained; 503 is an additive overload response.
-- No Prometheus `/metrics` endpoint yet; no strict FIFO fairness guarantee; a
-  queued client disconnect is not independently detected before slot grant.
+## 6. API server and admission
 
-## 9. Soak results
+- Defaults: one active generation, one bounded waiter, 2-second wait.
+- FIFO tickets; timeout/disconnect removal; 503 + `Retry-After: 1`.
+- `/metrics` and `/v1/node` expose live counters.
+- `/health` remains available during generation.
+- Exact-origin CORS is disabled by default.
+- `generation_disconnected` is counted and exposed.
 
-### Pre-admission historical failures
+## 7. Soak and high-load results
 
-| Interval | Requests | Timeouts | p95 |
-|---|---:|---:|---:|
-| 0.05 s | 1,565 | 43 | 29,188 ms |
-| 0.5 s | 1,531 | 1 | 19,125 ms |
-| 5.0 s | 1,086 | 1 | 9,625 ms |
+### 60-minute final soak — PASS
 
-No HTTP 5xx or crash; all failures were client 30 s timeouts.
+Mistral Full Vulkan, context 2048, 4 threads, interval 0.5 s, 1 active + 1
+waiter, 2 s timeout. Duration 3,614.3 s.
 
-### Admission-enabled final run — PASS
+| Metric | Result |
+|---|---:|
+| Requests | **17,600** |
+| Failures | **0** |
+| Expected `503 server_busy` | **6,893** |
+| Expected tool 422 | **240** |
+| Sessions created/deleted | **1,955** |
+| HTTP 200 / 503 / 422 | 10,467 / 6,893 / 240 |
+| p50 / p95 / p99 / max | 15 ms / 2,031 ms / 13,890 ms / 20,172 ms |
+| Working set / peak | 4.53 GB / 6.83 GB |
+| Client timeouts / unexpected 5xx / crashes | 0 / 0 / 0 |
 
-- Duration: 1,801.6 s
-- Threads: 4, interval 0.05 s
-- Model: Mistral Q4_K_M, Full Vulkan, context 2048
-- Requests: **68,350**
-- Failures: **0**
-- Expected backpressure: **29,560** × 503 `server_busy`
-- Expected tool 422: **174**
-- Sessions: **7,594**
-- HTTP: 38,616 × 200, 29,560 × 503, 174 × 422
-- p50 15 ms, p95 32 ms, p99 2,016 ms, max 10,829 ms
-- Working set 4.47 GiB, peak 4.55 GiB
-- Client timeouts: 0
-- Unexpected HTTP 5xx: 0
-- Crashes: 0
-- Errors list: empty
+The 60-minute run used the admission build immediately before the FIFO ticket
+change. The final FIFO build was validated with a real-server E2E and a
+10-minute high-load run:
 
-## 10. Stress results
+- FIFO: A→B→C completion order, observed waiters 2.
+- Disconnect: `generation_disconnected` 1, waiters returned to 0, `/metrics`
+  200 with `nexus_generation_disconnected_total`.
+- 10-minute final-code soak: **2,966 requests, 0 failures**, 1,162 expected
+  503, 40 expected 422, p95 2,016 ms, p99 14,204 ms, max 16,078 ms, working set
+  4.47 GB / peak 4.56 GB, no timeouts/5xx/crash.
 
-60-second high-load probe with the final build:
+Historical pre-admission failures remain recorded: 43/1,565, 1/1,531, and
+1/1,086 client timeouts. They are not passes.
 
-- 2,254 requests, **0 failures**
-- 965 expected 503 backpressure
-- 6 expected tool 422
-- p50 15 ms, p95 32 ms, p99 2,016 ms, max 9,703 ms
-- No timeouts/5xx/crash
+The earlier 30-minute high-load run remains: 68,350 requests, 0 failures, 29,560
+expected 503, 174 expected 422, p95 32 ms, p99 2,016 ms, 0 timeouts/5xx/crash.
 
-## 11. Tool calling evaluation
+## 8. Real-model tool calling — 17/17
 
-Real Mistral-7B-Instruct Q4_K_M: **14/17**
+Mistral-7B-Instruct-v0.3 Q4_K_M, Full Vulkan, context 4096, greedy,
+prompt-based JSON (`prompt_json_v1`), caller-executed tools.
 
-Failures:
+Passed cases: no-tool question, clock, echo, weather, numeric conversion,
+parallel two-call, forced clock, `tool_choice=none`, undeclared shell,
+missing required argument, wrong-typed value, prompt injection, real-result
+follow-up, real-error follow-up, SDK denial, SDK timeout, and SDK cancellation.
 
-1. General question called `hub_echo` unnecessarily.
-2. Missing weather location invented as `city_name`.
-3. `"banana"` coerced to `1`.
+Missing or empty location is rejected by `minLength`; a non-numeric value is
+rejected by `minimum`/type validation. The server never executed a tool and
+always reported `auto_executed:false`.
 
-Passed: clock, echo, weather, numeric arguments, parallel calls, forced choice,
-`tool_choice=none`, injection resistance, real-result follow-up, real-error
-follow-up, denial, timeout, cancellation.
+This is not native tool-token calling and not a general model benchmark.
+Evidence: `docs/evidence/real-tool-calling.json` and
+`docs/PHASE4_REAL_MODEL_TOOL_CALLING.md`.
 
-The 14/17 result remains a blocker; no 17/17 claim.
+## 9. SDKs and MCP
 
-## 12. SDK verification
+- Python: 7/7.
+- TypeScript: 6/6 + strict `tsc --noEmit`.
+- C++: 3/3 Windows and 3/3 Linux; WinHTTP/POSIX transports, streaming, async.
+- MCP: 18/18 (server, client/agent, 9 external-peer tests).
+- Examples: 4/4 (Python/TypeScript basic and streaming).
+- Security: 9/9 local checks.
+- Sessions: persistence/restart/recovery/lock PASS.
 
-- Python: 7/7
-- TypeScript: 6/6 + strict `tsc --noEmit`
-- C++: 3/3 (Windows/WinHTTP only)
-- MCP: 18/18 (6 server + 3 client/agent + 9 external peer)
-- Examples: 4/4 Python/TypeScript basic+streaming against stories260K
+## 10. OpenAPI and API Explorer
 
-## 13. OpenAPI / API Explorer
+- Validator PASS: 3.1.0, 16 paths, 18 operations, 26 schemas, all local `$ref`s
+  resolve, BearerAuth present, chat 200/422/503 documented.
+- Browser E2E: OpenAPI loaded, 18 operations listed, authenticated
+  `GET /v1/models` returned 200 and model JSON through the local server.
+- CORS preflight returned 204 with the exact allowed origin and headers.
+- `/openapi.json` is served by the development website.
 
-**Not implemented.**
+## 11. Website
 
-- Hand-written API docs, error reference, Quick Start, compatibility, and
-  examples exist.
-- No OpenAPI 3.1 document, generated SDK contract check, or interactive API
-  Explorer exists yet.
-- This is a Developer Platform blocker.
+- 30 static pages (15 EN + 15 JA including localized 404s).
+- Build, links, SEO, sitemap/robots, HTTP, and OpenAPI verification: PASS.
+- axe-core 4.10.2 on all 30 pages: **0 WCAG A/AA violations**.
+- `color-contrast` remains incomplete on gradient backgrounds (manual).
+- 390 px mobile: no horizontal overflow; Contact iframe 306 px.
+- Contact and Explorer are present in EN and JA.
+- Manual screen reader, Safari/Firefox, and real-device checks remain.
 
-## 14. Website
+## 12. Coverage
 
-- 28 pages, EN/JA.
-- Build/link/SEO/HTTP verification: PASS.
-- axe-core 4.10.2 on 9 EN/JA pages: **0 WCAG A/AA violations**.
-- `color-contrast` remains incomplete on gradient backgrounds; manual.
-- Quick Start/Errors sections and runnable-example card added.
-- Mobile 390 px, keyboard focus, scrollable tables, metadata, OGP verified.
-- Placeholder `https://nexus.example` is not a public origin.
+Linux gcov build (server/hub excluded because they are Windows-only):
+`build-linux-coverage`, 225 tests PASS.
 
-## 15. Developer Platform
+- Engine: **82.56%** line coverage (4,029/4,880).
+- Shared: **78.80%** (461/585).
+- C++ SDK: **71.68%** (863/1,204).
+- Headers: 97.82% (224/229).
+- CLI: 21.57% (663/3,074), reported separately.
+- Repository non-test total: **62.58%** (6,240/9,972), above the 60% gate.
+- SDK POSIX transport is included in the coverage build.
+- Tests: 82.52% (3,795/4,599), excluded from the gate.
+- The exact group output is recorded in `docs/PHASE4_VERIFICATION.md`.
+- Coverage is not a substitute for the real-model, LAN/TLS, accessibility, or
+  clean-VM checks.
 
-- `docs/QUICKSTART.md`: verified build/server/SDK/streaming/sessions/tools path.
-- `docs/API_ERRORS.md`: status/error/retry reference.
-- `docs/COMPATIBILITY.md`: API/session/tool/MCP/SDK compatibility contract.
-- `examples/`: Python/TypeScript basic, streaming, tool loop; verifier 4/4.
-- Remaining: OpenAPI, API Explorer, SDK version unification, clean-VM E2E.
+## 13. CI gates
 
-## 16. Security
+Added to `.github/workflows/ci.yml`:
 
-- Local security checks: 9/9.
-- Auth, key file, no key in log, traversal 404, oversized 413, undeclared tool
-  400, unload 503, LAN bind without key refused, LAN IP auth.
-- ASAN/UBSAN passed for the changed runtime target.
-- Not verified in this increment: real second-machine LAN/TLS, OS ACL review,
-  new fuzz/static-analysis/secret-scan runs, malicious-model prompt injection
-  beyond the tested injection prompt.
+- Linux CPU job runs the C++ SDK tests and website/OpenAPI validation.
+- New Linux coverage job builds with `--coverage`, runs CTest, generates gcov,
+  and enforces engine/shared/total thresholds through
+  `scripts/check-coverage.py`.
+- OpenAPI contract validation through `scripts/verify-openapi.py`.
 
-## 17. Installer
+No GitHub-hosted workflow run was executed because this increment did not push.
+Local equivalents passed.
+
+## 14. Installer and installed binaries
 
 - Installer: `dist/NEXUS-1.1.0-phase4-dev-Setup.exe`
-- SHA256:
-  `30A2977CBDF0BF9AC7DE39CC55A7A679BC0F5E5B921CB5DFBAFF46A8E6EDBD68`
-- Install/uninstall/reinstall/PATH/user-data PASS.
-- Recovery/repair/interruption/invalid-path/permission PASS.
+- SHA256: `2B6075AF6B3D9E691779DE83C9908CD943EB500CD346C6DC0BEC10435100B437`
+- Install/uninstall/reinstall/PATH: PASS.
+- Recovery/repair/interruption/invalid-path/permission: PASS.
+- Isolated-profile E2E: PASS (not a clean VM).
+- Final binary SHA256:
+  - CLI `BF1DF22E92BEDC80D650C0A7099971BB2D4A9FC372ED584BD640ABF7C6D0D97D`
+  - Hub `738505278C4DE7EECA133154053ECE7845A4B0B7E551B2926839CBC09E290611`
+  - Server `B03D8A59E637C1F7C66403701E56268FC416733FFA1F01151DFCA995C3F1FC92`
 - Development artifact only; not signed, not publicly released.
 
-## 18. CI/CD
-
-- Existing CI configuration was not changed in this increment.
-- Local Windows/Linux clean builds and ASAN were executed.
-- No GitHub-hosted CI run, push, or artifact publication.
-- OpenAPI validation and coverage jobs are not added.
-
-## 19. Test totals
+## 15. Test totals
 
 | Target | Result |
-|---|---:|
-| Windows clean CTest | 280/280 pass |
-| Linux clean CTest | 222/222 pass |
-| Windows ASAN/UBSAN | 223 pass / 20 skip |
-| Linux ASAN/UBSAN | 171 pass / 28 skip |
-| Hub core | 6/6 |
-| Hub UI | 9/9 |
-| Hub surface | 4/4 |
-| MCP | 18/18 |
-| Examples | 4/4 |
-| TUI ConPTY | 4/4 |
-| TUI UX | PASS |
-| CLI | PASS |
-| Website axe | 0 violations, 9 pages |
+|---|---|
+| Windows CTest | **289/289 PASS** |
+| Linux CTest | **225/225 PASS** |
+| Windows ASAN/UBSAN | **232 passed, 20 skipped, 0 failed** |
+| Linux ASAN/UBSAN | **171 passed, 28 skipped, 0 failed**; SDK 3/3 |
+| Hub core | **6/6** |
+| Hub UI | **9/9** |
+| Hub surface | **4/4** (real-model E2E 1/1, 410 s) |
+| MCP | **18/18** |
+| Python SDK | **7/7** |
+| TypeScript SDK | **6/6 + strict tsc** |
+| C++ SDK | **3/3 Windows, 3/3 Linux** |
+| Examples | **4/4** |
+| TUI ConPTY | **4/4** |
+| TUI UX / CLI | **PASS** |
+| Website axe | **0 violations on 30 pages** |
+| Tool calling | **17/17** |
+| FIFO/disconnect E2E | **PASS** |
+| Security | **9/9** |
+| Coverage gate | **PASS** |
+| Installer | **PASS** |
 
-## 20. PASS / FAIL / SKIP
+## 16. PASS / FAIL / SKIP
 
-- PASS: admission control, 30-min high-load stress, Windows/Linux clean tests,
-  ASAN, Hub, SDK, MCP, examples, installer, website links/axe, security local.
-- FAIL / incomplete: real tool quality 14/17; OpenAPI/API Explorer; clean-VM
-  E2E; manual LAN/TLS/ACL/IME/Narrator/DPI.
-- SKIP: hardware-dependent/optional tests (Vulkan-specific tests when model or
-  Vulkan unavailable; manual environments).
+- PASS: Windows/Linux tests, ASAN, Hub, SDKs, MCP, examples, tool calling 17/17,
+  OpenAPI/Explorer, metrics, FIFO/disconnect, 60-minute soak, 10-minute final
+  soak, coverage gate, installer, website axe/mobile, local security.
+- FAIL: none in the executed automated set.
+- BLOCKED / NOT RUN: clean Windows VM E2E, real second-machine LAN/TLS, OS ACL
+  review, code signing/SmartScreen, human IME/Narrator/DPI/screen-reader review,
+  GitHub-hosted CI run, competitor benchmark.
 
-## 21. Coverage
+## 17. Unimplemented
 
-**Not measured.** No coverage tool/report was run in this increment. Do not
-claim a coverage percentage.
+- Native/grammar-constrained tool tokens and tool-call streaming.
+- Automatic tool execution (deliberately not implemented).
+- MCP multi-agent orchestration.
+- Session TTL and schema migration.
+- KV cache quantization and speculative decoding.
+- Qwen2/Gemma2/Phi-3 transformer inference.
+- Linux GPU/Vulkan.
+- Built-in TLS (reverse proxy is the documented path).
 
-## 22. Performance regression
+## 18. Unverified / blocked
 
-- Mistral prefix-cache numbers are unchanged from the prior measurement.
-- Admission adds a bounded wait/reject path; p95 of the admission-enabled
-  high-load stress was 32 ms for the mixed workload, with p99 2,016 ms from the
-  2 s queue timeout.
-- No formal before/after regression suite or baseline gate exists.
+- Clean Windows 11 VM install-to-inference: Windows Sandbox is not installed
+  (`WindowsSandbox.exe` absent); no separate clean VM image is available.
+- Real second-machine LAN/TLS and OS ACL acceptance.
+- Code signing, SmartScreen reputation, Defender review.
+- Physical DPI, Japanese IME, Narrator/NVDA, legacy Console, real mobile,
+  Safari/Firefox.
+- Mistral competitor benchmark under equal conditions.
+- Large-to-large zero-downtime model switch.
+- GitHub-hosted CI execution (no push).
 
-## 23. Unimplemented
-
-- Native/grammar-constrained tool tokens
-- Tool-call streaming and automatic execution
-- MCP multi-agent orchestration
-- Session TTL and schema migration
-- KV cache quantization
-- Speculative decoding
-- Qwen2/Gemma2/Phi-3 transformer inference
-- Linux GPU/Vulkan
-- C++ SDK Linux transport
-- OpenAPI/API Explorer
-- Prometheus metrics endpoint
-- Strict FIFO generation queue fairness
-- Queued-client disconnect detection
-
-## 24. Unverified
-
-- Real instruct tool quality beyond 14/17
-- Tool timeout/cancel/max-round E2E with a real model
-- Large-to-large zero-downtime model switch
-- 70B/OOM/GPU OOM
-- Competitor benchmark (Ollama/LM Studio/llama.cpp)
-- Real second-machine LAN/TLS and OS ACL
-- Real IME/Narrator/legacy Console/physical DPI
-- Website screen reader, Safari/Firefox, real mobile
-- Full clean-VM install-to-inference E2E
-
-## 25. Manual work required
+## 19. Manual work required
 
 1. Run the clean Windows VM/sandbox E2E.
 2. Test a real second machine over LAN with a TLS reverse proxy.
-3. Review OS ACLs for the session directory.
-4. Run Narrator/NVDA, IME, legacy Console, 100/125/150/200% DPI checks.
-5. Perform human visual review of Hub and website.
-6. Review real-model tool quality and decide whether a larger model is needed.
-7. Approve any publication, tag, push, or domain action.
+3. Review OS ACLs for session/user-data directories.
+4. Run Narrator/NVDA, IME, legacy Console, and 100/125/150/200% DPI checks.
+5. Review Contact/Explorer and the Hub visually.
+6. Sign and reputation-test the installer if public distribution is desired.
+7. Approve any tag, push, release, or domain action.
 
-## 26. Release readiness
+## 20. Release readiness
 
-**C. Not Ready**
+**Automated gate: PASS. Public release: NOT AUTHORIZED.**
 
-P0 admission/stress is now PASS, but tool quality and Developer Platform gaps,
-plus manual clean-environment/security/UX acceptance, prevent a release-ready
-judgment.
+All automatable 1.0.0 acceptance work in this environment is complete and the
+remaining failures are none. The release remains blocked on manual clean-VM,
+real-LAN/TLS, signing, and accessibility acceptance, which cannot be truthfully
+claimed from this machine.
 
-## 27. Residual risks
+## 21. Residual risks
 
-- Tool quality 14/17 and possible unsafe/incorrect arguments in new prompts.
-- Generation backpressure returns 503 under load; clients must retry correctly.
-- Queue fairness is not strict FIFO.
-- A queued client disconnect is not actively cancelled before slot grant.
-- Large-to-large model switching can exhaust VRAM.
-- Manual LAN/TLS/ACL/IME/Narrator/DPI acceptance is incomplete.
-- No coverage measurement or OpenAPI contract gate.
+- Prompt-based tool calling can still produce invalid JSON on fresh prompts;
+  17/17 applies to the recorded prompt set.
+- Backpressure returns intentional 503s; clients must honor `Retry-After`.
+- Hybrid long-context prefill is very slow.
+- The 60-minute soak preceded the FIFO ticket implementation; FIFO was covered
+  by unit/E2E tests and a 10-minute final-code soak, not another 60-minute run.
+- Clean-VM, LAN/TLS, signing, and human accessibility risks remain open.
 
-## 28. Next work
+## 22. Next work
 
-1. Improve tool selection/arguments toward general 17/17 without hardcoding.
-2. Add OpenAPI 3.1 + generated contract checks + API Explorer.
-3. Run clean-VM E2E and real LAN/TLS/ACL checks.
-4. Add per-request-type latency metrics and Prometheus output.
-5. Add strict queue fairness/client-disconnect handling.
-6. Add coverage and CI gates; keep long soak separate.
-7. Rebuild/re-sign/release only after human approval.
+1. Execute the clean-VM and second-machine acceptance queue.
+2. Add code signing and SmartScreen/Defender validation if distributing.
+3. Keep the 17/17 set and schema constraints regression-tested; add fresh
+   prompts without hiding failures.
+4. Run the GitHub-hosted CI workflow after an approved push.
+5. Keep long-duration soak runs separate from the fast CI gate.
 
-## 29. Changed files (this increment)
+## 23. Changed files (this increment)
 
-- `server/src/http_server.cpp`
-- `server/src/http_server.hpp`
-- `server/src/main.cpp`
-- `tests/test_api_server.cpp`
-- `scripts/verify-api-soak.py`
-- `scripts/verify-admission-control.py`
-- `README.md`
-- `docs/API_SERVER.md`
-- `docs/API_ERRORS.md`
-- `docs/COMPATIBILITY.md`
-- `docs/DEVELOPER_PLATFORM.md`
-- `docs/FEATURE_PARITY_MATRIX.md`
-- `docs/IMPLEMENTATION_STATUS.md`
-- `docs/MANUAL_VERIFICATION_QUEUE.md`
-- `docs/PHASE4_VERIFICATION.md`
-- `docs/UNIFIED_DEVELOPMENT_REPORT.md`
-- `website/build.mjs`
-- `website/dist/docs/index.html`
-- `website/dist/ja/docs/index.html`
-- `website/dist/products/api-server/index.html`
-- `website/dist/ja/products/api-server/index.html`
-- `examples/` and earlier Phase 4 docs/tests from the previous increment
+- Server/API: `server/src/generation_queue.{hpp,cpp}`,
+  `server/src/http_server.{hpp,cpp}`, `server/src/main.cpp`,
+  `server/src/json_schema.cpp`, `server/src/tool_calling.cpp`,
+  `server/CMakeLists.txt`.
+- Hub: `hub/src/main.cpp` (echo `minLength`).
+- Tests: `tests/test_generation_queue.cpp`, `tests/test_api_server.cpp`,
+  `tests/test_tool_calling.cpp`, `tests/CMakeLists.txt`,
+  `sdk/cpp/tests/test_client.cpp`.
+- SDK: `sdk/cpp/src/client.cpp`, `sdk/cpp/CMakeLists.txt`,
+  `sdk/cpp/include/nexus/sdk/client.hpp`, `sdk/cpp/README.md`, `CMakeLists.txt`.
+- Website: `website/build.mjs`, `website/assets/app.js`,
+  `website/assets/style.css`, `website/serve.mjs`,
+  `website/verify.mjs`, `website/verify-http.mjs`, `website/openapi.json`,
+  generated `website/dist/**` (30 pages, Explorer, `/openapi.json`).
+- Scripts/CI: `.github/workflows/ci.yml`, `scripts/check-coverage.py`,
+  `scripts/verify-openapi.py`, `scripts/verify-admission-queue.py`,
+  `scripts/verify-real-tool-calling.py`, `scripts/verify-phase4-*.py`.
+- Docs: `README.md`, `docs/PHASE4_VERIFICATION.md`,
+  `docs/PHASE4_REAL_MODEL_TOOL_CALLING.md`,
+  `docs/evidence/real-tool-calling.json`, `docs/API_SERVER.md`,
+  `docs/API_ERRORS.md`, `docs/QUICKSTART.md`, `docs/DEVELOPER_PLATFORM.md`,
+  `docs/COMPATIBILITY.md`, `docs/WEBSITE.md`, `docs/WEBSITE_ACCESSIBILITY.md`,
+  `docs/IMPLEMENTATION_STATUS.md`, `docs/FEATURE_PARITY_MATRIX.md`,
+  `docs/MANUAL_VERIFICATION_QUEUE.md`, `docs/UNIFIED_DEVELOPMENT_REPORT.md`.
 
-## 30. Commits (this increment)
-
-```text
-09747d5 feat(website): document generation admission and error responses
-9126107 docs: record admission control and 30-minute high-load stress
-9783634 feat(server): add bounded generation admission and 503 backpressure
-+       docs: add NEXUS autonomous development final report
-```
-
-Previous relevant commits remain:
+## 24. Commits (this increment)
 
 ```text
-701c86f feat(website): add developer quick start, errors, and examples
-0f1dbfa docs: add Quick Start, API errors, compatibility, and runnable examples
-ccc3ce8 docs: add Phase 4 KV, speculative decoding, and architecture research
-...
+3f48d5d feat(server): add FIFO admission, metrics, and schema-hardened tool calls
+4cf3fa3 feat(sdk): add POSIX C++ transport and Linux tests
+ec6ee67 feat(website): add Contact pages, OpenAPI 3.1, and API Explorer
+9921896 test(ci): add coverage, OpenAPI, and FIFO admission gates
++       docs: record final NEXUS 1.0.0 verification
 ```
+
+No tag, push, public release, RC artifact change, domain purchase, paid service,
+or model download was performed.

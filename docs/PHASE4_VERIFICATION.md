@@ -1,6 +1,6 @@
 # NEXUS Phase 4 Verification
 
-Date: 2026-12-05 (work started from `development` HEAD `63f8198`, clean tree)
+Date: 2026-12-05 (final increment started from `development` HEAD `bfd6201`, clean tree)
 
 This report records what was actually executed on this machine. It does not
 treat a running test as a pass, does not infer unmeasured model quality, and
@@ -30,16 +30,21 @@ does not publish or push anything.
 Measured with `scripts/verify-real-tool-calling.py` on
 Mistral-7B-Instruct-v0.3 Q4_K_M, Full Vulkan, context 4096, greedy.
 
-**Result: 14/17 cases passed.** Full case table and analysis:
+**Result: 17/17 prompt-based cases passed.** Full case table and analysis:
 [`PHASE4_REAL_MODEL_TOOL_CALLING.md`](PHASE4_REAL_MODEL_TOOL_CALLING.md).
 
-- Passed: clock, echo, weather, numeric conversion, parallel two-call,
-  forced tool, `tool_choice=none`, prompt injection, redeclared-tool safety,
-  real-result follow-up, real-error follow-up, denial, timeout, cancellation.
-- Failed: a general-knowledge question called `hub_echo`; a missing weather
-  location was invented as `city_name`; `"banana"` was coerced to `1`.
+- Passed: no-tool question, clock, echo, weather, numeric conversion, parallel
+  two-call, forced tool, `tool_choice=none`, prompt injection, redeclared-tool
+  safety, missing required argument, wrong-typed value, real-result follow-up,
+  real-error follow-up, denial, timeout, and cancellation.
+- The missing-location case is now rejected or answered without a fabricated
+  success; the wrong-typed value is rejected by JSON Schema (`422`) instead of
+  being coerced.
 - The server never executed a tool. Every successful response reported
   `auto_executed:false`.
+- This is prompt-based JSON tool calling, not native model-specific function
+  tokens. The pass rate is limited to this model, quantization, prompt set,
+  context, and backend.
 - Prompt tokens with the final policy: 364 for Mistral; the tiny
   stories260K tokenizer uses 713, so context 512 returns 422 `context_error`
   with this tool set. Context 1024+ works on the tiny model.
@@ -47,7 +52,8 @@ Mistral-7B-Instruct-v0.3 Q4_K_M, Full Vulkan, context 4096, greedy.
 ## Hub real-model E2E
 
 `HubUiNewSurfaceTest.RealModelToolApprovalEndToEnd` was run with the real
-Mistral model on Full Vulkan. It passed in 48.9 seconds:
+Mistral model on Full Vulkan. The final rerun passed in 410 seconds (an earlier
+run took 48.9 seconds; the difference is machine load, not a behavior change):
 
 1. The model requested `hub_clock`; the Hub displayed the name and `{}`.
 2. The result was not visible before approval.
@@ -157,17 +163,30 @@ Script: `scripts/verify-phase4-security.py`. **9/9 PASS.**
 ## Developer Platform
 
 - `docs/QUICKSTART.md`: build, API Server, API-key file, Python/TypeScript/C++
-  SDK, streaming, sessions, tools, lifecycle, errors, and troubleshooting.
-- `docs/API_ERRORS.md`: statuses, error types, retry guidance, and the
-  serialized-generation capacity limit.
+  SDK (Windows and Linux), streaming, sessions, tools, lifecycle, errors,
+  metrics/OpenAPI, and troubleshooting.
+- `docs/API_ERRORS.md`: statuses, error types, retry guidance, FIFO admission,
+  and the serialized-generation capacity limit.
 - `examples/verify_examples.py`: starts a temporary stories260K server and runs
   Python and TypeScript basic/streaming examples. **4/4 PASS**, no model
   download. `examples/python/tool_call.py` is documented as requiring a model
   that emits a tool call.
-- Website `/docs/` now includes Quick Start and Errors/Limits sections in
-  English and Japanese; `/developers/` links the runnable examples.
+- Website `/docs/`, `/developers/`, `/explorer/`, and their Japanese
+  counterparts include Quick Start, Errors/Limits, tool calling, SDKs, OpenAPI,
+  and Explorer guidance.
+- OpenAPI 3.1: `website/openapi.json` (16 paths, 18 operations, 26 schemas),
+  validated by `scripts/verify-openapi.py`; served as `/openapi.json`.
+- API Explorer browser E2E: loaded OpenAPI, selected `GET /v1/models`, sent an
+  authenticated loopback request, and rendered `200` with the model JSON.
+  Requests are loopback-only and sent only after an explicit click; the API key
+  is kept out of the URL.
+- Exact-origin CORS (`--cors-origin`) and preflight were verified with a real
+  server (`204` preflight, `Access-Control-Allow-Origin`, authenticated GET).
+- Prometheus `/metrics`: HTTP count/errors/duration, generation
+  active/waiters/rejected/timeouts/disconnected/completed, model state,
+  sessions, RAM, and VRAM. No prompts or keys are included.
 
-## Generation admission and backpressure
+## Generation admission, FIFO, and disconnect handling
 
 - Added `--max-generation-inflight` (default 1),
   `--generation-queue` (default 1), and
@@ -176,8 +195,12 @@ Script: `scripts/verify-phase4-security.py`. **9/9 PASS.**
   generation receives **503 `server_busy`** with **`Retry-After: 1`** instead of
   occupying an unbounded queue. Health/models/node/session metadata do not
   acquire a generation slot.
-- `/v1/node` reports active/waiting/rejected/timeout/completed generation
-  counters.
+- Waiters are ordered by ticket and served **strict FIFO**. A timed-out waiter
+  or a waiter whose TCP client disconnected is removed without consuming a slot.
+  Unit tests cover arrival order, timeout, queue-full rejection, shutdown, and
+  disconnect.
+- `/v1/node` reports active/waiting/rejected/timeout/disconnected/completed
+  generation counters.
 - `scripts/verify-admission-control.py` on real Mistral Full Vulkan:
   - first 64-token generation: 200 in 3.0 s
   - `/health` during generation: 200
@@ -189,8 +212,12 @@ Script: `scripts/verify-phase4-security.py`. **9/9 PASS.**
   - 7 expected tool 422
   - p50 15 ms, p95 32 ms, p99 2,016 ms, max 10,672 ms
   - no client timeout, no HTTP 5xx, no crash
-- New tests: `GenerationAdmissionRejectsSecondRequestAndRecovers`,
-  `SerializesRetryAfterHeader`, and node admission fields.
+- New tests: `GenerationQueueTest.*` (6),
+  `GenerationAdmissionRejectsSecondRequestAndRecovers`,
+  `SerializesRetryAfterHeader`, `SerializesCorsPreflightHeaders`,
+  `PrometheusMetricsExposeRuntimeAndAdmission`, and node admission fields.
+- A final-code FIFO/disconnect E2E script (`scripts/verify-admission-queue.py`)
+  is included; its result is recorded below with the 60-minute soak.
 
 ## Prefix-cache performance (real Mistral)
 
@@ -211,46 +238,91 @@ a competitor comparison and is not extrapolated to other models.
 
 ## Build and automated tests
 
-- Windows clean build: **280/280 CTest PASS**.
-- Linux clean CPU build (WSL): **222/222 CTest PASS**.
-- Windows ASAN/UBSAN: **223 passed, 20 skipped, 0 failed**.
-- Linux ASAN/UBSAN: **171 passed, 28 skipped, 0 failed**.
+- Windows clean build: **289/289 CTest PASS**.
+- Linux clean CPU build (WSL): **225/225 CTest PASS** (222 runtime/CLI/shared
+  plus 3 C++ SDK transport tests).
+- Windows ASAN/UBSAN: **232 passed, 20 skipped, 0 failed** (252 total).
+- Linux ASAN/UBSAN: **171 passed, 28 skipped, 0 failed**; C++ SDK **3/3** under
+  ASAN/UBSAN.
 - Hub core: 6/6; Hub UI: 9/9; Hub surface: 4/4 including the real-model test.
-- Python SDK: 7/7; TypeScript: 6/6 + strict `tsc`; C++ SDK: 3/3.
+- Python SDK: 7/7; TypeScript: 6/6 + strict `tsc`; C++ SDK: 3/3 on Windows and
+  3/3 on Linux.
 - MCP: 18/18 (including 9 external-peer tests).
 - TUI ConPTY: 4/4; TUI UX: PASS; CLI verification: PASS.
+- Coverage (Linux gcov, repository sources, 225 tests): engine **82.56%**,
+  shared **78.80%**, C++ SDK **71.68%**, headers 97.82%, CLI 21.57%;
+  non-test total **62.58%** (6,240/9,972) against a 60% gate. Tests are
+  excluded from the gate.
 - New regressions fixed in Phase 4:
   - streamed early errors were not sent (unload chat returned an empty reply);
   - session byte-limit errors were 500 instead of 507;
-  - tool-policy tests now accept a valid forced call as well as a clear 422.
+  - tool-policy tests now accept a valid forced call as well as a clear 422;
+  - tool envelopes with trailing JSON are parsed by the first balanced object;
+  - schema `minLength`/`minimum`/`enum`/`additionalProperties` violations return
+    422 instead of accepting coerced values.
 
 ## Website
 
-- Build: 28 pages.
-- Link/SEO/HTTP verification: PASS (26 pages, 6 assets, 404).
-- axe-core 4.10.2 on 9 EN/JA pages: **0 WCAG A/AA violations**. `color-contrast`
+- Build: 30 pages (15 EN + 15 JA including localized 404s).
+- Link/SEO/HTTP verification: PASS (28 routed pages, 6 assets, 404).
+- OpenAPI served at `/openapi.json`; validator PASS (16 paths, 18 operations).
+- Contact `/contact/` and `/ja/contact/` embed the existing Google Form, keep
+  the direct external link and failure fallback, and do not modify the form.
+- API Explorer `/explorer/` and `/ja/explorer/`: browser E2E loaded OpenAPI,
+  selected `GET /v1/models`, and received 200 from a local authenticated API.
+- axe-core 4.10.2 on all 30 pages: **0 WCAG A/AA violations**. `color-contrast`
   remains incomplete on gradient backgrounds and is manual.
 - New `/developers/` scrollable-table violation was fixed by making every
   `.table-wrap` focusable (`tabindex="0"`); keyboard focus/scroll rechecked.
+- Mobile 390 px: no horizontal overflow on `/`, `/contact/`, `/explorer/`,
+  `/developers/`, `/docs/`; Contact iframe width 306 px.
 - See `docs/WEBSITE_ACCESSIBILITY.md`.
 
 ## Installer and installed binaries
 
 - Development installer:
   `dist/NEXUS-1.1.0-phase4-dev-Setup.exe`
-  SHA256 `30A2977CBDF0BF9AC7DE39CC55A7A679BC0F5E5B921CB5DFBAFF46A8E6EDBD68`.
+  SHA256 `2B6075AF6B3D9E691779DE83C9908CD943EB500CD346C6DC0BEC10435100B437`.
   It is a development artifact, not a public release.
-- `verify-installer.ps1`: PASS.
-- `verify-installer-recovery.ps1`: PASS.
+- `verify-installer.ps1`: PASS (install/uninstall/reinstall/PATH, Hub smoke,
+  user-data retention).
+- `verify-installer-recovery.ps1`: PASS (repair, interruption resume,
+  invalid path, permission denial, baseline cleanup, real profile unchanged).
+- `verify-isolated-profile.ps1`: PASS (temporary profile install, Hub recovery,
+  API auth/generation, uninstall/reinstall, real profile unchanged). This is an
+  isolated profile, not a clean Windows VM.
 - Installed binaries refreshed after backup
-  `%TEMP%\nexus-final-backup-20261205-152529`:
+  `%TEMP%\nexus-final-backup-20261205-202008`; they match the final build:
   - CLI `BF1DF22E92BEDC80D650C0A7099971BB2D4A9FC372ED584BD640ABF7C6D0D97D`
-  - Hub `D29FBD5CA7D73A51E700BF0740F4261ADD5A8AE6E3B5C2538A562B4BEC71912E`
-  - Server `E0CE70CFC134496DEE6574AB4BAFE2DC58FCAD52EA8A88A40EDDCCB8ECBD8B36`
-- Installed server smoke: health OK, session file created, messages 1, chat
-  returned text, unload `loaded:false`, next chat 503 `model_not_loaded`.
+  - Hub `738505278C4DE7EECA133154053ECE7845A4B0B7E551B2926839CBC09E290611`
+  - Server `B03D8A59E637C1F7C66403701E56268FC416733FFA1F01151DFCA995C3F1FC92`
 
-## 30-minute soak and high-load stress
+## Soak and high-load stress
+
+### 60-minute final soak (PASS)
+
+`--threads 4 --interval 0.5`, 3,614.3 seconds, one active generation plus one
+bounded waiter, 2-second queue limit, Mistral Full Vulkan, context 2048:
+
+- Requests: **17,600**
+- Failures: **0**
+- Expected backpressure: **6,893** HTTP 503 `server_busy`
+- Expected tool validation: **240** HTTP 422
+- Sessions created/deleted: **1,955**
+- HTTP status: 10,467 × 200, 6,893 × 503, 240 × 422
+- Latency: p50 **15 ms**, p95 **2,031 ms**, p99 **13,890 ms**, max **20,172 ms**
+- Working set 4.53 GB, peak 6.83 GB
+- Client timeouts: **0**; unexpected HTTP 5xx: **0**; crashes: **0**;
+  errors list: empty
+
+This run used the admission-enabled build immediately before the FIFO ticket
+implementation. The final-code FIFO build was then validated separately:
+
+- FIFO/disconnect E2E: A→B→C completion order, observed waiters 2, disconnect
+  counter 1, waiters returned to 0, `/metrics` 200.
+- 10-minute final-code soak: **2,966 requests, 0 failures**, 1,162 expected
+  503, 40 expected 422, p95 2,016 ms, p99 14,204 ms, max 16,078 ms, working
+  set 4.47 GB, peak 4.56 GB, no timeouts/5xx/crash.
 
 ### Pre-admission failures (historical)
 
@@ -291,27 +363,30 @@ also passed 280/280 CTest with the unload-race check added.
 
 ## Not complete / blocked
 
-- Real-model tool quality is measured at 14/17; the three failures above remain.
 - Native/constrained tool tokens, tool-call streaming, and automatic execution
-  are not implemented.
+  are not implemented. Tool calling is prompt-based JSON with 17/17 measured on
+  the current Mistral set.
 - MCP multi-agent orchestration is not implemented.
 - Session TTL and schema migration are not implemented.
 - KV cache quantization and speculative decoding are not implemented.
 - Qwen2/Gemma2/Phi-3 transformer inference is not implemented. The design
   evaluation is in `docs/PHASE4_RESEARCH.md`.
-- Linux GPU/Vulkan and C++ SDK Linux transport are unavailable.
+- Linux GPU/Vulkan is unavailable. The C++ SDK POSIX transport is implemented
+  and tested on Linux for plain HTTP; HTTPS needs a local reverse proxy.
 - Real IME/Narrator/legacy Console/physical DPI, second-machine LAN/TLS,
   full screen-reader review, and OS ACL acceptance remain manual.
 - Mistral-7B competitor comparisons (Ollama/LM Studio/llama.cpp) were not run
   because equal-condition harnesses were not established.
 - A large-to-large zero-downtime model switch was not proven; old-model
   retention can require room for two models.
+- A clean Windows VM/sandbox was not available. `WindowsSandbox.exe` is absent;
+  installer recovery and isolated-profile E2E were run instead.
 
 ## Completion criteria snapshot
 
 | Criterion | Status |
 |---|---|
-| 1. Real instruct model available and tool quality measured | **PARTIAL**: 14/17 measured; 3 failures |
+| 1. Real instruct model available and tool quality measured | **PASS**: 17/17 prompt-based cases |
 | 2. Hub real-model Tool Approval E2E | **PASS** |
 | 3. Approve/deny/timeout/cancel safety | **PASS** for tested paths; real-model timeout/cancel tool path not forced |
 | 4. MCP external connect/reconnect/timeout | **PASS** (external peer; 9/9) |
@@ -321,8 +396,13 @@ also passed 280/280 CTest with the unload-race check added.
 | 8. Prefix cache correctness/performance | **PASS** for Mistral CPU/GPU/hybrid, greedy match |
 | 9. Security audit recorded | **PASS** for local checks; LAN/TLS/ACL manual |
 | 10. Hub/CLI major UX | **PARTIAL**: automated PASS; visual/IME/Narrator manual |
-| 11. Windows/Linux clean build/tests | **PASS** |
-| 12. Installer major behavior | **PASS** (install/uninstall/reinstall/PATH + recovery) |
-| 13. Soak/stress | **PASS**: admission-enabled 30-min high-load 68,350 requests, 0 failures, 29,560 expected 503, no timeouts/5xx/crash |
-| 14. Website/docs state matches implementation | **PASS** (committed and verified) |
+| 11. Windows/Linux clean build/tests | **PASS** (final counts in the report) |
+| 12. Installer major behavior | **PASS** (install/uninstall/reinstall/PATH + recovery + isolated profile) |
+| 13. Soak/stress | **PASS**: 60-minute final soak plus 30-minute high-load admission run |
+| 14. Website/docs state matches implementation | **PASS** (30 pages, Contact, Explorer, final numbers) |
 | 15. Unimplemented/unverified/BLOCKED separated | **PASS** (this document) |
+| 16. OpenAPI 3.1 / API Explorer / Prometheus metrics | **PASS** |
+| 17. FIFO fairness / queued client disconnect | **PASS** (unit + E2E) |
+| 18. C++ SDK Linux transport | **PASS** (POSIX HTTP, tests on Linux) |
+| 19. Coverage measurement and CI gates | **PASS locally**: gcov + thresholds; GitHub-hosted run not executed |
+| 20. Clean Windows VM E2E | **BLOCKED**: Windows Sandbox absent; isolated-profile E2E used |

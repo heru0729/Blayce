@@ -45,17 +45,21 @@ Status: development site, not published.
 
 ## Verification
 
-- `verify.mjs`: 28 pages, internal links/assets, canonical/OGP/Twitter,
-  hreflang alternates, sitemap/robots, 404 navigation links, no literal
-  `undefined`, no external script/style dependency.
+- `verify.mjs`: 30 pages, Contact/Explorer checks, internal links/assets,
+  canonical/OGP/Twitter, hreflang alternates, sitemap/robots, 404 navigation
+  links, no literal `undefined`, no external script/style dependency.
 - `verify-http.mjs`: every English/Japanese page returns 200 over a local HTTP
-  server; assets 200; unknown path returns 404.
-- axe-core 4.10.2 (Chrome 158 headless) on 9 EN/JA pages: 0 WCAG A/AA
+  server; assets and `/openapi.json` return 200; unknown path returns 404.
+- axe-core 4.10.2 (Chrome 158 headless) on all 30 EN/JA pages: 0 WCAG A/AA
   violations; gradient contrast remains incomplete/manual. Scrollable
   performance/API tables are keyboard-focusable.
-- Keyboard Tab order, focus outlines, mobile navigation at 390px, metadata, and
-  1200x630 OG image verified. See `docs/WEBSITE_ACCESSIBILITY.md`.
-- Desktop and narrow screenshots were inspected locally.
+- Keyboard Tab order, focus outlines, mobile navigation and 390px layout
+  (including the Contact iframe) were verified.
+- Contact embeds the existing Google Form (no form changes), provides a direct
+  external link and a failure fallback, and is implemented in EN and JA.
+- The local API Explorer loads the OpenAPI 3.1 document, restricts requests to
+  loopback, and sends only after an explicit click. See
+  `docs/WEBSITE_ACCESSIBILITY.md`.
 
 ## Content policy
 
@@ -68,9 +72,9 @@ Status: development site, not published.
 - KV quantization, speculative decoding, native tool tokens, tool-call
   streaming, session TTL, multi-agent orchestration, and Qwen2/Gemma2/Phi-3
   inference -> Planned or Not implemented.
-- Real Mistral-7B-Instruct Q4_K_M is measured on CPU/full-GPU/hybrid; tool
-  calling is 14/17 with three documented failures. Competitor comparisons are
-  not verified.
+- Real Mistral-7B-Instruct Q4_K_M is measured on CPU/full-GPU/hybrid; prompt-based
+  tool calling is 17/17 on the current set after policy/schema fixes. Competitor
+  comparisons are not verified.
 - Performance page shows tiny-model and real Mistral measurements under
   separate headings; repeated tiny rows are five paired trials.
 - MCP external-peer tests and the real Mistral echo/deny agent are described;

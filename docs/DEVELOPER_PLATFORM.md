@@ -8,8 +8,9 @@ claimed complete merely because it appears here.
 
 - Prompt-based tool calling with strict JSON Schema validation, multi-turn tool
   result messages, bounded call counts, and no automatic execution.
-- Real Mistral-7B-Instruct Q4_K_M tool-quality measurement (14/17) and a
-  real-model Hub approve/deny/parallel E2E test.
+- Real Mistral-7B-Instruct Q4_K_M tool-quality measurement (17/17 prompt-based
+  after policy/schema fixes) and a real-model Hub approve/deny/parallel E2E
+  test.
 - `POST /v1/embeddings` with explicit `--embeddings pooled` opt-in. It is a
   real mean-token-embedding computation, but not a dedicated embedding model.
 - `response_format` JSON object/JSON Schema validation (post-generation; not
@@ -50,6 +51,8 @@ Implemented and tested:
 - REST model load/unload/status/cancel; coarse load progress
 - Bearer API key, LAN key requirement, loopback default
 - `/v1/node` runtime/GPU/memory descriptor
+- `/metrics` Prometheus text metrics
+- OpenAPI 3.1 (`website/openapi.json`) and browser API Explorer (`/explorer/`)
 - Python, TypeScript, and C++ SDKs
 - MCP stdio server (tools/resources)
 
@@ -71,6 +74,18 @@ transport.
   downloading a model.
 - `sdk/python`, `sdk/typescript`, and `sdk/cpp` READMEs contain language-level
   installation, streaming, tool, session, and error examples.
+
+## OpenAPI, Explorer, and metrics
+
+- `website/openapi.json` is an OpenAPI 3.1 document for health, metrics, node,
+  models, lifecycle, completions, chat/tools, embeddings, sessions, errors, and
+  admission 503/Retry-After.
+- The website serves `/openapi.json` and `/explorer/`; the Explorer is
+  loopback-only, sends only after a click, keeps the API key out of the URL, and
+  can copy a curl command with a key placeholder.
+- CORS is opt-in with `--cors-origin`; the API Explorer needs an exact origin.
+- `/metrics` is Prometheus text and contains counters/gauges but no prompts or
+  secrets.
 
 ## 1. Embeddings
 
@@ -96,7 +111,7 @@ Do not register an embedding model as chat-capable.
 | Runtime change | No Runtime execution hook. The server injects a JSON tool protocol into the system prompt and validates the model envelope. |
 | API | `tools`, `tool_choice`, `parallel_tool_calls`, `max_tool_calls`; response `tool_calls`; tool results via `role:"tool"` |
 | Security | Tool execution belongs to the client. Server never executes; SDK loops require explicit approval. |
-| Tests | Definition/schema rejection, valid/invalid calls, count limits, forced choice, malformed envelopes, multi-turn history, API validation; real Mistral 14/17 |
+| Tests | Definition/schema rejection, valid/invalid calls, count limits, forced choice, malformed envelopes, multi-turn history, API validation; real Mistral 17/17 prompt-based after policy/schema fixes |
 | Limits | 32 tools, 8 calls, streaming rejected, no native/constrained tool tokens; 713 tiny / 364 Mistral prompt tokens with the final policy |
 | Dependencies | Chat templates; JSON schema subset; client executor |
 
@@ -135,14 +150,14 @@ Do not call retry-based output "constrained decoding".
 
 | Item | Assessment |
 |---|---|
-| Status | **Python, TypeScript/JavaScript, and Windows C++ implemented** |
+| Status | **Python, TypeScript/JavaScript, and cross-platform C++ implemented** |
 | Difficulty | Low-Medium per language |
 | Runtime change | None |
-| API | Hand-written clients for implemented endpoints; no OpenAPI generation yet |
+| API | Hand-written clients for implemented endpoints; OpenAPI 3.1 document and browser Explorer are provided |
 | Languages | Python (`sdk/python`), TypeScript/JS (`sdk/typescript`), C++ (`sdk/cpp`) |
-| Tests | Python 7, TypeScript 6, C++ 3; stub servers; streaming, tool loops, typed errors, retries in TS |
+| Tests | Python 7, TypeScript 6, C++ 3 on Windows and 3 on Linux; stub servers; streaming, tool loops, typed errors, retries in TS |
 | Packaging | Python source module; local `npm pack`; CMake `NEXUS::CppSdk` |
-| Limits | C++ SDK is Windows/WinHTTP only; no automatic POST retries |
+| Limits | POSIX C++ transport supports plain HTTP only (terminate TLS in a local reverse proxy); no automatic POST retries |
 | Priority | P1 (implemented; maintain) |
 
 ## 6. MCP
