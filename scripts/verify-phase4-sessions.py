@@ -23,7 +23,7 @@ from typing import Any
 
 REPO = Path(__file__).resolve().parents[1]
 MODEL = REPO / ".cache" / "models" / "stories260K.gguf"
-SERVER = REPO / "build-phase3-clean" / "server" / "nexus-server.exe"
+SERVER = REPO / "build-phase4-final" / "server" / "nexus-server.exe"
 
 
 class Client:

@@ -32,7 +32,7 @@ STORIES15M = REPO / ".cache" / "models" / "stories15M.gguf"
 STORIES260K = REPO / ".cache" / "models" / "stories260K.gguf"
 TINYLLAMA = REPO / ".cache" / "models" / "tinyllama" / \
     "tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf"
-SERVER = REPO / "build-phase3-clean" / "server" / "nexus-server.exe"
+SERVER = REPO / "build-phase4-final" / "server" / "nexus-server.exe"
 
 
 class PROCESS_MEMORY_COUNTERS(ctypes.Structure):

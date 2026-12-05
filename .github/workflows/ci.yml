@@ -252,6 +252,17 @@ jobs:
         run: |
           ./build-ci-linux/cli/nexus --version
           ./build-ci-linux/cli/nexus runtime selftest --threads 4
+      - name: C++ SDK tests (Linux transport)
+        run: >
+          set -o pipefail;
+          ./build-ci-linux/sdk/cpp/nexus_sdk_cpp_tests --gtest_brief=1
+          --gtest_output=xml:sdk-linux.xml | tee sdk-linux.txt
+      - name: Website and OpenAPI verification
+        run: |
+          node website/build.mjs
+          node website/verify.mjs
+          node website/verify-http.mjs
+          python3 scripts/verify-openapi.py website/dist/openapi.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -262,6 +273,8 @@ jobs:
             gtest-linux.xml
             cli-tui-linux.txt
             cli-tui-linux.xml
+            sdk-linux.txt
+            sdk-linux.xml
 
   linux-asan:
     runs-on: ubuntu-latest
@@ -309,6 +322,39 @@ jobs:
             gtest-asan.xml
             cli-tui-asan.txt
             cli-tui-asan.xml
+
+  linux-coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++
+      - name: Configure coverage build
+        run: >
+          cmake -S . -B build-ci-coverage -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DNEXUS_ENABLE_VULKAN=OFF
+          -DNEXUS_BUILD_HUB=OFF
+          -DNEXUS_BUILD_SERVER=OFF
+          -DCMAKE_CXX_FLAGS="--coverage -O0"
+          -DCMAKE_EXE_LINKER_FLAGS="--coverage"
+      - name: Build
+        run: cmake --build build-ci-coverage
+      - name: Test
+        run: ctest --test-dir build-ci-coverage --output-on-failure -j 4
+      - name: Generate gcov data and enforce gate
+        run: |
+          cd build-ci-coverage
+          find . -name '*.gcda' -print0 | xargs -0 gcov -b -c > /dev/null
+          python3 ../scripts/check-coverage.py .
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-coverage-results
+          if-no-files-found: warn
+          path: |
+            build-ci-coverage/*.gcov
 
   linux-fuzz-smoke:
     runs-on: ubuntu-latest

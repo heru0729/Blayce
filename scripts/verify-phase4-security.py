@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 REPO = Path(__file__).resolve().parents[1]
-SERVER = REPO / "build-phase3-clean" / "server" / "nexus-server.exe"
+SERVER = REPO / "build-phase4-final" / "server" / "nexus-server.exe"
 MODEL = REPO / ".cache" / "models" / "stories260K.gguf"
 
 
