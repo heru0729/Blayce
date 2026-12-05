@@ -40,6 +40,8 @@ learning/*
 !learning/references.json
 !learning/analysis/
 !learning/tools/
+!learning/screenshots/
+!learning/screenshots/README.md
 learning/analysis/*
 !learning/analysis/*.md
 learning/tools/*

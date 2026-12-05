@@ -13,10 +13,13 @@ param(
     [switch]$SeedChat,
     [switch]$CollapseSidebar,
     [switch]$ShowModelMenu,
+    [string]$ModelSearch = "",
     [string]$Prompt = "",
     [int]$DelayMs = 1200,
     [switch]$DesktopCapture,
-    [switch]$AttachFile
+    [switch]$AttachFile,
+    [switch]$DropFile,
+    [switch]$StopAfter
 )
 
 $ErrorActionPreference = "Stop"
@@ -36,10 +39,30 @@ public static class HubCaptureNative {
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr parent, EnumProc proc, IntPtr lparam);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr hwnd, StringBuilder text, int max);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowW(string cls, string title);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassNameW(IntPtr hwnd, StringBuilder text, int max);
     [DllImport("user32.dll")] public static extern IntPtr SendMessageW(IntPtr hwnd, uint msg, IntPtr wparam, IntPtr lparam);
+    [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr hwnd, uint msg, IntPtr wparam, IntPtr lparam);
     [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr parent, int id);
+    [DllImport("kernel32.dll")] public static extern IntPtr GlobalAlloc(uint flags, UIntPtr bytes);
+    [DllImport("kernel32.dll")] public static extern IntPtr GlobalLock(IntPtr memory);
+    [DllImport("kernel32.dll")] public static extern bool GlobalUnlock(IntPtr memory);
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] public struct DROPFILES { public uint pFiles; public int x; public int y; public int fNC; public int fWide; }
+    public static bool DropFile(IntPtr hwnd, string path) {
+        byte[] bytes = Encoding.Unicode.GetBytes(path + "\0\0");
+        int size = 20 + bytes.Length;
+        IntPtr memory = GlobalAlloc(0x42, (UIntPtr)size);
+        if (memory == IntPtr.Zero) { return false; }
+        IntPtr pointer = GlobalLock(memory);
+        DROPFILES files = new DROPFILES();
+        files.pFiles = 20;
+        files.fWide = 1;
+        Marshal.StructureToPtr(files, pointer, false);
+        Marshal.Copy(bytes, 0, IntPtr.Add(pointer, 20), bytes.Length);
+        GlobalUnlock(memory);
+        return PostMessageW(hwnd, 0x0233, memory, IntPtr.Zero);
+    }
 }
 "@
 
@@ -146,7 +169,19 @@ try {
         $attach = Find-ChildButton $handle "Attach"
         if ($attach -ne [IntPtr]::Zero) {
             [HubCaptureNative]::SendMessageW($attach, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
-            Start-Sleep -Milliseconds 800
+            Start-Sleep -Milliseconds 400
+            $scroll = [HubCaptureNative]::GetDlgItem($handle, 252)
+            $scrollRect = New-Object HubCaptureNative+RECT
+            [HubCaptureNative]::GetClientRect($scroll, [ref]$scrollRect) | Out-Null
+            $rowY = $scrollRect.Bottom - 100 - 10 + 20
+            $point = [IntPtr](($rowY -shl 16) -bor 100)
+            [HubCaptureNative]::PostMessageW($scroll, 0x0201, [IntPtr]1, $point) | Out-Null
+            Start-Sleep -Milliseconds 1000
+            $dialog = [HubCaptureNative]::FindWindowW("#32770", $null)
+            if ($dialog -ne [IntPtr]::Zero) {
+                [HubCaptureNative]::SetForegroundWindow($dialog) | Out-Null
+                Start-Sleep -Milliseconds 200
+            }
             $sample = Join-Path $env:TEMP "nexus-attachment.txt"
             [System.IO.File]::WriteAllText(
                 $sample,
@@ -160,6 +195,15 @@ try {
             [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
             Start-Sleep -Milliseconds 900
         }
+    }
+    if ($DropFile) {
+        $sample = Join-Path $env:TEMP "nexus-dropped-file.txt"
+        [System.IO.File]::WriteAllText(
+            $sample,
+            "NEXUS dropped attachment.`r`nThis file was attached by drag and drop.`r`n",
+            (New-Object System.Text.UTF8Encoding($false)))
+        [HubCaptureNative]::DropFile($handle, $sample) | Out-Null
+        Start-Sleep -Milliseconds 1200
     }
     if ($CollapseSidebar) {
         $toggle = [HubCaptureNative]::GetDlgItem($handle, 167)
@@ -179,11 +223,27 @@ try {
             Start-Sleep -Milliseconds $DelayMs
         }
     }
+    if ($StopAfter) {
+        $stop = [HubCaptureNative]::GetDlgItem($handle, 115)
+        if ($stop -ne [IntPtr]::Zero) {
+            [HubCaptureNative]::SendMessageW($stop, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+            Start-Sleep -Milliseconds 2500
+        }
+    }
     if ($ShowModelMenu) {
         $modelButton = [HubCaptureNative]::GetDlgItem($handle, 256)
         if ($modelButton -ne [IntPtr]::Zero) {
             [HubCaptureNative]::SendMessageW($modelButton, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
             Start-Sleep -Milliseconds 700
+        }
+    }
+    if ($ModelSearch -ne "") {
+        $scroll = [HubCaptureNative]::GetDlgItem($handle, 252)
+        if ($scroll -ne [IntPtr]::Zero) {
+            foreach ($character in $ModelSearch.ToCharArray()) {
+                [HubCaptureNative]::PostMessageW($scroll, 0x0102, [IntPtr][int][char]$character, [IntPtr]::Zero) | Out-Null
+            }
+            Start-Sleep -Milliseconds 500
         }
     }
 

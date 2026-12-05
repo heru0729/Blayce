@@ -417,7 +417,7 @@ single fixed composer. Verification after the rebuild:
 - Windows CTest: **289/289, 0 failed** (54 skipped by environment).
 - Hub UI tests with a real model: **9/9 PASS**.
 - Hub surface tests: **3/3 PASS**; real Mistral Tool Approval E2E **PASS**
-  (411 s).
+  (407 s).
 - Linux ASAN CTest: **225/225, 0 failed**.
 - TUI unit tests: **13/13 PASS**; TUI UX script **PASS**.
 - Hub DPI simulation: 100/125/150/200% page bounds PASS.
@@ -427,7 +427,6 @@ single fixed composer. Verification after the rebuild:
 - Themes reviewed: dark and light; languages: EN and JA; rail expanded and
   collapsed.
 
-Known gaps in this pass: file attachment exists but the file-dialog selection
-was not captured cleanly; image attachment, rendered tables/typeset math,
+Known gaps in this pass: image/vision attachment, rendered tables/typeset math,
 per-code-block horizontal scrolling, full syntax grammar, Narrator, physical
 IME, mixed-monitor DPI, and clean-VM review remain unverified or unimplemented.

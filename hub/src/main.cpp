@@ -370,6 +370,8 @@ enum ControlId : int {
     id_chat_scroll,
     id_chat_model_button = 256,
     id_chat_model_menu = 257,
+    id_chat_attachment_label = 258,
+    id_chat_attachment_remove = 259,
 };
 
 enum class ButtonKind { secondary, primary, danger, ghost };
@@ -461,6 +463,7 @@ const wchar_t* control_glyph(int id)
     case id_chat_send: return L"\xE724";
     case id_chat_stop: return L"\xE71A";
     case id_chat_browse: return L"\xE838";
+    case id_chat_attachment_remove: return L"\xE894";
     case id_nav_new_chat: return L"\xE710";
     default: return L"";
     }
@@ -471,7 +474,7 @@ bool icon_only_control(int id)
     return id == id_chat_attach || id == id_chat_controls ||
            id == id_chat_clear || id == id_chat_save ||
            id == id_chat_browse || id == id_chat_send ||
-           id == id_chat_stop;
+           id == id_chat_stop || id == id_chat_attachment_remove;
 }
 
 std::wstring widen(const std::string& value)
@@ -1414,6 +1417,13 @@ void startup_log(const std::wstring& message)
         output << narrow(message) << "\n";
     }
 }
+struct ChatAttachment {
+    fs::path path;
+    std::wstring name;
+    std::uint64_t size = 0;
+    std::wstring content;
+};
+
 struct ChatBubble {
     HWND editor = nullptr;
     int role = 2;
@@ -1588,6 +1598,7 @@ public:
                          reinterpret_cast<LPARAM>(icon_small_));
         }
         ShowWindow(hwnd_, SW_SHOW);
+        DragAcceptFiles(hwnd_, TRUE);
         InvalidateRect(hwnd_, nullptr, TRUE);
         UpdateWindow(hwnd_);
         SetTimer(hwnd_, 1, 2000, nullptr);
@@ -2503,6 +2514,18 @@ private:
             if (fence) {
                 code_block = !code_block;
             }
+            if (!code_block &&
+                (line.rfind(L"Loaded ", 0) == 0 ||
+                 line.rfind(L"finish: ", 0) == 0 ||
+                 line.rfind(L"TTFT: ", 0) == 0 ||
+                 line.rfind(L"prompt: ", 0) == 0 ||
+                 line.rfind(L"cache: ", 0) == 0)) {
+                if (next == std::wstring::npos) {
+                    break;
+                }
+                position = next + 1;
+                continue;
+            }
             if (!code_block && line.rfind(L"You: ", 0) == 0) {
                 flush();
                 current.role = 0;
@@ -2601,27 +2624,49 @@ private:
         case WM_LBUTTONDOWN: {
             const POINT point{static_cast<short>(LOWORD(lparam)),
                               static_cast<short>(HIWORD(lparam))};
+            if (app->chat_attach_menu_open_ &&
+                PtInRect(&app->chat_attach_menu_rect_, point)) {
+                const int row =
+                    (point.y - app->chat_attach_menu_rect_.top -
+                     ui_px(5)) /
+                    std::max(1, ui_px(30));
+                app->select_chat_attach_menu_row(row);
+                return 0;
+            }
             if (app->chat_model_menu_open_ &&
                 PtInRect(&app->chat_model_menu_rect_, point)) {
                 const int row =
                     (point.y - app->chat_model_menu_rect_.top -
-                     ui_px(5)) /
+                     ui_px(35)) /
                     std::max(1, ui_px(30));
                 app->select_chat_model_menu_row(row);
                 return 0;
             }
             app->show_chat_model_menu(false);
+            app->show_chat_attach_menu(false);
             SetFocus(window);
             return 0;
         }
         case WM_MOUSEMOVE: {
+            const POINT point{static_cast<short>(LOWORD(lparam)),
+                              static_cast<short>(HIWORD(lparam))};
+            if (app->chat_attach_menu_open_) {
+                int next = -1;
+                if (PtInRect(&app->chat_attach_menu_rect_, point)) {
+                    next = (point.y - app->chat_attach_menu_rect_.top -
+                            ui_px(5)) /
+                           std::max(1, ui_px(30));
+                }
+                if (next != app->chat_attach_menu_hover_) {
+                    app->chat_attach_menu_hover_ = next;
+                    InvalidateRect(window, nullptr, FALSE);
+                }
+            }
             if (app->chat_model_menu_open_) {
-                const POINT point{static_cast<short>(LOWORD(lparam)),
-                                  static_cast<short>(HIWORD(lparam))};
                 int next = -1;
                 if (PtInRect(&app->chat_model_menu_rect_, point)) {
                     next = (point.y - app->chat_model_menu_rect_.top -
-                            ui_px(5)) /
+                            ui_px(35)) /
                            std::max(1, ui_px(30));
                 }
                 if (next != app->chat_model_menu_hover_) {
@@ -2631,6 +2676,28 @@ private:
             }
             break;
         }
+        case WM_CHAR:
+            if (app->chat_model_menu_open_) {
+                if (wparam == VK_ESCAPE) {
+                    app->show_chat_model_menu(false);
+                    return 0;
+                }
+                if (wparam == VK_BACK) {
+                    if (!app->chat_model_search_.empty()) {
+                        app->chat_model_search_.pop_back();
+                        app->refresh_chat_model_menu();
+                    }
+                    return 0;
+                }
+                if (wparam >= 32 && wparam != 127) {
+                    app->chat_model_search_.push_back(
+                        static_cast<wchar_t>(wparam));
+                    app->refresh_chat_model_menu();
+                    return 0;
+                }
+                return 0;
+            }
+            break;
         default:
             break;
         }
@@ -3007,6 +3074,9 @@ private:
         if (chat_model_menu_open_) {
             draw_chat_model_menu(dc);
         }
+        if (chat_attach_menu_open_) {
+            draw_chat_attach_menu(dc);
+        }
         if (chat_content_height_ >
             static_cast<int>(client.bottom)) {
             const int track_width = ui_px(3);
@@ -3205,6 +3275,20 @@ private:
                           reinterpret_cast<DWORD_PTR>(this));
         muted_labels_.push_back(chat_prompt_hint_);
         label_surfaces_[chat_prompt_hint_] = 0;
+        chat_attachment_label_ = make_control(
+            page, L"STATIC", L"",
+            SS_LEFT | SS_ENDELLIPSIS | SS_NOPREFIX,
+            id_chat_attachment_label);
+        SendMessageW(chat_attachment_label_, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(small_font_), TRUE);
+        muted_labels_.push_back(chat_attachment_label_);
+        label_surfaces_[chat_attachment_label_] = 0;
+        chat_attachment_remove_ = make_control(
+            page, L"BUTTON",
+            tr(L"Remove attachment", L"\u6DFB\u4ED8\u3092\u524A\u9664"),
+            BS_OWNERDRAW, id_chat_attachment_remove);
+        ShowWindow(chat_attachment_label_, SW_HIDE);
+        ShowWindow(chat_attachment_remove_, SW_HIDE);
         SendMessageW(
             chat_prompt_, EM_SETCUEBANNER, TRUE,
             reinterpret_cast<LPARAM>(
@@ -4388,10 +4472,20 @@ private:
                                composer_top + 1};
         chat_composer_card_ = {main_x, composer_top, main_right,
                                composer_bottom};
-        const int prompt_height = 58;
-        MoveWindow(chat_prompt_, main_x + 10, composer_top + 10,
+        const bool has_attachments = !chat_attachments_.empty();
+        const int prompt_top = composer_top + (has_attachments ? 26 : 10);
+        const int prompt_height = has_attachments ? 42 : 58;
+        MoveWindow(chat_attachment_label_, main_x + 14, composer_top + 4,
+                   std::max(120, main_width - 48), 18, TRUE);
+        MoveWindow(chat_attachment_remove_,
+                   main_right - 12 - 20, composer_top + 3, 20, 20, TRUE);
+        ShowWindow(chat_attachment_label_,
+                   has_attachments ? SW_SHOW : SW_HIDE);
+        ShowWindow(chat_attachment_remove_,
+                   has_attachments ? SW_SHOW : SW_HIDE);
+        MoveWindow(chat_prompt_, main_x + 10, prompt_top,
                    std::max(160, main_width - 20), prompt_height, TRUE);
-        MoveWindow(chat_prompt_hint_, main_x + 13, composer_top + 12,
+        MoveWindow(chat_prompt_hint_, main_x + 13, prompt_top + 2,
                    std::max(120, main_width - 28), 20, TRUE);
         ShowWindow(chat_prompt_hint_,
                    GetWindowTextLengthW(chat_prompt_) == 0 &&
@@ -4417,13 +4511,6 @@ private:
         } else {
             ShowWindow(chat_controls_, SW_HIDE);
         }
-        cursor -= 28;
-        MoveWindow(chat_clear_, cursor, footer_y + 1, 28, 28, TRUE);
-        ShowWindow(chat_clear_, SW_SHOW);
-        cursor -= 4;
-        cursor -= 28;
-        MoveWindow(chat_browse_, cursor, footer_y + 1, 28, 28, TRUE);
-        ShowWindow(chat_browse_, SW_SHOW);
         cursor -= 8;
         const int model_width = std::clamp(
             cursor - footer_x - 8, 140, 300);
@@ -4433,6 +4520,10 @@ private:
         ShowWindow(chat_model_button_, SW_SHOW);
         MoveWindow(chat_model_, main_x, transcript_top, 1, 1, TRUE);
         ShowWindow(chat_model_, SW_SHOW);
+        MoveWindow(chat_browse_, main_x, prompt_top, 1, 1, TRUE);
+        ShowWindow(chat_browse_, SW_SHOW);
+        MoveWindow(chat_clear_, main_x + 1, prompt_top, 1, 1, TRUE);
+        ShowWindow(chat_clear_, SW_SHOW);
         MoveWindow(chat_send_, main_right - 12 - send_width,
                    footer_y, send_width, 30, TRUE);
         MoveWindow(chat_stop_, main_right - 12 - send_width,
@@ -4835,6 +4926,7 @@ private:
         SendMessageW(hwnd_, WM_SETREDRAW, FALSE, 0);
         current_tab_ = tab;
         show_chat_model_menu(false);
+        show_chat_attach_menu(false);
         TabCtrl_SetCurSel(tab_, tab);
         apply_theme_to_controls();
         if (tab == tab_api) {
@@ -5723,13 +5815,29 @@ private:
                     L"\u30E2\u30C7\u30EB\u304C\u3042\u308A\u307E\u305B\u3093"),
                  -1});
         } else {
+            const std::wstring query = lower_wide(chat_model_search_);
             for (int row = 0; row < count; ++row) {
                 wchar_t label[512]{};
                 SendMessageW(chat_model_, CB_GETLBTEXT,
                              static_cast<WPARAM>(row),
                              reinterpret_cast<LPARAM>(label));
+                if (!query.empty() &&
+                    lower_wide(label).find(query) ==
+                        std::wstring::npos) {
+                    continue;
+                }
                 chat_model_menu_items_.push_back({label, row});
             }
+            if (chat_model_menu_items_.empty()) {
+                chat_model_menu_items_.push_back(
+                    {tr(L"No matching models",
+                        L"\u4E00\u81F4\u3059\u308B\u30E2\u30C7\u30EB\u306A\u3057"),
+                     -1});
+            }
+            chat_model_menu_items_.push_back(
+                {tr(L"Import model...",
+                    L"\u30E2\u30C7\u30EB\u3092\u30A4\u30F3\u30DD\u30FC\u30C8..."),
+                 -2});
         }
     }
 
@@ -5743,6 +5851,10 @@ private:
         const int combo_row = chat_model_menu_items_[
             static_cast<std::size_t>(row)].second;
         show_chat_model_menu(false);
+        if (combo_row == -2) {
+            start_import();
+            return;
+        }
         if (combo_row < 0) {
             return;
         }
@@ -5768,13 +5880,28 @@ private:
             SendMessageW(chat_model_, CB_GETCURSEL, 0, 0));
         const int row_height = ui_px(30);
         const int top_padding = ui_px(5);
+        const int search_height = ui_px(30);
+        RECT search_rect{panel.left + ui_px(8), panel.top + ui_px(4),
+                         panel.right - ui_px(8),
+                         panel.top + search_height};
+        SetTextColor(dc, chat_model_search_.empty() ? g_palette.muted
+                                                    : g_palette.text);
+        const std::wstring search_text =
+            chat_model_search_.empty()
+                ? tr(L"Search models...", L"\u30E2\u30C7\u30EB\u3092\u691C\u7D22...")
+                : tr(L"Search: ", L"\u691C\u7D22: ") + chat_model_search_;
+        const HGDIOBJ search_font = SelectObject(dc, small_font_);
+        DrawTextW(dc, search_text.c_str(), -1, &search_rect,
+                  DT_LEFT | DT_VCENTER | DT_SINGLELINE |
+                      DT_END_ELLIPSIS | DT_NOPREFIX);
+        SelectObject(dc, search_font);
         for (std::size_t index = 0;
              index < chat_model_menu_items_.size(); ++index) {
             RECT row{panel.left + ui_px(4),
-                     panel.top + top_padding +
+                     panel.top + search_height + top_padding +
                          static_cast<int>(index) * row_height,
                      panel.right - ui_px(4),
-                     panel.top + top_padding +
+                     panel.top + search_height + top_padding +
                          static_cast<int>(index + 1) * row_height -
                          ui_px(2)};
             if (row.top >= panel.bottom) {
@@ -5820,6 +5947,8 @@ private:
             }
             return;
         }
+        show_chat_attach_menu(false);
+        chat_model_search_.clear();
         populate_chat_model_menu();
         const int count = static_cast<int>(
             chat_model_menu_items_.size());
@@ -5833,7 +5962,7 @@ private:
                                  static_cast<int>(client.right) -
                                      ui_px(24)));
         const int rows = std::min(8, count);
-        const int height = rows * ui_px(30) + ui_px(10);
+        const int height = (rows + 1) * ui_px(30) + ui_px(10);
         const int x = std::max(ui_px(8),
                                static_cast<int>(client.right) - width -
                                    ui_px(10));
@@ -5842,6 +5971,34 @@ private:
                                    ui_px(10));
         chat_model_menu_rect_ = {x, y, x + width, y + height};
         chat_model_menu_open_ = true;
+        chat_model_menu_hover_ = -1;
+        SetFocus(chat_scroll_);
+        InvalidateRect(chat_scroll_, nullptr, FALSE);
+    }
+
+    void refresh_chat_model_menu()
+    {
+        if (!chat_model_menu_open_) {
+            return;
+        }
+        populate_chat_model_menu();
+        const int count = static_cast<int>(
+            chat_model_menu_items_.size());
+        RECT client{};
+        GetClientRect(chat_scroll_, &client);
+        const int width = std::min(
+            ui_px(360), std::max(ui_px(200),
+                                 static_cast<int>(client.right) -
+                                     ui_px(24)));
+        const int rows = std::min(8, std::max(1, count));
+        const int height = (rows + 1) * ui_px(30) + ui_px(10);
+        const int x = std::max(ui_px(8),
+                               static_cast<int>(client.right) - width -
+                                   ui_px(10));
+        const int y = std::max(ui_px(8),
+                               static_cast<int>(client.bottom) - height -
+                                   ui_px(10));
+        chat_model_menu_rect_ = {x, y, x + width, y + height};
         chat_model_menu_hover_ = -1;
         InvalidateRect(chat_scroll_, nullptr, FALSE);
     }
@@ -6036,8 +6193,8 @@ private:
         const bool chat = current_tab_ == tab_chat;
         const bool empty = chat &&
                            GetWindowTextLengthW(chat_transcript_) == 0;
-        ShowWindow(chat_empty_title_, empty ? SW_SHOW : SW_HIDE);
-        ShowWindow(chat_empty_text_, empty ? SW_SHOW : SW_HIDE);
+        ShowWindow(chat_empty_title_, SW_HIDE);
+        ShowWindow(chat_empty_text_, SW_HIDE);
         ShowWindow(chat_empty_icon_, SW_HIDE);
         for (HWND suggestion : chat_suggest_) {
             ShowWindow(suggestion, SW_HIDE);
@@ -6533,11 +6690,20 @@ private:
             return;
         }
         const bool tool_followup = !pending_tool_prompt_.empty();
-        const std::wstring prompt =
+        std::wstring prompt =
             tool_followup ? pending_tool_prompt_
                           : trim_prompt(get_window_text(chat_prompt_));
         if (prompt.empty()) {
             return;
+        }
+        std::wstring display_prompt =
+            tool_followup ? std::wstring{} : prompt;
+        if (!tool_followup) {
+            for (const ChatAttachment& attachment : chat_attachments_) {
+                display_prompt += L"\n[Attached: " + attachment.name + L"]";
+                prompt += L"\n\n[Attached: " + attachment.name + L"]\n" +
+                          attachment.content;
+            }
         }
         pending_tool_prompt_.clear();
         if (!tool_followup) {
@@ -6661,7 +6827,7 @@ private:
                 exact = exact_tokens(framed);
             }
             if (exact + config.max_new_tokens > context) {
-                set_window_text(chat_prompt_, prompt);
+                set_window_text(chat_prompt_, display_prompt);
                 chat_context_used_ = exact;
                 chat_context_max_ = context;
                 update_context_meter();
@@ -6685,7 +6851,7 @@ private:
 
         set_window_text(chat_prompt_, L"");
         SetFocus(chat_prompt_);
-        last_prompt_ = prompt;
+        last_prompt_ = display_prompt;
         last_reply_.clear();
         chat_auto_scroll_ = true;
         chat_history_.push_back({"user", narrow(prompt)});
@@ -6694,7 +6860,9 @@ private:
                         L"\r\nTool results sent to model.\r\nNEXUS: ");
         } else {
             append_chat_text(
-                        L"\r\nYou: " + prompt + L"\r\nNEXUS: ");
+                        L"\r\nYou: " + display_prompt + L"\r\nNEXUS: ");
+            chat_attachments_.clear();
+            update_chat_attachment_label();
         }
         update_chat_empty_state();
         set_chat_busy(true, true);
@@ -6767,7 +6935,84 @@ private:
         });
     }
 
-    void attach_file_to_prompt()
+    void update_chat_attachment_label()
+    {
+        if (chat_attachment_label_ == nullptr) {
+            return;
+        }
+        std::wstring text;
+        for (const ChatAttachment& attachment : chat_attachments_) {
+            if (!text.empty()) {
+                text += L"  \xC2\xB7  ";
+            }
+            text += attachment.name;
+            text += L" (" + format_bytes(attachment.size) + L")";
+        }
+        set_window_text(chat_attachment_label_, text);
+        const bool has = !chat_attachments_.empty();
+        ShowWindow(chat_attachment_label_,
+                   has && current_tab_ == tab_chat ? SW_SHOW : SW_HIDE);
+        ShowWindow(chat_attachment_remove_,
+                   has && current_tab_ == tab_chat ? SW_SHOW : SW_HIDE);
+        if (current_tab_ == tab_chat) {
+            layout();
+        }
+    }
+
+    bool attach_path(const fs::path& path)
+    {
+        std::wstring extension = lower_wide(path.extension().wstring());
+        const bool image = extension == L".png" || extension == L".jpg" ||
+                           extension == L".jpeg" || extension == L".gif" ||
+                           extension == L".webp" || extension == L".bmp";
+        if (image) {
+            set_status(
+                chat_status_,
+                tr(L"Image attachments are not supported by the current "
+                   L"local runtime yet. Choose a text or code file.",
+                   L"現在のローカルランタイムは画像添付に未対応です。"
+                   L"テキストまたはコードファイルを選んでください。"),
+                g_palette.warning);
+            return false;
+        }
+        std::error_code error;
+        const std::uint64_t size = fs::file_size(path, error);
+        constexpr std::uint64_t kMaxAttachment = 1024 * 1024;
+        if (error || size > kMaxAttachment) {
+            set_status(chat_status_,
+                       tr(L"Attachments must be readable and at most 1 MiB.",
+                          L"添付は読み取り可能かつ1 MiB以下にしてください。"),
+                       g_palette.warning);
+            return false;
+        }
+        std::ifstream input(path, std::ios::binary);
+        if (!input) {
+            set_status(chat_status_,
+                       tr(L"Could not read the attached file.",
+                          L"添付ファイルを読み込めませんでした。"),
+                       g_palette.danger);
+            return false;
+        }
+        std::string data(static_cast<std::size_t>(size), '\0');
+        if (size > 0) {
+            input.read(data.data(), static_cast<std::streamsize>(size));
+        }
+        ChatAttachment attachment;
+        attachment.path = path;
+        attachment.name = path.filename().wstring();
+        attachment.size = size;
+        attachment.content = widen(data);
+        chat_attachments_.push_back(std::move(attachment));
+        update_chat_attachment_label();
+        set_status(chat_status_,
+                   tr(L"Attached ", L"添付しました: ") +
+                       path.filename().wstring(),
+                   g_palette.success);
+        SetFocus(chat_prompt_);
+        return true;
+    }
+
+    void attach_file_to_prompt(bool image_only = false)
     {
         wchar_t file[MAX_PATH]{};
         OPENFILENAMEW dialog{};
@@ -6775,55 +7020,122 @@ private:
         dialog.hwndOwner = hwnd_;
         dialog.lpstrFile = file;
         dialog.nMaxFile = MAX_PATH;
-        dialog.lpstrTitle = tr(L"Attach a text file", L"テキストファイルを添付");
+        dialog.lpstrTitle =
+            image_only ? tr(L"Attach an image", L"画像を添付")
+                       : tr(L"Attach a file", L"ファイルを添付");
         dialog.lpstrFilter =
-            L"Text and data (*.txt;*.md;*.json;*.csv)\0"
-            L"*.txt;*.md;*.json;*.csv\0All files (*.*)\0*.*\0";
+            image_only
+                ? L"Images (*.png;*.jpg;*.jpeg;*.gif;*.webp;*.bmp)\0"
+                  L"*.png;*.jpg;*.jpeg;*.gif;*.webp;*.bmp\0"
+                : L"Text and data (*.txt;*.md;*.json;*.csv;*.cpp;*.h;"
+                  L"*.py;*.js;*.ts)\0"
+                  L"*.txt;*.md;*.json;*.csv;*.cpp;*.h;*.py;*.js;*.ts\0"
+                  L"All files (*.*)\0*.*\0";
         dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST |
-                       OFN_HIDEREADONLY;
+                       OFN_HIDEREADONLY | OFN_ALLOWMULTISELECT;
         if (!GetOpenFileNameW(&dialog)) {
             return;
         }
-        std::ifstream input(file, std::ios::binary);
-        if (!input) {
-            set_status(chat_status_,
-                       tr(L"Could not read the attached file.",
-                          L"添付ファイルを読み込めませんでした。"),
-                       g_palette.danger);
+        std::wstring first(file);
+        const std::wstring directory = first;
+        std::size_t position = first.size() + 1;
+        bool multiple = false;
+        while (position < MAX_PATH && file[position] != L'\0') {
+            attach_path(fs::path(directory) / &file[position]);
+            multiple = true;
+            position += wcslen(&file[position]) + 1;
+        }
+        if (!multiple) {
+            attach_path(fs::path(first));
+        }
+    }
+
+    void remove_chat_attachments()
+    {
+        chat_attachments_.clear();
+        update_chat_attachment_label();
+    }
+
+    void show_chat_attach_menu(bool show)
+    {
+        if (chat_scroll_ == nullptr) {
             return;
         }
-        input.seekg(0, std::ios::end);
-        const std::streamoff size = input.tellg();
-        input.seekg(0, std::ios::beg);
-        constexpr std::streamoff kMaxAttachment = 1024 * 1024;
-        if (size < 0 || size > kMaxAttachment) {
-            set_status(chat_status_,
-                       tr(L"Attachment is larger than 1 MiB.",
-                          L"添付ファイルが1 MiBを超えています。"),
-                       g_palette.warning);
+        if (show) {
+            show_chat_model_menu(false);
+        }
+        if (!show) {
+            if (chat_attach_menu_open_) {
+                chat_attach_menu_open_ = false;
+                chat_attach_menu_hover_ = -1;
+                InvalidateRect(chat_scroll_, nullptr, FALSE);
+            }
             return;
         }
-        std::string data(static_cast<std::size_t>(size), '\0');
-        if (size > 0) {
-            input.read(data.data(), size);
+        RECT client{};
+        GetClientRect(chat_scroll_, &client);
+        const int width = std::min(
+            ui_px(320), std::max(ui_px(220),
+                                 static_cast<int>(client.right) -
+                                     ui_px(24)));
+        const int height = ui_px(3 * 30 + 10);
+        const int x = ui_px(10);
+        const int y = std::max(
+            ui_px(8), static_cast<int>(client.bottom) - height - ui_px(10));
+        chat_attach_menu_rect_ = {x, y, x + width, y + height};
+        chat_attach_menu_open_ = true;
+        chat_attach_menu_hover_ = -1;
+        InvalidateRect(chat_scroll_, nullptr, FALSE);
+    }
+
+    void draw_chat_attach_menu(HDC dc)
+    {
+        RECT panel = chat_attach_menu_rect_;
+        if (panel.right <= panel.left || panel.bottom <= panel.top) {
+            return;
         }
-        std::wstring prompt = get_window_text(chat_prompt_);
-        if (!prompt.empty() && prompt.back() != L'\n') {
-            prompt += L"\n\n";
+        FillRect(dc, &panel, surface_brush_);
+        HBRUSH border_brush = CreateSolidBrush(g_palette.border);
+        FrameRect(dc, &panel, border_brush);
+        DeleteObject(border_brush);
+        SetBkMode(dc, TRANSPARENT);
+        const std::wstring rows[] = {
+            tr(L"Choose file...", L"ファイルを選択..."),
+            tr(L"Choose image...", L"画像を選択..."),
+            tr(L"Drop files on the window",
+               L"ウィンドウにファイルをドロップ")};
+        const int row_height = ui_px(30);
+        for (int index = 0; index < 3; ++index) {
+            RECT row{panel.left + ui_px(4),
+                     panel.top + ui_px(5) + index * row_height,
+                     panel.right - ui_px(4),
+                     panel.top + ui_px(5) + (index + 1) * row_height -
+                         ui_px(2)};
+            if (index == chat_attach_menu_hover_) {
+                HBRUSH row_brush =
+                    CreateSolidBrush(g_palette.surface_hover);
+                FillRect(dc, &row, row_brush);
+                DeleteObject(row_brush);
+            }
+            SetTextColor(dc, g_palette.text);
+            RECT text_rect = row;
+            text_rect.left += ui_px(8);
+            const HGDIOBJ old_font = SelectObject(dc, small_font_);
+            DrawTextW(dc, rows[index].c_str(), -1, &text_rect,
+                      DT_LEFT | DT_VCENTER | DT_SINGLELINE |
+                          DT_END_ELLIPSIS | DT_NOPREFIX);
+            SelectObject(dc, old_font);
         }
-        const fs::path path(file);
-        prompt += tr(L"[Attached: ", L"[添付: ");
-        prompt += path.filename().wstring();
-        prompt += L"]\n";
-        prompt += widen(data);
-        set_window_text(chat_prompt_, prompt);
-        set_status(chat_status_,
-                   tr(L"Attached ", L"添付しました: ") +
-                       path.filename().wstring(),
-                   g_palette.success);
-        SetFocus(chat_prompt_);
-        const int length = GetWindowTextLengthW(chat_prompt_);
-        SendMessageW(chat_prompt_, EM_SETSEL, length, length);
+    }
+
+    void select_chat_attach_menu_row(int row)
+    {
+        show_chat_attach_menu(false);
+        if (row == 0) {
+            attach_file_to_prompt(false);
+        } else if (row == 1) {
+            attach_file_to_prompt(true);
+        }
     }
 
     void start_import()
@@ -8005,6 +8317,21 @@ private:
             }
             break;
         }
+        case WM_DROPFILES: {
+            HDROP drop = reinterpret_cast<HDROP>(wparam);
+            const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+            for (UINT index = 0; index < count; ++index) {
+                const UINT length =
+                    DragQueryFileW(drop, index, nullptr, 0);
+                std::wstring path(length, L'\0');
+                if (length > 0) {
+                    DragQueryFileW(drop, index, path.data(), length + 1);
+                    attach_path(fs::path(path));
+                }
+            }
+            DragFinish(drop);
+            return 0;
+        }
         case WM_COMMAND: {
             const int id = LOWORD(wparam);
             const int code = HIWORD(wparam);
@@ -8034,6 +8361,7 @@ private:
                            empty && !focused ? SW_SHOW : SW_HIDE);
                 if (code == EN_SETFOCUS) {
                     show_chat_model_menu(false);
+                    show_chat_attach_menu(false);
                 }
                 return 0;
             }
@@ -8310,7 +8638,10 @@ private:
                                     tr(L"Stopping...", L"停止中..."));
                     return 0;
                 case id_chat_attach:
-                    attach_file_to_prompt();
+                    show_chat_attach_menu(!chat_attach_menu_open_);
+                    return 0;
+                case id_chat_attachment_remove:
+                    remove_chat_attachments();
                     return 0;
                 case id_chat_controls:
                     chat_advanced_open_ = !chat_advanced_open_;
@@ -8624,7 +8955,7 @@ private:
         case WM_APP_GENERATION_DONE: {
             std::unique_ptr<std::wstring> text(
                 reinterpret_cast<std::wstring*>(lparam));
-            append_chat_text( *text);
+            append_text(chat_transcript_, *text);
             format_markdown(chat_transcript_);
             chat_generating_ = false;
             sync_chat_bubbles(true);
@@ -8799,7 +9130,14 @@ private:
     RECT chat_advanced_card_{};
     HWND chat_model_ = nullptr;
     HWND chat_model_button_ = nullptr;
+    std::vector<ChatAttachment> chat_attachments_;
+    HWND chat_attachment_label_ = nullptr;
+    HWND chat_attachment_remove_ = nullptr;
+    bool chat_attach_menu_open_ = false;
+    RECT chat_attach_menu_rect_{};
+    int chat_attach_menu_hover_ = -1;
     std::vector<std::pair<std::wstring, int>> chat_model_menu_items_;
+    std::wstring chat_model_search_;
     RECT chat_model_menu_rect_{};
     int chat_model_menu_hover_ = -1;
     bool chat_model_menu_open_ = false;
