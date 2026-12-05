@@ -1,0 +1,30 @@
+┌─ NEXUS TUI ──────────────────────────────────────────────────────────────────────────────────────┐
+│ NEXUS TUI 1.0 (1.0.0-rc.9)   backend: NEXUS CPU Backend   state: loaded                          │
+│ model: stories260K.gguf   session: unsaved   models: 19                                          │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+You> Hello NEXUS                                                                                    
+                                                                                                    
+NEXUS>  Nem                                                                                         
+                                                                                                    
+[i] finish: max_tokens | generated 4 | 6960.6 tok/s                                                 
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+┌─ Message ────────────────────────────────────────────────────────────────────────────────────────┐
+│ > Type a message...  / commands  Ctrl+P palette                                                  │
+└─ Enter send | Shift+Enter newline | Tab complete | Ctrl+P palette ───────────────────────────────┘
+State: Ready | Backend: NEXUS CPU Backend | Context: 2,8/2,048 (1%)                                 
+RAM: 18.47 GiB/31.93 GiB | VRAM(proc): 0 B/7.12 GiB | CPU: 45% | GPU: N/A | Tok/s: 6960.6           

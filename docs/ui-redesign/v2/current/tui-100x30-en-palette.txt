@@ -1,0 +1,30 @@
+┌─ NEXUS TUI ──────────────────────────────────────────────────────────────────────────────────────┐
+│ NEXUS TUI 1.0 (1.0.0-rc.9)   backend: NEXUS CPU Backend   state: loaded                          │
+│ model: stories260K.gguf   session: unsaved   models: 19                                          │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+Models directory: D:\NEXUS\.cache\models                                                            
+                                                                                                    
+Start:                                                                                              
+  1. Type a message and press Enter.                                                                
+  2. Type / to browse commands; use Tab to complete.                                                
+  3. Press Ctrl+P for the command palette.                                                          
+  4. Use /models and /model <name> to load a model.                                                 
+  5. Use /help for keys and command descriptions.                                                   
+                                                                                                    
+Your conversations stay on this PC.                                                                 
+[i] Loaded stories260K.gguf | NEXUS CPU Backend | Raw                                               
+┌─ Command Palette ────────────────────────────────────────────────────────────────────────────────┐
+│ > /help  Show categorized help and key bindings                                                  │
+│   /model  Load or change the active model  [/model <name|index|path>]                            │
+│   /models  List available GGUF models                                                            │
+│   /session  Manage saved sessions  [/session <list|new|save|open|rename|delete>]                 │
+│   /sessions  List saved sessions                                                                 │
+│   /clear  Clear the current conversation                                                         │
+│   /history  Show the current conversation                                                        │
+│   /stats  Show last generation and context stats                                                 │
+└─ Tab/Enter select | Up/Down move | Esc close ────────────────────────────────────────────────────┘
+┌─ Message ────────────────────────────────────────────────────────────────────────────────────────┐
+│ > Type to filter commands...                                                                     │
+└─ Enter select | Up/Down move | Esc close ────────────────────────────────────────────────────────┘
+State: Ready | Backend: NEXUS CPU Backend | Context: 0/2,048 (0%)                                   
+RAM: 18.46 GiB/31.93 GiB | VRAM(proc): 0 B/7.12 GiB | CPU: 45% | GPU: N/A | Tok/s: N/A              

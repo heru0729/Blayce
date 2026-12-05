@@ -4,9 +4,19 @@ param(
     [int]$Width = 1320,
     [int]$Height = 860,
     [string]$Tab = "Chat",
+    [int]$TabId = 0,
     [string]$Click = "",
     [string]$ModelsDirectory = "",
-    [string]$Language = "en"
+    [string]$Language = "en",
+    [ValidateSet("dark", "light")]
+    [string]$Theme = "dark",
+    [switch]$SeedChat,
+    [switch]$CollapseSidebar,
+    [switch]$ShowModelMenu,
+    [string]$Prompt = "",
+    [int]$DelayMs = 1200,
+    [switch]$DesktopCapture,
+    [switch]$AttachFile
 )
 
 $ErrorActionPreference = "Stop"
@@ -20,8 +30,10 @@ public static class HubCaptureNative {
     public delegate bool EnumProc(IntPtr hwnd, IntPtr lparam);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
     [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
     [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr hwnd, int x, int y, int w, int h, bool repaint);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr parent, EnumProc proc, IntPtr lparam);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr hwnd, StringBuilder text, int max);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassNameW(IntPtr hwnd, StringBuilder text, int max);
@@ -51,29 +63,51 @@ function Find-ChildButton([IntPtr]$Parent, [string]$Text) {
 
 New-Item -ItemType Directory -Force $DataDirectory | Out-Null
 New-Item -ItemType Directory -Force (Split-Path $Output) | Out-Null
-if ($ModelsDirectory -ne "") {
-    New-Item -ItemType Directory -Force (Join-Path $DataDirectory "conversations") | Out-Null
-    $settings = @"
-# NEXUS Hub settings v1
-models_dir=$ModelsDirectory
-download_dir=$ModelsDirectory
-backend=cpu
-threads=4
-context=512
-theme=dark
-language=en
-first_run=1
-tools_enabled=0
-tool_clock=0
-tool_echo=0
-tool_system=0
-tool_max_rounds=3
-tool_timeout_seconds=5
+New-Item -ItemType Directory -Force (Join-Path $DataDirectory "conversations") | Out-Null
+if ($SeedChat) {
+    $transcript = @"
+You: Summarize the design review notes.
+NEXUS: The review converges on three points.
+
+1. Keep the surface quiet. Use one background across the window.
+2. Let the conversation and the composer carry the screen.
+3. Move rare actions into a drawer or a menu.
+
+This reply is stored locally. No request leaves this PC.
 "@
     [System.IO.File]::WriteAllText(
-        (Join-Path $DataDirectory "settings.ini"), $settings,
-        (New-Object System.Text.UTF8Encoding($false)))
+        (Join-Path $DataDirectory "conversations\last-chat.txt"),
+        $transcript, (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::WriteAllText(
+        (Join-Path $DataDirectory "conversations\20261205-140000.txt"),
+        $transcript, (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::WriteAllText(
+        (Join-Path $DataDirectory "conversations\20261204-093000.txt"),
+        $transcript, (New-Object System.Text.UTF8Encoding($false)))
 }
+$settingsLines = @(
+    "# NEXUS Hub settings v1",
+    "backend=cpu",
+    "threads=4",
+    "context=512",
+    "theme=$Theme",
+    "language=$Language",
+    "first_run=1",
+    "tools_enabled=0",
+    "tool_clock=0",
+    "tool_echo=0",
+    "tool_system=0",
+    "tool_max_rounds=3",
+    "tool_timeout_seconds=5"
+)
+if ($ModelsDirectory -ne "") {
+    $settingsLines += "models_dir=$ModelsDirectory"
+    $settingsLines += "download_dir=$ModelsDirectory"
+}
+[System.IO.File]::WriteAllText(
+    (Join-Path $DataDirectory "settings.ini"),
+    ($settingsLines -join "`r`n") + "`r`n",
+    (New-Object System.Text.UTF8Encoding($false)))
 $env:NEXUS_HUB_DATA_DIR = $DataDirectory
 $env:NEXUS_HUB_SKIP_WELCOME = "1"
 $env:NEXUS_HUB_LANG = $Language
@@ -90,7 +124,12 @@ try {
     [HubCaptureNative]::MoveWindow($handle, 40, 40, $Width, $Height, $true) | Out-Null
     [HubCaptureNative]::SetForegroundWindow($handle) | Out-Null
     Start-Sleep -Seconds 2
-    if ($Tab -ne "Chat") {
+    if ($TabId -ne 0) {
+        $button = [HubCaptureNative]::GetDlgItem($handle, $TabId)
+        if ($button -eq [IntPtr]::Zero) { throw "Navigation control not found: $TabId" }
+        [HubCaptureNative]::SendMessageW($button, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+        Start-Sleep -Seconds 1
+    } elseif ($Tab -ne "Chat") {
         $button = Find-ChildButton $handle $Tab
         if ($button -eq [IntPtr]::Zero) { throw "Navigation button not found: $Tab" }
         [HubCaptureNative]::SendMessageW($button, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
@@ -103,18 +142,80 @@ try {
         Start-Sleep -Seconds 1
     }
 
+    if ($AttachFile) {
+        $attach = Find-ChildButton $handle "Attach"
+        if ($attach -ne [IntPtr]::Zero) {
+            [HubCaptureNative]::SendMessageW($attach, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+            Start-Sleep -Milliseconds 800
+            $sample = Join-Path $env:TEMP "nexus-attachment.txt"
+            [System.IO.File]::WriteAllText(
+                $sample,
+                "NEXUS attachment sample.`r`nThis text is local and was selected from the composer.`r`n",
+                (New-Object System.Text.UTF8Encoding($false)))
+            Add-Type -AssemblyName System.Windows.Forms
+            [System.Windows.Forms.SendKeys]::SendWait("^a")
+            Start-Sleep -Milliseconds 150
+            [System.Windows.Forms.SendKeys]::SendWait($sample)
+            Start-Sleep -Milliseconds 150
+            [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
+            Start-Sleep -Milliseconds 900
+        }
+    }
+    if ($CollapseSidebar) {
+        $toggle = [HubCaptureNative]::GetDlgItem($handle, 167)
+        if ($toggle -ne [IntPtr]::Zero) {
+            [HubCaptureNative]::SendMessageW($toggle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+            Start-Sleep -Milliseconds 800
+        }
+    }
+    if ($Prompt -ne "") {
+        $promptControl = [HubCaptureNative]::GetDlgItem($handle, 113)
+        $send = [HubCaptureNative]::GetDlgItem($handle, 114)
+        if ($promptControl -ne [IntPtr]::Zero -and $send -ne [IntPtr]::Zero) {
+            $pointer = [System.Runtime.InteropServices.Marshal]::StringToHGlobalUni($Prompt)
+            [HubCaptureNative]::SendMessageW($promptControl, 0x000C, [IntPtr]::Zero, $pointer) | Out-Null
+            [System.Runtime.InteropServices.Marshal]::FreeHGlobal($pointer)
+            [HubCaptureNative]::SendMessageW($send, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+            Start-Sleep -Milliseconds $DelayMs
+        }
+    }
+    if ($ShowModelMenu) {
+        $modelButton = [HubCaptureNative]::GetDlgItem($handle, 256)
+        if ($modelButton -ne [IntPtr]::Zero) {
+            [HubCaptureNative]::SendMessageW($modelButton, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+            Start-Sleep -Milliseconds 700
+        }
+    }
+
     $rect = New-Object HubCaptureNative+RECT
-    [HubCaptureNative]::GetClientRect($handle, [ref]$rect) | Out-Null
-    $bitmap = New-Object System.Drawing.Bitmap $rect.Right, $rect.Bottom
+    if ($DesktopCapture) {
+        [HubCaptureNative]::SetWindowPos($handle, [IntPtr](-1), 0, 0, 0, 0, 0x43) | Out-Null
+        [HubCaptureNative]::SetForegroundWindow($handle) | Out-Null
+        Start-Sleep -Milliseconds 300
+        [HubCaptureNative]::GetWindowRect($handle, [ref]$rect) | Out-Null
+    } else {
+        [HubCaptureNative]::GetClientRect($handle, [ref]$rect) | Out-Null
+    }
+    $width = $rect.Right - $rect.Left
+    $height = $rect.Bottom - $rect.Top
+    $bitmap = New-Object System.Drawing.Bitmap $width, $height
     $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-    $hdc = $graphics.GetHdc()
-    $ok = [HubCaptureNative]::PrintWindow($handle, $hdc, 3)
-    $graphics.ReleaseHdc($hdc)
+    if ($DesktopCapture) {
+        $graphics.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bitmap.Size)
+        $ok = $true
+    } else {
+        $hdc = $graphics.GetHdc()
+        $ok = [HubCaptureNative]::PrintWindow($handle, $hdc, 3)
+        $graphics.ReleaseHdc($hdc)
+    }
     $graphics.Dispose()
-    if (-not $ok) { throw "PrintWindow failed" }
+    if (-not $ok) { throw "Capture failed" }
     $bitmap.Save($Output, [System.Drawing.Imaging.ImageFormat]::Png)
     $bitmap.Dispose()
-    Write-Output "captured=$Output size=$($rect.Right)x$($rect.Bottom)"
+    if ($DesktopCapture) {
+        [HubCaptureNative]::SetWindowPos($handle, [IntPtr](-2), 0, 0, 0, 0, 0x43) | Out-Null
+    }
+    Write-Output "captured=$Output size=${width}x${height}"
 }
 finally {
     if (-not $process.HasExited) {

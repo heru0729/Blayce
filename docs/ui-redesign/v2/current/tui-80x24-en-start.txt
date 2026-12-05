@@ -1,0 +1,24 @@
+┌─ NEXUS TUI ──────────────────────────────────────────────────────────────────┐
+│ NEXUS TUI 1.0 (1.0.0-rc.9)   backend: NEXUS CPU Backend   state: loaded      │
+│ model: stories260K.gguf   session: unsaved   models: 19                      │
+└──────────────────────────────────────────────────────────────────────────────┘
+                                                                                
+Backend: NEXUS CPU Backend                                                      
+Models: 19 available                                                            
+Model state: loaded                                                             
+Models directory: D:\NEXUS\.cache\models                                        
+                                                                                
+Start:                                                                          
+  1. Type a message and press Enter.                                            
+  2. Type / to browse commands; use Tab to complete.                            
+  3. Press Ctrl+P for the command palette.                                      
+  4. Use /models and /model <name> to load a model.                             
+  5. Use /help for keys and command descriptions.                               
+                                                                                
+Your conversations stay on this PC.                                             
+[i] Loaded stories260K.gguf | NEXUS CPU Backend | Raw                           
+┌─ Message ────────────────────────────────────────────────────────────────────┐
+│ > Type a message...  / commands  Ctrl+P palette                              │
+└─ Enter send | Shift+Enter newline | Tab complete | Ctrl+P palette ───────────┘
+State: Ready | Backend: NEXUS CPU Backend | Context: 0/2,048 (0%)               
+RAM: 18.47 GiB/31.93 GiB | VRAM(proc): 0 B/7.12 GiB | CPU: 44% | GPU: N/A | Tok/
