@@ -1,0 +1,30 @@
+  NEXUS TUI  ·  ローカルランタイム                                                                  
+  モデル: stories260K.gguf  ·  セッション: unsaved  ·  バックエンド: NEXUS CPU Backend              
+  ────────────────────────────────────────────────────────────────────────────────────────────────  
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+  You> Hello NEXUS                                                                                  
+                                                                                                    
+  NEXUS>  Nem                                                                                       
+                                                                                                    
+  [i] finish: max_tokens | generated 4 | 7944.9 tok/s                                               
+                                                                                                    
+  メッセージ  ────────────────────────────────────────────────────────────────────────────────────  
+  > NEXUSへメッセージ...                                                                            
+  Enter 送信  ·  Shift+Enter 改行  ·  Tab 補完  ·  Ctrl+P パレット                                  
+  状態: Ready  ·  モデル: stories260K.gguf  ·  NEXUS CPU Backend                                    
+  RAM: 15.60 GiB/31.93 GiB  ·  Context: 2,8/2,048 (1%)  ·  GPU: N/A  ·  Tok/s: 7944.9               

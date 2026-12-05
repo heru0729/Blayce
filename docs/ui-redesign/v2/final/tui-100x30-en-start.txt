@@ -1,0 +1,30 @@
+  NEXUS TUI  ·  local runtime                                                                       
+  model: stories260K.gguf  ·  session: unsaved  ·  backend: NEXUS CPU Backend                       
+  ────────────────────────────────────────────────────────────────────────────────────────────────  
+                                                                                                    
+  Welcome to NEXUS TUI                                                                              
+  What can I help with?                                                                             
+  Ask anything. Everything stays on this PC.                                                        
+                                                                                                    
+  Model: stories260K.gguf  ·  Backend: NEXUS CPU Backend  ·  Model state: loaded                    
+  19 model(s) available  ·  Models directory: D:\NEXUS\.cache\models                                
+                                                                                                    
+  Type a message and press Enter  ·  / commands  ·  Ctrl+P palette                                  
+  Use /help for every key and command.                                                              
+  [i] Loaded stories260K.gguf | NEXUS CPU Backend | Raw                                             
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+  Message  ───────────────────────────────────────────────────────────────────────────────────────  
+  > Type a message...                                                                               
+  Enter send  ·  Shift+Enter newline  ·  Tab complete  ·  Ctrl+P palette                            
+  State: Ready  ·  model: stories260K.gguf  ·  NEXUS CPU Backend                                    
+  RAM: 15.62 GiB/31.93 GiB  ·  Context: 0/2,048 (0%)  ·  GPU: N/A  ·  Tok/s: N/A                    

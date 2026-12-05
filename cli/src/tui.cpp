@@ -80,6 +80,21 @@ std::string lower_ascii(std::string value)
     return value;
 }
 
+bool tui_japanese()
+{
+    const char* value = std::getenv("NEXUS_TUI_LANG");
+    if (value == nullptr) {
+        return false;
+    }
+    const std::string language = lower_ascii(value);
+    return language == "ja" || language == "japanese";
+}
+
+const char* tui_tr(const char* english, const char* japanese)
+{
+    return tui_japanese() ? japanese : english;
+}
+
 void pop_last_utf8(std::string& text)
 {
     while (!text.empty() &&
@@ -428,81 +443,6 @@ struct ScreenLine {
     const char* color = nullptr;
 };
 
-std::string fit_display(std::string text, int width)
-{
-    text = truncate_width(text, width);
-    const int used = display_width(text);
-    if (used < width) {
-        text.append(static_cast<std::size_t>(width - used), ' ');
-    }
-    return text;
-}
-
-std::string frame_top(const std::string& title, int width, bool fancy)
-{
-    const std::string horizontal_text =
-        fancy ? "\xE2\x94\x80" : "-";
-    const std::string left = fancy ? "\xE2\x94\x8C" : "+";
-    const std::string right = fancy ? "\xE2\x94\x90" : "+";
-    const std::string label = title.empty() ? "" : " " + title + " ";
-    const int inner = std::max(1, width - 2);
-    const std::string clipped = truncate_width(label, std::max(1, inner - 2));
-    std::string line = left + horizontal_text;
-    line += clipped;
-    const int used = display_width(line);
-    for (int i = used; i < width - 1; ++i) {
-        line += horizontal_text;
-    }
-    line += right;
-    return line;
-}
-
-std::string frame_bottom(const std::string& title, int width, bool fancy)
-{
-    const std::string horizontal = fancy ? "\xE2\x94\x80" : "-";
-    const std::string left = fancy ? "\xE2\x94\x94" : "+";
-    const std::string right = fancy ? "\xE2\x94\x98" : "+";
-    const std::string label = title.empty() ? "" : " " + title + " ";
-    const int inner = std::max(1, width - 2);
-    std::string content = label;
-    if (display_width(content) > inner) {
-        content = truncate_width(content, std::max(1, inner - 2));
-    }
-    std::string line = left + horizontal;
-    line += content;
-    const int used = display_width(line);
-    for (int i = used; i < width - 1; ++i) {
-        line += horizontal;
-    }
-    line += right;
-    return line;
-}
-
-std::string frame_line(const std::string& content, int width, bool fancy)
-{
-    const std::string vertical = fancy ? "\xE2\x94\x82" : "|";
-    return vertical + " " + fit_display(content, std::max(1, width - 4)) +
-           " " + vertical;
-}
-
-std::vector<std::string> wrap_text_lines(const std::string& text, int width)
-{
-    std::vector<std::string> lines;
-    std::istringstream input(text);
-    std::string line;
-    while (std::getline(input, line)) {
-        if (!line.empty() && line.back() == '\r') {
-            line.pop_back();
-        }
-        const auto wrapped = wrap_line(line, std::max(8, width));
-        lines.insert(lines.end(), wrapped.begin(), wrapped.end());
-    }
-    if (lines.empty()) {
-        lines.emplace_back();
-    }
-    return lines;
-}
-
 std::string split_input_line(const std::string& input, std::size_t index)
 {
     std::size_t begin = 0;
@@ -533,17 +473,26 @@ std::vector<ScreenLine> make_input_lines(const TuiRenderState& state,
     std::vector<ScreenLine> lines;
     const bool palette = state.suggestions_visible &&
                          state.suggestions_title == "Command Palette";
-    const int content_width = std::max(1, width - 4);
+    const int content_width = std::max(8, width);
     const int max_content_lines = std::min<int>(
         3, std::max<int>(1, static_cast<int>(input_line_count(state.input))));
-    lines.push_back({frame_top("Message", width, fancy), "\x1b[1;36m"});
+    // A single, quiet input surface. No filled panel and no frame corners.
+    const std::string label =
+        tui_tr("Message", "\u30E1\u30C3\u30BB\u30FC\u30B8");
+    const std::string stroke = fancy ? "\xE2\x94\x80" : "-";
+    std::string top_rule = label + "  ";
+    while (display_width(top_rule) + display_width(stroke) <=
+           content_width) {
+        top_rule += stroke;
+    }
+    lines.push_back({truncate_width(top_rule, content_width),
+                     "\x1b[90m"});
     if (state.input.empty()) {
         const std::string placeholder =
-            palette ? "Type to filter commands..."
-                    : "Type a message...  / commands  Ctrl+P palette";
+            palette ? tui_tr("Filter commands...", "コマンドを絞り込む...")
+                    : tui_tr("Type a message...", "NEXUSへメッセージ...");
         lines.push_back(
-            {frame_line("> " + truncate_width(placeholder, content_width - 2),
-                        width, fancy),
+            {"> " + truncate_width(placeholder, content_width - 3),
              "\x1b[90m"});
     } else {
         const std::size_t count = input_line_count(state.input);
@@ -556,24 +505,33 @@ std::vector<ScreenLine> make_input_lines(const TuiRenderState& state,
                 text += fancy ? "\xE2\x96\x8C" : "|";
             }
             lines.push_back(
-                {frame_line((index == 0 ? "> " : "  ") + text, width, fancy),
+                {(index == 0 ? "> " : "  ") + text,
                  index == 0 ? "\x1b[1;37m" : nullptr});
         }
         if (count > static_cast<std::size_t>(max_content_lines)) {
-            lines.push_back({frame_line("  ...", width, fancy), "\x1b[90m"});
+            lines.push_back({"  ...", "\x1b[90m"});
         }
     }
-    std::string footer;
-    if (state.suggestions_visible && state.suggestions_title == "Command Palette") {
-        footer = width < 52 ? "Enter select | Esc close"
-                            : "Enter select | Up/Down move | Esc close";
-    } else if (width < 52) {
-        footer = "Enter send | / commands | Ctrl+P";
+    std::string hint;
+    if (state.suggestions_visible &&
+        state.suggestions_title == "Command Palette") {
+        hint = width < 60
+                   ? tui_tr("Enter select  Up/Down move  Esc close",
+                            "Enter 選択  ↑↓ 移動  Esc 閉じる")
+                   : tui_tr("Enter select  \xC2\xB7  Up/Down move  "
+                            "\xC2\xB7  Esc close",
+                            "Enter 選択  \xC2\xB7  ↑↓ 移動  \xC2\xB7  "
+                            "Esc 閉じる");
+    } else if (width < 60) {
+        hint = tui_tr("Enter send  / commands  Ctrl+P palette",
+                      "Enter 送信  / コマンド  Ctrl+P パレット");
     } else {
-        footer = "Enter send | Shift+Enter newline | Tab complete | "
-                 "Ctrl+P palette";
+        hint = tui_tr("Enter send  \xC2\xB7  Shift+Enter newline  "
+                      "\xC2\xB7  Tab complete  \xC2\xB7  Ctrl+P palette",
+                      "Enter 送信  \xC2\xB7  Shift+Enter 改行  "
+                      "\xC2\xB7  Tab 補完  \xC2\xB7  Ctrl+P パレット");
     }
-    lines.push_back({frame_bottom(footer, width, fancy), "\x1b[90m"});
+    lines.push_back({truncate_width(hint, content_width), "\x1b[90m"});
     return lines;
 }
 
@@ -581,23 +539,39 @@ std::vector<ScreenLine> make_suggestion_lines(const TuiRenderState& state,
                                                int width, int max_height,
                                                bool fancy)
 {
+    (void)fancy;
     std::vector<ScreenLine> lines;
     if (!state.suggestions_visible || max_height < 3) {
         return lines;
     }
     std::string title = state.suggestions_title;
+    if (tui_japanese()) {
+        if (title == "Command Palette") {
+            title = "コマンドパレット";
+        } else if (title == "Commands") {
+            title = "コマンド";
+        } else if (title == "Models") {
+            title = "モデル";
+        } else if (title == "Sessions") {
+            title = "セッション";
+        } else if (title == "Languages") {
+            title = "言語";
+        } else if (title == "Catalog") {
+            title = "カタログ";
+        }
+    }
     if (state.suggestions_title == "Command Palette" &&
         !state.suggestions_query.empty()) {
         title += "  " + state.suggestions_query;
     }
-    lines.push_back({frame_top(title, width, fancy), "\x1b[1;36m"});
+    lines.push_back({truncate_width(title, width), "\x1b[1;36m"});
     const int visible = std::max(1, max_height - 2);
     int first = 0;
     if (static_cast<int>(state.suggestion_selected) >= visible) {
         first = static_cast<int>(state.suggestion_selected) - visible + 1;
     }
     if (state.suggestions.empty()) {
-        lines.push_back({frame_line(state.suggestions_empty, width, fancy),
+        lines.push_back({truncate_width(state.suggestions_empty, width),
                          "\x1b[33m"});
     } else {
         for (int row = 0; row < visible; ++row) {
@@ -605,29 +579,32 @@ std::vector<ScreenLine> make_suggestion_lines(const TuiRenderState& state,
             if (index >= static_cast<int>(state.suggestions.size())) {
                 break;
             }
-            const auto& item = state.suggestions[static_cast<std::size_t>(index)];
+            const auto& item =
+                state.suggestions[static_cast<std::size_t>(index)];
+            const bool selected =
+                index == static_cast<int>(state.suggestion_selected);
             std::ostringstream text;
-            text << (index == static_cast<int>(state.suggestion_selected)
-                         ? "> "
-                         : "  ")
-                 << item.label;
+            text << (selected ? "\xE2\x80\xBA " : "  ") << item.label;
             if (!item.description.empty()) {
                 text << "  " << item.description;
             }
             if (!item.usage.empty() && item.usage != item.label) {
                 text << "  [" << item.usage << "]";
             }
-            const bool selected =
-                index == static_cast<int>(state.suggestion_selected);
             lines.push_back(
-                {frame_line(truncate_width(text.str(), width - 4), width, fancy),
+                {truncate_width(text.str(), width),
                  selected ? "\x1b[7m" : nullptr});
         }
     }
-    lines.push_back({frame_bottom(
-                         width < 60 ? "Tab/Enter select | Esc close"
-                                    : "Tab/Enter select | Up/Down move | Esc close",
-                         width, fancy),
+    lines.push_back({truncate_width(
+                         width < 60
+                             ? tui_tr("Tab/Enter select  Esc close",
+                                      "Tab/Enter 選択  Esc 閉じる")
+                             : tui_tr("Tab/Enter select  \xC2\xB7  "
+                                      "Up/Down move  \xC2\xB7  Esc close",
+                                      "Tab/Enter 選択  \xC2\xB7  ↑↓ 移動  "
+                                      "\xC2\xB7  Esc 閉じる"),
+                         width),
                      "\x1b[90m"});
     return lines;
 }
@@ -635,10 +612,11 @@ std::vector<ScreenLine> make_suggestion_lines(const TuiRenderState& state,
 std::vector<ScreenLine> make_status_lines(const TuiRenderState& state,
                                           int width)
 {
-    (void)width;
     std::vector<ScreenLine> lines;
     const std::string backend =
         state.backend.empty() ? "N/A" : state.backend;
+    const std::string model =
+        state.model.empty() ? "none" : state.model;
     const auto item = [&](std::string_view prefix) -> std::string {
         for (const auto& value : state.status_items) {
             if (value.rfind(prefix, 0) == 0) {
@@ -649,54 +627,88 @@ std::vector<ScreenLine> make_status_lines(const TuiRenderState& state,
     };
     const std::string context = item("Context:");
     lines.push_back(
-        {"State: " + state.status + " | Backend: " + backend + " | " + context,
-         state.status == "Ready" ? "\x1b[32m"
-         : (state.status.find("failed") != std::string::npos ||
-            state.status == "Error")
-             ? "\x1b[31m"
-             : "\x1b[33m"});
-    lines.push_back({item("RAM:") + " | " + item("VRAM(proc):") + " | " +
-                         item("CPU:") + " | " + item("GPU:") + " | " +
-                         item("Tok/s:"),
-                     "\x1b[90m"});
+        {truncate_width(std::string(tui_tr("State: ", "状態: ")) +
+                            state.status + "  \xC2\xB7  " +
+                            tui_tr("model: ", "モデル: ") + model +
+                            "  \xC2\xB7  " + backend,
+                        width),
+         state.status == "Ready"
+             ? "\x1b[32m"
+             : (state.status.find("failed") != std::string::npos ||
+                state.status == "Error")
+                   ? "\x1b[31m"
+                   : "\x1b[33m"});
+    std::string runtime_line =
+        item("RAM:") + "  \xC2\xB7  " + context;
+    if (width >= 88) {
+        runtime_line += "  \xC2\xB7  " + item("GPU:");
+    }
+    runtime_line += "  \xC2\xB7  " + item("Tok/s:");
+    lines.push_back(
+        {truncate_width(runtime_line, width), "\x1b[90m"});
     return lines;
 }
 
 std::vector<ScreenLine> make_empty_lines(const TuiRenderState& state,
                                          int width)
 {
+    (void)width;
     std::vector<ScreenLine> lines;
     const std::string model = state.model.empty() ? "none" : state.model;
     const std::string backend =
         state.backend.empty() ? "N/A" : state.backend;
     if (state.welcome) {
-        const std::string text =
-            "Welcome to NEXUS TUI\n"
-            "Run local GGUF models without a server or cloud account.\n\n"
-            "Backend: " + backend + "\n"
-            "Models: " + std::to_string(state.model_count) + " available\n"
-            "Model state: " + state.model_state + "\n"
-            "Models directory: " + state.models_directory + "\n\n"
-            "Start:\n"
-            "  1. Type a message and press Enter.\n"
-            "  2. Type / to browse commands; use Tab to complete.\n"
-            "  3. Press Ctrl+P for the command palette.\n"
-            "  4. Use /models and /model <name> to load a model.\n"
-            "  5. Use /help for keys and command descriptions.\n\n"
-            "Your conversations stay on this PC.";
-        for (const auto& line : wrap_text_lines(text, std::max(8, width - 2))) {
-            lines.push_back({line, "\x1b[37m"});
-        }
+        lines.push_back({tui_tr("Welcome to NEXUS TUI",
+                                "NEXUS TUIへようこそ"),
+                         "\x1b[1;36m"});
+        lines.push_back({tui_tr("What can I help with?",
+                                "何をお手伝いしましょうか？"),
+                         "\x1b[1;37m"});
+        lines.push_back({tui_tr("Ask anything. Everything stays on this PC.",
+                                "何でも質問してください。データはこのPC内に留まります。"),
+                         "\x1b[37m"});
+        lines.push_back({"", nullptr});
+        lines.push_back(
+            {std::string(tui_tr("Model: ", "モデル: ")) + model +
+                 "  \xC2\xB7  " + tui_tr("Backend: ", "バックエンド: ") +
+                 backend + "  \xC2\xB7  " +
+                 tui_tr("Model state: ", "モデル状態: ") +
+                 state.model_state,
+             "\x1b[90m"});
+        lines.push_back(
+            {std::to_string(state.model_count) +
+                 tui_tr(" model(s) available  \xC2\xB7  ",
+                        " モデル利用可能  \xC2\xB7  ") +
+                 tui_tr("Models directory: ", "モデル保存先: ") +
+                 state.models_directory,
+             "\x1b[90m"});
+        lines.push_back({"", nullptr});
+        lines.push_back(
+            {tui_tr("Type a message and press Enter  \xC2\xB7  "
+                    "/ commands  \xC2\xB7  Ctrl+P palette",
+                    "メッセージを入力してEnter  \xC2\xB7  / コマンド  "
+                    "\xC2\xB7  Ctrl+P パレット"),
+             "\x1b[90m"});
+        lines.push_back(
+            {tui_tr("Use /help for every key and command.",
+                    "キーとコマンドの一覧は /help"),
+             "\x1b[90m"});
     } else {
-        const std::string text =
-            "Ready for a local conversation.\n"
-            "Model: " + model + "   Backend: " + backend +
-            "   Model state: " + state.model_state + "\n"
-            "Type a message and press Enter. Type / for commands. "
-            "Ctrl+P opens the command palette. /help shows all keys.";
-        for (const auto& line : wrap_text_lines(text, std::max(8, width - 2))) {
-            lines.push_back({line, "\x1b[37m"});
-        }
+        lines.push_back({tui_tr("Ready for a local conversation.",
+                                "ローカル会話の準備ができました。"),
+                         "\x1b[37m"});
+        lines.push_back(
+            {std::string(tui_tr("Model: ", "モデル: ")) + model +
+                 "  \xC2\xB7  " + tui_tr("Backend: ", "バックエンド: ") +
+                 backend + "  \xC2\xB7  " +
+                 tui_tr("Model state: ", "モデル状態: ") +
+                 state.model_state,
+             "\x1b[90m"});
+        lines.push_back(
+            {tui_tr("Type a message and press Enter. / commands  "
+                    "Ctrl+P palette.",
+                    "メッセージを入力してEnter。 / コマンド  Ctrl+P パレット。"),
+             "\x1b[90m"});
     }
     return lines;
 }
@@ -740,52 +752,87 @@ std::string render_screen_state(const TuiRenderState& state,
         return render_plain_state(state, options);
     }
     const int width = std::max(20, options.width);
-    const int height = std::max(10, options.height);
+    const int height = std::max(8, options.height);
     const bool fancy = options.color;
-    std::vector<ScreenLine> header;
+    const int content_width = std::max(20, std::min(width - 4, 112));
+    const int left = std::max(0, (width - content_width) / 2);
     const std::string model = state.model.empty() ? "none" : state.model;
     const std::string backend =
         state.backend.empty() ? "N/A" : state.backend;
-    if (height < 18) {
-        header.push_back({"NEXUS TUI " + state.version + " | " + backend +
-                              " | " + state.model_state,
-                          "\x1b[1;36m"});
-        header.push_back({"model: " + model + " | session: " + state.session,
-                          "\x1b[90m"});
-    } else {
-        header.push_back({frame_top("NEXUS TUI", width, fancy),
-                          "\x1b[1;36m"});
+    const std::string prefix(static_cast<std::size_t>(left), ' ');
+
+    std::vector<ScreenLine> header;
+    header.push_back(
+        {tui_tr("NEXUS TUI  \xC2\xB7  local runtime",
+                "NEXUS TUI  \xC2\xB7  ローカルランタイム"),
+         "\x1b[1;36m"});
+    if (height >= 18) {
         header.push_back(
-            {frame_line("NEXUS TUI " + state.version + "   backend: " +
-                            backend + "   state: " + state.model_state,
-                        width, fancy),
-             nullptr});
-        header.push_back(
-            {frame_line("model: " + model + "   session: " + state.session +
-                            "   models: " + std::to_string(state.model_count),
-                        width, fancy),
+            {truncate_width(
+                 std::string(tui_tr("model: ", "モデル: ")) + model +
+                     "  \xC2\xB7  " +
+                     tui_tr("session: ", "セッション: ") + state.session +
+                     "  \xC2\xB7  " +
+                     tui_tr("backend: ", "バックエンド: ") + backend +
+                     "  \xC2\xB7  " +
+                     tui_tr("models: ", "モデル数: ") +
+                     std::to_string(state.model_count),
+                 content_width),
              "\x1b[90m"});
-        header.push_back({frame_bottom("", width, fancy), "\x1b[1;36m"});
+        std::string rule;
+        for (int i = 0; i < content_width; ++i) {
+            rule += "\xE2\x94\x80";
+        }
+        header.push_back({rule, "\x1b[90m"});
+    } else {
+        header.push_back(
+            {truncate_width(std::string(tui_tr("model: ", "モデル: ")) +
+                                model + "  \xC2\xB7  " + state.session,
+                            content_width),
+             "\x1b[90m"});
     }
 
-    const std::vector<ScreenLine> input =
-        make_input_lines(state, width, fancy);
-    const std::vector<ScreenLine> status = make_status_lines(state, width);
+    if (height >= 18 && content_width < 108) {
+        const std::string separator = "  \xC2\xB7  ";
+        const auto position = header[1].text.rfind(separator);
+        if (position != std::string::npos) {
+            header[1].text.resize(position);
+        }
+    }
+    std::vector<ScreenLine> input =
+        make_input_lines(state, content_width, fancy);
+    if (height < 14 && input.size() >= 4) {
+        input.erase(input.begin() + 2);
+    }
+    std::vector<ScreenLine> status =
+        make_status_lines(state, content_width);
+    if (height < 14 && status.size() > 1) {
+        status.resize(1);
+    }
+
     const int fixed = static_cast<int>(header.size() + input.size() +
                                        status.size());
     int suggestion_height = 0;
     if (state.suggestions_visible) {
-        const int comfortable = std::max(3, height / 3);
-        suggestion_height = std::min(
-            12, std::max(3, static_cast<int>(state.suggestions.size()) + 2));
-        suggestion_height = std::min(suggestion_height, comfortable);
-        suggestion_height = std::min(
-            suggestion_height, std::max(0, height - fixed - 1));
-        if (suggestion_height < 3) {
-            suggestion_height = 0;
+        const int available = height - fixed;
+        if (available >= 3) {
+            suggestion_height = std::min(
+                10, std::max(3, static_cast<int>(
+                                     state.suggestions.size()) + 2));
+            int limit = available;
+            if (height >= 16) {
+                limit = std::max(3, available - 4);
+            }
+            suggestion_height = std::min(suggestion_height, limit);
+            suggestion_height = std::min(suggestion_height, available);
+            if (suggestion_height < 3) {
+                suggestion_height = 0;
+            }
         }
     }
-    const int body_height = std::max(1, height - fixed - suggestion_height);
+    const int body_height =
+        std::max(0, height - fixed - suggestion_height);
+
     std::vector<ScreenLine> body;
     bool has_conversation = false;
     for (const auto& message : state.messages) {
@@ -797,7 +844,8 @@ std::string render_screen_state(const TuiRenderState& state,
     }
     if (has_conversation) {
         for (const auto& message : state.messages) {
-            const auto lines = render_message_lines(message, width);
+            const auto lines =
+                render_message_lines(message, content_width);
             for (const auto& line : lines) {
                 const char* color_code = nullptr;
                 if (line.rfind("You> ", 0) == 0) {
@@ -814,13 +862,14 @@ std::string render_screen_state(const TuiRenderState& state,
             body.push_back({"", nullptr});
         }
     } else {
-        body = make_empty_lines(state, width);
+        body = make_empty_lines(state, content_width);
         for (const auto& message : state.messages) {
             if (message.role != TuiMessage::Role::info &&
                 message.role != TuiMessage::Role::error) {
                 continue;
             }
-            const auto lines = render_message_lines(message, width);
+            const auto lines =
+                render_message_lines(message, content_width);
             for (const auto& line : lines) {
                 body.push_back({line, message.role == TuiMessage::Role::error
                                          ? "\x1b[31m"
@@ -828,6 +877,7 @@ std::string render_screen_state(const TuiRenderState& state,
             }
         }
     }
+
     if (static_cast<int>(body.size()) > body_height) {
         const int max_first = std::max(
             0, static_cast<int>(body.size()) - body_height);
@@ -839,13 +889,23 @@ std::string render_screen_state(const TuiRenderState& state,
         if (static_cast<int>(body.size()) > body_height) {
             body.resize(static_cast<std::size_t>(body_height));
         }
-    } else {
-        while (static_cast<int>(body.size()) < body_height) {
-            body.push_back({"", nullptr});
+    } else if (static_cast<int>(body.size()) < body_height) {
+        const int missing = body_height - static_cast<int>(body.size());
+        if (has_conversation) {
+            body.insert(body.begin(), static_cast<std::size_t>(missing),
+                        ScreenLine{"", nullptr});
+        } else {
+            const int top = std::min(1, missing);
+            body.insert(body.begin(), static_cast<std::size_t>(top),
+                        ScreenLine{"", nullptr});
+            const int bottom = missing - top;
+            body.insert(body.end(), static_cast<std::size_t>(bottom),
+                        ScreenLine{"", nullptr});
         }
     }
-    const auto suggestions =
-        make_suggestion_lines(state, width, suggestion_height, fancy);
+
+    const auto suggestions = make_suggestion_lines(
+        state, content_width, suggestion_height, fancy);
 
     std::ostringstream output;
     output << "\x1b[H\x1b[2J";
@@ -853,7 +913,9 @@ std::string render_screen_state(const TuiRenderState& state,
         if (options.color && line.color != nullptr) {
             output << line.color;
         }
-        output << truncate_width(line.text, width);
+        const std::string content =
+            line.text.empty() ? std::string{} : prefix + line.text;
+        output << truncate_width(content, width);
         if (options.color && line.color != nullptr) {
             output << "\x1b[0m";
         }
@@ -1811,8 +1873,8 @@ public:
 
 private:
     std::uint64_t last_idle_ = 0;
-    std::uint64_t last_kernel_ = 0;
-    std::uint64_t last_user_ = 0;
+    [[maybe_unused]] std::uint64_t last_kernel_ = 0;
+    [[maybe_unused]] std::uint64_t last_user_ = 0;
     [[maybe_unused]] std::uint64_t last_total_ = 0;
 };
 
@@ -3156,6 +3218,29 @@ private:
     {
         switch (command.kind) {
         case TuiCommandKind::help:
+            if (tui_japanese()) {
+                emit_info(output, "NEXUS TUI ヘルプ");
+                emit_info(output,
+                          "コマンド: /help /model /models /session /sessions "
+                          "/clear /history /stats /hardware /backend /lang "
+                          "/catalog /settings /benchmark /cancel /exit");
+                emit_info(output,
+                          "入力: Enter 送信/選択 · Shift+Enter 改行 · "
+                          "Tab 補完 · Shift+Tab 前候補 · Esc 閉じる");
+                emit_info(output,
+                          "キー: ↑/↓ 履歴/候補 · Ctrl+C 停止 · Ctrl+D 終了 · "
+                          "Ctrl+L 再描画 · Ctrl+P コマンドパレット");
+                emit_info(output,
+                          "モデル: /models 一覧 · /model <名前|番号> 読み込み · "
+                          "/backend [auto|cpu|vulkan]");
+                emit_info(output,
+                          "セッション: /sessions 一覧 · /session "
+                          "new|save|open|rename|delete");
+                emit_info(output,
+                          "実行環境: /hardware · /stats · /benchmark · "
+                          "/settings · /lang <code>");
+                break;
+            }
             emit_info(output, "NEXUS TUI help");
             emit_info(output,
                       "Commands: /help /model /models /session /sessions "
