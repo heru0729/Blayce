@@ -408,3 +408,26 @@ also passed 280/280 CTest with the unload-race check added.
 | 18. C++ SDK Linux transport | **PASS** (POSIX HTTP, tests on Linux) |
 | 19. Coverage measurement and CI gates | **PASS locally**: gcov + thresholds; GitHub-hosted run not executed |
 | 20. Clean Windows VM E2E | **BLOCKED**: Windows Sandbox absent; isolated-profile E2E used |
+
+## UI redesign v2 verification (2026-12-06)
+
+The Chat surface was rebuilt around a left/right conversation bubble view and a
+single fixed composer. Verification after the rebuild:
+
+- Windows CTest: **289/289, 0 failed** (54 skipped by environment).
+- Hub UI tests with a real model: **9/9 PASS**.
+- Hub surface tests: **3/3 PASS**; real Mistral Tool Approval E2E **PASS**
+  (411 s).
+- Linux ASAN CTest: **225/225, 0 failed**.
+- TUI unit tests: **13/13 PASS**; TUI UX script **PASS**.
+- Hub DPI simulation: 100/125/150/200% page bounds PASS.
+- Screenshots: `docs/ui-redesign/v2/final/`; before comparison:
+  `docs/ui-redesign/v2/current/`.
+- Sizes reviewed: 1100x720, 1280x720, 1366x768, 1920x1080, 2560x1440.
+- Themes reviewed: dark and light; languages: EN and JA; rail expanded and
+  collapsed.
+
+Known gaps in this pass: file attachment exists but the file-dialog selection
+was not captured cleanly; image attachment, rendered tables/typeset math,
+per-code-block horizontal scrolling, full syntax grammar, Narrator, physical
+IME, mixed-monitor DPI, and clean-VM review remain unverified or unimplemented.
