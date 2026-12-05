@@ -2,8 +2,16 @@
 
 #include <gtest/gtest.h>
 
+#if defined(_WIN32)
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#else
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 
 #include <atomic>
 #include <cctype>
@@ -13,6 +21,36 @@
 #include <thread>
 
 namespace {
+
+#if defined(_WIN32)
+using Socket = SOCKET;
+constexpr Socket kInvalidSocket = INVALID_SOCKET;
+constexpr int kShutdownBoth = SD_BOTH;
+void close_socket(Socket socket) { closesocket(socket); }
+bool set_nonblocking(Socket socket)
+{
+    u_long mode = 1;
+    return ioctlsocket(socket, FIONBIO, &mode) == 0;
+}
+void socket_runtime_init()
+{
+    WSADATA data{};
+    WSAStartup(MAKEWORD(2, 2), &data);
+}
+void socket_runtime_cleanup() { WSACleanup(); }
+#else
+using Socket = int;
+constexpr Socket kInvalidSocket = -1;
+constexpr int kShutdownBoth = SHUT_RDWR;
+void close_socket(Socket socket) { close(socket); }
+bool set_nonblocking(Socket socket)
+{
+    const int flags = fcntl(socket, F_GETFL, 0);
+    return flags >= 0 && fcntl(socket, F_SETFL, flags | O_NONBLOCK) == 0;
+}
+void socket_runtime_init() {}
+void socket_runtime_cleanup() {}
+#endif
 
 using nexus::sdk::ChatMessage;
 using nexus::sdk::ChatOptions;
@@ -24,8 +62,7 @@ class StubServer {
 public:
     StubServer()
     {
-        WSADATA data{};
-        WSAStartup(MAKEWORD(2, 2), &data);
+        socket_runtime_init();
         listener_ = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
         sockaddr_in address{};
         address.sin_family = AF_INET;
@@ -34,7 +71,12 @@ public:
         bind(listener_, reinterpret_cast<sockaddr*>(&address),
              sizeof(address));
         listen(listener_, 8);
+        set_nonblocking(listener_);
+#if defined(_WIN32)
         int length = sizeof(address);
+#else
+        socklen_t length = sizeof(address);
+#endif
         getsockname(listener_, reinterpret_cast<sockaddr*>(&address),
                     &length);
         port_ = ntohs(address.sin_port);
@@ -45,11 +87,11 @@ public:
     ~StubServer()
     {
         running_.store(false);
-        closesocket(listener_);
+        close_socket(listener_);
         if (thread_.joinable()) {
             thread_.join();
         }
-        WSACleanup();
+        socket_runtime_cleanup();
     }
 
     std::uint16_t port() const { return port_; }
@@ -58,22 +100,29 @@ private:
     void run()
     {
         while (running_.load()) {
-            SOCKET client = accept(listener_, nullptr, nullptr);
-            if (client == INVALID_SOCKET) {
-                break;
+            Socket client = accept(listener_, nullptr, nullptr);
+            if (client == kInvalidSocket) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                continue;
             }
             handle(client);
-            shutdown(client, SD_BOTH);
-            closesocket(client);
+            shutdown(client, kShutdownBoth);
+            close_socket(client);
         }
     }
 
-    static void send_all(SOCKET client, const std::string& data)
+    static void send_all(Socket client, const std::string& data)
     {
         std::size_t offset = 0;
         while (offset < data.size()) {
-            const int sent = send(client, data.data() + offset,
-                                  static_cast<int>(data.size() - offset), 0);
+#ifdef MSG_NOSIGNAL
+            const int flags = MSG_NOSIGNAL;
+#else
+            const int flags = 0;
+#endif
+            const int sent = static_cast<int>(
+                send(client, data.data() + offset,
+                     data.size() - offset, flags));
             if (sent <= 0) {
                 return;
             }
@@ -81,7 +130,7 @@ private:
         }
     }
 
-    static void respond(SOCKET client, int status, const std::string& body,
+    static void respond(Socket client, int status, const std::string& body,
                         const char* content_type = "application/json")
     {
         const char* reason = status == 200 ? "OK"
@@ -97,7 +146,7 @@ private:
         send_all(client, header + body);
     }
 
-    static void handle(SOCKET client)
+    static void handle(Socket client)
     {
         std::string raw;
         char buffer[4096];
@@ -233,7 +282,7 @@ private:
         respond(client, 404, R"({"error":{"message":"not found"}})");
     }
 
-    SOCKET listener_ = INVALID_SOCKET;
+    Socket listener_ = kInvalidSocket;
     std::uint16_t port_ = 0;
     std::atomic<bool> running_{false};
     std::thread thread_;

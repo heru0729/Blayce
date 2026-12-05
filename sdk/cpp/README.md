@@ -1,7 +1,9 @@
 # NEXUS C++ SDK (development)
 
-Windows C++20 client for the local NEXUS API Server. It uses WinHTTP and a
-self-contained JSON parser; no external SDK dependency is required.
+Cross-platform C++20 client for the local NEXUS API Server. Windows uses
+WinHTTP; Linux/macOS use a self-contained POSIX socket transport (plain HTTP).
+A self-contained JSON parser is included; no external SDK dependency is
+required.
 
 ## Build
 
@@ -20,6 +22,18 @@ Public include:
 ```
 
 CMake target: `NEXUS::CppSdk`
+
+Linux:
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DNEXUS_ENABLE_VULKAN=OFF -DNEXUS_BUILD_HUB=OFF -DNEXUS_BUILD_SERVER=OFF
+cmake --build build --target nexus_sdk_cpp nexus_sdk_cpp_tests
+./build/sdk/cpp/nexus_sdk_cpp_tests
+```
+
+The POSIX transport supports `http://` only. Put a local TLS-terminating
+reverse proxy in front of the API server when encryption is required.
 
 ## Usage
 
@@ -67,7 +81,8 @@ const auto result = future.get();
 | Tool execution | Caller-controlled; no auto execution |
 | CMake target | `NEXUS::CppSdk` |
 | Typed errors | `nexus::sdk::NexusError` with status/type/body |
-| Timeout | Per-client WinHTTP timeout |
+| Timeout | Per-client WinHTTP/socket timeout |
+| Transport | WinHTTP on Windows; POSIX sockets on Linux (HTTP only) |
 
 ## Tool calls
 

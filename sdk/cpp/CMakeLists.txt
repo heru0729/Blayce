@@ -6,9 +6,11 @@ target_include_directories(nexus_sdk_cpp
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
+find_package(Threads REQUIRED)
 target_link_libraries(nexus_sdk_cpp
     PUBLIC
-        winhttp
+        $<$<PLATFORM_ID:Windows>:winhttp>
+        Threads::Threads
     PRIVATE
         nexus_warnings
 )
@@ -24,7 +26,7 @@ if(NEXUS_BUILD_TESTS)
             nexus_sdk_cpp
             GTest::gtest
             GTest::gtest_main
-            ws2_32
+            $<$<PLATFORM_ID:Windows>:ws2_32>
             nexus_warnings
     )
     include(GoogleTest)

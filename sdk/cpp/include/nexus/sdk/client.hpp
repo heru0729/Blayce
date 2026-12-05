@@ -13,8 +13,9 @@
 
 namespace nexus::sdk {
 
-// Windows C++ client for the local NEXUS API. The SDK is self-contained:
-// WinHTTP is the only system dependency and no external JSON library is used.
+// Cross-platform C++ client for the local NEXUS API. Windows uses WinHTTP;
+// POSIX uses a self-contained socket transport. No external JSON library is
+// used.
 class NexusError : public std::runtime_error {
 public:
     NexusError(int status, std::string message, std::string error_type = {},

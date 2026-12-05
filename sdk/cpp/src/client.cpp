@@ -1,11 +1,19 @@
 #include "nexus/sdk/client.hpp"
 
-#if !defined(_WIN32)
-#error "The NEXUS C++ SDK currently targets Windows WinHTTP"
-#endif
-
+#if defined(_WIN32)
 #include <windows.h>
 #include <winhttp.h>
+#else
+#include <arpa/inet.h>
+#include <cerrno>
+#include <cstring>
+#include <fcntl.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <cctype>
@@ -16,6 +24,7 @@
 namespace nexus::sdk {
 namespace {
 
+#if defined(_WIN32)
 std::wstring widen(std::string_view text)
 {
     if (text.empty()) {
@@ -28,6 +37,7 @@ std::wstring widen(std::string_view text)
                         static_cast<int>(text.size()), value.data(), size);
     return value;
 }
+#endif
 
 std::string trim_ascii(std::string value)
 {
@@ -55,9 +65,9 @@ std::string without_newlines(std::string value)
 
 struct UrlParts {
     bool secure = false;
-    std::wstring host;
-    INTERNET_PORT port = 80;
-    std::wstring path_prefix;
+    std::string host;
+    std::uint16_t port = 80;
+    std::string path_prefix;
 };
 
 UrlParts parse_url(const std::string& url)
@@ -76,16 +86,13 @@ UrlParts parse_url(const std::string& url)
     const std::size_t slash = remainder.find('/');
     std::string authority = remainder.substr(0, slash);
     if (slash != std::string::npos) {
-        parts.path_prefix = widen(remainder.substr(slash));
-    }
-    if (parts.path_prefix.empty()) {
-        parts.path_prefix = L"";
+        parts.path_prefix = remainder.substr(slash);
     }
     const std::size_t colon = authority.rfind(':');
     if (colon != std::string::npos) {
         const std::string port = authority.substr(colon + 1);
         try {
-            parts.port = static_cast<INTERNET_PORT>(std::stoul(port));
+            parts.port = static_cast<std::uint16_t>(std::stoul(port));
         } catch (const std::exception&) {
             throw NexusError(0, "invalid base URL port");
         }
@@ -94,9 +101,11 @@ UrlParts parse_url(const std::string& url)
     if (authority.empty()) {
         throw NexusError(0, "base URL host is empty");
     }
-    parts.host = widen(authority);
+    parts.host = authority;
     return parts;
 }
+
+#if defined(_WIN32)
 
 class WinHttpHandle {
 public:
@@ -162,6 +171,250 @@ std::string read_all(HINTERNET request)
     }
     return result;
 }
+
+#else
+
+int connect_tcp(const UrlParts& url, std::uint32_t timeout_ms)
+{
+    addrinfo hints{};
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    addrinfo* addresses = nullptr;
+    const std::string port = std::to_string(url.port);
+    const int resolved = getaddrinfo(
+        url.host.c_str(), port.c_str(), &hints, &addresses);
+    if (resolved != 0) {
+        throw NexusError(
+            0, "cannot resolve host: " + std::string(gai_strerror(resolved)));
+    }
+    int fd = -1;
+    int last_error = 0;
+    for (addrinfo* address = addresses; address != nullptr;
+         address = address->ai_next) {
+        fd = socket(address->ai_family, address->ai_socktype,
+                    address->ai_protocol);
+        if (fd < 0) {
+            last_error = errno;
+            continue;
+        }
+        const int flags = fcntl(fd, F_GETFL, 0);
+        fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+        int result = connect(fd, address->ai_addr, address->ai_addrlen);
+        if (result != 0 && errno == EINPROGRESS) {
+            pollfd pending{fd, POLLOUT, 0};
+            result = poll(&pending, 1, static_cast<int>(timeout_ms));
+            if (result <= 0) {
+                last_error = result == 0 ? ETIMEDOUT : errno;
+                close(fd);
+                fd = -1;
+                continue;
+            }
+            int socket_error = 0;
+            socklen_t length = sizeof(socket_error);
+            getsockopt(fd, SOL_SOCKET, SO_ERROR, &socket_error, &length);
+            if (socket_error != 0) {
+                last_error = socket_error;
+                close(fd);
+                fd = -1;
+                continue;
+            }
+            result = 0;
+        }
+        if (result != 0) {
+            last_error = errno;
+            close(fd);
+            fd = -1;
+            continue;
+        }
+        fcntl(fd, F_SETFL, flags);
+        break;
+    }
+    freeaddrinfo(addresses);
+    if (fd < 0) {
+        throw NexusError(
+            0, "connection failed: " +
+                   std::string(strerror(last_error == 0 ? ECONNREFUSED
+                                                        : last_error)));
+    }
+    timeval timeout{};
+    timeout.tv_sec = static_cast<time_t>(timeout_ms / 1000);
+    timeout.tv_usec = static_cast<suseconds_t>((timeout_ms % 1000) * 1000);
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+#ifdef SO_NOSIGPIPE
+    const int no_sigpipe = 1;
+    setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &no_sigpipe,
+               sizeof(no_sigpipe));
+#endif
+    return fd;
+}
+
+void send_all_fd(int fd, std::string_view data)
+{
+    while (!data.empty()) {
+        const ssize_t sent =
+#ifdef MSG_NOSIGNAL
+            send(fd, data.data(), data.size(), MSG_NOSIGNAL);
+#else
+            send(fd, data.data(), data.size(), 0);
+#endif
+        if (sent < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            throw NexusError(
+                0, "socket send failed: " + std::string(strerror(errno)));
+        }
+        if (sent == 0) {
+            throw NexusError(0, "socket send returned zero");
+        }
+        data.remove_prefix(static_cast<std::size_t>(sent));
+    }
+}
+
+std::string read_some(int fd, char* buffer, std::size_t size)
+{
+    for (;;) {
+        const ssize_t received = recv(fd, buffer, size, 0);
+        if (received > 0) {
+            return std::string(buffer, static_cast<std::size_t>(received));
+        }
+        if (received == 0) {
+            return {};
+        }
+        if (errno == EINTR) {
+            continue;
+        }
+        throw NexusError(0,
+                         "socket receive failed: " +
+                             std::string(strerror(errno)));
+    }
+}
+
+std::size_t find_header_end(const std::string& raw)
+{
+    return raw.find("\r\n\r\n");
+}
+
+int parse_status_line(const std::string& headers)
+{
+    const std::size_t line_end = headers.find("\r\n");
+    const std::string status_line = headers.substr(0, line_end);
+    if (status_line.rfind("HTTP/", 0) != 0) {
+        throw NexusError(0, "invalid HTTP status line");
+    }
+    const std::size_t first = status_line.find(' ');
+    const std::size_t second =
+        status_line.find(' ', first == std::string::npos ? first : first + 1);
+    if (first == std::string::npos || second == std::string::npos) {
+        throw NexusError(0, "invalid HTTP status line");
+    }
+    try {
+        return std::stoi(
+            status_line.substr(first + 1, second - first - 1));
+    } catch (const std::exception&) {
+        throw NexusError(0, "invalid HTTP status code");
+    }
+}
+
+struct ResponseHeaders {
+    bool chunked = false;
+    bool has_length = false;
+    std::size_t length = 0;
+};
+
+ResponseHeaders parse_response_headers(const std::string& headers)
+{
+    ResponseHeaders parsed;
+    std::size_t position = headers.find("\r\n");
+    while (position != std::string::npos) {
+        const std::size_t begin = position + 2;
+        const std::size_t end = headers.find("\r\n", begin);
+        if (end == std::string::npos) {
+            break;
+        }
+        std::string line = headers.substr(begin, end - begin);
+        for (char& character : line) {
+            character = static_cast<char>(
+                std::tolower(static_cast<unsigned char>(character)));
+        }
+        if (line.rfind("transfer-encoding:", 0) == 0 &&
+            line.find("chunked") != std::string::npos) {
+            parsed.chunked = true;
+        } else if (line.rfind("content-length:", 0) == 0) {
+            try {
+                parsed.length = static_cast<std::size_t>(
+                    std::stoull(trim_ascii(line.substr(15))));
+                parsed.has_length = true;
+            } catch (const std::exception&) {
+                throw NexusError(0, "invalid Content-Length response header");
+            }
+        }
+        position = end;
+    }
+    return parsed;
+}
+
+class ChunkedReader {
+public:
+    std::string feed(std::string_view bytes)
+    {
+        input_.append(bytes);
+        std::string output;
+        for (;;) {
+            if (!reading_data_) {
+                const std::size_t line_end = input_.find("\r\n");
+                if (line_end == std::string::npos) {
+                    break;
+                }
+                std::string size_line = input_.substr(0, line_end);
+                input_.erase(0, line_end + 2);
+                const std::size_t extension = size_line.find(';');
+                if (extension != std::string::npos) {
+                    size_line.resize(extension);
+                }
+                std::size_t size = 0;
+                try {
+                    size = static_cast<std::size_t>(
+                        std::stoull(trim_ascii(size_line), nullptr, 16));
+                } catch (const std::exception&) {
+                    throw NexusError(0, "invalid chunked response size");
+                }
+                if (size == 0) {
+                    done_ = true;
+                    input_.clear();
+                    break;
+                }
+                remaining_ = size;
+                reading_data_ = true;
+            } else {
+                if (input_.size() < remaining_ + 2) {
+                    break;
+                }
+                output.append(input_, 0, remaining_);
+                input_.erase(0, remaining_);
+                if (input_.compare(0, 2, "\r\n") != 0) {
+                    throw NexusError(0, "invalid chunk terminator");
+                }
+                input_.erase(0, 2);
+                remaining_ = 0;
+                reading_data_ = false;
+            }
+        }
+        return output;
+    }
+
+    bool done() const { return done_; }
+
+private:
+    std::string input_;
+    std::size_t remaining_ = 0;
+    bool reading_data_ = false;
+    bool done_ = false;
+};
+
+#endif
+
 
 NexusError error_from_body(int status, std::string body)
 {
@@ -381,7 +634,9 @@ struct Client::Impl {
     UrlParts url;
     std::string api_key;
     std::uint32_t timeout_ms = 120000;
+#if defined(_WIN32)
     WinHttpHandle session;
+#endif
 
     std::string body_for(const std::vector<ChatMessage>& messages,
                          const ChatOptions& options) const
@@ -441,16 +696,24 @@ struct Client::Impl {
         return root.dump();
     }
 
-    std::string request(const std::string& method, const std::string& path,
-                        const std::string& body = {}) const
+    struct ExchangeResult {
+        int status = 0;
+        std::string body;
+    };
+
+    ExchangeResult exchange_http(
+        const std::string& method, const std::string& path,
+        const std::string& body, const std::string& accept, bool stream,
+        const std::function<bool(std::string_view)>& on_chunk) const
     {
+#if defined(_WIN32)
         WinHttpHandle connection(WinHttpConnect(
-            session.get(), url.host.c_str(), url.port, 0));
+            session.get(), widen(url.host).c_str(), url.port, 0));
         if (!connection) {
             throw NexusError(0, "WinHTTP connect failed");
         }
         const std::wstring wide_method = widen(method);
-        const std::wstring wide_path = url.path_prefix + widen(path);
+        const std::wstring wide_path = widen(url.path_prefix + path);
         WinHttpHandle request_handle(WinHttpOpenRequest(
             connection.get(), wide_method.c_str(), wide_path.c_str(),
             nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
@@ -458,8 +721,8 @@ struct Client::Impl {
         if (!request_handle) {
             throw NexusError(0, "WinHTTP open request failed");
         }
-        std::wstring headers =
-            L"Content-Type: application/json\r\nAccept: application/json\r\n";
+        std::wstring headers = L"Content-Type: application/json\r\nAccept: " +
+                               widen(accept) + L"\r\n";
         if (!api_key.empty()) {
             headers += L"Authorization: Bearer " +
                        widen(without_newlines(api_key)) + L"\r\n";
@@ -481,11 +744,177 @@ struct Client::Impl {
             throw NexusError(0, "WinHTTP receive failed");
         }
         const int status = query_status_code(request_handle.get());
-        std::string payload = read_all(request_handle.get());
-        if (status < 200 || status >= 300) {
-            throw error_from_body(status, std::move(payload));
+        if (stream && status >= 200 && status < 300) {
+            char chunk[4096];
+            for (;;) {
+                DWORD read = 0;
+                if (!WinHttpReadData(request_handle.get(), chunk,
+                                     sizeof(chunk), &read)) {
+                    throw NexusError(0, "WinHTTP stream read failed");
+                }
+                if (read == 0) {
+                    break;
+                }
+                if (!on_chunk(std::string_view(chunk, read))) {
+                    break;
+                }
+            }
+            return {status, {}};
         }
-        return payload;
+        return {status, read_all(request_handle.get())};
+#else
+        if (url.secure) {
+            throw NexusError(
+                0, "https is not supported by the POSIX C++ SDK transport; "
+                   "terminate TLS in a local reverse proxy and use http://");
+        }
+        const int fd = connect_tcp(url, timeout_ms);
+        struct DescriptorGuard {
+            int fd;
+            ~DescriptorGuard()
+            {
+                if (fd >= 0) {
+                    close(fd);
+                }
+            }
+        } guard{fd};
+
+        std::ostringstream head;
+        head << method << ' ' << url.path_prefix << path << " HTTP/1.1\r\n"
+             << "Host: " << url.host;
+        if (!((url.secure && url.port == 443) ||
+              (!url.secure && url.port == 80))) {
+            head << ':' << url.port;
+        }
+        head << "\r\nConnection: close\r\n"
+             << "Accept: " << accept << "\r\n"
+             << "Content-Type: application/json\r\n";
+        if (!api_key.empty()) {
+            head << "Authorization: Bearer "
+                 << without_newlines(api_key) << "\r\n";
+        }
+        if (!body.empty() || method == "POST") {
+            head << "Content-Length: " << body.size() << "\r\n";
+        }
+        head << "\r\n";
+        const std::string header_text = head.str();
+        send_all_fd(fd, header_text);
+        if (!body.empty()) {
+            send_all_fd(fd, body);
+        }
+
+        std::string raw;
+        char buffer[8192];
+        std::size_t header_end = std::string::npos;
+        while (header_end == std::string::npos) {
+            const std::string chunk = read_some(fd, buffer, sizeof(buffer));
+            if (chunk.empty()) {
+                throw NexusError(
+                    0, "connection closed before an HTTP response");
+            }
+            raw += chunk;
+            header_end = find_header_end(raw);
+            if (header_end == std::string::npos &&
+                raw.size() > 1024 * 1024) {
+                throw NexusError(0, "HTTP response headers are too large");
+            }
+        }
+        const std::string header_block = raw.substr(0, header_end);
+        const int status = parse_status_line(header_block);
+        const ResponseHeaders metadata =
+            parse_response_headers(header_block);
+        std::string pending = raw.substr(header_end + 4);
+
+        if (stream && status >= 200 && status < 300) {
+            if (metadata.chunked) {
+                ChunkedReader reader;
+                std::string decoded = reader.feed(pending);
+                if (!decoded.empty() &&
+                    !on_chunk(std::string_view(decoded))) {
+                    return {status, {}};
+                }
+                while (!reader.done()) {
+                    const std::string more =
+                        read_some(fd, buffer, sizeof(buffer));
+                    if (more.empty()) {
+                        break;
+                    }
+                    decoded = reader.feed(more);
+                    if (!decoded.empty() &&
+                        !on_chunk(std::string_view(decoded))) {
+                        return {status, {}};
+                    }
+                }
+                return {status, {}};
+            }
+            std::size_t received = pending.size();
+            if (!pending.empty() &&
+                !on_chunk(std::string_view(pending))) {
+                return {status, {}};
+            }
+            while (!metadata.has_length || received < metadata.length) {
+                const std::string more =
+                    read_some(fd, buffer, sizeof(buffer));
+                if (more.empty()) {
+                    break;
+                }
+                received += more.size();
+                if (!on_chunk(std::string_view(more))) {
+                    return {status, {}};
+                }
+            }
+            return {status, {}};
+        }
+
+        std::string payload;
+        if (metadata.chunked) {
+            ChunkedReader reader;
+            payload = reader.feed(pending);
+            while (!reader.done()) {
+                const std::string more =
+                    read_some(fd, buffer, sizeof(buffer));
+                if (more.empty()) {
+                    break;
+                }
+                payload += reader.feed(more);
+            }
+        } else if (metadata.has_length) {
+            payload = std::move(pending);
+            while (payload.size() < metadata.length) {
+                const std::string more =
+                    read_some(fd, buffer, sizeof(buffer));
+                if (more.empty()) {
+                    break;
+                }
+                payload += more;
+            }
+            if (payload.size() > metadata.length) {
+                payload.resize(metadata.length);
+            }
+        } else {
+            payload = std::move(pending);
+            for (;;) {
+                const std::string more =
+                    read_some(fd, buffer, sizeof(buffer));
+                if (more.empty()) {
+                    break;
+                }
+                payload += more;
+            }
+        }
+        return {status, std::move(payload)};
+#endif
+    }
+
+    std::string request(const std::string& method, const std::string& path,
+                        const std::string& body = {}) const
+    {
+        ExchangeResult response = exchange_http(
+            method, path, body, "application/json", false, {});
+        if (response.status < 200 || response.status >= 300) {
+            throw error_from_body(response.status, std::move(response.body));
+        }
+        return response.body;
     }
 
     JsonValue json_request(const std::string& method, const std::string& path,
@@ -505,57 +934,13 @@ struct Client::Impl {
         const ChatOptions& options,
         const std::function<bool(std::string_view)>& on_delta) const
     {
-        WinHttpHandle connection(WinHttpConnect(
-            session.get(), url.host.c_str(), url.port, 0));
-        if (!connection) {
-            throw NexusError(0, "WinHTTP connect failed");
-        }
-        const std::wstring wide_path =
-            url.path_prefix + L"/v1/chat/completions";
-        WinHttpHandle request_handle(WinHttpOpenRequest(
-            connection.get(), L"POST", wide_path.c_str(), nullptr,
-            WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
-            url.secure ? WINHTTP_FLAG_SECURE : 0));
-        if (!request_handle) {
-            throw NexusError(0, "WinHTTP open request failed");
-        }
-        std::wstring headers =
-            L"Content-Type: application/json\r\nAccept: text/event-stream\r\n";
-        if (!api_key.empty()) {
-            headers += L"Authorization: Bearer " +
-                       widen(without_newlines(api_key)) + L"\r\n";
-        }
-        WinHttpAddRequestHeaders(request_handle.get(), headers.c_str(),
-                                 static_cast<DWORD>(-1),
-                                 WINHTTP_ADDREQ_FLAG_ADD);
         std::string body = body_for(messages, options);
         body.pop_back(); // replace the final } with stream=true
         body += ",\"stream\":true}";
-        if (!WinHttpSendRequest(request_handle.get(),
-                                WINHTTP_NO_ADDITIONAL_HEADERS, 0,
-                                body.data(),
-                                static_cast<DWORD>(body.size()),
-                                static_cast<DWORD>(body.size()), 0) ||
-            !WinHttpReceiveResponse(request_handle.get(), nullptr)) {
-            throw NexusError(0, "WinHTTP streaming request failed");
-        }
-        const int status = query_status_code(request_handle.get());
-        if (status < 200 || status >= 300) {
-            throw error_from_body(status, read_all(request_handle.get()));
-        }
+
         std::string buffer;
-        std::string pending;
-        char chunk[4096];
-        for (;;) {
-            DWORD read = 0;
-            if (!WinHttpReadData(request_handle.get(), chunk, sizeof(chunk),
-                                 &read)) {
-                throw NexusError(0, "WinHTTP stream read failed");
-            }
-            if (read == 0) {
-                break;
-            }
-            buffer.append(chunk, read);
+        const auto feed = [&](std::string_view bytes) -> bool {
+            buffer.append(bytes);
             std::size_t boundary = 0;
             while ((boundary = buffer.find("\n\n")) != std::string::npos) {
                 const std::string block = buffer.substr(0, boundary);
@@ -575,7 +960,7 @@ struct Client::Impl {
                     continue;
                 }
                 if (data == "[DONE]") {
-                    return;
+                    return false;
                 }
                 std::string error;
                 const JsonValue event = JsonValue::parse(data, error, 32);
@@ -596,10 +981,19 @@ struct Client::Impl {
                 if (content != nullptr && content->is_string() &&
                     !content->string.empty()) {
                     if (!on_delta(content->string)) {
-                        return;
+                        return false;
                     }
                 }
             }
+            return true;
+        };
+
+        ExchangeResult response = exchange_http(
+            "POST", "/v1/chat/completions", body, "text/event-stream", true,
+            feed);
+        if (response.status < 200 || response.status >= 300) {
+            throw error_from_body(response.status,
+                                  std::move(response.body));
         }
     }
 };
@@ -611,6 +1005,7 @@ Client::Client(std::string base_url, std::string api_key,
     impl_->url = parse_url(base_url);
     impl_->api_key = std::move(api_key);
     impl_->timeout_ms = timeout_ms;
+#if defined(_WIN32)
     impl_->session.reset(WinHttpOpen(
         L"NEXUS C++ SDK/0.1", WINHTTP_ACCESS_TYPE_NO_PROXY,
         WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
@@ -619,6 +1014,7 @@ Client::Client(std::string base_url, std::string api_key,
     }
     WinHttpSetTimeouts(impl_->session.get(), timeout_ms, timeout_ms,
                        timeout_ms, timeout_ms);
+#endif
 }
 
 Client::~Client() = default;
