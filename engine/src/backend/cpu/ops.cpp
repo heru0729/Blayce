@@ -9,8 +9,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <cstring>
 #include <string>
+#include <vector>
 
 namespace nexus::runtime::cpu {
 namespace {
@@ -204,6 +206,96 @@ void matmul_quantized(const Tensor& a, const Tensor& b, Tensor& out,
     const float* a_data = a.f32_data();
     float* out_data = out.f32_data();
     const bool avx2 = use_avx2(ctx);
+
+    // Prefill fast path: one quantized weight row is decoded once and reused
+    // for every activation row. Parallelize over output columns so each task
+    // keeps its weight row hot and writes strided outputs.
+    // NEXUS_DISABLE_MULTIROW_QUANT is a diagnostic A/B switch only.
+    static const bool disable_multirow_quant =
+        std::getenv("NEXUS_DISABLE_MULTIROW_QUANT") != nullptr;
+
+    // Decode fast path: Q4_K/Q5_K need sum(activations) for the min term.
+    // Precompute it once per matmul instead of once per output column.
+    if (avx2 && m == 1 && !disable_multirow_quant &&
+        (b.dtype() == DType::q4_k || b.dtype() == DType::q5_k)) {
+        const std::size_t subblocks = k / 32;
+        std::vector<float> activation_sums(subblocks);
+        for (std::size_t sub = 0; sub < subblocks; ++sub) {
+            const float* xs = a_data + sub * 32;
+            float sum = 0.0F;
+            for (std::size_t i = 0; i < 32; ++i) {
+                sum += xs[i];
+            }
+            activation_sums[sub] = sum;
+        }
+        const auto compute_columns = [&](std::size_t begin, std::size_t end) {
+            for (std::size_t col = begin; col < end; ++col) {
+                out_data[col] = detail::cpu::dot_quant_row_avx2(
+                    b.dtype(), b_data + col * row_bytes, a_data, k,
+                    activation_sums.data());
+            }
+        };
+        if (ctx.thread_pool == nullptr || ctx.thread_pool->size() == 1) {
+            compute_columns(0, n);
+        } else {
+            const std::size_t threads = ctx.thread_pool->size();
+            const std::size_t grain =
+                std::max<std::size_t>(1, n / (threads * 4));
+            ctx.thread_pool->parallel_for(
+                0, n, grain,
+                [&compute_columns](std::size_t begin, std::size_t end) {
+                    compute_columns(begin, end);
+                });
+        }
+        return;
+    }
+
+    if (avx2 && m > 1 && !disable_multirow_quant) {
+        const bool needs_sums =
+            b.dtype() == DType::q4_k || b.dtype() == DType::q5_k;
+        std::vector<float> activation_sums;
+        const float* sums_ptr = nullptr;
+        if (needs_sums) {
+            const std::size_t subblocks = k / 32;
+            activation_sums.resize(m * subblocks);
+            for (std::size_t row = 0; row < m; ++row) {
+                for (std::size_t sub = 0; sub < subblocks; ++sub) {
+                    const float* xs = a_data + row * k + sub * 32;
+                    float sum = 0.0F;
+                    for (std::size_t i = 0; i < 32; ++i) {
+                        sum += xs[i];
+                    }
+                    activation_sums[row * subblocks + sub] = sum;
+                }
+            }
+            sums_ptr = activation_sums.data();
+        }
+        const auto compute_columns = [&](std::size_t begin, std::size_t end) {
+            std::vector<float> values(m);
+            for (std::size_t col = begin; col < end; ++col) {
+                const void* weight_row = b_data + col * row_bytes;
+                detail::cpu::dot_quant_row_multi_avx2(
+                    b.dtype(), weight_row, a_data, k, m, values.data(),
+                    sums_ptr);
+                for (std::size_t row = 0; row < m; ++row) {
+                    out_data[row * n + col] = values[row];
+                }
+            }
+        };
+        if (ctx.thread_pool == nullptr || ctx.thread_pool->size() == 1) {
+            compute_columns(0, n);
+        } else {
+            const std::size_t threads = ctx.thread_pool->size();
+            const std::size_t grain =
+                std::max<std::size_t>(1, n / (threads * 4));
+            ctx.thread_pool->parallel_for(
+                0, n, grain,
+                [&compute_columns](std::size_t begin, std::size_t end) {
+                    compute_columns(begin, end);
+                });
+        }
+        return;
+    }
 
     const auto compute = [&](std::size_t begin, std::size_t end) {
         for (std::size_t index = begin; index < end; ++index) {

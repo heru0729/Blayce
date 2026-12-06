@@ -5,6 +5,7 @@
 
 #include <immintrin.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -81,10 +82,66 @@ inline float sum_f32_avx2(const float* x, std::size_t count) noexcept
     return sum;
 }
 
+inline __m256 int8x8_to_f32(const std::int8_t* values) noexcept
+{
+    const __m128i raw = _mm_loadl_epi64(
+        reinterpret_cast<const __m128i*>(values));
+    return _mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(raw));
+}
+
+// One pass over 32 activations computes both the quantized dot and their sum.
+// Sharing the converted weight vectors and the activation loads across rows is
+// what makes the prefill path faster than per-row dot calls.
+inline void dot32_sum32_avx2(const float* x, __m256 w0, __m256 w1,
+                             __m256 w2, __m256 w3, float& dot,
+                             float& sum) noexcept
+{
+    const __m256 x0 = _mm256_loadu_ps(x);
+    const __m256 x1 = _mm256_loadu_ps(x + 8);
+    const __m256 x2 = _mm256_loadu_ps(x + 16);
+    const __m256 x3 = _mm256_loadu_ps(x + 24);
+    __m256 acc = _mm256_mul_ps(w0, x0);
+    acc = _mm256_fmadd_ps(w1, x1, acc);
+    acc = _mm256_fmadd_ps(w2, x2, acc);
+    acc = _mm256_fmadd_ps(w3, x3, acc);
+    const __m256 total = _mm256_add_ps(_mm256_add_ps(x0, x1),
+                                       _mm256_add_ps(x2, x3));
+    dot = hsum256(acc);
+    sum = hsum256(total);
+}
+
+inline void dot32_avx2(const float* x, __m256 w0, __m256 w1,
+                       __m256 w2, __m256 w3, float& dot) noexcept
+{
+    __m256 acc = _mm256_mul_ps(w0, _mm256_loadu_ps(x));
+    acc = _mm256_fmadd_ps(w1, _mm256_loadu_ps(x + 8), acc);
+    acc = _mm256_fmadd_ps(w2, _mm256_loadu_ps(x + 16), acc);
+    acc = _mm256_fmadd_ps(w3, _mm256_loadu_ps(x + 24), acc);
+    dot = hsum256(acc);
+}
+
+inline void dot16_avx2(const float* x, __m256 w0, __m256 w1,
+                       float& dot) noexcept
+{
+    __m256 acc = _mm256_mul_ps(w0, _mm256_loadu_ps(x));
+    acc = _mm256_fmadd_ps(w1, _mm256_loadu_ps(x + 8), acc);
+    dot = hsum256(acc);
+}
+
+// Converts 32 packed int8 quants to four float vectors once.
+inline void convert32_int8(const std::int8_t* q, __m256& w0, __m256& w1,
+                           __m256& w2, __m256& w3) noexcept
+{
+    w0 = int8x8_to_f32(q);
+    w1 = int8x8_to_f32(q + 8);
+    w2 = int8x8_to_f32(q + 16);
+    w3 = int8x8_to_f32(q + 24);
+}
+
 } // namespace
 
 float dot_quant_row_avx2(DType dtype, const void* row, const float* x,
-                         std::size_t k)
+                         std::size_t k, const float* activation_sums)
 {
     if (row == nullptr || x == nullptr) {
         fail(ErrorCode::invalid_argument, "quantized dot received a null pointer");
@@ -138,7 +195,10 @@ float dot_quant_row_avx2(DType dtype, const void* row, const float* x,
                                               reinterpret_cast<const __m128i*>(qs + 16)),
                                           xs + 16, 0);
                     sum += d * static_cast<float>(sc) * dot -
-                           dmin * static_cast<float>(m) * sum_f32_avx2(xs, 32);
+                           dmin * static_cast<float>(m) *
+                               (activation_sums != nullptr
+                                    ? activation_sums[block * 8 + sub]
+                                    : sum_f32_avx2(xs, 32));
                 }
             } else if (dtype == DType::q5_k) {
                 BlockQ5_K values{};
@@ -177,7 +237,10 @@ float dot_quant_row_avx2(DType dtype, const void* row, const float* x,
                                               reinterpret_cast<const __m128i*>(qs + 16)),
                                           xs + 16, 0);
                     sum += d * static_cast<float>(sc) * dot -
-                           dmin * static_cast<float>(m) * sum_f32_avx2(xs, 32);
+                           dmin * static_cast<float>(m) *
+                               (activation_sums != nullptr
+                                    ? activation_sums[block * 8 + sub]
+                                    : sum_f32_avx2(xs, 32));
                 }
             } else { // q6_k
                 BlockQ6_K values{};
@@ -307,6 +370,320 @@ float dot_quant_row_avx2(DType dtype, const void* row, const float* x,
         }
     }
     return sum;
+}
+
+void dot_quant_row_multi_avx2(DType dtype, const void* row, const float* x,
+                              std::size_t k, std::size_t rows, float* out,
+                              const float* activation_sums)
+{
+    if (row == nullptr || x == nullptr || out == nullptr) {
+        fail(ErrorCode::invalid_argument,
+             "quantized multi-dot received a null pointer");
+    }
+    if (!direct_quantized_compute(dtype)) {
+        fail(ErrorCode::unsupported_quantization,
+             "no direct quantized kernel for dtype " +
+                 std::string(to_string(dtype)));
+    }
+    const auto& info = dtype_info(dtype);
+    if (k == 0 || k % info.block_size != 0) {
+        fail(ErrorCode::invalid_argument,
+             "quantized row length must be a positive multiple of its block size");
+    }
+    if (rows == 0) {
+        return;
+    }
+
+    // Q4_K/Q5_K/Q6_K are the prefill hot path. Decode each 256-element block
+    // once and reuse it for every activation row. Other formats fall back to
+    // the single-row kernel so behavior stays correct without a duplicate
+    // implementation.
+    if (dtype != DType::q4_k && dtype != DType::q5_k &&
+        dtype != DType::q6_k) {
+        for (std::size_t row_index = 0; row_index < rows; ++row_index) {
+            out[row_index] = dot_quant_row_avx2(
+                dtype, row, x + row_index * k, k);
+        }
+        return;
+    }
+
+    const auto* bytes = static_cast<const std::uint8_t*>(row);
+    std::fill(out, out + rows, 0.0F);
+    alignas(32) std::int8_t q[256];
+
+    // Fastest prefill path for the dominant K-quant formats: scale the decoded
+    // weight vectors once per sub-block, accumulate into one vector per row,
+    // and horizontally sum once per 256-element block instead of once per
+    // 32-element sub-block. Requires precomputed activation sums.
+    if ((dtype == DType::q4_k || dtype == DType::q5_k) &&
+        activation_sums != nullptr && rows <= 64) {
+        const std::size_t subblocks = k / 32;
+        alignas(32) __m256 accum[64][4];
+        float min_total[64];
+        for (std::size_t block = 0; block < k / 256; ++block) {
+            const auto* src = bytes + block * info.type_size;
+            const std::size_t block_offset = block * 256;
+            for (std::size_t row_index = 0; row_index < rows; ++row_index) {
+                accum[row_index][0] = _mm256_setzero_ps();
+                accum[row_index][1] = _mm256_setzero_ps();
+                accum[row_index][2] = _mm256_setzero_ps();
+                accum[row_index][3] = _mm256_setzero_ps();
+                min_total[row_index] = 0.0F;
+            }
+            float d = 0.0F;
+            float dmin = 0.0F;
+            if (dtype == DType::q4_k) {
+                BlockQ4_K values{};
+                std::memcpy(&values, src, sizeof(values));
+                d = checked_quant_scale(values.d, "q4_k");
+                dmin = checked_quant_scale(values.dmin, "q4_k");
+                for (std::size_t group = 0; group < 4; ++group) {
+                    const std::uint8_t* qs = values.qs + group * 32;
+                    for (std::size_t l = 0; l < 32; ++l) {
+                        q[group * 64 + l] =
+                            static_cast<std::int8_t>(qs[l] & 0x0FU);
+                        q[group * 64 + 32 + l] =
+                            static_cast<std::int8_t>(qs[l] >> 4U);
+                    }
+                }
+                for (std::size_t sub = 0; sub < 8; ++sub) {
+                    std::uint8_t sc = 0;
+                    std::uint8_t m = 0;
+                    get_scale_min_k4(static_cast<int>(sub), values.scales, sc, m);
+                    __m256 w0{};
+                    __m256 w1{};
+                    __m256 w2{};
+                    __m256 w3{};
+                    convert32_int8(q + sub * 32, w0, w1, w2, w3);
+                    const __m256 scale =
+                        _mm256_set1_ps(d * static_cast<float>(sc));
+                    w0 = _mm256_mul_ps(w0, scale);
+                    w1 = _mm256_mul_ps(w1, scale);
+                    w2 = _mm256_mul_ps(w2, scale);
+                    w3 = _mm256_mul_ps(w3, scale);
+                    const float min_scale = dmin * static_cast<float>(m);
+                    for (std::size_t row_index = 0; row_index < rows;
+                         ++row_index) {
+                        const float* xs = x + row_index * k + block_offset +
+                                          sub * 32;
+                        accum[row_index][0] = _mm256_fmadd_ps(
+                            w0, _mm256_loadu_ps(xs), accum[row_index][0]);
+                        accum[row_index][1] = _mm256_fmadd_ps(
+                            w1, _mm256_loadu_ps(xs + 8), accum[row_index][1]);
+                        accum[row_index][2] = _mm256_fmadd_ps(
+                            w2, _mm256_loadu_ps(xs + 16), accum[row_index][2]);
+                        accum[row_index][3] = _mm256_fmadd_ps(
+                            w3, _mm256_loadu_ps(xs + 24), accum[row_index][3]);
+                        min_total[row_index] +=
+                            min_scale * activation_sums[
+                                row_index * subblocks + block * 8 + sub];
+                    }
+                }
+            } else { // q5_k
+                BlockQ5_K values{};
+                std::memcpy(&values, src, sizeof(values));
+                d = checked_quant_scale(values.d, "q5_k");
+                dmin = checked_quant_scale(values.dmin, "q5_k");
+                std::uint8_t u1 = 1;
+                std::uint8_t u2 = 2;
+                for (std::size_t group = 0; group < 4; ++group) {
+                    const std::uint8_t* qs = values.qs + group * 32;
+                    const std::uint8_t* qh = values.qh;
+                    for (std::size_t l = 0; l < 32; ++l) {
+                        const int low = static_cast<int>(qs[l] & 0x0FU) +
+                                        ((qh[l] & u1) != 0 ? 16 : 0);
+                        const int high = static_cast<int>(qs[l] >> 4U) +
+                                         ((qh[l] & u2) != 0 ? 16 : 0);
+                        q[group * 64 + l] = static_cast<std::int8_t>(low);
+                        q[group * 64 + 32 + l] =
+                            static_cast<std::int8_t>(high);
+                    }
+                    u1 = static_cast<std::uint8_t>(u1 << 2U);
+                    u2 = static_cast<std::uint8_t>(u2 << 2U);
+                }
+                for (std::size_t sub = 0; sub < 8; ++sub) {
+                    std::uint8_t sc = 0;
+                    std::uint8_t m = 0;
+                    get_scale_min_k4(static_cast<int>(sub), values.scales, sc, m);
+                    __m256 w0{};
+                    __m256 w1{};
+                    __m256 w2{};
+                    __m256 w3{};
+                    convert32_int8(q + sub * 32, w0, w1, w2, w3);
+                    const __m256 scale =
+                        _mm256_set1_ps(d * static_cast<float>(sc));
+                    w0 = _mm256_mul_ps(w0, scale);
+                    w1 = _mm256_mul_ps(w1, scale);
+                    w2 = _mm256_mul_ps(w2, scale);
+                    w3 = _mm256_mul_ps(w3, scale);
+                    const float min_scale = dmin * static_cast<float>(m);
+                    for (std::size_t row_index = 0; row_index < rows;
+                         ++row_index) {
+                        const float* xs = x + row_index * k + block_offset +
+                                          sub * 32;
+                        accum[row_index][0] = _mm256_fmadd_ps(
+                            w0, _mm256_loadu_ps(xs), accum[row_index][0]);
+                        accum[row_index][1] = _mm256_fmadd_ps(
+                            w1, _mm256_loadu_ps(xs + 8), accum[row_index][1]);
+                        accum[row_index][2] = _mm256_fmadd_ps(
+                            w2, _mm256_loadu_ps(xs + 16), accum[row_index][2]);
+                        accum[row_index][3] = _mm256_fmadd_ps(
+                            w3, _mm256_loadu_ps(xs + 24), accum[row_index][3]);
+                        min_total[row_index] +=
+                            min_scale * activation_sums[
+                                row_index * subblocks + block * 8 + sub];
+                    }
+                }
+            }
+            for (std::size_t row_index = 0; row_index < rows; ++row_index) {
+                const __m256 combined = _mm256_add_ps(
+                    _mm256_add_ps(accum[row_index][0], accum[row_index][1]),
+                    _mm256_add_ps(accum[row_index][2], accum[row_index][3]));
+                out[row_index] +=
+                    hsum256(combined) - min_total[row_index];
+            }
+        }
+        return;
+    }
+
+    for (std::size_t block = 0; block < k / 256; ++block) {
+        const auto* src = bytes + block * info.type_size;
+        const std::size_t block_offset = block * 256;
+        if (dtype == DType::q4_k) {
+            BlockQ4_K values{};
+            std::memcpy(&values, src, sizeof(values));
+            const float d = checked_quant_scale(values.d, "q4_k");
+            const float dmin = checked_quant_scale(values.dmin, "q4_k");
+            for (std::size_t group = 0; group < 4; ++group) {
+                const std::uint8_t* qs = values.qs + group * 32;
+                for (std::size_t l = 0; l < 32; ++l) {
+                    q[group * 64 + l] =
+                        static_cast<std::int8_t>(qs[l] & 0x0FU);
+                    q[group * 64 + 32 + l] =
+                        static_cast<std::int8_t>(qs[l] >> 4U);
+                }
+            }
+            for (std::size_t sub = 0; sub < 8; ++sub) {
+                std::uint8_t sc = 0;
+                std::uint8_t m = 0;
+                get_scale_min_k4(static_cast<int>(sub), values.scales, sc, m);
+                const std::int8_t* qs = q + sub * 32;
+                __m256 w0{};
+                __m256 w1{};
+                __m256 w2{};
+                __m256 w3{};
+                convert32_int8(qs, w0, w1, w2, w3);
+                const float scale = d * static_cast<float>(sc);
+                const float min_scale = dmin * static_cast<float>(m);
+                const std::size_t sub_index = block * 8 + sub;
+                for (std::size_t row_index = 0; row_index < rows;
+                     ++row_index) {
+                    const float* xs = x + row_index * k + block_offset +
+                                      sub * 32;
+                    float dot = 0.0F;
+                    float sum = 0.0F;
+                    if (activation_sums != nullptr) {
+                        dot32_avx2(xs, w0, w1, w2, w3, dot);
+                        sum = activation_sums[row_index * (k / 32) + sub_index];
+                    } else {
+                        dot32_sum32_avx2(xs, w0, w1, w2, w3, dot, sum);
+                    }
+                    out[row_index] += scale * dot - min_scale * sum;
+                }
+            }
+        } else if (dtype == DType::q5_k) {
+            BlockQ5_K values{};
+            std::memcpy(&values, src, sizeof(values));
+            const float d = checked_quant_scale(values.d, "q5_k");
+            const float dmin = checked_quant_scale(values.dmin, "q5_k");
+            std::uint8_t u1 = 1;
+            std::uint8_t u2 = 2;
+            for (std::size_t group = 0; group < 4; ++group) {
+                const std::uint8_t* qs = values.qs + group * 32;
+                const std::uint8_t* qh = values.qh;
+                for (std::size_t l = 0; l < 32; ++l) {
+                    const int low = static_cast<int>(qs[l] & 0x0FU) +
+                                    ((qh[l] & u1) != 0 ? 16 : 0);
+                    const int high = static_cast<int>(qs[l] >> 4U) +
+                                     ((qh[l] & u2) != 0 ? 16 : 0);
+                    q[group * 64 + l] = static_cast<std::int8_t>(low);
+                    q[group * 64 + 32 + l] =
+                        static_cast<std::int8_t>(high);
+                }
+                u1 = static_cast<std::uint8_t>(u1 << 2U);
+                u2 = static_cast<std::uint8_t>(u2 << 2U);
+            }
+            for (std::size_t sub = 0; sub < 8; ++sub) {
+                std::uint8_t sc = 0;
+                std::uint8_t m = 0;
+                get_scale_min_k4(static_cast<int>(sub), values.scales, sc, m);
+                const std::int8_t* qs = q + sub * 32;
+                __m256 w0{};
+                __m256 w1{};
+                __m256 w2{};
+                __m256 w3{};
+                convert32_int8(qs, w0, w1, w2, w3);
+                const float scale = d * static_cast<float>(sc);
+                const float min_scale = dmin * static_cast<float>(m);
+                const std::size_t sub_index = block * 8 + sub;
+                for (std::size_t row_index = 0; row_index < rows;
+                     ++row_index) {
+                    const float* xs = x + row_index * k + block_offset +
+                                      sub * 32;
+                    float dot = 0.0F;
+                    float sum = 0.0F;
+                    if (activation_sums != nullptr) {
+                        dot32_avx2(xs, w0, w1, w2, w3, dot);
+                        sum = activation_sums[row_index * (k / 32) + sub_index];
+                    } else {
+                        dot32_sum32_avx2(xs, w0, w1, w2, w3, dot, sum);
+                    }
+                    out[row_index] += scale * dot - min_scale * sum;
+                }
+            }
+        } else { // q6_k
+            BlockQ6_K values{};
+            std::memcpy(&values, src, sizeof(values));
+            const float d = checked_quant_scale(values.d, "q6_k");
+            for (std::size_t n = 0; n < 256; n += 128) {
+                const std::uint8_t* ql = values.ql + n / 2;
+                const std::uint8_t* qh = values.qh + n / 4;
+                for (std::size_t l = 0; l < 32; ++l) {
+                    const int q1 =
+                        static_cast<int>((ql[l] & 0x0FU) |
+                                         (((qh[l] >> 0U) & 3U) << 4U)) - 32;
+                    const int q2 =
+                        static_cast<int>((ql[l + 32] & 0x0FU) |
+                                         (((qh[l] >> 2U) & 3U) << 4U)) - 32;
+                    const int q3 =
+                        static_cast<int>((ql[l] >> 4U) |
+                                         (((qh[l] >> 4U) & 3U) << 4U)) - 32;
+                    const int q4 =
+                        static_cast<int>((ql[l + 32] >> 4U) |
+                                         (((qh[l] >> 6U) & 3U) << 4U)) - 32;
+                    q[n + l] = static_cast<std::int8_t>(q1);
+                    q[n + l + 32] = static_cast<std::int8_t>(q2);
+                    q[n + l + 64] = static_cast<std::int8_t>(q3);
+                    q[n + l + 96] = static_cast<std::int8_t>(q4);
+                }
+            }
+            for (std::size_t sub = 0; sub < 16; ++sub) {
+                const std::int8_t* qs = q + sub * 16;
+                const __m256 w0 = int8x8_to_f32(qs);
+                const __m256 w1 = int8x8_to_f32(qs + 8);
+                const float scale =
+                    d * static_cast<float>(values.scales[sub]);
+                for (std::size_t row_index = 0; row_index < rows;
+                     ++row_index) {
+                    const float* xs = x + row_index * k + block_offset +
+                                      sub * 16;
+                    float dot = 0.0F;
+                    dot16_avx2(xs, w0, w1, dot);
+                    out[row_index] += scale * dot;
+                }
+            }
+        }
+    }
 }
 
 } // namespace nexus::runtime::detail::cpu

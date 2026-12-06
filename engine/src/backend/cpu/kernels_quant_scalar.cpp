@@ -37,4 +37,18 @@ float dot_quant_row_scalar(DType dtype, const void* row, const float* x,
     return sum;
 }
 
+void dot_quant_row_multi_scalar(DType dtype, const void* row, const float* x,
+                                std::size_t k, std::size_t rows, float* out)
+{
+    if (rows == 0) {
+        return;
+    }
+    if (out == nullptr) {
+        fail(ErrorCode::invalid_argument, "quantized multi-dot received a null output");
+    }
+    for (std::size_t row_index = 0; row_index < rows; ++row_index) {
+        out[row_index] = dot_quant_row_scalar(dtype, row, x + row_index * k, k);
+    }
+}
+
 } // namespace nexus::runtime::detail::cpu
