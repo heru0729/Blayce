@@ -226,3 +226,52 @@ TEST(Qwen2RealModelTest, LoadsTokenizesAndGenerates)
                 result.finish_reason == FinishReason::max_tokens ||
                 result.finish_reason == FinishReason::stop_sequence);
 }
+
+// Real Qwen2 GPU check: attention bias and NeoX RoPE on Vulkan.
+TEST(Qwen2VulkanModelTest, GeneratesTokyoAndJapaneseOnGpu)
+{
+    const char* model_path = std::getenv("NEXUS_TEST_QWEN_MODEL");
+    if (model_path == nullptr || *model_path == '\0') {
+        GTEST_SKIP() << "set NEXUS_TEST_QWEN_MODEL to a Qwen2 GGUF to run";
+    }
+
+    EngineOptions options;
+    options.backend = BackendPreference::vulkan;
+    options.context_length = 2048;
+    options.threads = 8;
+    options.prefill_batch_size = 32;
+    std::unique_ptr<Engine> engine;
+    try {
+        engine = Engine::load(model_path, options);
+    } catch (const Error& error) {
+        if (error.code() == ErrorCode::backend_unavailable) {
+            GTEST_SKIP() << "Vulkan unavailable: " << error.what();
+        }
+        throw;
+    }
+    ASSERT_NE(engine, nullptr);
+    EXPECT_EQ(engine->info().architecture, "qwen2");
+    EXPECT_GT(engine->info().gpu_layers, 0U);
+
+    GenerationConfig config;
+    config.max_new_tokens = 16;
+    config.sampling.temperature = 0.0F;
+    config.sampling.top_k = 0;
+    config.sampling.top_p = 1.0F;
+    const std::string english =
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n"
+        "<|im_start|>user\nName the capital of Japan. Answer with one word."
+        "<|im_end|>\n<|im_start|>assistant\n";
+    const GenerationResult result = engine->generate(english, config);
+    EXPECT_NE(result.text.find("Tokyo"), std::string::npos)
+        << "greedy Vulkan output: " << result.text;
+
+    config.max_new_tokens = 32;
+    const std::string japanese =
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n"
+        "<|im_start|>user\n「ありがとう」を英語に翻訳してください。<|im_end|>\n"
+        "<|im_start|>assistant\n";
+    const GenerationResult jp = engine->generate(japanese, config);
+    EXPECT_NE(jp.text.find("thank you"), std::string::npos)
+        << "greedy Vulkan Japanese output: " << jp.text;
+}

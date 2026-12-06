@@ -106,6 +106,11 @@ struct PushCount {
     std::uint32_t n;
 };
 
+struct PushBias {
+    std::uint32_t rows;
+    std::uint32_t cols;
+};
+
 struct PushSample {
     std::uint32_t vocab;
     std::uint32_t top_k;
@@ -120,6 +125,7 @@ static_assert(sizeof(PushRmsNorm) == 8);
 static_assert(sizeof(PushRope) == 20);
 static_assert(sizeof(PushAttention) == 36);
 static_assert(sizeof(PushCount) == 4);
+static_assert(sizeof(PushBias) == 8);
 static_assert(sizeof(PushSample) == 24);
 
 bool has_compute_queue(VkPhysicalDevice physical, std::uint32_t& family)
@@ -186,7 +192,10 @@ struct GpuLlama::Impl {
     VkPipeline flash_attention_batch_paged_pipeline = VK_NULL_HANDLE;
     VkPipeline rmsnorm_batch_pipeline = VK_NULL_HANDLE;
     VkPipeline rope_batch_pipeline = VK_NULL_HANDLE;
+    VkPipeline rope_neox_pipeline = VK_NULL_HANDLE;
+    VkPipeline rope_neox_batch_pipeline = VK_NULL_HANDLE;
     VkPipeline add_pipeline = VK_NULL_HANDLE;
+    VkPipeline add_bias_pipeline = VK_NULL_HANDLE;
     VkPipeline silu_mul_pipeline = VK_NULL_HANDLE;
     VkPipeline sampling_pipeline = VK_NULL_HANDLE;
 
@@ -195,8 +204,11 @@ struct GpuLlama::Impl {
     struct LayerBuffers {
         GpuBuffer attn_norm;
         GpuMatrix attn_q;
+        GpuBuffer attn_q_bias;
         GpuMatrix attn_k;
+        GpuBuffer attn_k_bias;
         GpuMatrix attn_v;
+        GpuBuffer attn_v_bias;
         GpuMatrix attn_out;
         GpuBuffer ffn_norm;
         GpuMatrix ffn_gate;
@@ -250,6 +262,8 @@ struct GpuLlama::Impl {
     float rope_freq_base = 10000.0F;
     float attention_scale = 0.0F;
     bool has_output_head = false;
+    bool attention_bias = false;
+    bool neox_rope = false;
     bool kv_paged = false;
     bool kv_paging_requested = true;
     bool kv_reuse_enabled = false;
@@ -360,6 +374,9 @@ struct GpuLlama::Impl {
                         std::string& error);
     bool add(const GpuBuffer& a, const GpuBuffer& b, const GpuBuffer& c,
              std::uint32_t n, std::string& error);
+    bool add_bias(const GpuBuffer& a, const GpuBuffer& bias,
+                  const GpuBuffer& c, std::uint32_t rows, std::uint32_t cols,
+                  std::string& error);
     bool silu_mul(const GpuBuffer& gate_buffer, const GpuBuffer& up_buffer,
                   const GpuBuffer& output, std::string& error);
 
@@ -733,6 +750,24 @@ bool GpuLlama::Impl::create_pipelines(std::string& error)
                          shaders::kSiluMulSpvWordCount, silu_mul_pipeline,
                          error)) {
         return false;
+    }
+    std::string neox_error;
+    if (!create_pipeline(shaders::kRopeNeoxSpv,
+                         shaders::kRopeNeoxSpvWordCount, rope_neox_pipeline,
+                         neox_error)) {
+        rope_neox_pipeline = VK_NULL_HANDLE;
+    }
+    std::string neox_batch_error;
+    if (!create_pipeline(shaders::kRopeNeoxBatchSpv,
+                         shaders::kRopeNeoxBatchSpvWordCount,
+                         rope_neox_batch_pipeline, neox_batch_error)) {
+        rope_neox_batch_pipeline = VK_NULL_HANDLE;
+    }
+    std::string bias_error;
+    if (!create_pipeline(shaders::kAddBiasSpv,
+                         shaders::kAddBiasSpvWordCount, add_bias_pipeline,
+                         bias_error)) {
+        add_bias_pipeline = VK_NULL_HANDLE;
     }
     std::string flash_error;
     if (!create_pipeline(shaders::kAttentionFlashSpv,
@@ -1471,12 +1506,27 @@ bool GpuLlama::Impl::upload_weights(const LlamaModel& model,
             !upload_matrix(destination.ffn_down, source.ffn_down, true, error)) {
             return false;
         }
+        if (source.attn_q_bias.valid()) {
+            if (!upload_vector(destination.attn_q_bias, source.attn_q_bias,
+                               error) ||
+                !upload_vector(destination.attn_k_bias, source.attn_k_bias,
+                               error) ||
+                !upload_vector(destination.attn_v_bias, source.attn_v_bias,
+                               error)) {
+                return false;
+            }
+        }
         info.weight_bytes +=
             source.attn_norm.storage_bytes() + source.attn_q.storage_bytes() +
             source.attn_k.storage_bytes() + source.attn_v.storage_bytes() +
             source.attn_output.storage_bytes() +
             source.ffn_norm.storage_bytes() + source.ffn_gate.storage_bytes() +
             source.ffn_up.storage_bytes() + source.ffn_down.storage_bytes();
+        if (source.attn_q_bias.valid()) {
+            info.weight_bytes += source.attn_q_bias.storage_bytes() +
+                                 source.attn_k_bias.storage_bytes() +
+                                 source.attn_v_bias.storage_bytes();
+        }
     }
     if (include_output_head) {
         if (!upload_vector(output_norm, weights.output_norm, error) ||
@@ -1512,6 +1562,8 @@ bool GpuLlama::Impl::initialize(const LlamaModel& model,
     rope_dim = config.rope_dimension_count;
     rms_epsilon = config.rms_epsilon;
     rope_freq_base = config.rope_freq_base;
+    attention_bias = config.attention_bias;
+    neox_rope = config.neox_rope;
     has_output_head = include_output_head;
     prefill_batch_capacity =
         prefill_batch_size > 1 ? std::min(prefill_batch_size, context_length) : 0;
@@ -1539,6 +1591,15 @@ bool GpuLlama::Impl::initialize(const LlamaModel& model,
     }
 
     if (!create_device(error) || !create_pipelines(error)) {
+        return false;
+    }
+    if (attention_bias && add_bias_pipeline == VK_NULL_HANDLE) {
+        error = "Vulkan add-bias shader is unavailable";
+        return false;
+    }
+    if (neox_rope && (rope_neox_pipeline == VK_NULL_HANDLE ||
+                      rope_neox_batch_pipeline == VK_NULL_HANDLE)) {
+        error = "Vulkan NeoX RoPE shader is unavailable";
         return false;
     }
 
@@ -1618,7 +1679,8 @@ bool GpuLlama::Impl::rope(const GpuBuffer& data, std::uint32_t heads,
 {
     const PushRope push{heads, head_dim, rope_dim, position, rope_freq_base};
     const std::uint32_t pairs = heads * (rope_dim / 2);
-    return record_dispatch(rope_pipeline, {data.buffer}, &push, sizeof(push),
+    const VkPipeline selected = neox_rope ? rope_neox_pipeline : rope_pipeline;
+    return record_dispatch(selected, {data.buffer}, &push, sizeof(push),
                            (pairs + 63) / 64, error);
 }
 
@@ -1674,6 +1736,25 @@ bool GpuLlama::Impl::add(const GpuBuffer& a, const GpuBuffer& b,
                            sizeof(push), (n + 255) / 256, error);
 }
 
+bool GpuLlama::Impl::add_bias(const GpuBuffer& a, const GpuBuffer& bias,
+                              const GpuBuffer& c, std::uint32_t rows,
+                              std::uint32_t cols, std::string& error)
+{
+    if (add_bias_pipeline == VK_NULL_HANDLE) {
+        error = "add-bias pipeline is unavailable";
+        return false;
+    }
+    if (rows == 0 || cols == 0) {
+        error = "add-bias received an empty shape";
+        return false;
+    }
+    const PushBias push{rows, cols};
+    const std::uint32_t total = rows * cols;
+    return record_dispatch(add_bias_pipeline,
+                           {a.buffer, bias.buffer, c.buffer}, &push,
+                           sizeof(push), (total + 255) / 256, error);
+}
+
 bool GpuLlama::Impl::silu_mul(const GpuBuffer& gate_buffer,
                               const GpuBuffer& up_buffer,
                               const GpuBuffer& output, std::string& error)
@@ -1703,7 +1784,9 @@ bool GpuLlama::Impl::rope_batch(const GpuBuffer& data, std::uint32_t heads,
     const PushRope push{heads, head_dim, rope_dim, position_base,
                         rope_freq_base};
     const std::uint32_t pairs = heads * (rope_dim / 2);
-    return record_dispatch_2d(rope_batch_pipeline, {data.buffer}, &push,
+    const VkPipeline selected =
+        neox_rope ? rope_neox_batch_pipeline : rope_batch_pipeline;
+    return record_dispatch_2d(selected, {data.buffer}, &push,
                               sizeof(push), (pairs + 63) / 64, token_count,
                               error);
 }
@@ -1786,8 +1869,16 @@ bool GpuLlama::Impl::record_layers(std::uint32_t layer_begin,
         if (!rms_norm(x, weights.attn_norm, h, error) ||
             !gemv(h, weights.attn_q, q, hidden, hidden, error) ||
             !gemv(h, weights.attn_k, k, kv_dim, hidden, error) ||
-            !gemv(h, weights.attn_v, v, kv_dim, hidden, error) ||
-            !rope(q, head_count, position, error) ||
+            !gemv(h, weights.attn_v, v, kv_dim, hidden, error)) {
+            return false;
+        }
+        if (attention_bias &&
+            (!add_bias(q, weights.attn_q_bias, q, 1, hidden, error) ||
+             !add_bias(k, weights.attn_k_bias, k, 1, kv_dim, error) ||
+             !add_bias(v, weights.attn_v_bias, v, 1, kv_dim, error))) {
+            return false;
+        }
+        if (!rope(q, head_count, position, error) ||
             !rope(k, head_count_kv, position, error)) {
             return false;
         }
@@ -2033,8 +2124,19 @@ bool GpuLlama::Impl::forward_prefill_layers(const float* input,
             !gemv_batch(batch_h, weights.attn_k, batch_k, kv_dim, hidden,
                         token_count, error) ||
             !gemv_batch(batch_h, weights.attn_v, batch_v, kv_dim, hidden,
-                        token_count, error) ||
-            !rope_batch(batch_q, head_count, token_count, start_position,
+                        token_count, error)) {
+            return false;
+        }
+        if (attention_bias &&
+            (!add_bias(batch_q, weights.attn_q_bias, batch_q, token_count,
+                       hidden, error) ||
+             !add_bias(batch_k, weights.attn_k_bias, batch_k, token_count,
+                       kv_dim, error) ||
+             !add_bias(batch_v, weights.attn_v_bias, batch_v, token_count,
+                       kv_dim, error))) {
+            return false;
+        }
+        if (!rope_batch(batch_q, head_count, token_count, start_position,
                         error) ||
             !rope_batch(batch_k, head_count_kv, token_count, start_position,
                         error)) {
@@ -2472,6 +2574,11 @@ std::uint64_t GpuLlama::estimate_layer_bytes(const LlamaModel& model,
                  weights.ffn_gate.storage_bytes() +
                  weights.ffn_up.storage_bytes() +
                  weights.ffn_down.storage_bytes();
+        if (weights.attn_q_bias.valid()) {
+            bytes += weights.attn_q_bias.storage_bytes() +
+                     weights.attn_k_bias.storage_bytes() +
+                     weights.attn_v_bias.storage_bytes();
+        }
     }
     return bytes;
 }

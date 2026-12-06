@@ -36,9 +36,9 @@ const std::vector<ArchitectureSupport>& make_architecture_registry()
          "GGUF metadata and tensors are inspectable. Transformer inference is not "
          "implemented in 0.2.0."},
         {"qwen2", true, true,
-         "CPU Qwen2 inference with GPT-2 byte-level BPE tokenizer, attention "
-         "bias, F32/direct-quantized weights, KV cache and streaming API. "
-         "Vulkan GPU placement is not enabled for attention-bias models."},
+         "CPU and Vulkan Qwen2 inference with GPT-2 byte-level BPE tokenizer, "
+         "attention bias, NeoX RoPE, F32/direct-quantized weights, KV cache "
+         "and streaming API."},
         {"gemma", true, false,
          "GGUF metadata and tensors are inspectable. Transformer inference is not "
          "implemented in 0.2.0."},

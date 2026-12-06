@@ -1,0 +1,42 @@
+#version 450
+
+// GPT-NeoX half-split RoPE for a batch of rows. Dispatch (head_count *
+// rope_dim/2 / 64, rows).
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+layout(binding = 0) buffer Data { float data[]; };
+
+layout(push_constant) uniform Push {
+    uint head_count;
+    uint head_dim;
+    uint rope_dim;
+    uint position_base;
+    float freq_base;
+} pc;
+
+void main()
+{
+    const uint half_dim = pc.rope_dim / 2u;
+    const uint total = pc.head_count * half_dim;
+    const uint id = gl_GlobalInvocationID.x;
+    const uint token = gl_WorkGroupID.y;
+    if (id >= total) {
+        return;
+    }
+    const uint head = id / half_dim;
+    const uint pair = id % half_dim;
+
+    const float theta_scale = pow(pc.freq_base, -2.0 / float(pc.rope_dim));
+    float theta = float(pc.position_base + token);
+    for (uint i = 0u; i < pair; ++i) {
+        theta *= theta_scale;
+    }
+    const float cosine = cos(theta);
+    const float sine = sin(theta);
+    const uint token_base = token * pc.head_count * pc.head_dim;
+    const uint base = token_base + head * pc.head_dim + pair;
+    const float x0 = data[base];
+    const float x1 = data[base + half_dim];
+    data[base] = x0 * cosine - x1 * sine;
+    data[base + half_dim] = x1 * cosine + x0 * sine;
+}
