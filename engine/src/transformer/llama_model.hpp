@@ -22,13 +22,21 @@ struct LlamaConfig {
     std::uint32_t rope_dimension_count = 0;
     float rms_epsilon = 1.0e-5F;
     float rope_freq_base = 10000.0F;
+    // Qwen2 adds bias vectors to the query/key/value projections. The rest of
+    // the decoder graph is identical to Llama.
+    bool attention_bias = false;
+    // Qwen2 uses GPT-NeoX style (half-split) rotary embeddings.
+    bool neox_rope = false;
 };
 
 struct LlamaLayerWeights {
     Tensor attn_norm;
     Tensor attn_q;
+    Tensor attn_q_bias;
     Tensor attn_k;
+    Tensor attn_k_bias;
     Tensor attn_v;
+    Tensor attn_v_bias;
     Tensor attn_output;
     Tensor ffn_norm;
     Tensor ffn_gate;
@@ -120,6 +128,10 @@ private:
 
     void project(const Tensor& input, const Tensor& weight, Tensor& output,
                  const ExecutionContext& ctx) const;
+
+    // Adds a [cols] bias row to every row of a [rows, cols] F32 tensor.
+    static void add_row_bias(Tensor& output, const Tensor& bias,
+                             std::uint32_t rows);
 
     std::shared_ptr<GgufModel> source_;
     LlamaConfig config_;

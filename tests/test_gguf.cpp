@@ -639,16 +639,18 @@ TEST(GgufModelTest, MissingArchitectureRejectedForLoading)
 TEST(GgufModelTest, UnsupportedArchitectureExplainsBlocker)
 {
     GgufFileInfo info;
-    info.architecture = "qwen2";
+    info.architecture = "gemma2";
     const auto status = evaluate_inference_status(info);
     EXPECT_FALSE(status.ready);
-    EXPECT_NE(status.reason.find("GPT-2 BPE"), std::string::npos);
-    EXPECT_NE(status.reason.find("bias"), std::string::npos);
+    EXPECT_NE(status.reason.find("soft-capping"), std::string::npos);
 
     info.architecture = "phi3";
     const auto phi = evaluate_inference_status(info);
     EXPECT_FALSE(phi.ready);
     EXPECT_NE(phi.reason.find("Phi graph"), std::string::npos);
+
+    // Qwen2 is implemented in this build; its absence here is not a blocker.
+    EXPECT_TRUE(architecture_inference_implemented("qwen2"));
 }
 
 TEST(GgufParserTest, AlignmentAboveDefaultIsHonored)

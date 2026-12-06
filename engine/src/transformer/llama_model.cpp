@@ -109,18 +109,37 @@ Tensor require_weight(const GgufModel& model, const std::string& name,
     return tensor;
 }
 
-void reject_bias_tensors(const GgufModel& model)
+bool is_attention_bias_name(std::string_view name)
 {
-    // This implementation intentionally supports bias-free Llama graphs. A
-    // model with any bias tensor must fail rather than silently ignore it.
+    constexpr std::string_view kBiasSuffix = ".bias";
+    if (name.size() < kBiasSuffix.size() ||
+        name.compare(name.size() - kBiasSuffix.size(), kBiasSuffix.size(),
+                     kBiasSuffix) != 0) {
+        return false;
+    }
+    const auto dot = name.find(".attn_");
+    if (dot == std::string_view::npos) {
+        return false;
+    }
+    const std::string_view rest(name.data() + dot + 6,
+                                name.size() - dot - 6 - kBiasSuffix.size());
+    return rest == "q" || rest == "k" || rest == "v";
+}
+
+void reject_bias_tensors(const GgufModel& model, bool allow_attention_bias)
+{
+    // Llama is bias-free; Qwen2 has q/k/v attention biases. Any other bias
+    // tensor must fail rather than be silently ignored.
     for (const auto& tensor : model.info().tensors) {
         constexpr std::string_view kBiasSuffix = ".bias";
         if (tensor.name.size() >= kBiasSuffix.size() &&
             tensor.name.compare(tensor.name.size() - kBiasSuffix.size(),
                                 kBiasSuffix.size(), kBiasSuffix) == 0) {
-            fail(ErrorCode::unsupported_architecture,
-                 "bias tensor '" + tensor.name +
-                     "' is not supported by this reference implementation");
+            if (!allow_attention_bias || !is_attention_bias_name(tensor.name)) {
+                fail(ErrorCode::unsupported_architecture,
+                     "bias tensor '" + tensor.name +
+                         "' is not supported by this reference implementation");
+            }
         }
     }
 }
@@ -133,16 +152,17 @@ std::unique_ptr<LlamaModel> LlamaModel::load(std::shared_ptr<GgufModel> source)
         fail(ErrorCode::invalid_argument, "LlamaModel::load received a null model");
     }
     const auto& info = source->info();
-    if (info.architecture != "llama") {
+    const bool qwen2 = info.architecture == "qwen2";
+    if (!qwen2 && info.architecture != "llama") {
         fail(ErrorCode::unsupported_architecture,
-             "LlamaModel only supports architecture 'llama', got '" +
+             "LlamaModel only supports architectures 'llama' and 'qwen2', got '" +
                  info.architecture + "'");
     }
     if (!info.all_tensors_supported()) {
         fail(ErrorCode::unsupported_quantization,
              "model contains unsupported tensor storage formats");
     }
-    reject_bias_tensors(*source);
+    reject_bias_tensors(*source, qwen2);
 
     const auto rope_scaling = info.find_metadata(info.architecture + ".rope.scaling.type");
     if (rope_scaling != nullptr) {
@@ -172,6 +192,8 @@ std::unique_ptr<LlamaModel> LlamaModel::load(std::shared_ptr<GgufModel> source)
     }
 
     LlamaConfig config;
+    config.attention_bias = qwen2;
+    config.neox_rope = qwen2;
     config.context_length =
         require_u32(info, info.architecture + ".context_length");
     config.embedding_length =
@@ -275,6 +297,17 @@ std::unique_ptr<LlamaModel> LlamaModel::load(std::shared_ptr<GgufModel> source)
         weights.attn_v =
             require_weight(*model->source_, prefix + "attn_v.weight",
                            Shape{kv_dim, hidden}, true);
+        if (qwen2) {
+            weights.attn_q_bias =
+                require_weight(*model->source_, prefix + "attn_q.bias",
+                               Shape{hidden}, false);
+            weights.attn_k_bias =
+                require_weight(*model->source_, prefix + "attn_k.bias",
+                               Shape{kv_dim}, false);
+            weights.attn_v_bias =
+                require_weight(*model->source_, prefix + "attn_v.bias",
+                               Shape{kv_dim}, false);
+        }
         weights.attn_output =
             require_weight(*model->source_, prefix + "attn_output.weight",
                            Shape{hidden, hidden}, true);
@@ -310,6 +343,11 @@ std::unique_ptr<LlamaModel> LlamaModel::load(std::shared_ptr<GgufModel> source)
         for (const char* name : names) {
             supported_names.insert(prefix + name);
         }
+        if (qwen2) {
+            supported_names.insert(prefix + "attn_q.bias");
+            supported_names.insert(prefix + "attn_k.bias");
+            supported_names.insert(prefix + "attn_v.bias");
+        }
     }
     for (const auto& tensor : info.tensors) {
         if (supported_names.find(tensor.name) == supported_names.end()) {
@@ -328,6 +366,11 @@ std::unique_ptr<LlamaModel> LlamaModel::load(std::shared_ptr<GgufModel> source)
                  layer.attn_output.storage_bytes() + layer.ffn_norm.storage_bytes() +
                  layer.ffn_gate.storage_bytes() + layer.ffn_up.storage_bytes() +
                  layer.ffn_down.storage_bytes();
+        if (layer.attn_q_bias.valid()) {
+            bytes += layer.attn_q_bias.storage_bytes() +
+                     layer.attn_k_bias.storage_bytes() +
+                     layer.attn_v_bias.storage_bytes();
+        }
     }
     model->weight_bytes_ = bytes;
     return model;
@@ -494,16 +537,23 @@ const Tensor& LlamaModel::forward_prefill(
         project(h, weights.attn_q, q, ctx);
         project(h, weights.attn_k, k, ctx);
         project(h, weights.attn_v, v, ctx);
+        if (config_.attention_bias) {
+            add_row_bias(q, weights.attn_q_bias, token_count);
+            add_row_bias(k, weights.attn_k_bias, token_count);
+            add_row_bias(v, weights.attn_v_bias, token_count);
+        }
 
         for (std::uint32_t row = 0; row < token_count; ++row) {
             float* q_row = q.f32_data() + row * hidden;
             float* k_row = k.f32_data() + row * kv_dim;
             apply_rope(q_row, config_.head_count, config_.head_dim,
                        config_.rope_dimension_count, start_position + row,
-                       config_.rope_freq_base);
+                       config_.rope_freq_base,
+                       config_.neox_rope ? RopeLayout::neox : RopeLayout::adjacent);
             apply_rope(k_row, config_.head_count_kv, config_.head_dim,
                        config_.rope_dimension_count, start_position + row,
-                       config_.rope_freq_base);
+                       config_.rope_freq_base,
+                       config_.neox_rope ? RopeLayout::neox : RopeLayout::adjacent);
             cache.write(layer, start_position + row, k_row,
                         v.f32_data() + row * kv_dim);
         }
@@ -557,6 +607,28 @@ void LlamaModel::project(const Tensor& input, const Tensor& weight,
     }
 }
 
+void LlamaModel::add_row_bias(Tensor& output, const Tensor& bias,
+                              std::uint32_t rows)
+{
+    if (!bias.valid() || bias.dtype() != DType::f32 ||
+        output.dtype() != DType::f32) {
+        fail(ErrorCode::invalid_state, "attention bias must be a valid F32 tensor");
+    }
+    const auto cols = bias.numel();
+    if (rows == 0 || output.numel() != static_cast<std::size_t>(rows) * cols) {
+        fail(ErrorCode::shape_mismatch,
+             "attention bias shape does not match the projection output");
+    }
+    const float* bias_data = bias.f32_data();
+    float* output_data = output.f32_data();
+    for (std::uint32_t row = 0; row < rows; ++row) {
+        float* values = output_data + static_cast<std::size_t>(row) * cols;
+        for (std::size_t col = 0; col < cols; ++col) {
+            values[col] += bias_data[col];
+        }
+    }
+}
+
 void LlamaModel::embedding_token(std::int32_t token, Tensor& out,
                                  const ExecutionContext& ctx) const
 {
@@ -604,11 +676,18 @@ void LlamaModel::forward_layers(Tensor& x, std::uint32_t layer_begin,
         project(workspace.h, weights.attn_q, workspace.q, ctx);
         project(workspace.h, weights.attn_k, workspace.k, ctx);
         project(workspace.h, weights.attn_v, workspace.v, ctx);
+        if (config_.attention_bias) {
+            add_row_bias(workspace.q, weights.attn_q_bias, 1);
+            add_row_bias(workspace.k, weights.attn_k_bias, 1);
+            add_row_bias(workspace.v, weights.attn_v_bias, 1);
+        }
 
         apply_rope(workspace.q.f32_data(), config_.head_count, config_.head_dim,
-                   config_.rope_dimension_count, position, config_.rope_freq_base);
+                   config_.rope_dimension_count, position, config_.rope_freq_base,
+                   config_.neox_rope ? RopeLayout::neox : RopeLayout::adjacent);
         apply_rope(workspace.k.f32_data(), config_.head_count_kv, config_.head_dim,
-                   config_.rope_dimension_count, position, config_.rope_freq_base);
+                   config_.rope_dimension_count, position, config_.rope_freq_base,
+                   config_.neox_rope ? RopeLayout::neox : RopeLayout::adjacent);
 
         cache.write(layer, position, workspace.k.f32_data(), workspace.v.f32_data());
         attention_last_token(

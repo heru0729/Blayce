@@ -32,7 +32,8 @@ void check_rope(const float* data, std::uint32_t head_count,
 } // namespace
 
 void apply_rope(float* data, std::uint32_t head_count, std::uint32_t head_dim,
-                std::uint32_t rope_dim, std::uint32_t position, float freq_base)
+                std::uint32_t rope_dim, std::uint32_t position, float freq_base,
+                RopeLayout layout)
 {
     check_rope(data, head_count, head_dim, rope_dim, freq_base);
     const float theta_scale =
@@ -41,6 +42,19 @@ void apply_rope(float* data, std::uint32_t head_count, std::uint32_t head_dim,
     for (std::uint32_t head = 0; head < head_count; ++head) {
         float* values = data + static_cast<std::size_t>(head) * head_dim;
         float theta = static_cast<float>(position);
+        if (layout == RopeLayout::neox) {
+            const std::uint32_t half = rope_dim / 2U;
+            for (std::uint32_t i = 0; i < half; ++i) {
+                const float cosine = std::cos(theta);
+                const float sine = std::sin(theta);
+                const float x0 = values[i];
+                const float x1 = values[i + half];
+                values[i] = x0 * cosine - x1 * sine;
+                values[i + half] = x1 * cosine + x0 * sine;
+                theta *= theta_scale;
+            }
+            continue;
+        }
         for (std::uint32_t i = 0; i < rope_dim; i += 2U) {
             const float cosine = std::cos(theta);
             const float sine = std::sin(theta);

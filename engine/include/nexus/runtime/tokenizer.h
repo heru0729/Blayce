@@ -14,6 +14,7 @@ namespace nexus::runtime {
 
 enum class TokenizerKind {
     sentencepiece_bpe,
+    gpt2_bpe,
 };
 
 std::string_view to_string(TokenizerKind kind) noexcept;
@@ -34,11 +35,12 @@ std::string_view to_string(TokenType type) noexcept;
 // structures, this is validated before use. Unknown tokenizer models are
 // rejected rather than guessed.
 struct TokenizerSpec {
-    std::string model; // e.g. "llama" (SentencePiece BPE)
+    std::string model; // e.g. "llama" (SentencePiece BPE), "gpt2" (byte-level BPE)
+    std::string pre;   // GGUF tokenizer.ggml.pre pre-tokenizer hint, e.g. "qwen2"
     std::vector<std::string> tokens;
     std::vector<float> scores;
     std::vector<std::int32_t> token_types;
-    std::vector<std::string> merges; // unused by SentencePiece BPE
+    std::vector<std::string> merges; // used by GPT-2 byte-level BPE; unused by SentencePiece
     std::int32_t bos_token_id = -1;
     std::int32_t eos_token_id = -1;
     std::int32_t unknown_token_id = -1;

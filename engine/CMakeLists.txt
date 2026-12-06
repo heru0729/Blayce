@@ -17,6 +17,8 @@ add_library(nexus_runtime STATIC
     src/tensor/memory_pool.cpp
     src/tensor/tensor.cpp
     src/tokenizer/sentencepiece_tokenizer.cpp
+    src/tokenizer/gpt2_bpe_tokenizer.cpp
+    src/tokenizer/tokenizer_factory.cpp
     src/tokenizer/chat_template.cpp
     src/sampling/sampler.cpp
     src/kv_cache/kv_cache.cpp

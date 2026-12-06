@@ -227,6 +227,7 @@ std::size_t GgufModel::token_count() const
 GgufModel::InferenceStatus evaluate_inference_status(const GgufFileInfo& info)
 {
     using Status = GgufModel::InferenceStatus;
+    const bool qwen2 = info.architecture == "qwen2";
     if (!architecture_inference_implemented(info.architecture)) {
         std::string detail;
         if (info.architecture == "qwen2") {
@@ -247,6 +248,22 @@ GgufModel::InferenceStatus evaluate_inference_status(const GgufFileInfo& info)
                                  "' has no implemented transformer runtime" +
                                  detail};
     }
+    const auto is_attention_bias = [](const std::string& name) {
+        constexpr std::string_view kSuffix = ".bias";
+        if (name.size() < kSuffix.size() ||
+            name.compare(name.size() - kSuffix.size(), kSuffix.size(),
+                         kSuffix) != 0) {
+            return false;
+        }
+        const auto dot = name.find(".attn_");
+        if (dot == std::string::npos) {
+            return false;
+        }
+        const std::string_view rest(name.data() + dot + 6,
+                                    name.size() - dot - 6 - kSuffix.size());
+        return rest == "q" || rest == "k" || rest == "v";
+    };
+
     for (const auto& tensor : info.tensors) {
         if (!tensor.supported || !tensor.dtype) {
             return Status{false, "tensor '" + tensor.name + "' uses unsupported " +
@@ -278,9 +295,17 @@ GgufModel::InferenceStatus evaluate_inference_status(const GgufFileInfo& info)
         if (tensor.name.size() >= kBiasSuffix.size() &&
             tensor.name.compare(tensor.name.size() - kBiasSuffix.size(),
                                 kBiasSuffix.size(), kBiasSuffix) == 0) {
-            return Status{false,
-                          "bias tensor '" + tensor.name +
-                              "' is not supported by this inference implementation"};
+            if (!qwen2 || !is_attention_bias(tensor.name)) {
+                return Status{false,
+                              "bias tensor '" + tensor.name +
+                                  "' is not supported by this inference implementation"};
+            }
+            if (*tensor.dtype != DType::f32) {
+                return Status{false,
+                              "attention bias tensor '" + tensor.name +
+                                  "' must be F32, got " +
+                                  std::string(to_string(*tensor.dtype))};
+            }
         }
     }
 
@@ -310,22 +335,46 @@ GgufModel::InferenceStatus evaluate_inference_status(const GgufFileInfo& info)
     }
 
     const auto tokenizer_model = info.metadata_string("tokenizer.ggml.model");
-    if (!tokenizer_model || *tokenizer_model != "llama") {
-        return Status{false,
-                      "SentencePiece tokenizer metadata "
-                      "(tokenizer.ggml.model=llama) is required"};
-    }
     const GgufValue* tokens = info.find_metadata("tokenizer.ggml.tokens");
-    const GgufValue* scores = info.find_metadata("tokenizer.ggml.scores");
     const GgufValue* types = info.find_metadata("tokenizer.ggml.token_type");
     if (tokens == nullptr || !tokens->is_array() || tokens->as_array("tokens").empty() ||
-        scores == nullptr || !scores->is_array() ||
-        scores->as_array("scores").size() != tokens->as_array("tokens").size() ||
         types == nullptr || !types->is_array() ||
         types->as_array("token_type").size() != tokens->as_array("tokens").size()) {
         return Status{false,
-                      "tokenizer tokens/scores/token_type metadata is missing or "
+                      "tokenizer tokens/token_type metadata is missing or "
                       "inconsistent"};
+    }
+    if (qwen2) {
+        if (!tokenizer_model || *tokenizer_model != "gpt2") {
+            return Status{false,
+                          "Qwen2 requires byte-level GPT-2 tokenizer metadata "
+                          "(tokenizer.ggml.model=gpt2)"};
+        }
+        const auto pre = info.metadata_string("tokenizer.ggml.pre");
+        if (!pre || *pre != "qwen2") {
+            return Status{false,
+                          "Qwen2 requires tokenizer.ggml.pre=qwen2 (only that "
+                          "pre-tokenizer is implemented)"};
+        }
+        const GgufValue* merges = info.find_metadata("tokenizer.ggml.merges");
+        if (merges == nullptr || !merges->is_array() ||
+            merges->as_array("merges").empty()) {
+            return Status{false,
+                          "Qwen2 byte-level BPE requires tokenizer.ggml.merges"};
+        }
+    } else {
+        if (!tokenizer_model || *tokenizer_model != "llama") {
+            return Status{false,
+                          "SentencePiece tokenizer metadata "
+                          "(tokenizer.ggml.model=llama) is required"};
+        }
+        const GgufValue* scores = info.find_metadata("tokenizer.ggml.scores");
+        if (scores == nullptr || !scores->is_array() ||
+            scores->as_array("scores").size() != tokens->as_array("tokens").size()) {
+            return Status{false,
+                          "tokenizer tokens/scores metadata is missing or "
+                          "inconsistent"};
+        }
     }
 
     const auto require_uint = [&](const std::string& key) -> bool {
@@ -338,7 +387,7 @@ GgufModel::InferenceStatus evaluate_inference_status(const GgufFileInfo& info)
         !require_uint(info.architecture + ".block_count") ||
         !require_uint(info.architecture + ".feed_forward_length") ||
         !require_uint(info.architecture + ".attention.head_count")) {
-        return Status{false, "required Llama model metadata is missing or not positive"};
+        return Status{false, "required model metadata is missing or not positive"};
     }
 
     const auto has_tensor = [&](const std::string& name) {
@@ -376,6 +425,18 @@ GgufModel::InferenceStatus evaluate_inference_status(const GgufFileInfo& info)
                                          "' is missing"};
             }
         }
+        if (qwen2) {
+            const char* biases[] = {
+                "attn_q.bias", "attn_k.bias", "attn_v.bias",
+            };
+            for (const char* bias : biases) {
+                if (!has_tensor(prefix + bias)) {
+                    return Status{false,
+                                  "required Qwen2 attention bias '" + prefix +
+                                      bias + "' is missing"};
+                }
+            }
+        }
     }
 
     std::vector<std::string> expected_names{
@@ -389,6 +450,11 @@ GgufModel::InferenceStatus evaluate_inference_status(const GgufFileInfo& info)
         };
         for (const char* name : names) {
             expected_names.push_back(prefix + name);
+        }
+        if (qwen2) {
+            expected_names.push_back(prefix + "attn_q.bias");
+            expected_names.push_back(prefix + "attn_k.bias");
+            expected_names.push_back(prefix + "attn_v.bias");
         }
     }
     for (const auto& tensor : info.tensors) {
@@ -408,7 +474,7 @@ GgufModel::InferenceStatus evaluate_inference_status(const GgufFileInfo& info)
     }
 
     return Status{true,
-                  "F32/direct-quantized Llama graph and SentencePiece tokenizer "
+                  "F32/direct-quantized transformer graph and tokenizer "
                   "metadata are structurally ready; Engine::load() validates "
                   "exact shapes"};
 }
@@ -428,6 +494,8 @@ std::optional<GgufModel::Vocabulary> GgufModel::vocabulary() const
     Vocabulary vocab;
     vocab.model =
         impl_->info.metadata_string("tokenizer.ggml.model").value_or(std::string{});
+    vocab.pre =
+        impl_->info.metadata_string("tokenizer.ggml.pre").value_or(std::string{});
     vocab.tokens = string_array(impl_->info, "tokenizer.ggml.tokens");
     vocab.merges = string_array(impl_->info, "tokenizer.ggml.merges");
 

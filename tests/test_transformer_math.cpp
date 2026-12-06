@@ -13,6 +13,17 @@
 using namespace nexus::runtime;
 using nexus::runtime::detail::apply_rope;
 using nexus::runtime::detail::attention_last_token;
+using nexus::runtime::detail::RopeLayout;
+
+TEST(RopeTest, NeoXRotatesHalfSplitPairs)
+{
+    float data[4]{1.0F, 0.0F, 2.0F, 0.0F};
+    apply_rope(data, 1, 4, 4, 1, 10000.0F, RopeLayout::neox);
+    EXPECT_NEAR(data[0], std::cos(1.0F) - 2.0F * std::sin(1.0F), 1.0e-6);
+    EXPECT_NEAR(data[2], 2.0F * std::cos(1.0F) + std::sin(1.0F), 1.0e-6);
+    EXPECT_NEAR(data[1], 0.0F, 1.0e-7);
+    EXPECT_NEAR(data[3], 0.0F, 1.0e-7);
+}
 
 TEST(RopeTest, RotatesAdjacentPairsWithReferenceFormula)
 {

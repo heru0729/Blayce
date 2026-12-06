@@ -165,6 +165,7 @@ public:
 
     struct Vocabulary {
         std::string model;
+        std::string pre;
         std::vector<std::string> tokens;
         std::vector<float> scores;
         std::vector<std::int32_t> token_types;

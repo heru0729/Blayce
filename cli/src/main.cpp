@@ -207,9 +207,11 @@ int print_usage()
         << "  --version                    Show version\n"
         << "  --help                       Show this help\n\n"
         << "Implemented now: Runtime core, CPU tensor ops, GGUF inspection, F32 and\n"
-        << "Q8_0/Q4_0/Q4_1/Q5_0/Q5_1/Q4_K/Q5_K/Q6_K Llama inference, streaming,\n"
+        << "Q8_0/Q4_0/Q4_1/Q5_0/Q5_1/Q4_K/Q5_K/Q6_K Llama inference, Qwen2 CPU\n"
+        << "inference (GPT-2 BPE, attention bias, NeoX RoPE), streaming,\n"
         << "tokenizer, chat templates, sampling, paged KV cache, a single-run CLI\n"
-        << "benchmark, Vulkan compute self-test, and full-GPU/hybrid inference.\n"
+        << "benchmark, Vulkan compute self-test, and full-GPU/hybrid Llama\n"
+        << "inference. Qwen2 is CPU-only in this build.\n"
         << "API Server is the separate nexus-server executable. Not in the CLI:\n"
         << "model downloads and the Hub Benchmark Center UI.\n\n"
         << "Models directory: " << default_models_directory().string() << '\n';
@@ -650,8 +652,9 @@ void print_model_line(const fs::path& path, const GgufFileInfo& info)
     std::cout << '\n'
               << "  storage: " << info.quantization_summary() << '\n'
               << "  inference: "
-              << (status.ready ? "ready (F32/quantized Llama CPU)"
-                               : "unavailable")
+              << (status.ready
+                      ? std::string("ready (F32/quantized ") + arch + " CPU)"
+                      : std::string("unavailable"))
               << '\n';
     if (!status.ready) {
         std::cout << "  inference reason: " << status.reason << '\n';
@@ -758,8 +761,10 @@ int models_info(const std::string& file_argument, bool show_tensors)
               << "  Architecture recognised: "
               << (support != nullptr ? "yes" : "no") << '\n'
               << "  Transformer inference: "
-              << (status.ready ? "ready (F32/quantized Llama CPU)"
-                               : "unavailable")
+              << (status.ready
+                      ? std::string("ready (F32/quantized ") +
+                            info.architecture + " CPU)"
+                      : std::string("unavailable"))
               << '\n'
               << "  Reason: " << status.reason << '\n';
     if (support != nullptr) {

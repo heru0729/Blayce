@@ -413,6 +413,17 @@ TEST(ServerApiTest, ToolCallingValidatesAndNeverAutoExecutes)
                          base + "," + tool + R"(,"stream":true})");
     EXPECT_EQ(response.status, 400);
 
+    // Multimodal content arrays are rejected explicitly instead of being
+    // silently treated as text. NEXUS has no image encoder or projector.
+    response = call(
+        "/v1/chat/completions",
+        R"({"messages":[{"role":"user","content":[
+            {"type":"text","text":"describe"},
+            {"type":"image_url","image_url":{"url":"data:image/png;base64,AAAA"}}
+        ]}],"max_tokens":1})");
+    EXPECT_EQ(response.status, 400);
+    EXPECT_NE(response.body.find("string"), std::string::npos) << response.body;
+
     response = call("/v1/chat/completions",
                     base + "," + tool +
                         R"(,"response_format":{"type":"json_object"}})");

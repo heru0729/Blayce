@@ -8,6 +8,7 @@ add_executable(nexus_runtime_tests
     test_cpu_ops.cpp
     test_gguf.cpp
     test_tokenizer.cpp
+    test_qwen2.cpp
     test_sampling.cpp
     test_kv_cache.cpp
     test_transformer_math.cpp

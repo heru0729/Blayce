@@ -411,7 +411,16 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
 #if defined(NEXUS_HAS_VULKAN)
     report("selecting_backend");
     checkpoint();
-    if (options.backend != BackendPreference::cpu) {
+    if (config.attention_bias) {
+        if (options.backend == BackendPreference::vulkan) {
+            fail(ErrorCode::backend_unavailable,
+                 "Vulkan placement is not implemented for attention-bias "
+                 "(Qwen2) models; use the CPU backend");
+        }
+        impl.info.backend_reason =
+            "attention-bias model: Vulkan placement is not implemented, CPU "
+            "backend selected";
+    } else if (options.backend != BackendPreference::cpu) {
         const VulkanDeviceInfo device = query_preferred_vulkan_device();
         const bool explicit_vulkan =
             options.backend == BackendPreference::vulkan;
