@@ -5,42 +5,49 @@ links `nexus_runtime` directly. No localhost inference server and no external
 GUI toolkit are required for Chat. The separate API Server page can launch the
 installed `nexus-server.exe` when a managed endpoint is wanted.
 
-The visual system follows the local `learning/` reference images: a persistent
-navigation rail, clear page hierarchy, flat bordered surfaces, a conversation
-inspector, custom list/header rendering, and dark/light palettes. See
-`docs/UI_REDESIGN_REPORT.md` for the audit and implementation record.
+The visual system follows the local `learning/` reference images: one
+conversation surface, right-aligned user turns, left-aligned NEXUS replies with
+the N mark and name, a fixed composer, and a persistent navigation rail.
+Cards, borders, and status text are intentionally limited. See
+`docs/ui-redesign/v2/README.md` and `learning/analysis/gui-redesign-v2.md` for
+the audit and evidence.
 
 ## Tabs
 
 ### Chat
 
-- Select a GGUF model discovered in the configured models directory. The Chat
-  model combo has a search field that filters by name, architecture, family
-  text, and quantization; `Use in Chat` clears the filter and selects the model.
+- Select a GGUF model discovered in the configured models directory. The model
+  name in the composer opens a compact searchable picker with an
+  `Import model...` action. The compatibility model combo remains available to
+  existing automation, but it is not the primary visual control.
 - Load with backend `Auto`, `CPU only`, or `Vulkan (require GPU)`.
 - `GPU layers` 0 uses automatic placement; a positive value forces a hybrid
   split (reduced if it does not fit).
 - Threads, context, temperature, top-p, max tokens, seed, template and system
-  prompt are in the Generation inspector.
+  prompt are in the Generation drawer.
 - The prompt starts empty. The selected model loads on the first Send; changing
   the model releases the loaded engine and the next Send loads the new model.
+- `+` opens a compact attachment menu (file, image, drag/drop). Text/code files
+  are capped at 1 MiB and shown as a `name (size)` chip with a remove action.
+  Image/vision remains explicitly unsupported.
 - Generation streams tokens on a worker thread; the UI stays responsive.
-- The conversation card shows a real empty state when no transcript exists.
-- User turns have a highlighted surface and message paragraphs have measured
-  spacing; assistant replies remain flat for readable long-form Markdown. This
-  is not a full rounded-bubble renderer.
-- `Stop` cancels between tokens, with Runtime prefill checkpoints. The result
-  reports finish reason, TTFT, prefill/decode time, throughput and KV bytes.
-- The composer shows an exact context meter (used/maximum tokens, percentage,
-  remaining and a near-limit warning) sourced from the Runtime tokenizer and
-  generation statistics, plus the shared answer language.
+- The conversation is a measured bubble view: user turns are right-aligned
+  rounded bubbles; NEXUS replies are left-aligned flat text with a 16 px N mark
+  and `NEXUS` label. Consecutive NEXUS messages share the header.
+- The conversation viewport scrolls independently. Auto-scroll follows new
+  tokens only while the reader is near the bottom.
+- `Stop` cancels between tokens, with Runtime prefill checkpoints. Runtime
+  finish/TTFT/prefill/decode/KV statistics stay out of the bubble text and are
+  retained in the saved transcript and status paths.
+- The composer shows context in the bottom runtime line, not inside the reply.
 - Hub sends the prior conversation turns through the same shared Context
   Manager as the TUI. At 85% it compresses older turns into a labelled
   extractive summary; the visible transcript and saved file keep the originals.
 - Regenerate/Edit remove the last exchange from model history before resending.
   Opening a saved conversation parses `You:`/`NEXUS:` turns back into model
   history. New Chat clears it.
-- The finish stats include `cache: N reused / M prefill tokens`.
+- The finish stats include `cache: N reused / M prefill tokens` in the saved
+  transcript.
 - The answer-language selector is shared with the CLI TUI through
   `preferences.ini`; explicit language requests in a message take priority.
 - `Save Chat` writes the transcript to

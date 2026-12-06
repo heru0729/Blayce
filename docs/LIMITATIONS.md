@@ -19,7 +19,9 @@ working in UI, CLI output, documentation, or release notes.
 - No Mistral/Qwen/Gemma/Phi inference.
 - No GPT-2 BPE / tiktoken-family tokenizer; Qwen2 graph/bias support is not
   implemented. Chat template formatting exists for Mistral/ChatML/Llama 3/Gemma,
-  but only Mistral is validated on a real model. No tool calling.
+  but only Mistral is validated on a real model. Native tool-token calling is
+  not implemented; prompt-based JSON tool calling is implemented and tested
+  separately.
 - `generate` is raw completion by default. `--chat`, `--system` and
   `--chat-template` apply a formatted prompt; Hub uses its Template selector.
 - Mixed F32/quantized per-tensor graphs are accepted. The common F32 norms +
@@ -112,8 +114,9 @@ working in UI, CLI output, documentation, or release notes.
 
 - One Engine serializes generation with a mutex; concurrent `generate()` calls
   do not run in parallel.
-- The KV cache is reset for each `generate()` call; there is no prefix cache or
-  conversation-state reuse yet.
+- Prefix reuse is implemented for CPU and GPU; reused tokens require an
+  identical leading prompt and are reported in Runtime stats. There is no
+  persistent conversation-state store beyond that prefix cache.
 - Generation is synchronous on the calling thread; Hub must run it on a worker.
 - Only one context length/KV capacity per Engine.
 - Cancellation is checked between tokens, not inside a long kernel.

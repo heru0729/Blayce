@@ -3,10 +3,13 @@
 #include <windows.h>
 #include <commctrl.h>
 #include <richedit.h>
+#include <shellapi.h>
+#include <shlobj.h>
 
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -1155,6 +1158,98 @@ TEST(HubUiTest, JapaneseLanguageLocalizesCoreChatControls)
     PostMessageW(window, WM_CLOSE, 0, 0);
     const DWORD wait = WaitForSingleObject(process.hProcess, 5000);
     if (wait != WAIT_OBJECT_0) {
+        TerminateProcess(process.hProcess, 1);
+    }
+    CloseHandle(process.hProcess);
+    if (previous_length == 0) {
+        SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", nullptr);
+    } else {
+        std::wstring previous(previous_data, previous_length);
+        SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", previous.c_str());
+    }
+    std::filesystem::remove_all(data, cleanup_error);
+}
+
+TEST(HubUiTest, DroppedAttachmentShowsChipAndCanBeRemoved)
+{
+    const std::filesystem::path hub =
+        executable_directory() / L"NEXUSHub.exe";
+    if (!std::filesystem::exists(hub)) {
+        GTEST_SKIP() << "NEXUSHub.exe is not next to the UI test binary";
+    }
+    const std::filesystem::path data =
+        std::filesystem::temp_directory_path() /
+        (L"nexus-hub-attachment-" + std::to_wstring(GetCurrentProcessId()));
+    std::error_code cleanup_error;
+    std::filesystem::remove_all(data, cleanup_error);
+    std::filesystem::create_directories(data);
+    const std::filesystem::path attachment = data / L"dropped-note.txt";
+    {
+        std::ofstream output(attachment, std::ios::binary);
+        output << "NEXUS attachment test.\r\nLocal text only.\r\n";
+    }
+
+    wchar_t previous_data[32768]{};
+    const DWORD previous_length = GetEnvironmentVariableW(
+        L"NEXUS_HUB_DATA_DIR", previous_data, 32768);
+    SetEnvironmentVariableW(L"NEXUS_HUB_DATA_DIR", data.wstring().c_str());
+    SetEnvironmentVariableW(L"NEXUS_HUB_SKIP_WELCOME", L"1");
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    std::wstring command = L"\"" + hub.wstring() + L"\"";
+    ASSERT_TRUE(CreateProcessW(hub.c_str(), command.data(), nullptr, nullptr,
+                               FALSE, 0, nullptr, nullptr, &startup, &process))
+        << GetLastError();
+    CloseHandle(process.hThread);
+    HWND window = wait_for_window(process.dwProcessId, 10000);
+    if (window == nullptr) {
+        TerminateProcess(process.hProcess, 1);
+        CloseHandle(process.hProcess);
+        GTEST_SKIP() << "Hub window was not created in this session";
+    }
+
+    const std::wstring path = attachment.wstring();
+    const std::size_t path_bytes =
+        (path.size() + 1) * sizeof(wchar_t);
+    HGLOBAL memory = GlobalAlloc(
+        GHND, sizeof(DROPFILES) + path_bytes + sizeof(wchar_t));
+    ASSERT_NE(memory, nullptr);
+    auto* base = static_cast<BYTE*>(GlobalLock(memory));
+    ASSERT_NE(base, nullptr);
+    auto* files = reinterpret_cast<DROPFILES*>(base);
+    files->pFiles = sizeof(DROPFILES);
+    files->fWide = TRUE;
+    std::memcpy(base + sizeof(DROPFILES), path.c_str(), path_bytes);
+    GlobalUnlock(memory);
+    ASSERT_TRUE(PostMessageW(window, WM_DROPFILES,
+                             reinterpret_cast<WPARAM>(memory), 0));
+
+    HWND label = nullptr;
+    for (int attempt = 0; attempt < 50; ++attempt) {
+        label = find_control_by_id(window, 258);
+        if (label != nullptr && IsWindowVisible(label) &&
+            window_text(label).find(L"dropped-note.txt") !=
+                std::wstring::npos) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    ASSERT_NE(label, nullptr);
+    EXPECT_TRUE(IsWindowVisible(label));
+    EXPECT_NE(window_text(label).find(L"dropped-note.txt"),
+              std::wstring::npos);
+
+    HWND remove = find_control_by_id(window, 259);
+    ASSERT_NE(remove, nullptr);
+    SendMessageW(remove, BM_CLICK, 0, 0);
+    for (int attempt = 0; attempt < 30 && IsWindowVisible(label); ++attempt) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    EXPECT_FALSE(IsWindowVisible(label));
+
+    PostMessageW(window, WM_CLOSE, 0, 0);
+    if (WaitForSingleObject(process.hProcess, 5000) != WAIT_OBJECT_0) {
         TerminateProcess(process.hProcess, 1);
     }
     CloseHandle(process.hProcess);

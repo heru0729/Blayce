@@ -1,6 +1,6 @@
 # Implementation Status
 
-Date: 2026-12-05
+Date: 2026-12-06
 Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 **D** not implemented. Tests do not replace manual terminal/IME/DPI acceptance.
 
@@ -48,7 +48,7 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 | Hub context meter/compression | A | Shared policy |
 | Hub model/installed filter | A | Core + UI tests |
 | Hub page/white-flash fix | B | Double buffer + sequencing; visual check required |
-| Hub conversation-first redesign | A/B | New rail, empty state, composer, generation drawer, transcript actions, light/dark/Japanese; visual/IME review pending |
+| Hub conversation-first redesign | A/B | Right user bubbles, left NEXUS mark/name, fixed composer, model search popover, attachment chip/drop, generation drawer, light/dark/Japanese; visual/IME review pending |
 | Hub sidebar icons/tooltips | A | New brand icon and semantic glyphs; screenshot verified |
 | Hub catalog view | A | Models page toggle; no one-click download |
 | Hub Dashboard/Logs/About/Tools | A/B | Controls, bounds, and tool approval UI tests; visual acceptance pending |
@@ -83,7 +83,7 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
   Windows and 3/3 Linux; MCP: 18/18.
 - Developer examples: 4/4 Python/TypeScript basic/streaming against stories260K.
 - TUI ConPTY: 4/4; TUI UX: PASS; CLI verification: PASS.
-- Hub: 9 UI + 4 surface including real-Mistral tool E2E.
+- Hub: 10 UI + 4 surface including real-Mistral tool E2E.
 - Real Mistral prompt-based tool calling: 17/17 after policy and JSON Schema fixes.
 - Real external MCP agent: approved echo executed, side-effect denied.
 - Security local checks: 9/9.

@@ -414,8 +414,8 @@ also passed 280/280 CTest with the unload-race check added.
 The Chat surface was rebuilt around a left/right conversation bubble view and a
 single fixed composer. Verification after the rebuild:
 
-- Windows CTest: **289/289, 0 failed** (54 skipped by environment).
-- Hub UI tests with a real model: **9/9 PASS**.
+- Windows CTest: **289/289, 0 failed** (environment-dependent skips).
+- Hub UI tests with a real model: **10/10 PASS**.
 - Hub surface tests: **3/3 PASS**; real Mistral Tool Approval E2E **PASS**
   (407 s).
 - Linux ASAN CTest: **225/225, 0 failed**.
