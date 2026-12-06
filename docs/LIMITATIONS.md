@@ -5,23 +5,33 @@ working in UI, CLI output, documentation, or release notes.
 
 ## Inference scope
 
-- Only architecture `llama` has an implemented transformer runtime.
+- Implemented transformer runtimes: `llama` (including Mistral weight
+  layouts) and `qwen2`.
+- `qwen2` is CPU-only in this build. The graph implements GPT-2 byte-level BPE
+  (`tokenizer.ggml.pre=qwen2` only), q/k/v attention bias, NeoX half-split RoPE,
+  and the standard RMSNorm/SwiGLU/GQA decoder. Other `tokenizer.ggml.pre`
+  values and tied-output Qwen2 models are rejected.
+- Vulkan placement is explicitly rejected for attention-bias/Qwen2 models. The
+  GPU shaders implement adjacent-pair RoPE only and have no bias broadcast pass.
+- `gemma`, `gemma2`, `phi2`, `phi3`, and `mistral` as a distinct architecture
+  have no implemented transformer runtime in this build.
 - Only models whose GGUF tokenizer is `tokenizer.ggml.model=llama`
-  (SentencePiece BPE with scores/token_type) are accepted.
+  (SentencePiece BPE with scores/token_type) or `gpt2` with `pre=qwen2`
+  are accepted.
 - CPU inference supports F32 and directly-computed Q8_0, Q4_0, Q4_1, Q5_0,
   Q5_1, Q4_K, Q5_K, Q6_K matmul weights.
 - GPU inference accepts the same formats and stores packed quantized weights;
   F32 tensors use the F32 path.
 - Normalization tensors must be F32. F16/BF16/Q8_1 inference, Q2_K/Q3_K/Q8_K,
   IQ and TQ are not supported.
-- Bias tensors, unexpected extra tensors (for example `rope_freqs.weight`),
-  RoPE scaling, sliding-window attention, and non-causal graphs are rejected.
-- No Mistral/Qwen/Gemma/Phi inference.
-- No GPT-2 BPE / tiktoken-family tokenizer; Qwen2 graph/bias support is not
-  implemented. Chat template formatting exists for Mistral/ChatML/Llama 3/Gemma,
-  but only Mistral is validated on a real model. Native tool-token calling is
-  not implemented; prompt-based JSON tool calling is implemented and tested
-  separately.
+- For `llama`, bias tensors, unexpected extra tensors (for example
+  `rope_freqs.weight`), RoPE scaling, sliding-window attention, and non-causal
+  graphs are rejected. For `qwen2`, only `blk.N.attn_q/k/v.bias` are allowed;
+  any other bias or extra tensor is rejected.
+- Chat template formatting exists for Mistral/ChatML/Llama 3/Gemma. ChatML is
+  validated with real Qwen2.5 (English and Japanese); Mistral is validated on a
+  real model. Native tool-token calling is not implemented; prompt-based JSON
+  tool calling is implemented and tested separately.
 - `generate` is raw completion by default. `--chat`, `--system` and
   `--chat-template` apply a formatted prompt; Hub uses its Template selector.
 - Mixed F32/quantized per-tensor graphs are accepted. The common F32 norms +
@@ -52,6 +62,23 @@ working in UI, CLI output, documentation, or release notes.
 - No activation quantization and no fused attention/FFN beyond the single
   SiLU-mul fusion. Vulkan attention is Flash-style tiled online softmax.
 
+## Not implemented in the Phase 12 audit
+
+- KV cache quantization: CPU and GPU KV remain F32. There is no Q8/Q4 KV
+  storage, so no measured KV memory saving is reported.
+- Speculative decoding: no draft model, verification pass, or acceptance
+  sampling exists. No speedup is claimed.
+- Vision: there is no image encoder, multimodal projector (`mmproj`) loader,
+  image-token insertion, or image-capable model path. Hub rejects image
+  selection. The API returns HTTP 400 for multimodal content arrays instead of
+  treating them as text. No vision GGUF/mmproj is present locally.
+- Qwen2 GPU: attention bias and NeoX half-split RoPE are implemented on CPU
+  only. The Vulkan shaders are adjacent-RoPE and bias-free, so Qwen2 requests
+  with `--backend vulkan` fail explicitly instead of producing wrong output.
+- Multi-agent: the bounded orchestrator and the `nexus_mcp_client --plan` CLI
+  exist and are tested. The Hub has no task-graph UI, and there is no automatic
+  task planner or parallel model execution (the Runtime serializes generation).
+
 ## Model loading / memory
 
 - GGUF weights are mmap-backed and read-only. CPU inference does not copy the
@@ -74,8 +101,9 @@ working in UI, CLI output, documentation, or release notes.
 - There is no model sharding, paging, dynamic weight streaming or Multi-GPU.
   ADR 0003 scopes 1.0.0 to a single PC; multi-GPU execution and P2P are 1.x
   extension candidates, not 1.0.0 features.
-- Mistral-7B Q4_K_M is validated on CPU and full GPU. 3B/8B/14B and larger are
-  not validated. A 7B F32 model still needs about 28 GB VRAM, so quantized
+- Mistral-7B Q4_K_M is validated on CPU and full GPU. Qwen2.5-1.5B
+  Instruct Q4_K_M is validated on CPU only. 3B/8B/14B and larger are not
+  validated. A 7B F32 model still needs about 28 GB VRAM, so quantized
   weights or CPU/hybrid are required on 8 GB cards.
 
 ## Vulkan / GPU
@@ -124,8 +152,9 @@ working in UI, CLI output, documentation, or release notes.
 ## Hub / UI
 
 - NEXUS Hub is a native Win32 application and links Runtime directly.
-- Chat has a System Prompt field and Template selector; Mistral is validated,
-  ChatML/Llama 3/Gemma formatters are unit-tested but not real-model validated.
+- Chat has a System Prompt field and Template selector. Mistral and Qwen2 ChatML
+  are validated on real models (Qwen2 in English and Japanese); Llama 3 and
+  Gemma formatters are unit-tested but not real-model validated.
 - One active conversation in the UI; the History tab lists and opens saved
   transcripts, but there are no simultaneous chat tabs.
 - Download manager handles direct URLs only, not a model catalog or search.

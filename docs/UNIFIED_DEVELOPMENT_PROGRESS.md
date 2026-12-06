@@ -27,15 +27,16 @@ Working tree at start: clean
 | Context management | A | shared plan, compression, metrics |
 | Server API | A | OpenAI-compatible, streaming, tools, sessions |
 | SDKs | A | Python 7, TypeScript 6, C++ 3/3 Win+Linux |
-| MCP | A | 24 tests (18 original + 6 orchestrator) + external peer |
+| MCP | A | 27 tests (18 original + 8 orchestrator + 1 plan CLI) + external peer |
 | CLI/TUI | A/B | functional; physical IME/Narrator still manual |
 | Hub Chat UI | A/B | bubbles/composer/attachments/model search; visual review ongoing |
 | Hub other pages | A/B | functional; visual/accessibility acceptance ongoing |
 | Installer | A/B | development artifact; signing/clean VM still limited |
 | Website/docs | A/B | build/link/axe checks; some docs were stale |
-| qwen2/gemma2/phi3 runtime | D | metadata only |
+| qwen2 runtime | A | CPU only; real Qwen2.5-1.5B tokenizer + English/Japanese generation |
+| gemma2/phi3 runtime | D | no local model and no verified graph |
 | KV quantization/speculative decoding | D | not implemented |
-| Multi-agent orchestration | A/B | bounded explicit task graph + JSON resume + 6 tests; not UI-wired |
+| Multi-agent orchestration | A | orchestrator + `--plan` CLI; Hub UI not wired |
 | CUDA/HIP/Intel GPU | D | not built |
 
 ### Immediate defects found and fixed in this pass
@@ -223,3 +224,48 @@ Audited but blocked:
 - vision/image input: no encoder/projector/runtime path; UI explicitly rejects
 
 See `docs/PHASE11_RUNTIME_AGENT_VISION_REPORT.md`.
+
+
+## Phase 12 — Core runtime and performance
+
+Implemented and verified:
+- Qwen2 CPU runtime: GPT-2 byte-level BPE tokenizer, `tokenizer.ggml.pre=qwen2`
+  pre-tokenizer, merges, q/k/v attention bias, GPT-NeoX half-split RoPE, GGUF
+  validation, and ChatML formatting.
+- Real Qwen2.5-1.5B-Instruct Q4_K_M inference verified on Windows: correct
+  English and Japanese answers (`4`, `Tokyo`, `Paris`, Japanese translation and
+  self-introduction), not just non-empty output.
+- Tokenization matched llama.cpp `llama-tokenize` for the tested strings,
+  including the full 30-token ChatML prompt.
+- Multi-agent CLI: `mcp/nexus_mcp_client.py --plan` runs the bounded
+  orchestrator with dependency result sharing, task limits, cancellation,
+  stop-on-error, and a JSON run log. Approval/allowlist/timeout unchanged.
+- API rejects multimodal content arrays with HTTP 400 instead of treating them
+  as text; Hub still rejects image selection.
+
+Measured (median of 3, 8 threads, Qwen2.5-1.5B Q4_K_M, greedy):
+- short ctx2048: TTFT 1,310.8 ms, prompt 16.03 tok/s, generation 12.38 tok/s,
+  working set 1,014 MiB, KV 112 MiB.
+- short ctx8192: TTFT 1,283.9 ms, prompt 16.37 tok/s, generation 12.06 tok/s,
+  KV 448 MiB.
+- long (370 tokens) ctx8192: TTFT 23,402.5 ms, prompt 15.81 tok/s,
+  generation 10.60 tok/s.
+- Reference llama.cpp on the same machine/model/threads: pp512 252.40 tok/s,
+  tg32 24.29 tok/s. NEXUS is roughly 16x slower on prefill and 2x on decode.
+  No performance improvement is claimed.
+
+Tests:
+- Windows CTest 296/296 (Qwen2 real-model test enabled).
+- Linux ASAN/UBSAN CTest 232/232.
+- MCP 27/27.
+
+Not implemented in this phase:
+- Gemma2/Phi2/Phi3 inference (no local GGUF, no verified graph/tokenizer).
+- Qwen2 Vulkan path (needs bias broadcast and NeoX RoPE shaders).
+- KV cache quantization, speculative decoding.
+- Multi-agent Hub UI, task graph view, run-history UI.
+- Vision encoder/projector/multimodal path.
+- CUDA/HIP/Intel, multi-GPU.
+- Mixed-DPI/IME/Narrator/clean-VM acceptance.
+
+See `docs/PHASE12_RUNTIME_PERFORMANCE_REPORT.md`.
