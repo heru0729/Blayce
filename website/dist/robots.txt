@@ -1,3 +1,3 @@
 User-agent: *
 Allow: /
-Sitemap: https://nexus.example/sitemap.xml
+Sitemap: https://blayce.f5.si/sitemap.xml

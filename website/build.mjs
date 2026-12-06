@@ -4,7 +4,10 @@ import { fileURLToPath } from "node:url";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.join(root, "dist");
-const BASE = "https://nexus.example"; // reserved placeholder; replace before publish
+const BASE = "https://blayce.f5.si";
+const BRAND = "BLAYCE";
+const PRODUCT = "NEXUS";
+const PUBLIC_URL = "https://blayce.f5.si";
 const VERSION = "1.0.0-rc.9 development";
 const CONTACT_FORM_URL =
   "https://docs.google.com/forms/d/1bnFIaZDYyrVpOX0qhVZ7AogHoUDwyEsbxmZD6qA4pbw/viewform";
@@ -19,28 +22,34 @@ const esc = (value) =>
 
 const navItems = [
   { key: "products", path: "products", en: "Products", ja: "製品" },
+  { key: "features", path: "features", en: "Features", ja: "機能" },
   { key: "performance", path: "performance", en: "Performance", ja: "性能" },
   { key: "developers", path: "developers", en: "Developers", ja: "開発者" },
   { key: "docs", path: "docs", en: "Docs", ja: "ドキュメント" },
   { key: "roadmap", path: "roadmap", en: "Roadmap", ja: "ロードマップ" },
+  { key: "download", path: "download", en: "Download", ja: "ダウンロード" },
   { key: "contact", path: "contact", en: "Contact", ja: "お問い合わせ" },
 ];
 
 const pages = [
-  { key: "home", path: "", nav: "", en: "NEXUS — Local AI platform", ja: "NEXUS — ローカルAIプラットフォーム" },
+  { key: "home", path: "", nav: "", en: "BLAYCE — NEXUS local AI platform", ja: "BLAYCE — NEXUS ローカルAIプラットフォーム" },
   { key: "products", path: "products", nav: "products", en: "Products — NEXUS", ja: "製品 — NEXUS" },
   { key: "hub", path: "products/hub", nav: "products", en: "NEXUS Hub", ja: "NEXUS Hub" },
   { key: "runtime", path: "products/runtime", nav: "products", en: "NEXUS Runtime", ja: "NEXUS Runtime" },
   { key: "cli", path: "products/cli", nav: "products", en: "NEXUS CLI & TUI", ja: "NEXUS CLI / TUI" },
   { key: "api", path: "products/api-server", nav: "products", en: "NEXUS API Server", ja: "NEXUS API Server" },
+  { key: "features", path: "features", nav: "features", en: "Features — NEXUS", ja: "機能 — NEXUS" },
+  { key: "download", path: "download", nav: "download", en: "Download — NEXUS", ja: "ダウンロード — NEXUS" },
   { key: "performance", path: "performance", nav: "performance", en: "Performance — NEXUS", ja: "性能 — NEXUS" },
   { key: "developers", path: "developers", nav: "developers", en: "Developers — NEXUS", ja: "開発者 — NEXUS" },
   { key: "explorer", path: "explorer", nav: "developers", en: "API Explorer — NEXUS", ja: "API Explorer — NEXUS" },
   { key: "docs", path: "docs", nav: "docs", en: "Documentation — NEXUS", ja: "ドキュメント — NEXUS" },
   { key: "roadmap", path: "roadmap", nav: "roadmap", en: "Roadmap — NEXUS", ja: "ロードマップ — NEXUS" },
   { key: "changelog", path: "changelog", nav: "", en: "Changelog — NEXUS", ja: "変更履歴 — NEXUS" },
-  { key: "about", path: "about", nav: "", en: "About — NEXUS", ja: "NEXUSについて" },
-  { key: "contact", path: "contact", nav: "contact", en: "Contact — NEXUS", ja: "お問い合わせ — NEXUS" },
+  { key: "about", path: "about", nav: "", en: "About BLAYCE and NEXUS", ja: "BLAYCEとNEXUSについて" },
+  { key: "privacy", path: "privacy", nav: "", en: "Privacy Policy — BLAYCE", ja: "プライバシーポリシー — BLAYCE" },
+  { key: "terms", path: "terms", nav: "", en: "Terms of Service — BLAYCE", ja: "利用規約 — BLAYCE" },
+  { key: "contact", path: "contact", nav: "contact", en: "Contact BLAYCE / NEXUS", ja: "BLAYCE / NEXUS お問い合わせ" },
 ];
 
 function urlFor(lang, pagePath) {
@@ -109,9 +118,11 @@ function layout(lang, page, description, body, options = {}) {
     operatingSystem: "Windows, Linux",
     softwareVersion: VERSION,
     license: "https://opensource.org/license/mit",
+    url: BASE + "/",
+    publisher: { "@type": "Organization", name: "BLAYCE", url: BASE + "/" },
     description: t(lang,
-      "A local AI platform built around an independent inference runtime.",
-      "独自推論ランタイムを中心としたローカルAIプラットフォーム。"),
+      "NEXUS is a BLAYCE local AI platform built around an independent inference runtime.",
+      "NEXUSは、独自推論ランタイムを中心としたBLAYCEのローカルAIプラットフォームです。"),
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
   })}</script>` : "";
   return `<!doctype html>
@@ -130,7 +141,7 @@ function layout(lang, page, description, body, options = {}) {
   <link rel="icon" href="${assets}nexus.ico">
   <link rel="stylesheet" href="${assets}style.css">
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="NEXUS">
+  <meta property="og:site_name" content="BLAYCE">
   <meta property="og:title" content="${esc(page[lang])}">
   <meta property="og:description" content="${esc(description)}">
   <meta property="og:url" content="${canonical}">
@@ -147,9 +158,9 @@ ${structured}
   <a class="skip-link" href="#main">${t(lang, "Skip to content", "本文へ移動")}</a>
   <header class="site-header">
     <div class="container header-inner">
-      <a class="brand" href="${urlFor(lang, "")}" aria-label="NEXUS home">
+      <a class="brand" href="${urlFor(lang, "")}" aria-label="BLAYCE — NEXUS home">
         <img class="brand-mark" src="${assets}nexus-mark.svg" alt="">
-        <span>NEXUS</span>
+        <span>BLAYCE</span><span class="brand-sub">NEXUS</span>
       </a>
       <nav class="nav" id="primary-nav" aria-label="${t(lang, "Primary", "メイン")}">
         ${nav}
@@ -169,11 +180,11 @@ ${body}
       <div class="footer-grid">
         <div>
           <a class="brand" href="${urlFor(lang, "")}">
-            <img class="brand-mark" src="${assets}nexus-mark.svg" alt=""><span>NEXUS</span>
+            <img class="brand-mark" src="${assets}nexus-mark.svg" alt=""><span>BLAYCE</span><span class="brand-sub">NEXUS</span>
           </a>
           <p class="small" style="margin-top:14px;max-width:30ch">${t(lang,
-            "Your AI. Your Hardware. Your Control. A local AI platform built around an independent inference runtime.",
-            "あなたのAIを、あなたのハードウェアで、あなたの管理下に。独自推論ランタイムを中心としたローカルAIプラットフォーム。")}</p>
+            "BLAYCE builds NEXUS, a local AI platform with an independent inference runtime. Your AI, your hardware, your control.",
+            "BLAYCEは、独自推論ランタイムを備えたローカルAIプラットフォームNEXUSを開発しています。あなたのAIを、あなたのハードウェアで、あなたの管理下に。")}</p>
         </div>
         <div>
           <h4>${t(lang, "Products", "製品")}</h4>
@@ -184,6 +195,8 @@ ${body}
         </div>
         <div>
           <h4>${t(lang, "Resources", "リソース")}</h4>
+          <a href="${urlFor(lang, "features")}">${t(lang, "Features", "機能")}</a>
+          <a href="${urlFor(lang, "download")}">${t(lang, "Download status", "ダウンロード状況")}</a>
           <a href="${urlFor(lang, "docs")}">${t(lang, "Documentation", "ドキュメント")}</a>
           <a href="${urlFor(lang, "performance")}">${t(lang, "Performance", "性能")}</a>
           <a href="${urlFor(lang, "roadmap")}">${t(lang, "Roadmap", "ロードマップ")}</a>
@@ -191,14 +204,16 @@ ${body}
         </div>
         <div>
           <h4>${t(lang, "Project", "プロジェクト")}</h4>
-          <a href="${urlFor(lang, "about")}">${t(lang, "About", "NEXUSについて")}</a>
+          <a href="${urlFor(lang, "about")}">${t(lang, "About BLAYCE / NEXUS", "BLAYCE / NEXUSについて")}</a>
           <a href="${urlFor(lang, "contact")}">${t(lang, "Contact", "お問い合わせ")}</a>
+          <a href="${urlFor(lang, "privacy")}">${t(lang, "Privacy Policy", "プライバシーポリシー")}</a>
+          <a href="${urlFor(lang, "terms")}">${t(lang, "Terms of Service", "利用規約")}</a>
           <span class="small muted">${t(lang, "License: MIT", "ライセンス: MIT")}</span>
         </div>
       </div>
       <div class="footer-bottom">
-        <span>© <span data-year>2026</span> NEXUS Project · ${t(lang, "Development build, not a public release.", "開発ビルドであり、正式公開版ではありません。")}</span>
-        <span>${t(lang, "Version", "バージョン")}: ${VERSION}</span>
+        <span>© <span data-year>2026</span> BLAYCE · ${t(lang, "NEXUS is in development. This is a website preview, not a public release.", "NEXUSは開発中です。これはウェブサイトのプレビューであり、正式リリースではありません。")}</span>
+        <span>${t(lang, "Website preview", "ウェブサイトプレビュー")} · NEXUS ${VERSION}</span>
       </div>
     </div>
   </footer>
@@ -212,18 +227,19 @@ function hero(lang) {
 <section class="hero">
   <div class="container hero-inner">
     <div class="hero-copy">
-      <span class="eyebrow">${t(lang, "LOCAL AI PLATFORM", "ローカルAIプラットフォーム")}</span>
+      <span class="eyebrow">${t(lang, "BLAYCE · LOCAL AI PLATFORM", "BLAYCE · ローカルAIプラットフォーム")}</span>
       <h1><span class="gradient-text">NEXUS</span></h1>
+      <p class="hero-brand">${t(lang, "A BLAYCE product.", "BLAYCEの製品。")}</p>
       <p class="lead"><strong>${t(lang, "Your AI. Your Hardware. Your Control.", "あなたのAIを、あなたのハードウェアで、あなたの管理下に。")}</strong><br>
-      ${t(lang, "A powerful local AI platform built around an independent inference runtime.", "独自推論ランタイムを中心に構築された、強力なローカルAIプラットフォーム。")}</p>
+      ${t(lang, "NEXUS is a local AI platform built around an independent inference runtime.", "NEXUSは、独自推論ランタイムを中心に構築されたローカルAIプラットフォームです。")}</p>
       <div class="hero-actions">
         <a class="btn primary" href="${urlFor(lang, "products")}">${t(lang, "Explore NEXUS", "NEXUSを見る")} →</a>
+        <a class="btn" href="${urlFor(lang, "download")}">${t(lang, "Download status", "ダウンロード状況")}</a>
         <a class="btn" href="${urlFor(lang, "docs")}">${t(lang, "View documentation", "ドキュメントを見る")}</a>
-        <span class="btn ghost" aria-disabled="true">${t(lang, "Download · Coming soon", "ダウンロード · 準備中")}</span>
       </div>
       <p class="hero-note">${t(lang,
-        "Development build. No public download or release is available yet.",
-        "開発ビルドです。公開ダウンロードおよび正式リリースはまだありません。")}</p>
+        "Website Preview / Early Access. NEXUS is in development; no public download or release is available yet.",
+        "ウェブサイトプレビュー / アーリーアクセス。NEXUSは開発中で、公開ダウンロードおよび正式リリースはまだありません。")}</p>
     </div>
     <div class="hero-visual" role="img" aria-label="${t(lang, "NEXUS TUI preview", "NEXUS TUI プレビュー")}">
       <div class="window-bar"><span></span><span></span><span></span><div class="window-title">nexus tui</div></div>
@@ -287,13 +303,50 @@ function homePage(lang) {
     ["⊘", "Offline-capable", "オフライン対応", "No telemetry or cloud dependency for normal local use.", "通常のローカル利用にテレメトリやクラウド依存はありません。"],
   ];
   return `${hero(lang)}
-<section class="section">
+<section class="section" style="padding-top:8px">
+  <div class="container">
+    <div class="grid cols-2">
+      <div class="panel reveal">
+        <span class="eyebrow">BLAYCE</span>
+        <h2>${t(lang, "The brand behind NEXUS.", "NEXUSを手がけるブランド。")}</h2>
+        <p>${t(lang, "BLAYCE is an independent development brand focused on local-first AI software. This site is the official BLAYCE website and the home of NEXUS.", "BLAYCEは、ローカル優先のAIソフトウェアに取り組む独立系開発ブランドです。このサイトはBLAYCEの公式サイトであり、NEXUSのホームです。")}</p>
+        <p class="small muted">${t(lang, "Official site: blayce.f5.si", "公式サイト: blayce.f5.si")}</p>
+      </div>
+      <div class="panel reveal">
+        <span class="eyebrow">NEXUS</span>
+        <h2>${t(lang, "A local AI platform you can inspect.", "中身を確認できるローカルAI基盤。")}</h2>
+        <p>${t(lang, "NEXUS combines an independent C++ inference runtime, a native Windows Hub, a terminal interface, and a local API server. Models and conversations stay on your machine by default.", "NEXUSは、独自C++推論ランタイム、ネイティブWindows Hub、ターミナルUI、ローカルAPIサーバーを統合しています。モデルと会話は既定でお使いのマシン内に保持されます。")}</p>
+        <p class="small"><span class="badge experimental">${t(lang, "Early Access / in development", "アーリーアクセス / 開発中")}</span></p>
+      </div>
+    </div>
+    <div class="notice reveal" style="margin-top:18px">
+      <strong>${t(lang, "Development status", "開発状況")}</strong><br>
+      ${t(lang, "Implemented features are labelled Available. Experimental features are explicitly marked, and planned or unimplemented features are not presented as finished. NEXUS is not a public release yet.", "実装済み機能は「利用可能」と表示します。実験的機能は明示し、予定・未実装機能を完成済みとして表示しません。NEXUSはまだ正式リリースではありません。")}
+      <div class="hero-actions" style="margin-top:10px">
+        <a class="btn" href="${urlFor(lang, "features")}">${t(lang, "Feature status", "機能の状況")}</a>
+        <a class="btn" href="${urlFor(lang, "roadmap")}">${t(lang, "Roadmap", "ロードマップ")}</a>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="section" style="padding-top:0">
   <div class="container">
     <div class="stat-grid reveal">
       <div class="stat"><div class="value">CPU + GPU</div><div class="label">${t(lang, "Independent backends", "独自バックエンド")}</div><div class="note">${t(lang, "AMD Vulkan measured", "AMD Vulkan実測")}</div></div>
       <div class="stat"><div class="value">89%</div><div class="label">${t(lang, "Mistral CPU cache hit", "Mistral CPU Cache Hit")}</div><div class="note">${t(lang, "5 trials, context 2048", "5試行・Context 2048")}</div></div>
       <div class="stat"><div class="value">90%</div><div class="label">${t(lang, "Mistral Vulkan cache hit", "Mistral Vulkan Cache Hit")}</div><div class="note">${t(lang, "Full GPU and hybrid 8/32", "Full GPU・Hybrid 8/32")}</div></div>
       <div class="stat"><div class="value">MIT</div><div class="label">${t(lang, "Source license", "ソースライセンス")}</div><div class="note">${t(lang, "Open project, no telemetry", "オープンなプロジェクト")}</div></div>
+    </div>
+  </div>
+</section>
+<section class="section" style="padding-top:0">
+  <div class="container">
+    <div class="section-head reveal"><span class="eyebrow">${t(lang, "ENVIRONMENTS", "対応環境")}</span><h2>${t(lang, "What is validated today.", "現在検証済みの環境。")}</h2><p>${t(lang, "Validated configurations are listed separately from untested targets. Nothing else is claimed as supported.", "検証済み構成と未検証の対象を分けて表示します。それ以外を対応済みとは主張しません。")}</p></div>
+    <div class="grid cols-3">
+      <div class="card reveal"><div class="icon" aria-hidden="true">▣</div><h3>${t(lang, "Windows 11", "Windows 11")}</h3><p>${t(lang, "Primary platform. Native Hub, CLI/TUI, API server, CPU and AMD Vulkan inference.", "主要プラットフォーム。ネイティブHub、CLI/TUI、APIサーバー、CPU/AMD Vulkan推論。")}</p></div>
+      <div class="card reveal"><div class="icon" aria-hidden="true">⌁</div><h3>${t(lang, "Linux (source build)", "Linux (ソースビルド)")}</h3><p>${t(lang, "CPU build and tests are validated. The native Windows Hub is not available on Linux.", "CPUビルドとテストを検証済み。ネイティブWindows HubはLinuxでは利用できません。")}</p></div>
+      <div class="card reveal"><div class="icon" aria-hidden="true">◈</div><h3>${t(lang, "AMD Vulkan", "AMD Vulkan")}</h3><p>${t(lang, "Validated on AMD Radeon RX 9060 XT. Full-GPU and hybrid placement.", "AMD Radeon RX 9060 XTで検証済み。Full GPUおよびHybrid配置。")}</p></div>
+      <div class="card reveal"><div class="icon" aria-hidden="true">⊘</div><h3>${t(lang, "Not validated", "未検証")}</h3><p>${t(lang, "NVIDIA/Intel Vulkan, CUDA, HIP, multi-GPU, macOS, and mobile are not validated.", "NVIDIA/Intel Vulkan、CUDA、HIP、マルチGPU、macOS、モバイルは未検証です。")}</p></div>
     </div>
   </div>
 </section>
@@ -695,7 +748,7 @@ function changelogPage(lang) {
 
 function aboutPage(lang) {
   return `
-<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "ABOUT", "NEXUSについて")}</span><h1>${t(lang, "Local AI, without the black box.", "ブラックボックスにしないローカルAI。")}</h1><p class="lead">${t(lang, "NEXUS is an independent local AI platform: an original C++ runtime, a native desktop Hub, a terminal interface, and a local API server.", "NEXUSは独自C++ランタイム、ネイティブHub、ターミナルUI、ローカルAPI Serverを統合した独立系ローカルAIプラットフォームです。")}</p></div></section>
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "ABOUT BLAYCE", "BLAYCEについて")}</span><h1>${t(lang, "BLAYCE builds NEXUS.", "BLAYCEはNEXUSを開発しています。")}</h1><p class="lead">${t(lang, "BLAYCE is an independent development brand for local-first AI software. NEXUS is its product: an original C++ runtime, a native desktop Hub, a terminal interface, and a local API server.", "BLAYCEは、ローカル優先のAIソフトウェアを手がける独立系開発ブランドです。NEXUSはその製品であり、独自C++ランタイム、ネイティブHub、ターミナルUI、ローカルAPIサーバーを統合しています。")}</p></div></section>
 <section class="section" style="padding-top:10px"><div class="container grid cols-2">
   <div class="panel reveal"><h3>${t(lang, "Principles", "開発方針")}</h3><ul class="checklist">
     <li>${t(lang, "Keep inference independent; do not wrap another runtime.", "推論は独自実装を維持し、他Runtimeをラップしない。")}</li>
@@ -704,20 +757,23 @@ function aboutPage(lang) {
     <li>${t(lang, "Report unimplemented and unverified features honestly.", "未実装・未検証機能を正直に表示する。")}</li>
   </ul></div>
   <div class="panel reveal"><h3>${t(lang, "Project facts", "プロジェクト情報")}</h3>
+    <p class="small"><strong>${t(lang, "Brand", "ブランド")}:</strong> BLAYCE</p>
+    <p class="small"><strong>${t(lang, "Product", "製品")}:</strong> NEXUS</p>
+    <p class="small"><strong>${t(lang, "Official site", "公式サイト")}:</strong> blayce.f5.si</p>
     <p class="small"><strong>${t(lang, "License", "ライセンス")}:</strong> MIT (see repository LICENSE)</p>
     <p class="small"><strong>${t(lang, "Primary platform", "主要プラットフォーム")}:</strong> Windows; Linux CPU source build</p>
     <p class="small"><strong>${t(lang, "Runtime", "Runtime")}:</strong> independent C++20, CPU + AMD Vulkan (full and hybrid)</p>
     <p class="small"><strong>${t(lang, "SDKs", "SDK")}:</strong> Python, TypeScript/JavaScript, C++ (Windows/Linux)</p>
     <p class="small"><strong>${t(lang, "Developer surface", "開発者向け機能")}:</strong> ${t(lang, "tool calling, persistent sessions, REST model lifecycle, MCP stdio", "Tool Calling、永続セッション、RESTモデルライフサイクル、MCP stdio")}</p>
-    <p class="small"><strong>${t(lang, "Public release", "公開版")}:</strong> ${t(lang, "Not yet. Development build only.", "未リリース。開発ビルドのみ。")}</p>
-    <p class="small"><strong>${t(lang, "Repository / download URL", "リポジトリ/ダウンロードURL")}:</strong> ${t(lang, "To be announced. No external repository or download is published yet.", "未定。外部リポジトリ・ダウンロードはまだ公開していません。")}</p>
+    <p class="small"><strong>${t(lang, "Public release", "公開版")}:</strong> ${t(lang, "Not yet. Website preview / early access only.", "未リリース。ウェブサイトプレビュー / アーリーアクセスのみ。")}</p>
+    <p class="small"><strong>${t(lang, "Repository / download URL", "リポジトリ/ダウンロードURL")}:</strong> ${t(lang, "To be announced. No external repository or public download is published yet.", "未定。外部リポジトリ・公開ダウンロードはまだ公開していません。")}</p>
   </div>
 </div></section>`;
 }
 
 function contactPage(lang) {
   return `
-<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "CONTACT", "お問い合わせ")}</span><h1>${t(lang, "Contact NEXUS.", "NEXUSへのお問い合わせ。")}</h1><p class="lead">${t(lang, "Use the existing Google Form for questions, support, bug reports, feature requests, development, partnership, or other topics. The form is not modified from this site.", "ご質問、サポート、不具合報告、機能要望、開発、パートナーシップ、その他は既存のGoogleフォームをご利用ください。このサイトからフォームの内容は変更しません。")}</p></div></section>
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "CONTACT", "お問い合わせ")}</span><h1>${t(lang, "Contact BLAYCE / NEXUS.", "BLAYCE / NEXUSへのお問い合わせ。")}</h1><p class="lead">${t(lang, "Use the existing Google Form for questions about BLAYCE or NEXUS: support, bug reports, feature requests, development, partnership, or other topics. The form is not modified from this site.", "BLAYCEまたはNEXUSに関するご質問、サポート、不具合報告、機能要望、開発、パートナーシップ、その他は既存のGoogleフォームをご利用ください。このサイトからフォームの内容は変更しません。")}</p></div></section>
 <section class="section" style="padding-top:10px"><div class="container contact-layout">
   <aside class="panel reveal">
     <h3>${t(lang, "What can we help with?", "お問い合わせ内容")}</h3>
@@ -738,7 +794,7 @@ function contactPage(lang) {
     <div class="contact-form" id="contact-form">
       <div class="form-loading" role="status">${t(lang, "Loading contact form…", "お問い合わせフォームを読み込み中…")}</div>
       <iframe src="${CONTACT_FORM_EMBED_URL}"
-              title="${t(lang, "NEXUS contact form", "NEXUSお問い合わせフォーム")}"
+              title="${t(lang, "BLAYCE / NEXUS contact form", "BLAYCE / NEXUSお問い合わせフォーム")}"
               loading="lazy" referrerpolicy="strict-origin-when-cross-origin"
               onload="this.closest('.contact-form').classList.add('is-loaded')"></iframe>
     </div>
@@ -749,6 +805,108 @@ function contactPage(lang) {
   </div>
 </div>
 <div class="container" style="margin-top:18px"><div class="notice reveal"><strong>${t(lang, "Privacy", "プライバシー")}</strong><br>${t(lang, "The form is hosted by Google. NEXUS does not receive telemetry from this website. Do not include secrets or private model data in a support request.", "フォームはGoogleがホストします。このWebsiteからNEXUSへテレメトリは送信されません。サポート依頼に秘密情報や非公開モデルデータを含めないでください。")}</div></div>
+</section>`;
+}
+
+function featuresPage(lang) {
+  const groups = [
+    {
+      status: "available", en: "Available", ja: "利用可能",
+      items: [
+        ["Local GGUF inference", "ローカルGGUF推論", "Llama/Mistral and Qwen2 on CPU, with measured Qwen2 CPU and Vulkan paths.", "Llama/MistralとQwen2のCPU推論。Qwen2はCPU/Vulkanとも実測済み。"],
+        ["AMD Vulkan", "AMD Vulkan", "Full-GPU and hybrid placement, including Qwen2 attention bias and NeoX RoPE.", "Qwen2のAttention BiasとNeoX RoPEを含むFull GPU/Hybrid配置。"],
+        ["Hub, CLI/TUI, API", "Hub、CLI/TUI、API", "Native Windows Hub, terminal interface, and a local OpenAI-compatible API server.", "ネイティブWindows Hub、ターミナルUI、ローカルOpenAI互換APIサーバー。"],
+        ["Prefix cache", "Prefix Cache", "CPU, full-GPU, and hybrid prompt-prefix reuse with measured results.", "CPU/Full GPU/HybridでのPrompt Prefix再利用と実測値。"],
+        ["Tool calling", "Tool Calling", "Prompt-based JSON tool calling with schema validation and explicit approval.", "Schema検証と明示承認を伴うPromptベースJSON Tool Calling。"],
+        ["Sessions and SDKs", "セッションとSDK", "Persistent sessions plus Python, TypeScript/JavaScript, and C++ clients.", "永続セッションとPython/TypeScript/JavaScript/C++クライアント。"],
+        ["MCP and agent CLI", "MCPとAgent CLI", "Dependency-free MCP server/client and a bounded multi-agent plan CLI.", "依存なしMCPサーバー/クライアントとBounded Multi-Agent Plan CLI。"],
+      ],
+    },
+    {
+      status: "experimental", en: "Experimental", ja: "実験的",
+      items: [
+        ["Qwen2 Vulkan", "Qwen2 Vulkan", "Validated on AMD RX 9060 XT. Other Vulkan devices are not validated.", "AMD RX 9060 XTで検証済み。他のVulkanデバイスは未検証。"],
+        ["Hybrid GPU", "Hybrid GPU", "Partial layer placement; long-context prefill can be very slow.", "部分Layer配置。長いContextのPrefillは非常に遅くなる場合があります。"],
+        ["Pooled embeddings", "Pooled Embeddings", "Experimental pooling over token embeddings, not a dedicated embedding model.", "Token Embeddingの実験的Pooling。専用Embeddingモデルではありません。"],
+        ["Structured output", "Structured Output", "JSON is validated after generation; constrained decoding is not implemented.", "JSONは生成後に検証。制約付きDecodingは未実装。"],
+      ],
+    },
+    {
+      status: "notimplemented", en: "Not implemented / unverified", ja: "未実装 / 未検証",
+      items: [
+        ["Gemma2 and Phi-3", "Gemma2とPhi-3", "No local GGUF and no verified runtime graph in this build.", "このビルドにはローカルGGUFも検証済みRuntime Graphもありません。"],
+        ["KV cache quantization", "KV Cache量子化", "KV remains F32; Q8/Q6/Q4 cache is not implemented.", "KVはF32のまま。Q8/Q6/Q4 Cacheは未実装。"],
+        ["Speculative decoding", "投機的Decoding", "No draft model or proposal/verification loop.", "Draft Modelおよび提案/検証Loopはありません。"],
+        ["Vision input", "Vision入力", "No image encoder/projector; the API rejects multimodal content arrays.", "Image Encoder/Projectorなし。APIはマルチモーダルContent配列を拒否。"],
+        ["Multi-Agent Hub UI", "Multi-Agent Hub UI", "Only the bounded agent CLI exists; the Hub has no plan/task UI.", "Bounded Agent CLIのみ。HubにPlan/Task UIはありません。"],
+        ["NVIDIA/Intel/CUDA/HIP", "NVIDIA/Intel/CUDA/HIP", "Not built or validated. Multi-GPU is not implemented.", "未ビルド・未検証。マルチGPUも未実装。"],
+        ["Markdown tables / math / syntax highlighting", "Markdown表 / 数式 / シンタックスハイライト", "Not complete in the Hub chat renderer.", "Hubチャットレンダラーでは未完成。"],
+      ],
+    },
+  ];
+  return `
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "FEATURES", "機能")}</span><h1>${t(lang, "What works, and what does not.", "動作する機能と、そうでない機能。")}</h1><p class="lead">${t(lang, "NEXUS is an early-access product. This page separates implemented, experimental, and unimplemented work.", "NEXUSはアーリーアクセス製品です。このページでは実装済み・実験的・未実装を分けて表示します。")}</p></div></section>
+<section class="section" style="padding-top:10px"><div class="container">
+  ${groups.map((group) => `
+  <div class="section-head reveal" style="margin-top:28px"><span class="badge ${group.status}">${t(lang, group.en, group.ja)}</span><h2>${t(lang, group.en, group.ja)}</h2></div>
+  <div class="grid cols-3">
+    ${group.items.map(([en, ja, enText, jaText]) => `<div class="card reveal"><h3>${esc(t(lang, en, ja))}</h3><p>${esc(t(lang, enText, jaText))}</p></div>`).join("")}
+  </div>`).join("")}
+  <div class="notice reveal" style="margin-top:28px"><strong>${t(lang, "No public download", "公開ダウンロードなし")}</strong><br>${t(lang, "Feature availability does not imply a public binary. See the download status page.", "機能の提供状況は公開バイナリを意味しません。ダウンロード状況ページをご確認ください。")}<div class="hero-actions" style="margin-top:10px"><a class="btn" href="${urlFor(lang, "download")}">${t(lang, "Download status", "ダウンロード状況")}</a><a class="btn" href="${urlFor(lang, "roadmap")}">${t(lang, "Roadmap", "ロードマップ")}</a></div></div>
+</div></section>`;
+}
+
+function downloadPage(lang) {
+  return `
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "DOWNLOAD", "ダウンロード")}</span><h1>${t(lang, "NEXUS is not publicly downloadable yet.", "NEXUSはまだ一般ダウンロードできません。")}</h1><p class="lead">${t(lang, "This website is a preview for an in-development product. No installer, binary archive, checksum, or model file is distributed here.", "このウェブサイトは開発中製品のプレビューです。インストーラー、バイナリ、チェックサム、モデルファイルは配布していません。")}</p></div></section>
+<section class="section" style="padding-top:10px"><div class="container grid cols-2">
+  <div class="panel reveal"><h3>${t(lang, "Current availability", "現在の提供状況")}</h3><ul class="checklist">
+    <li>${t(lang, "Website: public preview (this site)", "ウェブサイト: 公開プレビュー（本サイト）")}</li>
+    <li>${t(lang, "NEXUS binaries/installer: not published", "NEXUSバイナリ/インストーラー: 未公開")}</li>
+    <li>${t(lang, "Models: not hosted or downloaded by this site", "モデル: 本サイトではホスト・ダウンロードしません")}</li>
+    <li>${t(lang, "Source: MIT-licensed project; build instructions are in the documentation", "ソース: MITライセンスのプロジェクト。ビルド手順はドキュメントに記載")}</li>
+  </ul></div>
+  <div class="panel reveal"><h3>${t(lang, "Build from source", "ソースからビルド")}</h3><p>${t(lang, "Developers can follow the documentation to build the runtime, CLI, Hub, and API server locally. A model file is required and is not included.", "開発者はドキュメントに従い、Runtime、CLI、Hub、APIサーバーをローカルでビルドできます。モデルファイルは別途必要で、同梱されません。")}</p><div class="hero-actions"><a class="btn primary" href="${urlFor(lang, "docs")}">${t(lang, "Documentation", "ドキュメント")}</a><a class="btn" href="${urlFor(lang, "developers")}">${t(lang, "Developers", "開発者向け")}</a></div></div>
+</div>
+<div class="container" style="margin-top:18px"><div class="notice reveal"><strong>${t(lang, "Why no download?", "ダウンロードがない理由")}</strong><br>${t(lang, "NEXUS is still in development and is not a release. Publishing binaries would imply support and completeness that do not exist yet. Download links will appear here only after an approved release.", "NEXUSは開発中で正式リリースではありません。バイナリを公開すると、まだ存在しないサポートや完成度を示唆してしまいます。承認済みリリース後にのみ、ここへダウンロードリンクを掲載します。")}</div></div>
+</section>`;
+}
+
+function privacyPage(lang) {
+  return `
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "PRIVACY", "プライバシー")}</span><h1>${t(lang, "Privacy Policy", "プライバシーポリシー")}</h1><p class="lead">${t(lang, "This policy covers the BLAYCE website at blayce.f5.si. It does not describe data handling inside the NEXUS application.", "このポリシーは blayce.f5.si のBLAYCEウェブサイトに適用されます。NEXUSアプリケーション内部のデータ処理を説明するものではありません。")}</p><p class="small muted">${t(lang, "Last updated: 2026-12-07", "最終更新: 2026-12-07")}</p></div></section>
+<section class="section" style="padding-top:10px"><div class="container grid cols-2">
+  <div class="panel reveal"><h3>${t(lang, "What this site collects", "本サイトが収集する情報")}</h3><ul class="checklist">
+    <li>${t(lang, "No account, login, analytics, advertising, or telemetry is provided by BLAYCE on this site.", "本サイトにはBLAYCEによるアカウント、ログイン、分析、広告、テレメトリはありません。")}</li>
+    <li>${t(lang, "A language preference may be stored in your browser's localStorage (nexus.lang).", "言語設定をブラウザのlocalStorage (nexus.lang) に保存する場合があります。")}</li>
+    <li>${t(lang, "The hosting provider may keep standard access logs (IP address, user agent, time) for security and operations.", "ホスティング事業者はセキュリティと運用のため、標準的なアクセスログ（IPアドレス、User-Agent、時刻）を保持する場合があります。")}</li>
+  </ul></div>
+  <div class="panel reveal"><h3>${t(lang, "Contact form and external services", "お問い合わせフォームと外部サービス")}</h3><ul class="checklist">
+    <li>${t(lang, "The Contact page embeds a Google Form. Google processes submitted data under its own privacy policy.", "お問い合わせページはGoogleフォームを埋め込みます。送信データはGoogleのプライバシーポリシーに基づき処理されます。")}</li>
+    <li>${t(lang, "Do not submit passwords, API keys, model files, or other secrets.", "パスワード、APIキー、モデルファイル、その他の秘密情報を送信しないでください。")}</li>
+    <li>${t(lang, "Links to external sites are provided for convenience; their policies apply.", "外部サイトへのリンクは利便性のためであり、各サイトのポリシーが適用されます。")}</li>
+  </ul></div>
+</div>
+<div class="container" style="margin-top:18px"><div class="notice reveal"><strong>${t(lang, "Contact", "お問い合わせ")}</strong><br>${t(lang, "Privacy questions can be sent through the Contact page. This policy may be updated when the site or hosting changes.", "プライバシーに関するご質問はお問い合わせページから送信できます。サイトやホスティングの変更に応じて本ポリシーを更新する場合があります。")} <a href="${urlFor(lang, "contact")}">${t(lang, "Contact page", "お問い合わせ")} →</a></div></div>
+</section>`;
+}
+
+function termsPage(lang) {
+  return `
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "TERMS", "利用規約")}</span><h1>${t(lang, "Terms of Service", "利用規約")}</h1><p class="lead">${t(lang, "These terms cover the BLAYCE website preview. They do not replace the MIT license of the NEXUS source code.", "この規約はBLAYCEウェブサイトのプレビューに適用されます。NEXUSソースコードのMITライセンスを置き換えるものではありません。")}</p><p class="small muted">${t(lang, "Last updated: 2026-12-07", "最終更新: 2026-12-07")}</p></div></section>
+<section class="section" style="padding-top:10px"><div class="container grid cols-2">
+  <div class="panel reveal"><h3>${t(lang, "Preview status", "プレビュー状態")}</h3><ul class="checklist">
+    <li>${t(lang, "This site and NEXUS are provided as an early-access preview, not a public release.", "本サイトとNEXUSはアーリーアクセスのプレビューであり、正式リリースではありません。")}</li>
+    <li>${t(lang, "Features, documentation, and availability may change without notice.", "機能、ドキュメント、提供状況は予告なく変更される場合があります。")}</li>
+    <li>${t(lang, "No installer or binary is distributed on this site.", "本サイトではインストーラーやバイナリを配布していません。")}</li>
+  </ul></div>
+  <div class="panel reveal"><h3>${t(lang, "No warranty", "無保証")}</h3><ul class="checklist">
+    <li>${t(lang, "The website and any source code are provided \"as is\", without warranties of any kind.", "本サイトおよびソースコードは現状のまま提供され、いかなる保証もありません。")}</li>
+    <li>${t(lang, "The NEXUS source is licensed under MIT; see the repository LICENSE file for the binding terms.", "NEXUSソースはMITライセンスです。拘束力のある条件はリポジトリのLICENSEを参照してください。")}</li>
+    <li>${t(lang, "Do not use the site to distribute malware, break the law, or attempt unauthorized access.", "マルウェア配布、法令違反、不正アクセスを目的として本サイトを利用しないでください。")}</li>
+  </ul></div>
+</div>
+<div class="container" style="margin-top:18px"><div class="notice reveal"><strong>${t(lang, "Changes and contact", "変更とお問い合わせ")}</strong><br>${t(lang, "These terms may be updated as the project evolves. Questions can be sent through the Contact page.", "プロジェクトの進行に応じて本規約を更新する場合があります。ご質問はお問い合わせページから送信できます。")} <a href="${urlFor(lang, "contact")}">${t(lang, "Contact", "お問い合わせ")} →</a></div></div>
 </section>`;
 }
 
@@ -769,6 +927,8 @@ function bodyFor(page, lang) {
     case "runtime": return productPage(lang, products.runtime);
     case "cli": return productPage(lang, products.cli);
     case "api": return productPage(lang, products.api);
+    case "features": return featuresPage(lang);
+    case "download": return downloadPage(lang);
     case "performance": return performancePage(lang);
     case "developers": return developersPage(lang);
     case "explorer": return explorerPage(lang);
@@ -776,6 +936,8 @@ function bodyFor(page, lang) {
     case "roadmap": return roadmapPage(lang);
     case "changelog": return changelogPage(lang);
     case "about": return aboutPage(lang);
+    case "privacy": return privacyPage(lang);
+    case "terms": return termsPage(lang);
     case "contact": return contactPage(lang);
     default: return "";
   }
@@ -783,20 +945,24 @@ function bodyFor(page, lang) {
 
 function descriptionFor(page, lang) {
   const map = {
-    home: t(lang, "NEXUS is a local AI platform built around an independent inference runtime, with CPU and AMD Vulkan backends.", "NEXUSは独自推論ランタイム、CPU、AMD Vulkanを中心としたローカルAIプラットフォームです。"),
+    home: t(lang, "BLAYCE is the independent brand behind NEXUS, a local AI platform built around an independent inference runtime with CPU and AMD Vulkan backends.", "BLAYCEは、独自推論ランタイム、CPU、AMD Vulkanを中心としたローカルAIプラットフォームNEXUSを手がける独立系ブランドです。"),
     products: t(lang, "NEXUS Hub, Runtime, CLI/TUI, and local API Server.", "NEXUS Hub、Runtime、CLI/TUI、ローカルAPI Server。"),
     hub: t(lang, "Native Windows Hub for local chat, models, catalog, hardware, and context.", "ローカルチャット、モデル、カタログ、ハードウェア、ContextのためのネイティブWindows Hub。"),
     runtime: t(lang, "Independent C++ inference runtime with CPU and AMD Vulkan backends.", "CPUとAMD Vulkanを備えた独自C++推論ランタイム。"),
     cli: t(lang, "NEXUS full-screen TUI with completion, palette, context, and catalog.", "補完、パレット、Context、カタログを備えたNEXUSフルスクリーンTUI。"),
     api: t(lang, "Local API with streaming, tool calling, sessions, model lifecycle, and experimental embeddings.", "ストリーミング、Tool Calling、セッション、モデルライフサイクル、実験的Embeddingsを備えたローカルAPI。"),
+    features: t(lang, "NEXUS feature status: available, experimental, and not implemented features, stated explicitly.", "NEXUSの機能状況: 利用可能、実験的、未実装を明示的に表示します。"),
+    download: t(lang, "NEXUS download status. No public installer, binary, checksum, or model file is distributed yet.", "NEXUSのダウンロード状況。公開インストーラー、バイナリ、チェックサム、モデルファイルはまだ配布していません。"),
     performance: t(lang, "Measured NEXUS prefix-cache performance on CPU, full-GPU, and hybrid Vulkan tiny models, with explicit limits.", "CPU/Full GPU/Hybrid Vulkan tiny modelでのPrefix Cache実測値と明示された制限。"),
     developers: t(lang, "NEXUS API, Python/TypeScript/C++ SDKs, tool calling, sessions, and MCP.", "NEXUS API、Python/TypeScript/C++ SDK、Tool Calling、セッション、MCP。"),
     explorer: t(lang, "Interactive local NEXUS API Explorer driven by the OpenAPI 3.1 specification.", "OpenAPI 3.1仕様に基づくローカルNEXUS API Explorer。"),
     docs: t(lang, "NEXUS development documentation: installation, Hub, CLI, Runtime, API, models, hardware.", "NEXUS開発ドキュメント: インストール、Hub、CLI、Runtime、API、モデル、ハードウェア。"),
     roadmap: t(lang, "NEXUS implementation roadmap with available, experimental, and planned features.", "利用可能・実験的・予定の機能を示すNEXUSロードマップ。"),
     changelog: t(lang, "Unreleased NEXUS development changelog.", "未リリースのNEXUS開発変更履歴。"),
-    about: t(lang, "About NEXUS: independent local AI, MIT license, project principles.", "NEXUSについて: 独立系ローカルAI、MITライセンス、開発方針。"),
-    contact: t(lang, "Contact NEXUS using the existing Google Form: general questions, support, bugs, feature requests, development, partnership, and other topics.", "既存のGoogleフォームでNEXUSへお問い合わせ: 一般的な質問、サポート、不具合、機能要望、開発、パートナーシップ、その他。"),
+    about: t(lang, "About BLAYCE and NEXUS: independent local AI, MIT license, project principles.", "BLAYCEとNEXUSについて: 独立系ローカルAI、MITライセンス、開発方針。"),
+    privacy: t(lang, "BLAYCE website privacy policy for blayce.f5.si.", "blayce.f5.si のBLAYCEウェブサイトプライバシーポリシー。"),
+    terms: t(lang, "BLAYCE website terms of service for the NEXUS preview.", "NEXUSプレビューに関するBLAYCEウェブサイト利用規約。"),
+    contact: t(lang, "Contact BLAYCE / NEXUS using the existing Google Form: general questions, support, bugs, feature requests, development, partnership, and other topics.", "既存のGoogleフォームでBLAYCE / NEXUSへお問い合わせ: 一般的な質問、サポート、不具合、機能要望、開発、パートナーシップ、その他。"),
   };
   return map[page.key] || map.home;
 }
@@ -823,8 +989,8 @@ function build() {
     const nfPath = lang === "ja" ? path.join(dist, "ja", "404.html")
                                  : path.join(dist, "404.html");
     const notFound = layout(lang,
-      { key: "404", path: "404", nav: "", en: "404 — NEXUS",
-        ja: "404 — NEXUS" },
+      { key: "404", path: "404", nav: "", en: "404 — BLAYCE / NEXUS",
+        ja: "404 — BLAYCE / NEXUS" },
       t(lang, "Page not found", "ページが見つかりません"),
       notFoundPage(lang),
       { noindex: true, linkPath: "", outputFile: nfPath });
@@ -841,12 +1007,14 @@ function build() {
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${urls.map((url) => `  <url><loc>${url}</loc><lastmod>2026-12-05</lastmod></url>`).join("\n")}
+${urls.map((url) => `  <url><loc>${url}</loc><lastmod>2026-12-07</lastmod></url>`).join("\n")}
 </urlset>
 `;
   fs.writeFileSync(path.join(dist, "sitemap.xml"), sitemap);
   fs.writeFileSync(path.join(dist, "robots.txt"),
     `User-agent: *\nAllow: /\nSitemap: ${BASE}/sitemap.xml\n`);
+  fs.writeFileSync(path.join(dist, "CNAME"), "blayce.f5.si\n");
+  fs.writeFileSync(path.join(dist, ".nojekyll"), "");
   console.log(`Built ${pages.length * 2 + 2} pages into ${dist}`);
 }
 

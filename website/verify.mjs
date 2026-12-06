@@ -11,6 +11,8 @@ const pages = [
   "products/runtime",
   "products/cli",
   "products/api-server",
+  "features",
+  "download",
   "performance",
   "developers",
   "explorer",
@@ -18,6 +20,8 @@ const pages = [
   "roadmap",
   "changelog",
   "about",
+  "privacy",
+  "terms",
   "contact",
 ];
 const failures = [];
@@ -143,6 +147,18 @@ for (const asset of requiredAssets) {
 check(fs.existsSync(path.join(dist, "sitemap.xml")), "sitemap missing");
 check(fs.existsSync(path.join(dist, "robots.txt")), "robots missing");
 check(fs.existsSync(path.join(dist, "openapi.json")), "openapi missing");
+check(fs.existsSync(path.join(dist, "CNAME")), "CNAME missing");
+check(fs.existsSync(path.join(dist, ".nojekyll")), ".nojekyll missing");
+if (fs.existsSync(path.join(dist, "CNAME"))) {
+  check(fs.readFileSync(path.join(dist, "CNAME"), "utf8").trim() ===
+          "blayce.f5.si", "CNAME domain");
+}
+{
+  const home = fs.readFileSync(path.join(dist, "index.html"), "utf8");
+  check(home.includes("https://blayce.f5.si"), "home canonical domain");
+  check(home.includes("BLAYCE"), "home BLAYCE brand");
+  check(!home.includes("nexus.example"), "home placeholder domain");
+}
 if (fs.existsSync(path.join(dist, "openapi.json"))) {
   try {
     const spec = JSON.parse(

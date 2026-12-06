@@ -49,7 +49,7 @@
     const browserJapanese = (navigator.language || "").toLowerCase()
       .startsWith("ja");
     if (!stored && browserJapanese) {
-      location.replace("/ja/");
+      location.replace("ja/");
       return;
     }
   }

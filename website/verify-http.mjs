@@ -7,8 +7,9 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.join(root, "dist");
 const pages = [
   "", "products", "products/hub", "products/runtime", "products/cli",
-  "products/api-server", "performance", "developers", "explorer", "docs", "roadmap",
-  "changelog", "about", "contact",
+  "products/api-server", "features", "download", "performance", "developers",
+  "explorer", "docs", "roadmap", "changelog", "about", "privacy", "terms",
+  "contact",
 ];
 
 const types = {
@@ -61,9 +62,10 @@ for (const lang of ["en", "ja"]) {
   }
 }
 
-for (const asset of ["/assets/style.css", "/assets/app.js",
-                     "/assets/og.png", "/assets/nexus.ico",
-                     "/openapi.json", "/sitemap.xml", "/robots.txt"]) {
+const assets = ["/assets/style.css", "/assets/app.js",
+                "/assets/og.png", "/assets/nexus.ico",
+                "/openapi.json", "/sitemap.xml", "/robots.txt", "/CNAME"];
+for (const asset of assets) {
   const response = await fetch(base + asset);
   if (response.status !== 200) failures.push(`${asset}: ${response.status}`);
 }
@@ -78,4 +80,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(`HTTP verification PASSED (${pages.length * 2} pages, `
-            + `6 assets, 404)`);
+            + `${assets.length} assets, 404)`);
