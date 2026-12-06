@@ -78,10 +78,10 @@ Script: `scripts/verify-phase4-runtime.py` (real Mistral only).
 - Four concurrent chats: all 200; latencies 5.1-20.7 s (engine serializes
   generation).
 - Invalid model load: 400 `invalid_request_error`; old model still served 200.
-- Load + cancel: 202 + 202; phases `cancelling` → `cancelled`; old model still
+- Load + cancel: 202 + 202; phases `cancelling` 竊・`cancelled`; old model still
   served 200.
 - Unload: 200; next chat: 503 `model_not_loaded` after the socket-response fix.
-- Reload: 202 → loaded; chat 200.
+- Reload: 202 竊・loaded; chat 200.
 
 ### Full Vulkan, context 2048/4096
 
@@ -149,13 +149,13 @@ The NEXUS client was tested against an independent external MCP server
 
 Script: `scripts/verify-phase4-security.py`. **9/9 PASS.**
 
-- No key → 401; with key → 200; `/health` remains open.
+- No key 竊・401; with key 竊・200; `/health` remains open.
 - `--api-key-file` works; the key did not appear in the startup log.
-- Session traversal attempt → 404; no outside file created.
-- Oversized body → 413.
-- Undeclared `tool_choice` → 400; no execution.
-- Unload then chat → JSON 503, not an empty reply.
-- LAN bind without a key → process exits (exit 1).
+- Session traversal attempt 竊・404; no outside file created.
+- Oversized body 竊・413.
+- Undeclared `tool_choice` 竊・400; no execution.
+- Unload then chat 竊・JSON 503, not an empty reply.
+- LAN bind without a key 竊・process exits (exit 1).
 - LAN host IPv4 with a key: no key 401, key 200.
 - TLS reverse proxy, real second-machine LAN, OS file ACL review, and
   malicious-model prompt injection remain manual/unverified.
@@ -224,30 +224,30 @@ Script: `scripts/verify-phase4-security.py`. **9/9 PASS.**
 `scripts/measure-prefix-cache.py`, context 2048, 5 trials, identical prompts
 for cache ON/OFF, greedy. All Greedy outputs matched.
 
-| Placement | Cache | TTFT mean ± SD | Median | Reuse | Gen tok/s |
+| Placement | Cache | TTFT mean ﾂｱ SD | Median | Reuse | Gen tok/s |
 |---|---|---:|---:|---:|---:|
-| CPU | ON | 1,353.4 ± 4.6 ms | 1,350.8 ms | 89.19% | 2.80 |
-| CPU | OFF | 12,219.5 ± 115.7 ms | 12,156.7 ms | 0% | 2.81 |
-| Full GPU | ON | 166.4 ± 6.4 ms | 164.5 ms | 89.74% | 20.68 |
-| Full GPU | OFF | 1,516.4 ± 9.1 ms | 1,512.4 ms | 0% | 21.45 |
-| Hybrid 8/32 | ON | 1,131.6 ± 8.4 ms | 1,129.5 ms | 90.24% | 3.53 |
-| Hybrid 8/32 | OFF | 11,536.6 ± 78.8 ms | 11,513.4 ms | 0% | 3.50 |
+| CPU | ON | 1,353.4 ﾂｱ 4.6 ms | 1,350.8 ms | 89.19% | 2.80 |
+| CPU | OFF | 12,219.5 ﾂｱ 115.7 ms | 12,156.7 ms | 0% | 2.81 |
+| Full GPU | ON | 166.4 ﾂｱ 6.4 ms | 164.5 ms | 89.74% | 20.68 |
+| Full GPU | OFF | 1,516.4 ﾂｱ 9.1 ms | 1,512.4 ms | 0% | 21.45 |
+| Hybrid 8/32 | ON | 1,131.6 ﾂｱ 8.4 ms | 1,129.5 ms | 90.24% | 3.53 |
+| Hybrid 8/32 | OFF | 11,536.6 ﾂｱ 78.8 ms | 11,513.4 ms | 0% | 3.50 |
 
 This measures prompt reuse on one machine and one model/quantization. It is not
 a competitor comparison and is not extrapolated to other models.
 
 ## Build and automated tests
 
-- Windows clean build: **289/289 CTest PASS**.
-- Linux clean CPU build (WSL): **225/225 CTest PASS** (222 runtime/CLI/shared
+- Windows clean build: **290/290 CTest PASS**.
+- Linux clean CPU build (WSL): **226/226 CTest PASS** (222 runtime/CLI/shared
   plus 3 C++ SDK transport tests).
 - Windows ASAN/UBSAN: **232 passed, 20 skipped, 0 failed** (252 total).
 - Linux ASAN/UBSAN: **171 passed, 28 skipped, 0 failed**; C++ SDK **3/3** under
   ASAN/UBSAN.
-- Hub core: 6/6; Hub UI: 9/9; Hub surface: 4/4 including the real-model test.
+- Hub core: 6/6; Hub UI: 10/10; Hub surface: 4/4 including the real-model test.
 - Python SDK: 7/7; TypeScript: 6/6 + strict `tsc`; C++ SDK: 3/3 on Windows and
   3/3 on Linux.
-- MCP: 18/18 (including 9 external-peer tests).
+- MCP: 24/24 (including 9 external-peer and 6 orchestrator tests).
 - TUI ConPTY: 4/4; TUI UX: PASS; CLI verification: PASS.
 - Coverage (Linux gcov, repository sources, 225 tests): engine **82.56%**,
   shared **78.80%**, C++ SDK **71.68%**, headers 97.82%, CLI 21.57%;
@@ -311,7 +311,7 @@ bounded waiter, 2-second queue limit, Mistral Full Vulkan, context 2048:
 - Expected backpressure: **6,893** HTTP 503 `server_busy`
 - Expected tool validation: **240** HTTP 422
 - Sessions created/deleted: **1,955**
-- HTTP status: 10,467 × 200, 6,893 × 503, 240 × 422
+- HTTP status: 10,467 ﾃ・200, 6,893 ﾃ・503, 240 ﾃ・422
 - Latency: p50 **15 ms**, p95 **2,031 ms**, p99 **13,890 ms**, max **20,172 ms**
 - Working set 4.53 GB, peak 6.83 GB
 - Client timeouts: **0**; unexpected HTTP 5xx: **0**; crashes: **0**;
@@ -320,7 +320,7 @@ bounded waiter, 2-second queue limit, Mistral Full Vulkan, context 2048:
 This run used the admission-enabled build immediately before the FIFO ticket
 implementation. The final-code FIFO build was then validated separately:
 
-- FIFO/disconnect E2E: A→B→C completion order, observed waiters 2, disconnect
+- FIFO/disconnect E2E: A竊達竊辰 completion order, observed waiters 2, disconnect
   counter 1, waiters returned to 0, `/metrics` 200.
 - 10-minute final-code soak: **2,966 requests, 0 failures**, 1,162 expected
   503, 40 expected 422, p95 2,016 ms, p99 14,204 ms, max 16,078 ms, working
@@ -351,7 +351,7 @@ bounded waiter, 2-second queue limit:
 - Expected backpressure: **29,560** HTTP 503 `server_busy`
 - Expected tool validation: **174** HTTP 422
 - Sessions created/deleted: **7,594**
-- HTTP status: 38,616 × 200, 29,560 × 503, 174 × 422
+- HTTP status: 38,616 ﾃ・200, 29,560 ﾃ・503, 174 ﾃ・422
 - Latency: p50 **15ms**, p95 **32ms**, p99 **2,016ms**, max **10,829ms**
 - Working set 4.47GiB, peak 4.55GiB
 - Client timeouts: **0**; HTTP 5xx other than the designed 503: **0**;
@@ -414,11 +414,11 @@ also passed 280/280 CTest with the unload-race check added.
 The Chat surface was rebuilt around a left/right conversation bubble view and a
 single fixed composer. Verification after the rebuild:
 
-- Windows CTest: **289/289, 0 failed** (environment-dependent skips).
+- Windows CTest: **290/290, 0 failed** (environment-dependent skips).
 - Hub UI tests with a real model: **10/10 PASS**.
 - Hub surface tests: **3/3 PASS**; real Mistral Tool Approval E2E **PASS**
   (407 s).
-- Linux ASAN CTest: **225/225, 0 failed**.
+- Linux ASAN CTest: **226/226, 0 failed**.
 - TUI unit tests: **13/13 PASS**; TUI UX script **PASS**.
 - Hub DPI simulation: 100/125/150/200% page bounds PASS.
 - Screenshots: `docs/ui-redesign/v2/final/`; before comparison:

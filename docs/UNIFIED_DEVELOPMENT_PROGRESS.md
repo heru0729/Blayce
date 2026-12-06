@@ -5,7 +5,7 @@ Branch: `development`
 Starting HEAD: `4aeb1fe`
 Working tree at start: clean
 
-## Phase 0 — Audit snapshot
+## Phase 0 窶・Audit snapshot
 
 ### Build and environment
 
@@ -27,7 +27,7 @@ Working tree at start: clean
 | Context management | A | shared plan, compression, metrics |
 | Server API | A | OpenAI-compatible, streaming, tools, sessions |
 | SDKs | A | Python 7, TypeScript 6, C++ 3/3 Win+Linux |
-| MCP | A | 18 tests + external peer |
+| MCP | A | 24 tests (18 original + 6 orchestrator) + external peer |
 | CLI/TUI | A/B | functional; physical IME/Narrator still manual |
 | Hub Chat UI | A/B | bubbles/composer/attachments/model search; visual review ongoing |
 | Hub other pages | A/B | functional; visual/accessibility acceptance ongoing |
@@ -35,7 +35,7 @@ Working tree at start: clean
 | Website/docs | A/B | build/link/axe checks; some docs were stale |
 | qwen2/gemma2/phi3 runtime | D | metadata only |
 | KV quantization/speculative decoding | D | not implemented |
-| Multi-agent orchestration | D | not implemented |
+| Multi-agent orchestration | A/B | bounded explicit task graph + JSON resume + 6 tests; not UI-wired |
 | CUDA/HIP/Intel GPU | D | not built |
 
 ### Immediate defects found and fixed in this pass
@@ -51,7 +51,7 @@ Working tree at start: clean
 9. No regression test for attachment drop/remove.
 10. Documentation still claimed prefix cache/tool calling were absent.
 
-## Phase 1 — Reference study
+## Phase 1 窶・Reference study
 
 Reviewed:
 
@@ -69,7 +69,7 @@ New analysis files are under `learning/analysis/`:
 `model-selector-design.md`, `visual-bug-analysis.md`,
 `nexus-design-decisions.md`.
 
-## Phase 2–5 — Implementation
+## Phase 2窶・ 窶・Implementation
 
 ### Chat rendering
 
@@ -121,7 +121,7 @@ New analysis files are under `learning/analysis/`:
 - Owner-drawn tool checkboxes preserve `BM_SETCHECK`/`BM_GETCHECK`.
 - Responsive 1100x720 through 2560x1440 and sidebar collapse.
 
-## Phase 6 — Content display
+## Phase 6 窶・Content display
 
 Implemented: headings, bold, italic, lists, quotes, links, inline code,
 fenced code blocks, copy code, basic keyword/string/comment code colouring.
@@ -129,12 +129,12 @@ fenced code blocks, copy code, basic keyword/string/comment code colouring.
 Not complete: real Markdown table grid, typeset math, per-code-block
 horizontal scroll, full syntax grammar, image/vision content.
 
-## Phase 7–8 — Verification
+## Phase 7窶・ 窶・Verification
 
 ### Windows
 
 - Build: PASS.
-- CTest: **289/289, 0 failed** (serial final).
+- CTest: **290/290, 0 failed** (serial final).
 - Hub UI: **10/10 PASS** with stories260K.
 - Hub surface: **3/3 PASS**, 1 environment skip.
 - Real Mistral Tool Approval E2E: **PASS, 407 s**.
@@ -144,7 +144,7 @@ horizontal scroll, full syntax grammar, image/vision content.
 
 ### Linux
 
-- ASAN/UBSAN CTest: **225/225, 0 failed**.
+- ASAN/UBSAN CTest: **226/226, 0 failed**.
 - TUI/runtime/shared layers only; Hub is Win32.
 
 ### Screenshots
@@ -155,7 +155,7 @@ long answer/code, long history, streaming, model menu, model search,
 attach menu, attached chip, generation drawer, light/dark, EN/JA,
 sidebar collapsed, and all non-chat pages at 1100x720.
 
-## Phase 9 — Open items
+## Phase 9 窶・Open items
 
 1. Image attachment/vision and image rendering.
 2. Markdown table grid and typeset math.
@@ -169,19 +169,26 @@ sidebar collapsed, and all non-chat pages at 1100x720.
 8. Physical IME, Narrator, mixed-monitor DPI, clean Windows VM.
 9. GPU backends other than Vulkan/AMD; multi-GPU.
 10. KV quantization, speculative decoding, qwen2/gemma2/phi3 runtime.
-11. Multi-agent orchestration.
+11. Multi-agent UI/CLI integration (library is implemented and tested).
 12. Performance before/after comparison for runtime changes: **not
-    applicable**, no inference kernel changes were made in this pass.
+    applicable**, only compatibility diagnostics changed; no inference kernel
+    change was made in this pass.
 
 ## Changed files in this pass
 
 - `hub/src/main.cpp`
 - `hub/tests/test_hub_ui.cpp`
 - `scripts/capture-hub.ps1`
+- `engine/src/gguf/gguf_model.cpp`
+- `tests/test_gguf.cpp`
+- `mcp/nexus_agent_orchestrator.py`
+- `mcp/test_nexus_agent_orchestrator.py`
+- `mcp/README.md`
 - `docs/HUB.md`
 - `docs/IMPLEMENTATION_STATUS.md`
 - `docs/LIMITATIONS.md`
 - `docs/PHASE4_VERIFICATION.md`
+- `docs/PHASE11_RUNTIME_AGENT_VISION_REPORT.md`
 - `docs/ui-redesign/v2/**`
 - `learning/**` v2 reference analysis
 
@@ -192,3 +199,27 @@ sidebar collapsed, and all non-chat pages at 1100x720.
 3. Add per-code-block horizontal scroll or a code-only scrollable child.
 4. Add a real image-capability probe before enabling image attachments.
 5. Re-run Windows/Linux tests and capture the stopped-state screen.
+
+
+## Phase 11 窶・Runtime / GPU / Agent / Vision
+
+Implemented:
+- explicit bounded multi-agent task graph with dependency ordering, cycle
+  detection, result sharing, cancellation, stop-on-error, JSON resume
+  (`mcp/nexus_agent_orchestrator.py`)
+- 6 orchestrator tests (24/24 MCP tests total)
+- unsupported-model diagnostics that name the exact missing Qwen2/Gemma2/Phi
+  tokenizer/graph capability
+- one new GGUF diagnostic test
+- attachment drop/remove UI regression test (10/10 Hub UI)
+
+Audited but blocked:
+- Qwen2/Gemma2/Phi2/Phi3 inference: tokenizer + architecture graph work,
+  not a config change
+- KV cache quantization: not implemented
+- speculative decoding: not implemented
+- CUDA/HIP/Intel GPU: no kernels and no validation hardware
+- multi-GPU: not implemented
+- vision/image input: no encoder/projector/runtime path; UI explicitly rejects
+
+See `docs/PHASE11_RUNTIME_AGENT_VISION_REPORT.md`.

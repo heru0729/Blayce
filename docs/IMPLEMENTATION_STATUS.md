@@ -54,6 +54,7 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 | Hub Dashboard/Logs/About/Tools | A/B | Controls, bounds, and tool approval UI tests; visual acceptance pending |
 | Hub Performance/Developer API labels | A | Renamed with existing pages |
 | Hub tool approval/permissions | A | Real Mistral approve/deny/parallel E2E passed; default all off |
+| Hub image/vision attachment | D | UI explicitly rejects images; no image encoder/projector/runtime path |
 | API chat/completions/models/health | A | Existing tests |
 | API embeddings (pooled opt-in) | A/B | Experimental; not a dedicated embedding model |
 | API structured output | A/B | Validated after generation; not constrained decoding |
@@ -70,17 +71,17 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 | MCP server | A | 6 tests; stdio tools/resources |
 | MCP client + single-loop agent | A | 12 tests incl. 9 external-peer; approval required |
 | MCP external integration | A | External tools/resources/reconnect/timeout/large/error |
-| Multi-agent orchestration | D | - |
+| Multi-agent orchestration | A/B | Bounded explicit task graph, dependencies/cycle detection, result sharing, cancel, stop-on-error, JSON resume; 6 tests; not UI-wired |
 | Official website | A/B | 30-page build/links/HTTP; Contact and Explorer; unified brand mark/favicon/OG; axe 0 violations; manual SR/visual pending |
 
 ## Verification snapshot
 
-- Windows clean build: CTest 289/289.
-- Linux clean CPU build (WSL Ubuntu): CTest 225/225 (including C++ SDK).
+- Windows clean build: CTest 290/290.
+- Linux clean CPU build (WSL Ubuntu): CTest 226/226 (including C++ SDK).
 - ASAN/UBSAN Windows clang64: 232 passed, 20 skipped, 0 failed.
 - ASAN/UBSAN Linux GCC: 171 passed, 28 skipped, 0 failed; C++ SDK 3/3.
 - Python SDK: 7/7 Windows and Linux; TypeScript: 6/6 + strict tsc; C++: 3/3
-  Windows and 3/3 Linux; MCP: 18/18.
+  Windows and 3/3 Linux; MCP: 24/24.
 - Developer examples: 4/4 Python/TypeScript basic/streaming against stories260K.
 - TUI ConPTY: 4/4; TUI UX: PASS; CLI verification: PASS.
 - Hub: 10 UI + 4 surface including real-Mistral tool E2E.
@@ -134,5 +135,6 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 3. KV cache quantization and speculative-decoding research.
 4. Hub catalog explicit-download flow and full visual/a11y acceptance.
 5. Model architecture coverage (qwen2 first).
-6. Multi-agent orchestration and remaining MCP features.
-7. Full Linux GPU/Vulkan, installer release build, and repeated soak.
+6. Multi-agent UI integration and remaining MCP features.
+7. Image/vision capability: model metadata, image encoder/projector, runtime path.
+8. Full Linux GPU/Vulkan, installer release build, and repeated soak.

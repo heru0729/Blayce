@@ -87,7 +87,14 @@ client.close()
 
 `NexusMCPAgent` maps MCP tools into NEXUS tool definitions, calls the model
 through `NexusClient.run_tool_loop`, requires approval for every MCP tool, and
-bounds rounds/timeouts. Multi-agent orchestration is not implemented.
+bounds rounds/timeouts.
+
+`nexus_agent_orchestrator.py` adds an explicit, bounded multi-agent task graph
+on top of that single loop: dependency ordering, cycle detection, task limits,
+shared dependency results, cancellation between tasks, stop-on-error, and a
+JSON run log for resume. It is sequential because the NEXUS Runtime serializes
+generation. It does not invent automatic task splitting; the caller provides
+the tasks.
 
 ```powershell
 python mcp/nexus_mcp_client.py --prompt "Check NEXUS health" --allow-remote-tools
@@ -100,13 +107,13 @@ run; without it the CLI prompts per tool.
 
 ```powershell
 cd mcp
-python -m unittest -q test_nexus_mcp.py test_nexus_mcp_client.py test_nexus_mcp_external.py
+python -m unittest -q test_nexus_mcp.py test_nexus_mcp_client.py test_nexus_mcp_external.py test_nexus_agent_orchestrator.py
 ```
 
 Tests use a local stub HTTP server, a real NEXUS MCP server subprocess, and an
 independent external MCP server (`mcp/external_mcp_stub.py`) for reconnect,
 timeout, malformed response, 1 MB response, schemas, and denial checks. No model
-is required for these 18 tests.
+is required for these 18 tests (plus 6 orchestrator tests).
 
 Real Mistral + external MCP approval-gated agent:
 

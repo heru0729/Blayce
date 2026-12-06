@@ -228,10 +228,24 @@ GgufModel::InferenceStatus evaluate_inference_status(const GgufFileInfo& info)
 {
     using Status = GgufModel::InferenceStatus;
     if (!architecture_inference_implemented(info.architecture)) {
+        std::string detail;
+        if (info.architecture == "qwen2") {
+            detail = " (requires GPT-2 BPE tokenizer and attention bias support; "
+                     "neither is implemented)";
+        } else if (info.architecture == "gemma2") {
+            detail = " (requires Gemma2 attention soft-capping and its graph; "
+                     "not implemented)";
+        } else if (info.architecture == "gemma") {
+            detail = " (requires the Gemma graph and tokenizer; not implemented)";
+        } else if (info.architecture == "phi2" ||
+                   info.architecture == "phi3") {
+            detail = " (requires the Phi graph and tokenizer; not implemented)";
+        }
         return Status{false, "architecture '" +
                                  (info.architecture.empty() ? std::string("unknown")
                                                             : info.architecture) +
-                                 "' has no implemented transformer runtime"};
+                                 "' has no implemented transformer runtime" +
+                                 detail};
     }
     for (const auto& tensor : info.tensors) {
         if (!tensor.supported || !tensor.dtype) {

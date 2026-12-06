@@ -636,6 +636,21 @@ TEST(GgufModelTest, MissingArchitectureRejectedForLoading)
               ErrorCode::unsupported_architecture);
 }
 
+TEST(GgufModelTest, UnsupportedArchitectureExplainsBlocker)
+{
+    GgufFileInfo info;
+    info.architecture = "qwen2";
+    const auto status = evaluate_inference_status(info);
+    EXPECT_FALSE(status.ready);
+    EXPECT_NE(status.reason.find("GPT-2 BPE"), std::string::npos);
+    EXPECT_NE(status.reason.find("bias"), std::string::npos);
+
+    info.architecture = "phi3";
+    const auto phi = evaluate_inference_status(info);
+    EXPECT_FALSE(phi.ready);
+    EXPECT_NE(phi.reason.find("Phi graph"), std::string::npos);
+}
+
 TEST(GgufParserTest, AlignmentAboveDefaultIsHonored)
 {
     // The builder pads tensor starts to 32 bytes; a larger reported alignment
