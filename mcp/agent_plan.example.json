@@ -1,0 +1,24 @@
+{
+  "tasks": [
+    {
+      "id": "plan",
+      "role": "planner",
+      "prompt": "List the steps needed to verify that the NEXUS API is healthy. Keep it to three steps.",
+      "max_tokens": 160
+    },
+    {
+      "id": "check",
+      "role": "worker",
+      "prompt": "Use the available nexus_health tool and report the status.",
+      "depends_on": ["plan"],
+      "max_tokens": 128
+    },
+    {
+      "id": "summarize",
+      "role": "reviewer",
+      "prompt": "Summarize the plan and the actual health result in one sentence.",
+      "depends_on": ["plan", "check"],
+      "max_tokens": 128
+    }
+  ]
+}

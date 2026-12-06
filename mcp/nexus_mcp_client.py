@@ -16,6 +16,7 @@ import json
 import os
 import queue
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -28,6 +29,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent /
                        "sdk" / "python"))
 
 from nexus_client import ChatResult, NexusClient, ToolCall
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from nexus_agent_orchestrator import (  # noqa: E402
+    AgentOrchestrator,
+    AgentPlanError,
+    AgentTask,
+    tasks_from_plan,
+)
 
 
 class MCPClientError(RuntimeError):
@@ -455,13 +464,38 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tool-timeout", type=float, default=30.0)
     parser.add_argument("--prompt", help="non-interactive prompt")
     parser.add_argument(
+        "--plan", metavar="FILE",
+        help="multi-agent JSON task plan (runs AgentOrchestrator)")
+    parser.add_argument("--max-tasks", type=int, default=8)
+    parser.add_argument("--run-log", metavar="FILE",
+                        help="write the multi-agent run log JSON here")
+    parser.add_argument(
+        "--continue-on-error", action="store_true",
+        help="keep running independent tasks after a task fails")
+    parser.add_argument(
         "--allow-remote-tools", action="store_true",
         help="approve all MCP tools for this non-interactive run")
     args = parser.parse_args(argv)
     if args.max_rounds < 1 or args.max_rounds > 20:
         parser.error("--max-rounds must be 1-20")
-    if args.prompt is not None and not args.allow_remote_tools:
+    if args.max_tasks < 1 or args.max_tasks > 64:
+        parser.error("--max-tasks must be 1-64")
+    if args.plan is not None and args.prompt is not None:
+        parser.error("--plan and --prompt are mutually exclusive")
+    if (args.prompt is not None or args.plan is not None) and \
+            not args.allow_remote_tools:
         parser.error("non-interactive runs require --allow-remote-tools")
+
+    cancel_event = threading.Event()
+
+    def _request_cancel(signum, frame):
+        cancel_event.set()
+        print("\nCancellation requested after the current task/tool.", flush=True)
+
+    try:
+        signal.signal(signal.SIGINT, _request_cancel)
+    except ValueError:
+        pass  # Not running on the main thread (for example, under a host).
 
     mcp_env = dict(os.environ)
     mcp_env["NEXUS_BASE_URL"] = args.mcp_base_url
@@ -484,6 +518,59 @@ def main(argv: list[str] | None = None) -> int:
             api, {"local": client}, approve,
             max_rounds=args.max_rounds,
             tool_timeout=args.tool_timeout)
+        if args.plan is not None:
+            try:
+                payload = json.loads(
+                    Path(args.plan).read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as error:
+                raise MCPClientError(f"cannot read plan: {error}") from error
+            tasks = tasks_from_plan(payload)
+
+            def runner(task: AgentTask, completed):
+                prompt = task.prompt
+                if task.depends_on:
+                    shared = []
+                    for dependency in task.depends_on:
+                        result = completed.get(dependency)
+                        if result is not None and result.text:
+                            shared.append(f"[{dependency}]\n{result.text}")
+                    if shared:
+                        prompt = (
+                            "Shared results from prerequisite tasks:\n\n"
+                            + "\n\n".join(shared)
+                            + "\n\nTask:\n" + prompt)
+                messages: list[dict[str, Any]] = []
+                if task.role and task.role != "worker":
+                    messages.append({
+                        "role": "system",
+                        "content": f"You are the {task.role} agent in a "
+                                   "bounded multi-agent run.",
+                    })
+                messages.append({"role": "user", "content": prompt})
+                return agent.run(
+                    messages,
+                    model=task.model,
+                    max_tokens=task.max_tokens,
+                    cancel_event=cancel_event)
+
+            print(f"Running {len(tasks)} task(s); max_tasks={args.max_tasks}",
+                  flush=True)
+            orchestrator = AgentOrchestrator(
+                runner,
+                max_tasks=args.max_tasks,
+                stop_on_error=not args.continue_on_error,
+                cancel_event=cancel_event)
+            run = orchestrator.run(tasks)
+            for task in run.tasks:
+                print(f"[{task.status}] {task.id} "
+                      f"({task.elapsed_seconds:.2f}s)", flush=True)
+                if task.status != "ok" and task.error:
+                    print(f"    error: {task.error}", flush=True)
+            if args.run_log:
+                Path(args.run_log).write_text(run.to_json(), encoding="utf-8")
+            print(run.to_json())
+            failed = any(task.status != "ok" for task in run.tasks)
+            return 1 if failed or run.cancelled else 0
         if args.prompt is None:
             print("NEXUS MCP agent. Type /quit to exit.")
             while True:

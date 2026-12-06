@@ -39,6 +39,47 @@ class AgentTask:
     depends_on: tuple[str, ...] = ()
 
 
+def tasks_from_plan(payload: Any) -> list[AgentTask]:
+    """Builds validated-by-execution tasks from a JSON plan object.
+
+    Accepted shapes:
+      {"tasks": [{"id": ..., "prompt": ..., "depends_on": [...]}, ...]}
+      [{"id": ..., "prompt": ...}, ...]
+    """
+    if isinstance(payload, dict):
+        raw_tasks = payload.get("tasks")
+    else:
+        raw_tasks = payload
+    if not isinstance(raw_tasks, list):
+        raise AgentPlanError("agent plan must contain a 'tasks' list")
+    tasks: list[AgentTask] = []
+    for item in raw_tasks:
+        if not isinstance(item, dict):
+            raise AgentPlanError("each task must be a JSON object")
+        depends = item.get("depends_on", ())
+        if isinstance(depends, str):
+            depends = (depends,)
+        if not isinstance(depends, (list, tuple)):
+            raise AgentPlanError("depends_on must be a list of task ids")
+        max_tokens = item.get("max_tokens", 256)
+        try:
+            max_tokens = int(max_tokens)
+        except (TypeError, ValueError) as error:
+            raise AgentPlanError("max_tokens must be an integer") from error
+        model = item.get("model")
+        tasks.append(
+            AgentTask(
+                id=str(item.get("id", "")),
+                prompt=str(item.get("prompt", "")),
+                role=str(item.get("role", "worker")),
+                model=None if model is None else str(model),
+                max_tokens=max_tokens,
+                depends_on=tuple(str(d) for d in depends),
+            )
+        )
+    return tasks
+
+
 @dataclass
 class AgentTaskResult:
     id: str
@@ -223,8 +264,12 @@ class AgentOrchestrator:
             try:
                 output = self.runner(task, completed)
                 text = getattr(output, "text", None)
-                if text is None and hasattr(output, "chat"):
-                    text = getattr(output.chat, "text", "")
+                if text is None:
+                    chat = getattr(output, "chat", None)
+                    if chat is not None:
+                        text = getattr(chat, "content", None)
+                        if text is None:
+                            text = getattr(chat, "text", None)
                 if text is None:
                     text = str(output or "")
                 messages = list(getattr(output, "messages", []))

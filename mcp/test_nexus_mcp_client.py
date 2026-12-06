@@ -13,6 +13,7 @@ from nexus_mcp_client import (
     MCPClientError,
     MCPStdioClient,
     NexusMCPAgent,
+    main,
 )
 from nexus_client import NexusClient, ToolApprovalError
 
@@ -149,6 +150,39 @@ class MCPClientTest(unittest.TestCase):
         with self.assertRaises(ToolApprovalError):
             agent.run([{"role": "user", "content": "health?"}],
                       max_tokens=16)
+
+    def test_plan_cli_runs_orchestrator_with_shared_results(self):
+        import contextlib
+        import io
+        import tempfile
+
+        plan = {
+            "tasks": [
+                {"id": "first", "prompt": "check health"},
+                {"id": "second", "prompt": "summarize",
+                 "depends_on": ["first"]},
+            ]
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            plan_path = Path(directory) / "plan.json"
+            log_path = Path(directory) / "run.json"
+            plan_path.write_text(json.dumps(plan), encoding="utf-8")
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                code = main([
+                    "--api-url", self.base_url,
+                    "--mcp-base-url", self.base_url,
+                    "--plan", str(plan_path),
+                    "--allow-remote-tools",
+                    "--run-log", str(log_path),
+                ])
+            self.assertEqual(code, 0)
+            run = json.loads(log_path.read_text(encoding="utf-8"))
+            self.assertEqual([t["id"] for t in run["tasks"]],
+                             ["first", "second"])
+            self.assertTrue(all(t["status"] == "ok" for t in run["tasks"]))
+            self.assertEqual(run["tasks"][1]["text"],
+                             "final answer from real MCP tool result")
 
 
 if __name__ == "__main__":

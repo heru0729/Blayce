@@ -13,6 +13,7 @@ from nexus_agent_orchestrator import (  # noqa: E402
     AgentPlanError,
     AgentRun,
     AgentTask,
+    tasks_from_plan,
 )
 
 
@@ -103,6 +104,36 @@ class OrchestratorTest(unittest.TestCase):
             AgentOrchestrator.validate(
                 [AgentTask("a", "a"), AgentTask("b", "b")], max_tasks=1
             )
+
+    def test_plan_loader_accepts_dict_and_list(self):
+        tasks = tasks_from_plan({
+            "tasks": [
+                {"id": "plan", "prompt": "plan", "role": "planner",
+                 "max_tokens": 64},
+                {"id": "work", "prompt": "work", "depends_on": "plan"},
+                {"id": "review", "prompt": "review",
+                 "depends_on": ["work"], "model": "m"},
+            ]
+        })
+        self.assertEqual([t.id for t in tasks], ["plan", "work", "review"])
+        self.assertEqual(tasks[0].role, "planner")
+        self.assertEqual(tasks[0].max_tokens, 64)
+        self.assertEqual(tasks[1].depends_on, ("plan",))
+        self.assertEqual(tasks[2].depends_on, ("work",))
+        self.assertEqual(tasks[2].model, "m")
+        self.assertEqual(len(tasks_from_plan([{"id": "a", "prompt": "a"}])), 1)
+
+    def test_plan_loader_rejects_bad_input(self):
+        with self.assertRaises(AgentPlanError):
+            tasks_from_plan({"tasks": "nope"})
+        with self.assertRaises(AgentPlanError):
+            tasks_from_plan({"tasks": [42]})
+        with self.assertRaises(AgentPlanError):
+            tasks_from_plan({"tasks": [{"id": "a", "prompt": "a",
+                                        "depends_on": 3}]})
+        with self.assertRaises(AgentPlanError):
+            tasks_from_plan({"tasks": [{"id": "a", "prompt": "a",
+                                        "max_tokens": "many"}]})
 
 
 if __name__ == "__main__":

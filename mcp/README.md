@@ -98,10 +98,15 @@ the tasks.
 
 ```powershell
 python mcp/nexus_mcp_client.py --prompt "Check NEXUS health" --allow-remote-tools
+python mcp/nexus_mcp_client.py --plan mcp/agent_plan.example.json --allow-remote-tools --run-log run.json
 ```
 
 The `--allow-remote-tools` flag is an explicit non-interactive approval for that
-run; without it the CLI prompts per tool.
+run; without it the CLI prompts per tool. `--plan` runs the bounded task graph;
+each dependent task receives the text of its prerequisite tasks. `--run-log`
+writes the JSON run log. Ctrl+C requests cancellation between tasks/tools.
+`--continue-on-error` keeps independent tasks running after a failure, and
+`--max-tasks` (1-64) bounds the plan. The Hub has no task-graph UI yet.
 
 ## Test
 
@@ -113,7 +118,8 @@ python -m unittest -q test_nexus_mcp.py test_nexus_mcp_client.py test_nexus_mcp_
 Tests use a local stub HTTP server, a real NEXUS MCP server subprocess, and an
 independent external MCP server (`mcp/external_mcp_stub.py`) for reconnect,
 timeout, malformed response, 1 MB response, schemas, and denial checks. No model
-is required for these 18 tests (plus 6 orchestrator tests).
+is required for these 27 tests (including 8 orchestrator and 1 plan-CLI
+integration test).
 
 Real Mistral + external MCP approval-gated agent:
 
