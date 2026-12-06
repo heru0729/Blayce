@@ -33,7 +33,8 @@ Working tree at start: clean
 | Hub other pages | A/B | functional; visual/accessibility acceptance ongoing |
 | Installer | A/B | development artifact; signing/clean VM still limited |
 | Website/docs | A/B | build/link/axe checks; some docs were stale |
-| qwen2 runtime | A | CPU only; real Qwen2.5-1.5B tokenizer + English/Japanese generation |
+| qwen2 runtime | A | CPU + Vulkan (full/hybrid); real English/Japanese inference |
+| Qwen2 GPU bias/NeoX RoPE | A | add-bias + NeoX shaders; 28/28 and 8/28 layers |
 | gemma2/phi3 runtime | D | no local model and no verified graph |
 | KV quantization/speculative decoding | D | not implemented |
 | Multi-agent orchestration | A | orchestrator + `--plan` CLI; Hub UI not wired |
@@ -269,3 +270,38 @@ Not implemented in this phase:
 - Mixed-DPI/IME/Narrator/clean-VM acceptance.
 
 See `docs/PHASE12_RUNTIME_PERFORMANCE_REPORT.md`.
+
+
+## Phase 13 — Runtime performance and GPU acceleration
+
+Implemented and verified:
+- CPU quantized prefill kernel: Q4_K/Q5_K weight decode is shared across the
+  prefill batch, activation sub-block sums are precomputed, and horizontal sums
+  are deferred with four vector accumulators per row.
+- Decode reuses precomputed activation sums in the single-row kernel.
+- Same-process A/B (3 runs each, alternating under system load): prefill
+  **1.81x-2.22x** faster, decode **1.04x-1.10x** faster. Thread count unchanged.
+- Qwen2 Vulkan: new `add_bias`, `rope_neox`, and `rope_neox_batch` shaders;
+  GPU layer buffers now include q/k/v biases; `GpuLlama` applies bias after
+  GEMV and selects NeoX RoPE. Engine no longer rejects Qwen2 on Vulkan.
+- Real AMD RX 9060 XT full-GPU Qwen2 (28/28): `Tokyo` and correct Japanese at
+  **40.8-41.0 tok/s** decode, ~300 ms TTFT. Hybrid 8/28 works at 16.7 tok/s.
+- CPU vs Vulkan (same model/prompt/threads/context): decode **2.92x-3.37x**,
+  prefill **3.23x-3.71x**, TTFT 696->216 ms (short) and 13.3 s->3.6 s (long).
+- VRAM exhaustion: automatic falls back to CPU; explicit Vulkan fails clearly.
+- Mistral Vulkan hybrid and GPU selftest still pass.
+
+Still not implemented:
+- KV cache quantization (F32 only; no Q8/Q6/Q4 cache).
+- Speculative decoding (no draft model/proposal loop).
+- Gemma2 and Phi-3 runtimes (no local GGUF, no verified graph).
+- Multi-Agent Hub UI (CLI plan mode from Phase 12 remains).
+- Vision runtime (API still rejects multimodal content with HTTP 400).
+- Markdown table/math/syntax-highlight/code-scroll UI work.
+- NVIDIA/Intel Vulkan, CUDA/HIP, multi-GPU, GPU utilization capture.
+
+Tests: Windows CTest **297/297**, Linux ASAN/UBSAN **233/233**, MCP **27/27**.
+Absolute timings were load-limited by a concurrently running game; ratios were
+measured with the diagnostic `NEXUS_DISABLE_MULTIROW_QUANT` A/B switch.
+
+See `docs/PHASE13_RUNTIME_GPU_PERFORMANCE_REPORT.md`.

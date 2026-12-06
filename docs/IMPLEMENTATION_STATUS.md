@@ -11,7 +11,9 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 | llama CPU inference | A | Mistral-7B Q4_K_M: 2.76 tok/s, 4.33 GiB WS |
 | llama Vulkan inference | A | Mistral Full GPU: 18-19.7 tok/s, 4.5 GiB WS |
 | llama hybrid inference | A/B | Mistral 8/32 layers: 3.5 tok/s; 1,218-token prefill 436.5 s |
-| qwen2 inference (CPU) | A | Real Qwen2.5-1.5B Q4_K_M: GPT-2 BPE tokenizer, attention bias, NeoX RoPE; English/Japanese generation verified |
+| qwen2 inference (CPU + Vulkan) | A | Real Qwen2.5-1.5B Q4_K_M: GPT-2 BPE, attention bias, NeoX RoPE; English/Japanese verified on CPU, full GPU and hybrid |
+| Qwen2 GPU bias/NeoX RoPE | A | Vulkan add-bias + NeoX RoPE shaders; 28/28 and 8/28 layers, Tokyo/Japanese matched |
+| Qwen2 multi-row quantized prefill | A/B | Decoded-weight reuse and precomputed activation sums; measured 1.8-2.2x prefill, 1.05-1.10x decode vs old kernel under load |
 | gemma2/phi2/phi3 inference | D | Metadata only; no local GGUF and no verified graph |
 | Batched prefill | A | CPU/Vulkan paths |
 | Paged KV | A | CPU/Vulkan |
@@ -77,8 +79,8 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 
 ## Verification snapshot
 
-- Windows clean build: CTest 296/296 (with `NEXUS_TEST_QWEN_MODEL`).
-- Linux clean CPU build (WSL Ubuntu, ASAN/UBSAN): CTest 232/232 (including C++ SDK).
+- Windows clean build: CTest 297/297 (with `NEXUS_TEST_QWEN_MODEL`).
+- Linux clean CPU build (WSL Ubuntu, ASAN/UBSAN): CTest 233/233 (including C++ SDK).
 - ASAN/UBSAN Windows clang64: 232 passed, 20 skipped, 0 failed.
 - ASAN/UBSAN Linux GCC: 171 passed, 28 skipped, 0 failed; C++ SDK 3/3.
 - Python SDK: 7/7 Windows and Linux; TypeScript: 6/6 + strict tsc; C++: 3/3

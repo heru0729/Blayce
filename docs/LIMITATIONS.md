@@ -7,12 +7,13 @@ working in UI, CLI output, documentation, or release notes.
 
 - Implemented transformer runtimes: `llama` (including Mistral weight
   layouts) and `qwen2`.
-- `qwen2` is CPU-only in this build. The graph implements GPT-2 byte-level BPE
-  (`tokenizer.ggml.pre=qwen2` only), q/k/v attention bias, NeoX half-split RoPE,
-  and the standard RMSNorm/SwiGLU/GQA decoder. Other `tokenizer.ggml.pre`
-  values and tied-output Qwen2 models are rejected.
-- Vulkan placement is explicitly rejected for attention-bias/Qwen2 models. The
-  GPU shaders implement adjacent-pair RoPE only and have no bias broadcast pass.
+- `qwen2` runs on CPU and Vulkan (full-GPU and hybrid). The graph implements
+  GPT-2 byte-level BPE (`tokenizer.ggml.pre=qwen2` only), q/k/v attention bias,
+  NeoX half-split RoPE, and the standard RMSNorm/SwiGLU/GQA decoder. Other
+  `tokenizer.ggml.pre` values and tied-output Qwen2 models are rejected.
+- The Vulkan path implements attention-bias broadcast and NeoX RoPE for both
+  single-token decode and batched prefill. VRAM exhaustion falls back to CPU
+  for automatic backend selection and fails explicitly for `--backend vulkan`.
 - `gemma`, `gemma2`, `phi2`, `phi3`, and `mistral` as a distinct architecture
   have no implemented transformer runtime in this build.
 - Only models whose GGUF tokenizer is `tokenizer.ggml.model=llama`
@@ -72,9 +73,8 @@ working in UI, CLI output, documentation, or release notes.
   image-token insertion, or image-capable model path. Hub rejects image
   selection. The API returns HTTP 400 for multimodal content arrays instead of
   treating them as text. No vision GGUF/mmproj is present locally.
-- Qwen2 GPU: attention bias and NeoX half-split RoPE are implemented on CPU
-  only. The Vulkan shaders are adjacent-RoPE and bias-free, so Qwen2 requests
-  with `--backend vulkan` fail explicitly instead of producing wrong output.
+- Qwen2 GPU coverage is validated on the AMD RX 9060 XT (Vulkan 1.4). Other
+  Vulkan devices, including NVIDIA and Intel, are not validated.
 - Multi-agent: the bounded orchestrator and the `nexus_mcp_client --plan` CLI
   exist and are tested. The Hub has no task-graph UI, and there is no automatic
   task planner or parallel model execution (the Runtime serializes generation).
@@ -101,10 +101,10 @@ working in UI, CLI output, documentation, or release notes.
 - There is no model sharding, paging, dynamic weight streaming or Multi-GPU.
   ADR 0003 scopes 1.0.0 to a single PC; multi-GPU execution and P2P are 1.x
   extension candidates, not 1.0.0 features.
-- Mistral-7B Q4_K_M is validated on CPU and full GPU. Qwen2.5-1.5B
-  Instruct Q4_K_M is validated on CPU only. 3B/8B/14B and larger are not
-  validated. A 7B F32 model still needs about 28 GB VRAM, so quantized
-  weights or CPU/hybrid are required on 8 GB cards.
+- Mistral-7B Q4_K_M is validated on CPU, full GPU and hybrid. Qwen2.5-1.5B
+  Instruct Q4_K_M is validated on CPU, full GPU and hybrid (Vulkan). 3B/8B/14B
+  and larger are not validated. A 7B F32 model still needs about 28 GB VRAM, so
+  quantized weights or CPU/hybrid are required on 8 GB cards.
 
 ## Vulkan / GPU
 

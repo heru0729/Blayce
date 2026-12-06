@@ -267,8 +267,9 @@ Validation rejects:
 The Llama RoPE convention matches llama.cpp's `GGML_ROPE_TYPE_NORMAL`; Qwen2
 matches `GGML_ROPE_TYPE_NEOX`. Attention scale is `1/sqrt(head_dim)`; GQA maps
 query head `h` to KV head `h / (head_count / head_count_kv)`.
-Qwen2 is CPU-only: the Vulkan shaders implement adjacent-pair RoPE and no bias
-broadcast.
+Qwen2 is supported on CPU and Vulkan. The Vulkan path has a bias-broadcast
+shader and NeoX RoPE shaders for both decode and batched prefill; Llama keeps
+its adjacent-pair RoPE and no bias pass.
 
 ## 10. Sampling and streaming
 
