@@ -190,3 +190,26 @@ Docs:
 - `docs/LIMITATIONS.md`
 - `docs/UNIFIED_DEVELOPMENT_PROGRESS.md`
 - `docs/PHASE12_RUNTIME_PERFORMANCE_REPORT.md` (this file)
+
+
+## Security re-audit
+
+- `scripts/verify-phase4-security.py` was re-run: **passed** (local checks
+  including LAN auth, path handling, and secret exposure).
+- New GGUF tokenizer inputs are length-delimited strings. UTF-8 is strictly
+  validated, malformed/empty tokens and malformed merge rules are rejected, and
+  merge rules containing an embedded NUL are rejected to avoid key ambiguity.
+  Tokenization has no code execution, filesystem writes, or allocation driven by
+  a value other than the already-parsed GGUF array sizes.
+- Qwen2 attention biases are restricted to `blk.N.attn_q/k/v.bias`; any other
+  bias or unexpected tensor is rejected before allocation.
+- The multi-agent plan loader accepts JSON only, validates task shapes/types,
+  caps tasks at 8 by default (64 maximum on the CLI), and does not `eval` any
+  content. Non-interactive prompt/plan runs still require the explicit
+  `--allow-remote-tools` approval flag; the existing MCP approval, allowlist,
+  and timeout behavior is unchanged. Ctrl+C only sets a cancellation event.
+- The API rejects multimodal content arrays with HTTP 400 before generation.
+- No new third-party dependency, secret, credential, model download, or network
+  service was added.
+- Not performed: third-party CVE scan (no dependency changes), external
+  penetration test, clean-VM/UAC/Defender acceptance.
