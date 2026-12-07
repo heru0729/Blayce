@@ -47,6 +47,7 @@ Branch: `development`
 - [x] SHA-256 verification.
 - [x] Safe ZIP extraction.
 - [x] Backup and rollback.
+- [x] Installer path validation rejects drive roots and the user-data tree.
 - [x] User PATH update without duplicates.
 - [x] Legacy GUI cleanup.
 - [x] `nexus doctor` after install.

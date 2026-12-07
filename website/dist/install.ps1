@@ -55,7 +55,8 @@ function Test-Prerequisites {
 
 function Get-LatestRelease {
     try {
-        return Invoke-RestMethod -Uri $ReleaseApi -UseBasicParsing `
+        $safeApi = Assert-HttpsUrl $ReleaseApi
+        return Invoke-RestMethod -Uri $safeApi -UseBasicParsing `
             -Headers @{ "User-Agent" = "NEXUS-PowerShell-Installer" }
     } catch {
         Fail ("No public NEXUS release is available yet, or GitHub could not " +
@@ -299,6 +300,15 @@ function Invoke-Doctor([string]$Root) {
 function Invoke-Install {
     Test-Prerequisites
     $root = [IO.Path]::GetFullPath($InstallDir)
+    if ($root -eq [IO.Path]::GetPathRoot($root)) {
+        Fail "Refusing to install directly into a drive root: $root"
+    }
+    $userData = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA "NEXUS"))
+    if ($root -eq $userData -or
+        $root.StartsWith($userData + [IO.Path]::DirectorySeparatorChar,
+                         [StringComparison]::OrdinalIgnoreCase)) {
+        Fail "Refusing to install inside the user-data directory: $userData"
+    }
     $parent = Split-Path -Parent $root
     if (-not $parent) { Fail "Invalid install directory: $InstallDir" }
     New-Item -ItemType Directory -Force -Path $parent | Out-Null

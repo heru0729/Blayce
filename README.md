@@ -212,10 +212,12 @@ not implemented.
 - Security local checks: **9/9 PASS**; LAN/TLS/ACL manual items remain.
 - Website: 38 pages, links/SEO/HTTP/OpenAPI PASS; axe-core WCAG A/AA checks on
   all pages; Contact and Explorer included.
-- Installer: `dist/NEXUS-1.0.0-rc.9-Setup.exe` (CLI/TUI/server; no Hub).
-  Isolated-profile E2E 25/25 and installer E2E PASS (install/uninstall/
-  reinstall/PATH/recovery). Development artifact only; the build log records
-  the final SHA-256.
+- Windows distribution: `NEXUS-windows-x64.zip` + `checksums.txt` built by
+  `scripts/package-release.ps1`; portable extract test and PowerShell 5.1/7
+  install/update/uninstall verifier PASS. No `NEXUSHub.exe` in the package.
+- Legacy NSIS installer: `dist/NEXUS-1.0.0-rc.9-Setup.exe` retained for
+  historical compatibility only; isolated-profile E2E 25/25 and installer E2E
+  PASS. It is not the release distribution path.
 - 60-minute final soak: **17,600 requests / 0 failures / 6,893 expected
   `503 server_busy` / 240 expected 422 / 0 timeouts / 0 unexpected 5xx / 0
   crashes**; p95 2,031 ms, p99 13,890 ms. A 10-minute final-code FIFO run

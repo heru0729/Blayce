@@ -73,7 +73,12 @@ function Get-ZipVersion([string]$ZipPath) {
 
 function Get-LatestTag {
     try {
-        $release = Invoke-RestMethod -Uri $ReleaseApi -UseBasicParsing `
+        $uri = $null
+        if (-not [Uri]::TryCreate($ReleaseApi, [UriKind]::Absolute, [ref]$uri) -or
+            $uri.Scheme -ne "https") {
+            Fail "Release API must be an absolute HTTPS URL."
+        }
+        $release = Invoke-RestMethod -Uri $uri.AbsoluteUri -UseBasicParsing `
             -Headers @{ "User-Agent" = "NEXUS-PowerShell-Updater" }
         return [string]$release.tag_name
     } catch {

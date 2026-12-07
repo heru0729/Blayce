@@ -84,6 +84,15 @@ try {
         }
     }
     $InstallDir = [IO.Path]::GetFullPath($InstallDir)
+    if ($InstallDir -eq [IO.Path]::GetPathRoot($InstallDir)) {
+        throw "Refusing to uninstall a drive root: $InstallDir"
+    }
+    $userData = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA "NEXUS"))
+    if ($InstallDir -eq $userData -or
+        $InstallDir.StartsWith($userData + [IO.Path]::DirectorySeparatorChar,
+                               [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Refusing to uninstall the user-data directory: $userData"
+    }
 
     Write-Step "Removing NEXUS from $InstallDir"
     Remove-UserPath $InstallDir

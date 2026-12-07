@@ -190,6 +190,14 @@ try {
     Check "download failure rejected" ($result.ExitCode -ne 0)
     Check "download failure did not install" (-not (Test-Path (Join-Path $script:Work "download-fail")))
 
+    $driveRoot = [IO.Path]::GetPathRoot($script:Work)
+    $result = Invoke-ShellScript $installer @(
+        "-InstallDir", $driveRoot, "-ArchivePath", $zip,
+        "-ChecksumsPath", $checksums, "-NoPath", "-NoShortcut",
+        "-NoRegistry", "-NoDoctor"
+    ) "install-drive-root.log"
+    Check "drive-root install rejected" ($result.ExitCode -ne 0)
+
     $result = Invoke-ShellScript $uninstaller @("-InstallDir", $install) "uninstall.log"
     Check "uninstall exit 0" ($result.ExitCode -eq 0)
     Check "install directory removed" (-not (Test-Path $install))
