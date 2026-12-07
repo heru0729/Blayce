@@ -3,6 +3,8 @@ name: release-package
 on:
   workflow_dispatch:
   push:
+    branches:
+      - development
     tags:
       - "v*"
 
