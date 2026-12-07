@@ -8,7 +8,7 @@ const BASE = "https://blayce.f5.si";
 const BRAND = "BLAYCE";
 const PRODUCT = "NEXUS";
 const PUBLIC_URL = "https://blayce.f5.si";
-const VERSION = "1.0.0-rc.9 development";
+const VERSION = "1.0.0-dev";
 const CONTACT_FORM_URL =
   "https://docs.google.com/forms/d/1bnFIaZDYyrVpOX0qhVZ7AogHoUDwyEsbxmZD6qA4pbw/viewform";
 const CONTACT_FORM_EMBED_URL =
@@ -255,7 +255,7 @@ function hero(lang) {
       <div class="window-bar"><span></span><span></span><span></span><div class="window-title">nexus tui</div></div>
       <div class="terminal">
         <div><span class="prompt">$</span> nexus --version</div>
-        <div class="dim">nexus 1.0.0-rc.9 · NEXUS Runtime 1.0.0-rc.9</div>
+        <div class="dim">nexus 1.0.0-dev · NEXUS Runtime 1.0.0-dev</div>
         <div style="height:12px"></div>
         <div><span class="prompt">$</span> nexus tui --model model.gguf</div>
         <div><span class="ok">[ok]</span> <span class="accent">NEXUS CPU Backend</span> · state: loaded</div>
@@ -613,8 +613,8 @@ function explorerPage(lang) {
 function docsPage(lang) {
   const sections = [
     ["getting-started", t(lang, "Getting started", "はじめに"), t(lang,
-      "<p>NEXUS is a local AI platform with an independent C++ inference runtime. The TUI, CLI, and API Server share models, conversations, context policy, and settings.</p><p>This site describes the development build <code>1.0.0-rc.9</code>. There is no public download yet. Build from source with CMake and run the local binaries.</p>",
-      "<p>NEXUSは独自C++推論ランタイムを中心としたローカルAIプラットフォームです。TUI、CLI、API Serverはモデル、会話、Contextポリシー、設定を共有します。</p><p>本サイトは開発ビルド<code>1.0.0-rc.9</code>を説明します。公開ダウンロードはまだありません。CMakeでソースからビルドし、ローカルで実行します。</p>")],
+      "<p>NEXUS is a local AI platform with an independent C++ inference runtime. The TUI, CLI, and API Server share models, conversations, context policy, and settings.</p><p>This site describes the NEXUS 1.0.0 pre-release development line. There is no public download yet. Build from source with CMake and run the local binaries.</p>",
+      "<p>NEXUSは独自C++推論ランタイムを中心としたローカルAIプラットフォームです。TUI、CLI、API Serverはモデル、会話、Contextポリシー、設定を共有します。</p><p>本サイトはNEXUS 1.0.0の正式公開前の開発版を説明します。公開ダウンロードはまだありません。CMakeでソースからビルドし、ローカルで実行します。</p>")],
     ["quickstart", t(lang, "Quick Start", "クイックスタート"), t(lang,
       "<p>Build, start a local server with a model you already have, then connect a client. No model is downloaded.</p><pre><code>cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_BUILD_SERVER=ON\ncmake --build build -j\nbuild/server/nexus-server --model model.gguf --api-key change-me --context 512 --backend cpu</code></pre><p>Python: <code>NexusClient(\"http://127.0.0.1:8080\", api_key=\"change-me\").chat(...)</code>. TypeScript: <code>new NexusClient({baseUrl, apiKey}).chat(...)</code>. Streaming uses <code>chat_stream</code>/<code>chatStream</code>. Runnable Python/TypeScript basic and streaming examples are in the repository <code>examples/</code> directory and are verified by <code>examples/verify_examples.py</code>.</p>",
       "<p>既存のモデルでローカルServerを起動し、Clientから接続します。モデルのダウンロードは行いません。</p><pre><code>cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_BUILD_SERVER=ON\ncmake --build build -j\nbuild/server/nexus-server --model model.gguf --api-key change-me --context 512 --backend cpu</code></pre><p>Pythonは<code>NexusClient(\"http://127.0.0.1:8080\", api_key=\"change-me\").chat(...)</code>、TypeScriptは<code>new NexusClient({baseUrl, apiKey}).chat(...)</code>です。Streamingは<code>chat_stream</code>/<code>chatStream</code>を使用します。実行可能なPython/TypeScriptのbasic・streamingサンプルはリポジトリの<code>examples/</code>にあり、<code>examples/verify_examples.py</code>で検証できます。</p>")],
