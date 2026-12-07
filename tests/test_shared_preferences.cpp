@@ -174,6 +174,34 @@ TEST(SharedCatalogTest, EntriesCarryVerifiedMetadata)
     }
 }
 
+TEST(SharedCatalogTest, RuntimeSupportFlagMatchesStatus)
+{
+    const auto& catalog = builtin_catalog();
+    const auto find_id = [&](std::string_view id) -> const CatalogModel& {
+        for (const auto& model : catalog) {
+            if (model.id == id) {
+                return model;
+            }
+        }
+        throw std::runtime_error("missing catalog id");
+    };
+    EXPECT_TRUE(find_id("qwen2.5-1.5b-instruct-q4km").runtime_supported);
+    EXPECT_TRUE(find_id("qwen2.5-7b-instruct-q4km").runtime_supported);
+    EXPECT_FALSE(find_id("gemma-2-9b-it-q4km").runtime_supported);
+    EXPECT_FALSE(find_id("phi-3.5-mini-instruct-q4km").runtime_supported);
+    for (const auto& model : catalog) {
+        if (model.runtime_supported) {
+            EXPECT_EQ(model.runtime_status.find("not implemented"),
+                      std::string::npos)
+                << model.id;
+        } else {
+            EXPECT_NE(model.runtime_status.find("not implemented"),
+                      std::string::npos)
+                << model.id;
+        }
+    }
+}
+
 TEST(SharedCatalogTest, SearchMatchesFamilyLicenseAndQuantization)
 {
     const auto qwen = search_catalog("qwen");

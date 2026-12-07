@@ -24,6 +24,8 @@ struct CatalogModel {
     // "GGUF reference; NEXUS load/runtime verification not performed here"
     std::string runtime_status;
     std::string japanese_status;
+    // True only when the Runtime architecture registry can execute this family.
+    bool runtime_supported = false;
 };
 
 const std::vector<CatalogModel>& builtin_catalog();

@@ -46,6 +46,7 @@ const std::vector<CatalogModel>& builtin_catalog()
             "GGUF architecture llama; NEXUS loads llama-family GGUF. This exact "
             "file was not run in this environment.",
             "Untested in this environment; answer quality must be measured.",
+            true,
         },
         {
             "llama-3.2-3b-instruct-q4km",
@@ -61,6 +62,23 @@ const std::vector<CatalogModel>& builtin_catalog()
             "GGUF architecture llama; NEXUS loads llama-family GGUF. This exact "
             "file was not run in this environment.",
             "Untested in this environment; answer quality must be measured.",
+            true,
+        },
+        {
+            "qwen2.5-1.5b-instruct-q4km",
+            "Qwen2.5-1.5B-Instruct",
+            "Alibaba Cloud",
+            "Qwen",
+            1.54,
+            "Q4_K_M",
+            bytes_from_gb(1.04),
+            32768,
+            "Apache-2.0",
+            "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+            "GGUF architecture qwen2; NEXUS Qwen2 CPU/Vulkan inference is "
+            "validated on Qwen2.5-1.5B. This exact file was not run here.",
+            "Japanese prompts were verified on CPU and Vulkan for this family.",
+            true,
         },
         {
             "qwen2.5-7b-instruct-q4km",
@@ -73,9 +91,11 @@ const std::vector<CatalogModel>& builtin_catalog()
             32768,
             "Apache-2.0",
             "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF",
-            "GGUF architecture qwen2: metadata is inspectable, but NEXUS "
-            "transformer inference is not implemented for qwen2.",
-            "Untested; model cannot run in NEXUS until qwen2 inference exists.",
+            "GGUF architecture qwen2; NEXUS Qwen2 CPU/Vulkan inference is "
+            "implemented and validated on Qwen2.5-1.5B. This exact file was "
+            "not run here.",
+            "Untested in this environment; answer quality must be measured.",
+            true,
         },
         {
             "qwen2.5-coder-7b-instruct-q4km",
@@ -88,9 +108,11 @@ const std::vector<CatalogModel>& builtin_catalog()
             32768,
             "Apache-2.0",
             "https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF",
-            "GGUF architecture qwen2: metadata is inspectable, but NEXUS "
-            "transformer inference is not implemented for qwen2.",
-            "Untested; model cannot run in NEXUS until qwen2 inference exists.",
+            "GGUF architecture qwen2; NEXUS Qwen2 CPU/Vulkan inference is "
+            "implemented and validated on Qwen2.5-1.5B. This exact file was "
+            "not run here.",
+            "Untested in this environment; answer quality must be measured.",
+            true,
         },
         {
             "gemma-2-9b-it-q4km",
@@ -106,6 +128,7 @@ const std::vector<CatalogModel>& builtin_catalog()
             "GGUF architecture gemma2: metadata is inspectable, but NEXUS "
             "transformer inference is not implemented for gemma2.",
             "Untested; model cannot run in NEXUS until gemma2 inference exists.",
+            false,
         },
         {
             "phi-3.5-mini-instruct-q4km",
@@ -121,6 +144,7 @@ const std::vector<CatalogModel>& builtin_catalog()
             "GGUF architecture phi3: metadata is inspectable, but NEXUS "
             "transformer inference is not implemented for phi3.",
             "Untested; model cannot run in NEXUS until phi3 inference exists.",
+            false,
         },
         {
             "deepseek-r1-distill-qwen-7b-q4km",
@@ -133,9 +157,11 @@ const std::vector<CatalogModel>& builtin_catalog()
             131072,
             "MIT",
             "https://huggingface.co/bartowski/DeepSeek-R1-Distill-Qwen-7B-GGUF",
-            "GGUF architecture qwen2: metadata is inspectable, but NEXUS "
-            "transformer inference is not implemented for qwen2.",
-            "Untested; model cannot run in NEXUS until qwen2 inference exists.",
+            "GGUF architecture qwen2; NEXUS Qwen2 CPU/Vulkan inference is "
+            "implemented and validated on Qwen2.5-1.5B. This exact file was "
+            "not run here.",
+            "Untested in this environment; answer quality must be measured.",
+            true,
         },
     };
     return catalog;
