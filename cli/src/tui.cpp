@@ -332,6 +332,16 @@ std::string truncate_width(std::string_view text, int max_width)
     return result;
 }
 
+std::string pad_to_width(std::string_view text, int target_width)
+{
+    std::string result = truncate_width(text, target_width);
+    const int current = display_width(result);
+    if (current < target_width) {
+        result.append(static_cast<std::size_t>(target_width - current), ' ');
+    }
+    return result;
+}
+
 std::vector<std::string> wrap_line(std::string_view text, int width)
 {
     std::vector<std::string> lines;
@@ -745,6 +755,71 @@ std::string render_plain_state(const TuiRenderState& state,
     return output.str();
 }
 
+std::vector<ScreenLine> make_sidebar_lines(const TuiRenderState& state,
+                                          int height)
+{
+    std::vector<ScreenLine> lines;
+    const int width = 24;
+    const auto add = [&](std::string text, const char* color = nullptr) {
+        lines.push_back({truncate_width(text, width), color});
+    };
+    add("NEXUS", "\x1b[1;36m");
+    add(tui_tr("local runtime", "ローカルランタイム"), "\x1b[90m");
+    add("");
+    const char* items[] = {
+        tui_tr("New Chat", "新しいチャット"),
+        tui_tr("Models", "モデル"),
+        tui_tr("Agents", "エージェント"),
+        tui_tr("Settings", "設定"),
+        tui_tr("Help", "ヘルプ"),
+    };
+    for (std::size_t index = 0; index < 5; ++index) {
+        const bool selected = index == state.sidebar_selected;
+        std::string text = std::string(selected ? "> " : "  ") + items[index];
+        const char* color = selected ? (state.sidebar_focus ? "\x1b[7m"
+                                                            : "\x1b[1;36m")
+                                     : nullptr;
+        add(text, color);
+    }
+    add("");
+    add(tui_tr("RECENT SESSIONS", "最近のセッション"), "\x1b[90m");
+    const std::size_t base = 5;
+    const std::size_t max_recent = static_cast<std::size_t>(
+        std::max(0, height - static_cast<int>(lines.size()) - 3));
+    std::size_t shown = 0;
+    for (const std::string& name : state.sidebar_recent_sessions) {
+        if (shown >= max_recent) {
+            break;
+        }
+        const std::size_t index = base + shown;
+        const bool selected = index == state.sidebar_selected;
+        std::string text = std::string(selected ? "> " : "  ") + name;
+        if (!state.session.empty() && name == state.session) {
+            text += " *";
+        }
+        const char* color = selected ? (state.sidebar_focus ? "\x1b[7m"
+                                                            : "\x1b[1;36m")
+                                     : "\x1b[37m";
+        add(text, color);
+        ++shown;
+    }
+    if (shown == 0) {
+        add(tui_tr("  (none yet)", "  (まだありません)"), "\x1b[90m");
+    }
+    if (static_cast<int>(lines.size()) < height) {
+        lines.insert(lines.end(),
+                     static_cast<std::size_t>(height - lines.size()),
+                     ScreenLine{"", nullptr});
+        lines.back().text = tui_tr("Ctrl+B focus sidebar",
+                                   "Ctrl+B サイドバー");
+        lines.back().color = "\x1b[90m";
+    }
+    if (static_cast<int>(lines.size()) > height) {
+        lines.resize(static_cast<std::size_t>(height));
+    }
+    return lines;
+}
+
 std::string render_screen_state(const TuiRenderState& state,
                                 const TuiRenderOptions& options)
 {
@@ -754,8 +829,11 @@ std::string render_screen_state(const TuiRenderState& state,
     const int width = std::max(20, options.width);
     const int height = std::max(8, options.height);
     const bool fancy = options.color;
-    const int content_width = std::max(20, std::min(width - 4, 112));
-    const int left = std::max(0, (width - content_width) / 2);
+    const bool show_sidebar = width >= 90 && height >= 16;
+    const int sidebar_width = show_sidebar ? 24 : 0;
+    const int main_width = width - sidebar_width;
+    const int content_width = std::max(20, std::min(main_width - 4, 112));
+    const int left = show_sidebar ? 1 : std::max(0, (width - content_width) / 2);
     const std::string model = state.model.empty() ? "none" : state.model;
     const std::string backend =
         state.backend.empty() ? "N/A" : state.backend;
@@ -909,32 +987,40 @@ std::string render_screen_state(const TuiRenderState& state,
 
     std::ostringstream output;
     output << "\x1b[H\x1b[2J";
-    const auto render_line = [&](const ScreenLine& line) {
+    std::vector<ScreenLine> rows;
+    rows.reserve(header.size() + body.size() + suggestions.size() +
+                 input.size() + status.size());
+    rows.insert(rows.end(), header.begin(), header.end());
+    rows.insert(rows.end(), body.begin(), body.end());
+    rows.insert(rows.end(), suggestions.begin(), suggestions.end());
+    rows.insert(rows.end(), input.begin(), input.end());
+    rows.insert(rows.end(), status.begin(), status.end());
+    const std::vector<ScreenLine> sidebar =
+        show_sidebar
+            ? make_sidebar_lines(state, static_cast<int>(rows.size()))
+            : std::vector<ScreenLine>{};
+    for (std::size_t index = 0; index < rows.size(); ++index) {
+        if (show_sidebar) {
+            const ScreenLine& side = sidebar[index];
+            if (options.color && side.color != nullptr) {
+                output << side.color;
+            }
+            output << pad_to_width(side.text, sidebar_width);
+            if (options.color && side.color != nullptr) {
+                output << "\x1b[0m";
+            }
+        }
+        const ScreenLine& line = rows[index];
         if (options.color && line.color != nullptr) {
             output << line.color;
         }
         const std::string content =
             line.text.empty() ? std::string{} : prefix + line.text;
-        output << truncate_width(content, width);
+        output << truncate_width(content, main_width);
         if (options.color && line.color != nullptr) {
             output << "\x1b[0m";
         }
         output << "\x1b[K\r\n";
-    };
-    for (const auto& line : header) {
-        render_line(line);
-    }
-    for (const auto& line : body) {
-        render_line(line);
-    }
-    for (const auto& line : suggestions) {
-        render_line(line);
-    }
-    for (const auto& line : input) {
-        render_line(line);
-    }
-    for (const auto& line : status) {
-        render_line(line);
     }
     std::string result = output.str();
     if (result.size() >= 2 &&
@@ -1354,6 +1440,7 @@ struct KeyEvent {
         ctrl_l,
         ctrl_j,
         ctrl_p,
+        ctrl_b,
         scroll_up,
         scroll_down,
         resize,
@@ -1628,6 +1715,9 @@ private:
             } else if (ctrl &&
                        (key.wVirtualKeyCode == 'P' || character == 16)) {
                 event.type = KeyEvent::Type::ctrl_p;
+            } else if (ctrl &&
+                       (key.wVirtualKeyCode == 'B' || character == 2)) {
+                event.type = KeyEvent::Type::ctrl_b;
             } else {
                 switch (key.wVirtualKeyCode) {
                 case VK_RETURN:
@@ -1738,6 +1828,7 @@ private:
         if (byte == 12) return {KeyEvent::Type::ctrl_l, {}};
         if (byte == 10) return {KeyEvent::Type::ctrl_j, {}};
         if (byte == 16) return {KeyEvent::Type::ctrl_p, {}};
+        if (byte == 2) return {KeyEvent::Type::ctrl_b, {}};
         if (byte == 9) return {KeyEvent::Type::tab, {}};
         if (byte == 127 || byte == 8) return {KeyEvent::Type::backspace, {}};
         if (byte == '\r') return {KeyEvent::Type::enter, {}};
@@ -2568,6 +2659,76 @@ private:
         }
     }
 
+    void refresh_recent_sessions()
+    {
+        recent_sessions_.clear();
+        std::string error;
+        const auto sessions = store_.list(error);
+        if (!error.empty()) {
+            return;
+        }
+        for (const auto& session : sessions) {
+            recent_sessions_.push_back(session.name);
+            if (recent_sessions_.size() >= 4) {
+                break;
+            }
+        }
+        const std::size_t item_count = 5 + recent_sessions_.size();
+        if (sidebar_selected_ >= item_count) {
+            sidebar_selected_ = item_count == 0 ? 0 : item_count - 1;
+        }
+    }
+
+    void move_sidebar(int delta)
+    {
+        const std::size_t item_count = 5 + recent_sessions_.size();
+        if (item_count == 0) {
+            sidebar_selected_ = 0;
+            return;
+        }
+        if (delta < 0) {
+            sidebar_selected_ =
+                sidebar_selected_ == 0 ? item_count - 1
+                                       : sidebar_selected_ - 1;
+        } else {
+            sidebar_selected_ =
+                (sidebar_selected_ + 1) % item_count;
+        }
+    }
+
+    void activate_sidebar_item()
+    {
+        const std::size_t index = sidebar_selected_;
+        sidebar_focus_ = false;
+        if (index == 0) {
+            handle_command(parse_tui_command("/session new"), nullptr);
+        } else if (index == 1) {
+            input_ = "/model ";
+            suggestions_dismissed_ = false;
+            suggestion_index_ = 0;
+        } else if (index == 2) {
+            add_info("Agents: multi-agent orchestration is not implemented "
+                     "in this build.");
+            add_info("MCP: use the nexus-server tools endpoint and the MCP "
+                     "server/client under mcp/. Tool calls are not executed "
+                     "automatically.");
+        } else if (index == 3) {
+            handle_command(parse_tui_command("/settings"), nullptr);
+        } else if (index == 4) {
+            handle_command(parse_tui_command("/help"), nullptr);
+        } else {
+            const std::size_t recent = index - 5;
+            if (recent < recent_sessions_.size()) {
+                handle_command(
+                    parse_tui_command("/session open " +
+                                      recent_sessions_[recent]),
+                    nullptr);
+            }
+        }
+        refresh_suggestions();
+        refresh_recent_sessions();
+    }
+
     std::vector<TuiSuggestion> model_choices(
         const std::string& query) const
     {
@@ -3070,6 +3231,9 @@ private:
         state.suggestions_query = palette_open_ ? palette_query_ : "";
         state.suggestions = suggestions_;
         state.suggestion_selected = suggestion_index_;
+        state.sidebar_recent_sessions = recent_sessions_;
+        state.sidebar_selected = sidebar_selected_;
+        state.sidebar_focus = sidebar_focus_;
         return state;
     }
 
@@ -3254,7 +3418,10 @@ private:
                       "Shift+Tab previous candidate | Esc close panel");
             emit_info(output,
                       "Keys: Up/Down history or candidate | Ctrl+C stop | "
-                      "Ctrl+D exit | Ctrl+L redraw");
+                      "Ctrl+D exit | Ctrl+L redraw | Ctrl+B sidebar");
+            emit_info(output,
+                      "Sidebar: New Chat, Models, Agents, Settings, Help, and "
+                      "recent sessions (wide terminals; Ctrl+B to focus)");
             emit_info(output,
                       "Models: /models list | /model <name|index> load | "
                       "/backend [auto|cpu|vulkan]");
@@ -3264,8 +3431,7 @@ private:
             emit_info(output,
                       "Runtime: /hardware | /stats | /benchmark | /settings");
             emit_info(output,
-                      "Language: /lang [list|auto|ja|en|ko|zh|fr|de|es] "
-                      "(shared with Hub)");
+                      "Language: /lang [list|auto|ja|en|ko|zh|fr|de|es]");
             emit_info(output,
                       "Catalog: /catalog [list|search|recommend|info] "
                       "(verified references; downloads require permission)");
@@ -4402,6 +4568,7 @@ private:
     {
         refresh_models();
         refresh_session_choices();
+        refresh_recent_sessions();
         refresh_suggestions();
         if (!welcome_shown_) {
             welcome_shown_ = true;
@@ -4450,6 +4617,29 @@ private:
                     add_info("Delete cancelled.");
                     refresh_suggestions();
                 }
+                continue;
+            }
+            if (key.type == KeyEvent::Type::ctrl_b) {
+                sidebar_focus_ = !sidebar_focus_;
+                if (sidebar_focus_) {
+                    refresh_recent_sessions();
+                }
+                force_full = true;
+                continue;
+            }
+            if (sidebar_focus_ && key.type != KeyEvent::Type::none &&
+                key.type != KeyEvent::Type::resize) {
+                if (key.type == KeyEvent::Type::up) {
+                    move_sidebar(-1);
+                } else if (key.type == KeyEvent::Type::down) {
+                    move_sidebar(1);
+                } else if (key.type == KeyEvent::Type::enter) {
+                    activate_sidebar_item();
+                } else if (key.type == KeyEvent::Type::escape ||
+                           key.type == KeyEvent::Type::ctrl_c) {
+                    sidebar_focus_ = false;
+                }
+                force_full = true;
                 continue;
             }
             switch (key.type) {
@@ -4570,6 +4760,8 @@ private:
                     open_palette();
                 }
                 break;
+            case KeyEvent::Type::ctrl_b:
+                break;
             case KeyEvent::Type::ctrl_c:
                 if (worker_running_) {
                     cancel_.store(true);
@@ -4606,6 +4798,7 @@ private:
             if (key.type != KeyEvent::Type::none &&
                 key.type != KeyEvent::Type::resize) {
                 refresh_suggestions();
+                refresh_recent_sessions();
             }
             if (exit_requested_) {
                 running = false;
@@ -4662,6 +4855,9 @@ private:
     bool suggestions_dismissed_ = false;
     bool palette_open_ = false;
     std::string palette_query_;
+    std::vector<std::string> recent_sessions_;
+    std::size_t sidebar_selected_ = 0;
+    bool sidebar_focus_ = false;
     bool confirm_delete_ = false;
     std::string confirm_name_;
     bool welcome_shown_ = false;
@@ -4712,7 +4908,8 @@ std::string tui_help()
         "Keys:\n"
         "  Enter send/select; Shift+Enter newline (Ctrl+J fallback);\n"
         "  Tab complete; Shift+Tab previous candidate; Up/Down history/candidate;\n"
-        "  Ctrl+P command palette; Ctrl+C stop; Ctrl+D exit; Ctrl+L clear; Esc close.\n";
+        "  Ctrl+P command palette; Ctrl+B sidebar focus; Ctrl+C stop; Ctrl+D exit;\n"
+        "  Ctrl+L clear; Esc close.\n";
 }
 
 } // namespace

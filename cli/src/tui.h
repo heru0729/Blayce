@@ -130,6 +130,9 @@ struct TuiRenderState {
     std::string suggestions_empty;
     std::vector<TuiSuggestion> suggestions;
     std::size_t suggestion_selected = 0;
+    std::vector<std::string> sidebar_recent_sessions;
+    std::size_t sidebar_selected = 0;
+    bool sidebar_focus = false;
 };
 
 struct TuiRenderOptions {

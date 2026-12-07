@@ -53,6 +53,21 @@ if(TARGET nexus_tui)
     set_tests_properties(CliTuiTest PROPERTIES TIMEOUT 60)
 endif()
 
+if(TARGET nexus)
+    add_test(NAME CliVersion COMMAND $<TARGET_FILE:nexus> version)
+    set_tests_properties(CliVersion PROPERTIES TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "nexus 1\\.0")
+    add_test(NAME CliStatus COMMAND $<TARGET_FILE:nexus> status)
+    set_tests_properties(CliStatus PROPERTIES TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "backend cpu")
+    add_test(NAME CliHelpAliases COMMAND $<TARGET_FILE:nexus> help)
+    set_tests_properties(CliHelpAliases PROPERTIES TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "chat[^\n]*Alias for tui")
+    add_test(NAME CliTuiHelpAlias COMMAND $<TARGET_FILE:nexus> tui --help)
+    set_tests_properties(CliTuiHelpAlias PROPERTIES TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "NEXUS Interactive TUI")
+endif()
+
 if(TARGET nexus_shared)
     add_executable(nexus_shared_tests test_shared_preferences.cpp)
     target_link_libraries(nexus_shared_tests

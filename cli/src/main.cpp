@@ -178,10 +178,13 @@ int print_usage()
         << "  models import <file> [dir]   Copy a GGUF file into the models directory\n"
         << "  models info <file.gguf> [--tensors]\n"
         << "                               Show GGUF metadata, tensor types and support status\n"
+        << "  models inspect <file.gguf>   Alias for models info\n"
         << "  models verify <file.gguf> [--checksum]\n"
         << "                               Open every tensor read-only and validate storage\n"
         << "  generate <file.gguf> --prompt TEXT [options]\n"
         << "                               Generate text (--chat/--system/--chat-template)\n"
+        << "  run <file.gguf> --prompt TEXT [options]\n"
+        << "                               Alias for generate (non-interactive)\n"
         << "                               --prefill-batch N (0=sequential, default 32)\n"
         << "                               --kv-page-size N (KV positions per page, default 16)\n"
         << "                               --gpu-kv-paging 0|1 (Vulkan paged KV, default 1)\n"
@@ -203,7 +206,11 @@ int print_usage()
         << "  server [options]              Launch nexus-server with the same options\n"
         << "  tui [options]                 Interactive terminal UI (nexus with no\n"
         << "                               arguments on an interactive console)\n"
+        << "  chat [options]                 Alias for tui\n"
+        << "  status                        Show version, directories, backends and GPU budget\n"
+        << "  doctor                        Check the local runtime and environment\n"
         << "  config                       Show local paths and backend defaults\n"
+        << "  version                      Show version (also --version)\n"
         << "  --version                    Show version\n"
         << "  --help                       Show this help\n\n"
         << "Implemented now: Runtime core, CPU tensor ops, GGUF inspection, F32 and\n"
@@ -213,9 +220,120 @@ int print_usage()
         << "benchmark, Vulkan compute self-test, and full-GPU/hybrid Llama and\n"
         << "Qwen2 inference (attention bias, NeoX RoPE).\n"
         << "API Server is the separate nexus-server executable. Not in the CLI:\n"
-        << "model downloads and the Hub Benchmark Center UI.\n\n"
+        << "model downloads. The legacy Hub GUI is not part of new development.\n\n"
         << "Models directory: " << default_models_directory().string() << '\n';
     return 0;
+}
+
+fs::path data_directory()
+{
+    if (const char* local = std::getenv("LOCALAPPDATA")) {
+        return fs::path(local) / "NEXUS";
+    }
+    return fs::path("NEXUS");
+}
+
+int print_status()
+{
+    std::cout << version_line() << '\n'
+              << "models directory: " << default_models_directory().string()
+              << '\n'
+              << "data directory: " << data_directory().string() << '\n';
+    for (const auto& backend : enumerate_backends()) {
+        std::cout << "backend " << to_string(backend.kind)
+                  << ": compiled=" << (backend.compiled ? "yes" : "no")
+                  << " available=" << (backend.available ? "yes" : "no")
+                  << " | " << backend.reason << '\n';
+    }
+    const GpuMemoryBudgetInfo budget = query_gpu_memory_budget();
+    if (!budget.available) {
+        std::cout << "gpu memory budget: unavailable (CPU fallback remains usable)\n";
+        return 0;
+    }
+    std::cout << "gpu: " << budget.adapter_name << '\n'
+              << "gpu local budget: "
+              << human_bytes(budget.local_budget_bytes)
+              << " (segment=" << (budget.local_segment_available ? "yes" : "no")
+              << ")\n"
+              << "gpu non-local budget: "
+              << human_bytes(budget.non_local_budget_bytes)
+              << " (segment="
+              << (budget.non_local_segment_available ? "yes" : "no") << ")\n";
+    return 0;
+}
+
+int run_doctor()
+{
+    int failures = 0;
+    int warnings = 0;
+    const auto report = [&](bool ok, std::string_view name,
+                            const std::string& detail, bool warning) {
+        if (ok) {
+            std::cout << "PASS  " << name << " | " << detail << '\n';
+        } else if (warning) {
+            std::cout << "WARN  " << name << " | " << detail << '\n';
+            ++warnings;
+        } else {
+            std::cout << "FAIL  " << name << " | " << detail << '\n';
+            ++failures;
+        }
+    };
+
+    report(true, "version", std::string(version_line()), false);
+
+    const CpuInfo cpu = CpuInfo::query();
+    report(!cpu.brand.empty(), "cpu", cpu.brand, false);
+
+    const auto backends = enumerate_backends();
+    const auto cpu_backend = std::find_if(
+        backends.begin(), backends.end(), [](const BackendInfo& info) {
+            return info.kind == InferenceBackendKind::cpu;
+        });
+    report(cpu_backend != backends.end() && cpu_backend->available,
+           "cpu backend",
+           cpu_backend != backends.end() ? cpu_backend->reason
+                                         : "CPU backend not enumerated",
+           false);
+
+    const fs::path models = default_models_directory();
+    std::error_code ec;
+    const bool models_ok = fs::is_directory(models, ec);
+    report(models_ok, "models directory",
+           models.string() +
+               (models_ok ? "" : " (missing; use 'nexus models import')"),
+           true);
+
+    const fs::path data = data_directory();
+    const bool data_ok = fs::exists(data, ec);
+    report(data_ok, "data directory",
+           data.string() + (data_ok ? "" : " (created on first use)"), true);
+
+    std::string vulkan_detail = "not compiled in this build; CPU fallback";
+    bool vulkan_ok = false;
+    if (vulkan_backend_compiled()) {
+        const auto devices = enumerate_vulkan_devices();
+        for (const auto& device : devices) {
+            if (device.available) {
+                vulkan_ok = true;
+                vulkan_detail = device.name + " | " + device.driver;
+                break;
+            }
+            if (vulkan_detail ==
+                "not compiled in this build; CPU fallback") {
+                vulkan_detail = device.error;
+            }
+        }
+        if (!vulkan_ok && vulkan_detail ==
+                              "not compiled in this build; CPU fallback") {
+            vulkan_detail = "no Vulkan compute device; CPU fallback";
+        }
+    }
+    report(vulkan_ok, "vulkan", vulkan_detail, true);
+
+    std::cout << "doctor: " << (failures == 0 ? "PASS" : "FAIL")
+              << " (" << failures << " failures, " << warnings
+              << " warnings)\n";
+    return failures == 0 ? 0 : 1;
 }
 
 void print_runtime_info()
@@ -1442,7 +1560,7 @@ int run(int argc, char** argv)
     }
 
     std::string command = argv[1];
-    if (command == "tui") {
+    if (command == "tui" || command == "chat") {
         return nexus::cli::run_tui(argc - 2, argv + 2);
     }
     if (command == "--help" || command == "-h" || command == "help") {
@@ -1458,6 +1576,12 @@ int run(int argc, char** argv)
         char list[] = "list";
         char* backend_args[] = {list};
         return backend_command(1, backend_args);
+    }
+    if (command == "status") {
+        return print_status();
+    }
+    if (command == "doctor") {
+        return run_doctor();
     }
     if (command == "config") {
         std::cout << version_line() << '\n'
@@ -1534,7 +1658,7 @@ int run(int argc, char** argv)
         if (subcommand == "list") {
             return models_list(argc - 3, argv + 3);
         }
-        if (subcommand == "info") {
+        if (subcommand == "info" || subcommand == "inspect") {
             if (argc < 4) {
                 std::cerr << "models info requires a .gguf file path\n";
                 return 2;
@@ -1562,7 +1686,7 @@ int run(int argc, char** argv)
         }
     }
 
-    if (command == "generate") {
+    if (command == "generate" || command == "run") {
         return generate_command(argc - 2, argv + 2);
     }
 

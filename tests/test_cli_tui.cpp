@@ -354,6 +354,46 @@ TEST(CliTuiRenderTest, ScreenHandlesLongConversationAndManySuggestions)
     EXPECT_NE(screen.find("/command"), std::string::npos);
 }
 
+TEST(CliTuiRenderTest, WideScreenShowsSidebarWithRecentSessions)
+{
+    TuiRenderState state;
+    state.version = "1.0.0-test";
+    state.model = "tiny.gguf";
+    state.backend = "CPU";
+    state.status = "Ready";
+    state.session = "alpha";
+    state.sidebar_recent_sessions = {"alpha", "beta"};
+    state.sidebar_selected = 1;
+    state.sidebar_focus = true;
+    const std::string screen =
+        render_tui_screen(state, {120, 30, true, true});
+    EXPECT_NE(screen.find("New Chat"), std::string::npos);
+    EXPECT_NE(screen.find("Models"), std::string::npos);
+    EXPECT_NE(screen.find("Agents"), std::string::npos);
+    EXPECT_NE(screen.find("Settings"), std::string::npos);
+    EXPECT_NE(screen.find("Help"), std::string::npos);
+    EXPECT_NE(screen.find("RECENT SESSIONS"), std::string::npos);
+    EXPECT_NE(screen.find("alpha"), std::string::npos);
+    EXPECT_NE(screen.find("beta"), std::string::npos);
+    EXPECT_NE(screen.find("\x1b[7m"), std::string::npos);
+    EXPECT_LE(std::count(screen.begin(), screen.end(), '\n'), 30);
+}
+
+TEST(CliTuiRenderTest, NarrowScreenHidesSidebar)
+{
+    TuiRenderState state;
+    state.version = "1.0.0-test";
+    state.model = "tiny.gguf";
+    state.backend = "CPU";
+    state.status = "Ready";
+    state.sidebar_recent_sessions = {"alpha"};
+    const std::string screen =
+        render_tui_screen(state, {60, 24, false, true});
+    EXPECT_EQ(screen.find("New Chat"), std::string::npos);
+    EXPECT_EQ(screen.find("RECENT SESSIONS"), std::string::npos);
+    EXPECT_NE(screen.find("NEXUS TUI"), std::string::npos);
+}
+
 TEST(CliTuiRenderTest, ScreenPreservesJapaneseText)
 {
     TuiRenderState state;
