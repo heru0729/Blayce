@@ -345,4 +345,112 @@ inline std::vector<std::uint8_t> build_tiny_llama(std::uint32_t forced_token,
     return writer.bytes;
 }
 
+inline std::vector<std::uint8_t> build_tiny_qwen2(
+    std::uint32_t forced_token, bool include_biases = true,
+    bool include_extra_bias = false)
+{
+    std::vector<MetaWriter> metadata;
+    add_string(metadata, "general.architecture", "qwen2");
+    add_string(metadata, "general.name", "nexus-qwen2-test");
+    add_u32(metadata, "general.alignment", 32);
+    add_u32(metadata, "qwen2.context_length", kContext);
+    add_u32(metadata, "qwen2.embedding_length", kHidden);
+    add_u32(metadata, "qwen2.feed_forward_length", kFfn);
+    add_u32(metadata, "qwen2.block_count", kLayers);
+    add_u32(metadata, "qwen2.attention.head_count", kHeads);
+    add_u32(metadata, "qwen2.attention.head_count_kv", kKvHeads);
+    add_u32(metadata, "qwen2.rope.dimension_count", kRopeDim);
+    add_u32(metadata, "qwen2.rope.freq_base", 1000000);
+    add_f32(metadata, "qwen2.attention.layer_norm_rms_epsilon", 1.0e-6F);
+
+    std::vector<ModelTensor> tensors;
+    tensors.push_back({"token_embd.weight", {kHidden, kVocab},
+                       float_payload(std::vector<float>(kHidden * kVocab, 1.0F))});
+    tensors.push_back(
+        {"output_norm.weight", {kHidden},
+         float_payload(std::vector<float>(kHidden, 1.0F))});
+
+    std::vector<float> output(kVocab * kHidden, 0.0F);
+    if (forced_token >= kVocab) {
+        forced_token = 0;
+    }
+    for (std::uint32_t i = 0; i < kHidden; ++i) {
+        output[static_cast<std::size_t>(forced_token) * kHidden + i] = 1.0F;
+    }
+    tensors.push_back({"output.weight", {kHidden, kVocab}, float_payload(output)});
+
+    const std::string prefix = "blk.0.";
+    const auto zeros = [](std::size_t count) {
+        return float_payload(std::vector<float>(count, 0.0F));
+    };
+    const auto ones = [](std::size_t count) {
+        return float_payload(std::vector<float>(count, 1.0F));
+    };
+    const auto bias = [](std::size_t count) {
+        return float_payload(std::vector<float>(count, 0.05F));
+    };
+    const std::size_t kv_dim = kKvHeads * kHeadDim;
+
+    tensors.push_back({prefix + "attn_norm.weight", {kHidden}, ones(kHidden)});
+    tensors.push_back({prefix + "attn_q.weight", {kHidden, kHidden},
+                       zeros(kHidden * kHidden)});
+    tensors.push_back({prefix + "attn_k.weight", {kHidden, kv_dim},
+                       zeros(kHidden * kv_dim)});
+    tensors.push_back({prefix + "attn_v.weight", {kHidden, kv_dim},
+                       zeros(kHidden * kv_dim)});
+    tensors.push_back({prefix + "attn_output.weight", {kHidden, kHidden},
+                       zeros(kHidden * kHidden)});
+    tensors.push_back({prefix + "ffn_norm.weight", {kHidden}, ones(kHidden)});
+    tensors.push_back({prefix + "ffn_gate.weight", {kHidden, kFfn},
+                       zeros(kHidden * kFfn)});
+    tensors.push_back({prefix + "ffn_up.weight", {kHidden, kFfn},
+                       zeros(kHidden * kFfn)});
+    tensors.push_back({prefix + "ffn_down.weight", {kFfn, kHidden},
+                       zeros(kFfn * kHidden)});
+    if (include_biases) {
+        tensors.push_back({prefix + "attn_q.bias", {kHidden}, bias(kHidden)});
+        tensors.push_back({prefix + "attn_k.bias", {kv_dim}, bias(kv_dim)});
+        tensors.push_back({prefix + "attn_v.bias", {kv_dim}, bias(kv_dim)});
+    }
+    if (include_extra_bias) {
+        tensors.push_back(
+            {prefix + "attn_output.bias", {kHidden}, bias(kHidden)});
+    }
+
+    std::uint64_t offset = 0;
+    std::vector<std::uint64_t> offsets;
+    offsets.reserve(tensors.size());
+    for (const auto& tensor : tensors) {
+        offsets.push_back(offset);
+        offset += tensor.payload.size();
+        offset = (offset + 31U) & ~std::uint64_t{31U};
+    }
+
+    ModelWriter writer;
+    writer.u32(0x46554747U);
+    writer.u32(3);
+    writer.u64(tensors.size());
+    writer.u64(metadata.size());
+    for (const auto& entry : metadata) {
+        entry(writer);
+    }
+    for (std::size_t i = 0; i < tensors.size(); ++i) {
+        const auto& tensor = tensors[i];
+        writer.str(tensor.name);
+        writer.u32(static_cast<std::uint32_t>(tensor.dims.size()));
+        for (const auto dim : tensor.dims) {
+            writer.u64(dim);
+        }
+        writer.u32(0); // F32
+        writer.u64(offsets[i]);
+    }
+    writer.align(32);
+    for (const auto& tensor : tensors) {
+        writer.bytes.insert(writer.bytes.end(), tensor.payload.begin(),
+                            tensor.payload.end());
+        writer.align(32);
+    }
+    return writer.bytes;
+}
+
 } // namespace nexus_test

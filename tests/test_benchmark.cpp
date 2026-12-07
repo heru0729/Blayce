@@ -1,10 +1,14 @@
 #include "nexus/runtime/benchmark.h"
 #include "nexus/runtime/error.h"
 
+#include "llama_test_model.hpp"
+
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <cstdlib>
 #include <filesystem>
+#include <string>
 
 using namespace nexus::runtime;
 
@@ -25,6 +29,54 @@ std::filesystem::path test_model()
 }
 
 } // namespace
+
+TEST(BenchmarkTest, TinyModelCoversRunsCancellationAndValidation)
+{
+    nexus_test::TempModelFile file;
+    file.write(nexus_test::build_tiny_llama(6));
+
+    EngineOptions engine_options;
+    engine_options.threads = 1;
+    engine_options.context_length = nexus_test::kContext;
+    engine_options.backend = BackendPreference::cpu;
+    auto engine = Engine::load(file.path(), engine_options);
+
+    BenchmarkOptions options;
+    options.prompt = "a";
+    options.max_new_tokens = 2;
+    options.runs = 2;
+    const BenchmarkSummary summary = run_benchmark(*engine, options);
+    ASSERT_EQ(summary.runs.size(), 2U);
+    EXPECT_EQ(summary.model_path, file.path().string());
+    EXPECT_GT(summary.layer_count, 0U);
+    EXPECT_GE(summary.mean_ttft_ms, 0.0);
+    EXPECT_LE(summary.min_ttft_ms, summary.mean_ttft_ms);
+    EXPECT_GE(summary.max_generation_tokens_per_second,
+              summary.mean_generation_tokens_per_second);
+    for (const auto& run : summary.runs) {
+        EXPECT_GT(run.prompt_tokens, 0U);
+        EXPECT_GT(run.generated_tokens, 0U);
+        EXPECT_FALSE(run.cancelled);
+        EXPECT_EQ(run.kv_cache_bytes, summary.kv_cache_bytes);
+    }
+
+    std::atomic<bool> cancel{true};
+    const BenchmarkSummary cancelled = run_benchmark(*engine, options, &cancel);
+    EXPECT_TRUE(cancelled.runs.empty());
+    EXPECT_EQ(cancelled.mean_ttft_ms, 0.0);
+
+    BenchmarkOptions invalid;
+    invalid.runs = 0;
+    EXPECT_THROW(run_benchmark(*engine, invalid), Error);
+    invalid.runs = 1;
+    invalid.max_new_tokens = 0;
+    EXPECT_THROW(run_benchmark(*engine, invalid), Error);
+
+    const BenchmarkSummary loaded =
+        benchmark_model(file.path(), engine_options, options);
+    EXPECT_EQ(loaded.runs.size(), 2U);
+    EXPECT_EQ(loaded.model_path, file.path().string());
+}
 
 TEST(BenchmarkTest, MeasuresGreedyRunsWithoutEstimates)
 {

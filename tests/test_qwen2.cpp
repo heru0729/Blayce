@@ -2,8 +2,12 @@
 #include "nexus/runtime/error.h"
 #include "nexus/runtime/tokenizer.h"
 
+#include "llama_test_model.hpp"
+#include "transformer/llama_model.hpp"
+
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <string>
@@ -159,6 +163,100 @@ TEST(Gpt2TokenizerTest, RejectsMissingMergesAndUnknownPreTokenizer)
     spec = make_tiny_gpt2_spec();
     spec.pre = "llama3";
     EXPECT_THROW((void)create_tokenizer(spec), Error);
+}
+
+TEST(Gpt2TokenizerTest, HandlesPunctuationNumbersAndNewlines)
+{
+    auto tokenizer = create_tokenizer(make_tiny_gpt2_spec());
+    const std::vector<std::string> samples = {
+        "3.14159",
+        "1234 5678",
+        "a\tb\nc",
+        "!!!???",
+        "  \n  ",
+        "Hello, world!",
+        "mixed 日本語 and English 123!",
+        "I'm here, they're there, we'll go",
+    };
+    for (const auto& text : samples) {
+        const auto ids = encode(*tokenizer, text);
+        EXPECT_EQ(tokenizer->decode(ids, DecodeOptions{}), text) << text;
+    }
+}
+
+TEST(Gpt2TokenizerTest, RejectsMalformedVocabularyAndMerges)
+{
+    auto spec = make_tiny_gpt2_spec();
+    spec.tokens.clear();
+    spec.token_types.clear();
+    EXPECT_THROW((void)create_tokenizer(spec), Error);
+
+    spec = make_tiny_gpt2_spec();
+    spec.token_types.pop_back();
+    EXPECT_THROW((void)create_tokenizer(spec), Error);
+
+    spec = make_tiny_gpt2_spec();
+    spec.tokens[0].clear();
+    EXPECT_THROW((void)create_tokenizer(spec), Error);
+
+    spec = make_tiny_gpt2_spec();
+    spec.merges.push_back("malformed");
+    EXPECT_THROW((void)create_tokenizer(spec), Error);
+
+    spec = make_tiny_gpt2_spec();
+    std::string nul_merge = "a";
+    nul_merge.push_back('\0');
+    nul_merge += " b";
+    spec.merges.push_back(nul_merge);
+    EXPECT_THROW((void)create_tokenizer(spec), Error);
+}
+
+TEST(Qwen2GraphTest, LoadsBiasAndNeoXAndRunsDecodeAndPrefill)
+{
+    nexus_test::TempModelFile file;
+    file.write(nexus_test::build_tiny_qwen2(3));
+    auto gguf = GgufModel::open(file.path());
+    auto model = detail::LlamaModel::load(gguf);
+    ASSERT_NE(model, nullptr);
+    EXPECT_TRUE(model->config().attention_bias);
+    EXPECT_TRUE(model->config().neox_rope);
+
+    const auto& config = model->config();
+    MemoryPool pool{64};
+    KVCache cache(config.layer_count, config.head_count_kv, config.head_dim,
+                  config.context_length);
+    auto workspace = model->allocate_workspace(pool, config.context_length);
+    ExecutionContext ctx;
+
+    const Tensor& logits = model->forward_token(1, 0, cache, workspace, ctx);
+    ASSERT_EQ(logits.numel(), config.vocabulary_size);
+    for (std::size_t i = 0; i < logits.numel(); ++i) {
+        EXPECT_TRUE(std::isfinite(logits.f32_data()[i]));
+    }
+
+    cache.reset();
+    auto batch = model->allocate_batch_workspace(pool, 3,
+                                                 config.context_length);
+    const std::int32_t tokens[3] = {1, 2, 3};
+    const Tensor& batch_logits =
+        model->forward_prefill(tokens, 3, 0, cache, batch, ctx, true);
+    ASSERT_EQ(batch_logits.numel(), config.vocabulary_size);
+    for (std::size_t i = 0; i < batch_logits.numel(); ++i) {
+        EXPECT_TRUE(std::isfinite(batch_logits.f32_data()[i]));
+    }
+}
+
+TEST(Qwen2GraphTest, RejectsIncompleteOrUnexpectedAttentionBias)
+{
+    nexus_test::TempModelFile missing;
+    missing.write(nexus_test::build_tiny_qwen2(3, false));
+    auto missing_gguf = GgufModel::open(missing.path());
+    EXPECT_THROW((void)detail::LlamaModel::load(missing_gguf), Error);
+
+    nexus_test::TempModelFile extra;
+    extra.write(nexus_test::build_tiny_qwen2(3, true, true));
+    auto extra_gguf = GgufModel::open(extra.path());
+    EXPECT_THROW((void)detail::LlamaModel::load(extra_gguf), Error);
 }
 
 // Real Qwen2 model check. Set NEXUS_TEST_QWEN_MODEL to a Qwen2 GGUF to run.
