@@ -64,7 +64,7 @@
   <ul>
     <li>Real Mistral-7B-Instruct Q4_K_M measured on CPU, Full Vulkan, and Hybrid Vulkan; no model was downloaded.</li>
     <li>Real tool calling: 17/17 prompt-based cases passed after policy and JSON Schema fixes; this is not native tool-token calling.</li>
-    <li>Real Hub E2E: approve executed only after approval, deny executed nothing, and two tools were presented before one approval.</li>
+    <li>Legacy Hub E2E (retained source): approve executed only after approval, deny executed nothing, and two tools were presented before one approval.</li>
     <li>External MCP peer: 9 tests for reconnect, timeout, malformed/1 MB response, schemas, and denial; real Mistral echo/deny agent passed.</li>
     <li>Security: 9/9 local checks; unload-then-chat now returns JSON 503 instead of an empty reply.</li>
   </ul>
@@ -72,12 +72,12 @@
   <ul>
     <li>CPU, full-GPU, and hybrid Vulkan prefix-cache reuse with cache statistics.</li>
     <li>Shared Context Manager with generation/current-message reserve, target ratio, and extractive compression.</li>
-    <li>Hub Dashboard, Logs, About, catalog view, and aligned Performance/Developer API navigation.</li>
+    <li>Legacy Hub Dashboard, Logs, About, catalog view, and navigation (retained source).</li>
     <li>Experimental pooled token embeddings (explicit opt-in).</li>
     <li>Validated JSON object/schema output (not constrained decoding).</li>
     <li>Stateful sessions, optional JSON-file persistence, and backup/corruption recovery.</li>
     <li>Validated prompt-based tool calls with multi-turn tool results and bounded SDK loops.</li>
-    <li>Hub tool approval panel, per-tool permissions (default off), execution history, rejection, and bounded rounds.</li>
+    <li>Legacy Hub tool approval panel, per-tool permissions (default off), execution history, rejection, and bounded rounds (retained source).</li>
     <li>MCP stdio client and approval-gated single-loop agent.</li>
     <li>Context-budget errors identify tool-definition overhead and suggest reducing tools/prompt or raising context.</li>
     <li>Persistent-session process lock, concurrent-write test, and oversized-allocation guard.</li>
@@ -87,7 +87,7 @@
   </ul>
   <h3>Fixed</h3>
   <ul>
-    <li>Hub page-switch white flash (double buffering and page sequencing).</li>
+    <li>Legacy Hub page-switch white flash (double buffering and page sequencing).</li>
     <li>Collapsed sidebar icon font and tooltips.</li>
     <li>TUI idle full-screen redraw; differential redraw is now used.</li>
     <li>TUI last-chat save deleting itself.</li>
@@ -118,7 +118,7 @@
         </div>
         <div>
           <h4>Products</h4>
-          <a href="/products/hub/">NEXUS Hub</a>
+          <a href="/products/cli/">NEXUS TUI / CLI</a>
           <a href="/products/runtime/">NEXUS Runtime</a>
           <a href="/products/cli/">NEXUS CLI</a>
           <a href="/products/api-server/">API Server</a>

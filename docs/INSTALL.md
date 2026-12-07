@@ -28,27 +28,29 @@ powershell -ExecutionPolicy Bypass -File scripts\verify-installer.ps1 `
 The installer is per-user and does not require administrator rights:
 
 - installs to `%LOCALAPPDATA%\Programs\NEXUS`
-- installs NEXUS Hub, the `nexus` CLI, Runtime DLLs and documentation
-- creates Start Menu shortcuts
-- optionally creates a Desktop shortcut
+- installs the `nexus` CLI/TUI, `nexus-server.exe`, Runtime DLLs and documentation
+- creates Start Menu shortcuts for NEXUS TUI and CLI
+- optionally creates a Desktop TUI shortcut
 - registers an uninstaller in Windows Settings / Apps
-- launches NEXUS Hub after installation (interactive mode)
+- launches NEXUS TUI after installation (interactive mode)
 
-The installer is built with NSIS. NSIS is a build-time tool and is not
-distributed with NEXUS.
+The legacy Hub GUI is not installed. The installer is built with NSIS. NSIS is
+a build-time tool and is not distributed with NEXUS.
 
 ## First run
 
-NEXUS does not bundle model files. On first launch Hub shows a short setup
-message and opens Settings:
+NEXUS does not bundle model files. The TUI shows a short setup message when no
+model is configured:
 
-1. Choose a models directory.
-2. Import a GGUF file or paste a direct download URL.
-3. Select a model in Chat and click Load.
+1. Place a GGUF file in the models directory or import one with
+   `nexus models import <file.gguf>`.
+2. Start `nexus tui` and choose the model with `/model`.
+3. Run `nexus status` and `nexus doctor` to check the backend and environment.
 4. Keep backend `Auto` to use the GPU when the model fits, otherwise CPU.
 
-Settings are stored at `%LOCALAPPDATA%\NEXUS\settings.ini`. Models and
-conversations are stored under `%LOCALAPPDATA%\NEXUS` by default.
+Settings are stored at `%LOCALAPPDATA%\NEXUS\tui-settings.ini` and preferences
+at `%LOCALAPPDATA%\NEXUS\preferences.ini`. Models and conversations are stored
+under `%LOCALAPPDATA%\NEXUS` by default.
 
 ## Offline verification
 
@@ -66,6 +68,9 @@ Manual checks:
 
 ```powershell
 & "$env:LOCALAPPDATA\Programs\NEXUS\nexus.exe" --version
+& "$env:LOCALAPPDATA\Programs\NEXUS\nexus.exe" status
+& "$env:LOCALAPPDATA\Programs\NEXUS\nexus.exe" doctor
+& "$env:LOCALAPPDATA\Programs\NEXUS\nexus.exe" tui --help
 & "$env:LOCALAPPDATA\Programs\NEXUS\nexus.exe" runtime selftest
 & "$env:LOCALAPPDATA\Programs\NEXUS\nexus.exe" gpu info
 ```
@@ -91,11 +96,12 @@ if you also want to remove user data.
 
 ## Portable / test data directory
 
-Hub reads `NEXUS_HUB_DATA_DIR` when set:
+The CLI/TUI accepts `--data-dir` and reads `NEXUS_HUB_DATA_DIR` when set (name
+retained for compatibility):
 
 ```powershell
 $env:NEXUS_HUB_DATA_DIR = "D:\NEXUS-portable-data"
-& "$env:LOCALAPPDATA\Programs\NEXUS\NEXUSHub.exe"
+& "$env:LOCALAPPDATA\Programs\NEXUS\nexus.exe" tui
 ```
 
 Settings, conversations and benchmark history then live under that directory.

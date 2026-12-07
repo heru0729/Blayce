@@ -105,7 +105,7 @@
       <div class="panel reveal">
         <span class="eyebrow">NEXUS</span>
         <h2>A local AI platform you can inspect.</h2>
-        <p>NEXUS combines an independent C++ inference runtime, a native Windows Hub, a terminal interface, and a local API server. Models and conversations stay on your machine by default.</p>
+        <p>NEXUS combines an independent C++ inference runtime, a full-screen TUI, a scriptable CLI, and a local API server. Models and conversations stay on your machine by default.</p>
         <p class="small"><span class="badge experimental">Early Access / in development</span></p>
       </div>
     </div>
@@ -133,8 +133,8 @@
   <div class="container">
     <div class="section-head reveal"><span class="eyebrow">ENVIRONMENTS</span><h2>What is validated today.</h2><p>Validated configurations are listed separately from untested targets. Nothing else is claimed as supported.</p></div>
     <div class="grid cols-3">
-      <div class="card reveal"><div class="icon" aria-hidden="true">▣</div><h3>Windows 11</h3><p>Primary platform. Native Hub, CLI/TUI, API server, CPU and AMD Vulkan inference.</p></div>
-      <div class="card reveal"><div class="icon" aria-hidden="true">⌁</div><h3>Linux (source build)</h3><p>CPU build and tests are validated. The native Windows Hub is not available on Linux.</p></div>
+      <div class="card reveal"><div class="icon" aria-hidden="true">▣</div><h3>Windows 11</h3><p>Primary platform. TUI, CLI, API server, CPU and AMD Vulkan inference.</p></div>
+      <div class="card reveal"><div class="icon" aria-hidden="true">⌁</div><h3>Linux (source build)</h3><p>CPU build and tests are validated. The legacy Windows Hub is not part of the Linux build.</p></div>
       <div class="card reveal"><div class="icon" aria-hidden="true">◈</div><h3>AMD Vulkan</h3><p>Validated on AMD Radeon RX 9060 XT. Full-GPU and hybrid placement.</p></div>
       <div class="card reveal"><div class="icon" aria-hidden="true">⊘</div><h3>Not validated</h3><p>NVIDIA/Intel Vulkan, CUDA, HIP, multi-GPU, macOS, and mobile are not validated.</p></div>
     </div>
@@ -150,12 +150,12 @@
 </section>
 <section class="section">
   <div class="container">
-    <div class="section-head reveal"><span class="eyebrow">PRODUCTS</span><h2>One platform, four surfaces.</h2></div>
+    <div class="section-head reveal"><span class="eyebrow">PRODUCTS</span><h2>Runtime, TUI, CLI, and API.</h2></div>
     <div class="grid cols-2">
-    <a class="card reveal" href="/products/hub/">
-      <div class="icon" aria-hidden="true">◈</div>
-      <h3>NEXUS Hub</h3>
-      <p>Native Windows desktop app for chat, local models, catalog, hardware, and context.</p>
+    <a class="card reveal" href="/products/cli/">
+      <div class="icon" aria-hidden="true">▣</div>
+      <h3>NEXUS TUI</h3>
+      <p>Primary full-screen terminal interface: chat, streaming, models, sessions, and status.</p>
       <span class="tag">Learn more →</span>
     </a>
     <a class="card reveal" href="/products/runtime/">
@@ -207,7 +207,7 @@
         </div>
         <div>
           <h4>Products</h4>
-          <a href="/products/hub/">NEXUS Hub</a>
+          <a href="/products/cli/">NEXUS TUI / CLI</a>
           <a href="/products/runtime/">NEXUS Runtime</a>
           <a href="/products/cli/">NEXUS CLI</a>
           <a href="/products/api-server/">API Server</a>

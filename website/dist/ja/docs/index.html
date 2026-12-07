@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ドキュメント — NEXUS</title>
-  <meta name="description" content="NEXUS開発ドキュメント: インストール、Hub、CLI、Runtime、API、モデル、ハードウェア。">
+  <meta name="description" content="NEXUS開発ドキュメント: インストール、TUI、CLI、Runtime、API、モデル、ハードウェア。">
   <meta name="theme-color" content="#06070c">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://blayce.f5.si/ja/docs/">
@@ -16,14 +16,14 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="BLAYCE">
   <meta property="og:title" content="ドキュメント — NEXUS">
-  <meta property="og:description" content="NEXUS開発ドキュメント: インストール、Hub、CLI、Runtime、API、モデル、ハードウェア。">
+  <meta property="og:description" content="NEXUS開発ドキュメント: インストール、TUI、CLI、Runtime、API、モデル、ハードウェア。">
   <meta property="og:url" content="https://blayce.f5.si/ja/docs/">
   <meta property="og:image" content="https://blayce.f5.si/assets/og.png">
   <meta property="og:locale" content="ja_JP">
   <meta property="og:locale:alternate" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="ドキュメント — NEXUS">
-  <meta name="twitter:description" content="NEXUS開発ドキュメント: インストール、Hub、CLI、Runtime、API、モデル、ハードウェア。">
+  <meta name="twitter:description" content="NEXUS開発ドキュメント: インストール、TUI、CLI、Runtime、API、モデル、ハードウェア。">
   <meta name="twitter:image" content="https://blayce.f5.si/assets/og.png">
 
 </head>
@@ -66,7 +66,7 @@
     <span class="eyebrow">ドキュメント</span>
     <h1 style="font-size:clamp(2rem,4vw,3rem)">NEXUSドキュメント</h1>
     <p class="lead">開発ビルドのドキュメントです。実装済みの動作のみ利用可能として記載します。</p>
-    <h2 id="getting-started">はじめに</h2><p>NEXUSは独自C++推論ランタイムを中心としたローカルAIプラットフォームです。Hub、CLI/TUI、API Serverはモデル、会話、Contextポリシー、設定を共有します。</p><p>本サイトは開発ビルド<code>1.0.0-rc.9</code>を説明します。公開ダウンロードはまだありません。CMakeでソースからビルドし、ローカルで実行します。</p>
+    <h2 id="getting-started">はじめに</h2><p>NEXUSは独自C++推論ランタイムを中心としたローカルAIプラットフォームです。TUI、CLI、API Serverはモデル、会話、Contextポリシー、設定を共有します。</p><p>本サイトは開発ビルド<code>1.0.0-rc.9</code>を説明します。公開ダウンロードはまだありません。CMakeでソースからビルドし、ローカルで実行します。</p>
 <h2 id="quickstart">クイックスタート</h2><p>既存のモデルでローカルServerを起動し、Clientから接続します。モデルのダウンロードは行いません。</p><pre><code>cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_BUILD_SERVER=ON
 cmake --build build -j
 build/server/nexus-server --model model.gguf --api-key change-me --context 512 --backend cpu</code></pre><p>Pythonは<code>NexusClient("http://127.0.0.1:8080", api_key="change-me").chat(...)</code>、TypeScriptは<code>new NexusClient({baseUrl, apiKey}).chat(...)</code>です。Streamingは<code>chat_stream</code>/<code>chatStream</code>を使用します。実行可能なPython/TypeScriptのbasic・streamingサンプルはリポジトリの<code>examples/</code>にあり、<code>examples/verify_examples.py</code>で検証できます。</p>
@@ -75,7 +75,7 @@ build/server/nexus-server --model model.gguf --api-key change-me --context 512 -
 cmake --build build -j
 nexus --version
 nexus tui --model model.gguf</code></pre><p>モデルの自動ダウンロードは行いません。インストーラーはユーザーPATHに追加し、アンインストール時は自身の項目だけを削除します。</p>
-<h2 id="hub">NEXUS Hub</h2><p>ネイティブWindows HubはDashboard、Chat、Models（インストール済み/カタログ）、Hardware、Performance、Settings、History、Developer API、Logs、Aboutを提供します。ChatはTUIと同じContext Managerを使用します。カタログは参照用で、ダウンロードには配布元GGUFの取得と明示的なインポートが必要です。</p>
+<h2 id="hub">NEXUS Hub</h2><p>レガシーWin32 Hubのソースは参照用に残っていますが、新規開発や既定の配布には含まれません。代わりにNEXUS TUI（<code>nexus tui</code>）またはCLI（<code>nexus run</code>、<code>nexus models</code>）を使用してください。</p>
 <h2 id="cli">NEXUS CLI / TUI</h2><p>対話端末で<code>nexus</code>または<code>nexus tui</code>を実行します。<code>/help</code>、<code>/model</code>、<code>/session</code>、<code>/lang</code>、<code>/catalog</code>、<code>/stats</code>、<code>/hardware</code>、<code>/settings</code>に対応します。Tab/Shift+Tabで候補移動、Ctrl+Pでコマンドパレット、Escで閉じます。比較用に<code>--no-prefix-cache</code>があります。</p>
 <h2 id="runtime">Runtime</h2><p>Runtimeは<code>Engine</code>、<code>Tokenizer</code>、GGUF検査、Chat Template、Benchmark、システムメトリクスを提供します。llama系GGUFのCPU量子化推論とFull GPU/Hybrid Vulkanに対応します。CPU、Full GPU、Hybridの各配置で実KV rewindによる同一Prompt Prefix再利用を行います。Qwen2、Gemma2、Phi-3はメタデータ検査のみで、Transformer推論は未実装です。</p>
 <h2 id="api">API</h2><p><code>nexus-server --model model.gguf --api-key secret</code>で起動します。Healthとモデル一覧は<code>docs/API_SERVER.md</code>に記載しています。既定はループバックです。LANではAPIキーが必須で、インターネット公開にはTLS終端リバースプロキシが必要です。セッションは既定でメモリ内、<code>--session-dir</code>でユーザー選択のディレクトリへ永続化でき、プロセスロックが同時書き込みを拒否します。Embeddingsは<code>--embeddings pooled</code>指定時の実験的機能です。Generation Admissionは503 <code>server_busy</code>とRetry-Afterを返します。<code>/metrics</code>はPrometheusテキストを公開します。OpenAPI 3.1は<code>/openapi.json</code>、ローカルAPI Explorerは<code>/explorer/</code>にあり、CORSは<code>--cors-origin</code>でopt-inです。</p>
@@ -84,8 +84,8 @@ nexus tui --model model.gguf</code></pre><p>モデルの自動ダウンロード
 <h2 id="mcp">MCP</h2><p><code>mcp/nexus_mcp.py</code>は依存なしのstdio MCPサーバーです。対応Protocol Versionを交渉し、許可制Toolと読み取り専用Resourceを公開し、未実装機能にはmethod-not-foundを返します。既定Toolはhealth/models/statusの読み取りで、<code>nexus_chat</code>は明示的な許可リスト登録が必要です。<code>mcp/nexus_mcp_client.py</code>はinitialize、tools/list、tools/call、resources/list、resources/readと、MCP Toolごとの承認を必須とする回数制限付き単一ループAgentを提供します。独立した外部MCP Peerで再接続、Timeout、不正応答、1MB応答、Schema、拒否の9テストを実施しています。Prompts、sampling、subscriptions、マルチAgent連携は未実装です。</p>
 <h2 id="model-lifecycle">モデルライフサイクル</h2><p>CLIサーバーはモデルを所有します。<code>POST /v1/models/load</code>は旧モデルを提供しながらバックグラウンドでロードし、statusは実際の粗いフェーズ進捗を返します。キャンセルはフェーズ境界での協調方式です。ロード失敗時は旧モデルが利用可能なままです。Unloadはサーバーの所有参照を外し、実行中の生成は安全なスナップショットを保持します。unload後の新しいchatはJSON 503 <code>model_not_loaded</code>を返します。非所有のテストサーバーは明示的に501を返します。大規模同士の無停止切替には両モデル分の余裕が必要で、不足時は先にunloadします。</p>
 <h2 id="models">モデル</h2><p>モデルはローカルGGUFファイルです。検証済みカタログには7件（Mistral、Llama 3.2、Qwen2.5、Qwen2.5-Coder、Gemma 2、Phi-3.5、DeepSeek-R1-Distill-Qwen）を収録しています。ライセンスとRuntime対応状況を明記し、メタデータのみのアーキテクチャを推論可能として表示しません。自動ダウンロードは行いません。</p>
-<h2 id="hardware">ハードウェア</h2><p>HubとCLIはCPU、RAM、DXGI/Vulkan VRAM、プロセスメモリの実測値を表示します。<code>/hardware</code>はThreads/Backend/Context/GPU layersのadvisoryプランも表示します。手動設定は保持され、自動適用はしません。</p>
-<h2 id="troubleshooting">トラブルシューティング</h2><p>モデルがロードできない場合はModelsのreadiness理由と<code>docs/LIMITATIONS.md</code>を確認してください。Vulkanが使えない場合は<code>--backend cpu</code>を使用します。メッセージがContextを超える場合は短くするか<code>--context</code>を増やします。TUIは無言で切り捨てず、生成前に拒否します。ログ: <code>%TEMP%\nexus-tui.log</code>とHub起動ログ。</p>
+<h2 id="hardware">ハードウェア</h2><p>TUIとCLIはCPU、RAM、DXGI/Vulkan VRAM、プロセスメモリの実測値を表示します。<code>/hardware</code>はThreads/Backend/Context/GPU layersのadvisoryプランも表示します。手動設定は保持され、自動適用はしません。</p>
+<h2 id="troubleshooting">トラブルシューティング</h2><p>モデルがロードできない場合はModelsのreadiness理由と<code>docs/LIMITATIONS.md</code>を確認してください。Vulkanが使えない場合は<code>--backend cpu</code>を使用します。メッセージがContextを超える場合は短くするか<code>--context</code>を増やします。TUIは無言で切り捨てず、生成前に拒否します。ログ: <code>%TEMP%\nexus-tui.log</code>。</p>
 <h2 id="faq">FAQ</h2><h3>Ollamaやllama.cppのラッパーですか？</h3><p>いいえ。NEXUS Runtimeは独自C++実装です。競合製品は比較可能な場合の参照用途に限ります。</p><h3>OllamaやLM Studioより高速ですか？</h3><p>主張しません。今回の測定では未導入です。実Mistral-7Bとtiny modelの測定は別々に公開していますが、同一条件の競合結果はありません。</p><h3>モデルを自動ダウンロードしますか？</h3><p>いいえ。ローカルGGUFを利用者が用意します。</p><h3>公開版はありますか？</h3><p>まだありません。開発ビルドです。</p>
   </article>
 </div>
@@ -107,7 +107,7 @@ nexus tui --model model.gguf</code></pre><p>モデルの自動ダウンロード
         </div>
         <div>
           <h4>製品</h4>
-          <a href="/ja/products/hub/">NEXUS Hub</a>
+          <a href="/ja/products/cli/">NEXUS TUI / CLI</a>
           <a href="/ja/products/runtime/">NEXUS Runtime</a>
           <a href="/ja/products/cli/">NEXUS CLI</a>
           <a href="/ja/products/api-server/">API Server</a>

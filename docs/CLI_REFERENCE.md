@@ -1,29 +1,33 @@
 # NEXUS CLI Reference
 
 `nexus.exe` is the command-line interface to the NEXUS Runtime. It does not
-bundle models. Use `nexus-server.exe` for the HTTP API and `NEXUSHub.exe` for the
-GUI.
+bundle models. Use `nexus-server.exe` for the HTTP API. The legacy
+`NEXUSHub.exe` is not built or shipped by default.
 
 ## Interactive TUI
 
 ```powershell
 nexus                         # TUI on an interactive console
 nexus tui --model model.gguf
+nexus chat                    # alias for tui
 nexus tui --plain             # line-oriented mode for pipes/dumb terminals
 nexus tui --help
 ```
 
-The TUI provides a header, chat viewport, multi-line input, streaming output,
-status bar, model picker commands, sessions, and a command line. It uses the
-public Runtime API and shares the Hub conversations directory and `You:`/
-`NEXUS:` text format. See [`TUI.md`](TUI.md) for keys, commands, sessions, and
+The TUI provides a sidebar (New Chat, recent sessions, Models, Agents,
+Settings, Help) on wide terminals, a header, chat viewport, multi-line input,
+streaming output, status bar, model picker commands, and sessions. It uses the
+public Runtime API. See [`TUI.md`](TUI.md) for keys, commands, sessions, and
 manual boundaries.
 
 ## Global
 
 ```powershell
 nexus --version
+nexus version
 nexus --help
+nexus status               # version, directories, backends, GPU budget
+nexus doctor               # runtime and environment checks (exit 1 on failure)
 nexus info                 # runtime info + backend list
 nexus config               # models/data directories and defaults
 ```
@@ -49,6 +53,7 @@ prints measured GFLOP/s; it is not a model benchmark.
 nexus models list [directory]
 nexus models import <file.gguf> [directory]
 nexus models info <file.gguf> [--tensors]
+nexus models inspect <file.gguf>    # alias for info
 nexus models verify <file.gguf> [--checksum]
 ```
 
@@ -61,6 +66,7 @@ Windows, including Japanese characters and spaces.
 ```powershell
 nexus generate <model.gguf> --prompt "Once upon a time" `
   --max-new-tokens 64 --threads 8 --context 2048 --backend vulkan
+nexus run <model.gguf> --prompt "Once upon a time"   # alias for generate
 ```
 
 Common options:

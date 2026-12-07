@@ -62,7 +62,7 @@
   
   <div class="section-head reveal" style="margin-top:28px"><span class="badge available">Available</span><h2>Available</h2></div>
   <div class="grid cols-3">
-    <div class="card reveal"><h3>Local GGUF inference</h3><p>Llama/Mistral and Qwen2 on CPU, with measured Qwen2 CPU and Vulkan paths.</p></div><div class="card reveal"><h3>AMD Vulkan</h3><p>Full-GPU and hybrid placement, including Qwen2 attention bias and NeoX RoPE.</p></div><div class="card reveal"><h3>Hub, CLI/TUI, API</h3><p>Native Windows Hub, terminal interface, and a local OpenAI-compatible API server.</p></div><div class="card reveal"><h3>Prefix cache</h3><p>CPU, full-GPU, and hybrid prompt-prefix reuse with measured results.</p></div><div class="card reveal"><h3>Tool calling</h3><p>Prompt-based JSON tool calling with schema validation and explicit approval.</p></div><div class="card reveal"><h3>Sessions and SDKs</h3><p>Persistent sessions plus Python, TypeScript/JavaScript, and C++ clients.</p></div><div class="card reveal"><h3>MCP and agent CLI</h3><p>Dependency-free MCP server/client and a bounded multi-agent plan CLI.</p></div>
+    <div class="card reveal"><h3>Local GGUF inference</h3><p>Llama/Mistral and Qwen2 on CPU, with measured Qwen2 CPU and Vulkan paths.</p></div><div class="card reveal"><h3>AMD Vulkan</h3><p>Full-GPU and hybrid placement, including Qwen2 attention bias and NeoX RoPE.</p></div><div class="card reveal"><h3>TUI, CLI, API</h3><p>Full-screen TUI, scriptable CLI, and a local OpenAI-compatible API server.</p></div><div class="card reveal"><h3>Prefix cache</h3><p>CPU, full-GPU, and hybrid prompt-prefix reuse with measured results.</p></div><div class="card reveal"><h3>Tool calling</h3><p>Prompt-based JSON tool calling with schema validation and explicit approval.</p></div><div class="card reveal"><h3>Sessions and SDKs</h3><p>Persistent sessions plus Python, TypeScript/JavaScript, and C++ clients.</p></div><div class="card reveal"><h3>MCP and agent CLI</h3><p>Dependency-free MCP server/client and a bounded multi-agent plan CLI.</p></div>
   </div>
   <div class="section-head reveal" style="margin-top:28px"><span class="badge experimental">Experimental</span><h2>Experimental</h2></div>
   <div class="grid cols-3">
@@ -70,7 +70,7 @@
   </div>
   <div class="section-head reveal" style="margin-top:28px"><span class="badge notimplemented">Not implemented / unverified</span><h2>Not implemented / unverified</h2></div>
   <div class="grid cols-3">
-    <div class="card reveal"><h3>Gemma2 and Phi-3</h3><p>No local GGUF and no verified runtime graph in this build.</p></div><div class="card reveal"><h3>KV cache quantization</h3><p>KV remains F32; Q8/Q6/Q4 cache is not implemented.</p></div><div class="card reveal"><h3>Speculative decoding</h3><p>No draft model or proposal/verification loop.</p></div><div class="card reveal"><h3>Vision input</h3><p>No image encoder/projector; the API rejects multimodal content arrays.</p></div><div class="card reveal"><h3>Multi-Agent Hub UI</h3><p>Only the bounded agent CLI exists; the Hub has no plan/task UI.</p></div><div class="card reveal"><h3>NVIDIA/Intel/CUDA/HIP</h3><p>Not built or validated. Multi-GPU is not implemented.</p></div><div class="card reveal"><h3>Markdown tables / math / syntax highlighting</h3><p>Not complete in the Hub chat renderer.</p></div>
+    <div class="card reveal"><h3>Gemma2 and Phi-3</h3><p>No local GGUF and no verified runtime graph in this build.</p></div><div class="card reveal"><h3>KV cache quantization</h3><p>KV remains F32; Q8/Q6/Q4 cache is not implemented.</p></div><div class="card reveal"><h3>Speculative decoding</h3><p>No draft model or proposal/verification loop.</p></div><div class="card reveal"><h3>Vision input</h3><p>No image encoder/projector; the API rejects multimodal content arrays.</p></div><div class="card reveal"><h3>Multi-Agent TUI/CLI UI</h3><p>Only the bounded agent CLI exists; the TUI/CLI has no plan/task UI.</p></div><div class="card reveal"><h3>NVIDIA/Intel/CUDA/HIP</h3><p>Not built or validated. Multi-GPU is not implemented.</p></div><div class="card reveal"><h3>Markdown tables / math / syntax highlighting</h3><p>Not complete in the TUI/Hub chat renderer.</p></div>
   </div>
   <div class="notice reveal" style="margin-top:28px"><strong>No public download</strong><br>Feature availability does not imply a public binary. See the download status page.<div class="hero-actions" style="margin-top:10px"><a class="btn" href="/download/">Download status</a><a class="btn" href="/roadmap/">Roadmap</a></div></div>
 </div></section>
@@ -92,7 +92,7 @@
         </div>
         <div>
           <h4>Products</h4>
-          <a href="/products/hub/">NEXUS Hub</a>
+          <a href="/products/cli/">NEXUS TUI / CLI</a>
           <a href="/products/runtime/">NEXUS Runtime</a>
           <a href="/products/cli/">NEXUS CLI</a>
           <a href="/products/api-server/">API Server</a>

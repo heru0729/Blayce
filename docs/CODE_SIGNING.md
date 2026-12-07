@@ -9,9 +9,11 @@ The release artifacts are **not Authenticode signed**:
 | File | Signature status |
 |---|---|
 | `NEXUS-1.0.0-rc.9-Setup.exe` | NotSigned |
-| `NEXUSHub.exe` | NotSigned |
 | `nexus.exe` | NotSigned |
 | `nexus-server.exe` | NotSigned |
+
+The legacy `NEXUSHub.exe` is no longer shipped and is not part of the signing
+set.
 
 `Get-AuthenticodeSignature` reports no signer certificate for each file.
 
@@ -50,7 +52,7 @@ Minimum release process with a certificate:
 ```powershell
 signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 `
   /f path\to\certificate.pfx /p <password> `
-  NEXUS-1.0.0-rc.9-Setup.exe NEXUSHub.exe nexus.exe nexus-server.exe
+  NEXUS-1.0.0-rc.9-Setup.exe nexus.exe nexus-server.exe
 ```
 
 Do not commit the PFX or password. Use a hardware token/HSM or the CA's signing

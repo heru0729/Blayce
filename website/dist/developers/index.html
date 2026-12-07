@@ -104,7 +104,7 @@ curl http://127.0.0.1:8080/v1/chat/completions \
   </div>
   <div class="grid cols-3" style="margin-top:18px">
     <div class="card reveal"><h3>Structured output</h3><p>JSON object and a supported JSON Schema subset are validated after generation. This is not grammar-constrained decoding; invalid output returns 422.</p><span class="tag"><span class="badge experimental">Experimental</span></span></div>
-    <div class="card reveal"><h3>Tool calling</h3><p>The model returns JSON tool calls; arguments are schema-validated. The server never executes a tool. The Hub adds a per-call approval panel and per-tool permissions, defaulting to off. Real Mistral passed 17/17 prompt-based cases after prompt-policy and JSON Schema fixes; this is not native tool-token calling.</p><span class="tag"><span class="badge experimental">Experimental</span></span></div>
+    <div class="card reveal"><h3>Tool calling</h3><p>The model returns JSON tool calls; arguments are schema-validated. The server never executes a tool. The TUI and CLI can display the proposed calls; they do not execute them automatically. Real Mistral passed 17/17 prompt-based cases after prompt-policy and JSON Schema fixes; this is not native tool-token calling.</p><span class="tag"><span class="badge experimental">Experimental</span></span></div>
     <div class="card reveal"><h3>MCP client / agent</h3><p>A dependency-free stdio MCP client performs initialize, tools/list, tools/call, and resources/read. The single-loop agent requires approval for every MCP tool and bounds rounds and timeouts. Nine tests use an independent external MCP peer, including reconnect, timeout, and a 1 MB response.</p><span class="tag"><span class="badge available">Available</span></span></div>
     <div class="card reveal"><h3>Stateful sessions</h3><p>Create a session, add messages, and continue with shared Context planning. In-memory by default; optional JSON-file persistence survives restart with backup and corruption recovery.</p><span class="tag"><span class="badge available">Available</span></span></div>
     <div class="card reveal"><h3>Three SDKs</h3><p>Dependency-free Python, TypeScript/JavaScript with local package generation, and a C++ client with WinHTTP on Windows or POSIX sockets on Linux, including streaming and async calls.</p><span class="tag"><span class="badge available">Available</span></span></div>
@@ -130,7 +130,7 @@ curl http://127.0.0.1:8080/v1/chat/completions \
         </div>
         <div>
           <h4>Products</h4>
-          <a href="/products/hub/">NEXUS Hub</a>
+          <a href="/products/cli/">NEXUS TUI / CLI</a>
           <a href="/products/runtime/">NEXUS Runtime</a>
           <a href="/products/cli/">NEXUS CLI</a>
           <a href="/products/api-server/">API Server</a>

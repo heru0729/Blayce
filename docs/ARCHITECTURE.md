@@ -8,9 +8,9 @@ and Vulkan full-GPU/hybrid Llama inference.
 NEXUS is split into two products with a strict dependency direction:
 
 ```text
-NEXUS Hub (UI, storage, model management)          [RC.4 baseline]
+NEXUS TUI / CLI (primary interfaces)               [1.0 product]
         |  direct C++ calls
-NEXUS CLI / SDK / nexus-server (local HTTP API)
+NEXUS SDK / nexus-server (local HTTP API)
         |
         v
 NEXUS Runtime public API (include/nexus/runtime)
@@ -23,12 +23,16 @@ Tokenizer / Engine / Llama Transformer / Sampler / KV Cache
 Tensor Engine / CPU Backend / GGUF / Vulkan
 ```
 
+The legacy Win32 Hub (`hub/`) remains in the repository for reference, but it is
+outside the default product build and installer.
+
 Rules:
 
 1. Runtime is an independent static library. It does not depend on Hub, a GUI
    toolkit, or a daemon.
 2. Inference never requires a network connection or a cloud service.
-3. Hub and CLI call the same Runtime API. Functionality is not duplicated.
+3. TUI, CLI, and the legacy Hub call the same Runtime API. Functionality is not
+   duplicated.
 4. Unsupported models, dtypes, architectures, tokenizers, and backends fail
    with explicit typed errors.
 5. Capabilities are declared and checked at model level, not inferred from a
@@ -58,8 +62,8 @@ NEXUS/
 └─ tools/                          local build tools (not committed)
 ```
 
-Implemented additions: `hub/`, Vulkan quantum storage, chat templates, downloads
-and benchmark/conversation storage.
+Implemented additions: TUI/CLI interfaces, retained legacy `hub/`, Vulkan
+quantum storage, chat templates, downloads and benchmark/conversation storage.
 
 ## 3. Public API surface
 
@@ -83,7 +87,7 @@ and benchmark/conversation storage.
 | `tokenizer.h` | tokenizer interface + SentencePiece/GPT-2 BPE factories |
 | `sampling.h` | sampling params and sampler |
 | `kv_cache.h` | layer-wise KV cache |
-| `engine.h` | Hub-callable generation/streaming API |
+| `engine.h` | generation/streaming API for TUI, CLI, and SDKs |
 
 No header exposes Windows, Vulkan, or UI types.
 
@@ -117,8 +121,9 @@ Engine::generate
   -> stats
 ```
 
-`Engine::generate` is synchronous on the calling thread. The Hub is responsible
-for running it on a worker thread; the callback streams tokens as they arrive.
+`Engine::generate` is synchronous on the calling thread. The TUI and CLI run it
+on a worker thread (or directly for non-interactive runs); the callback streams
+tokens as they arrive.
 
 ## 5. Tensor and memory model
 
@@ -350,7 +355,11 @@ Selection:
 GPU constraints: context <= 4096, `head_dim <= 128`, bias-free Llama graph,
 single-token prefill, CPU sampling. See `docs/VULKAN_BACKEND.md`.
 
-## 13. Hub
+## 13. Legacy Hub
+
+> The Hub is legacy. It is not built or shipped by default
+> (`NEXUS_BUILD_HUB=OFF`) and does not receive new development. This section
+> documents the retained source for reference.
 
 Hub is a native Win32 desktop application linking the Runtime directly:
 

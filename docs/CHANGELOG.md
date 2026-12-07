@@ -1,5 +1,37 @@
 # Changelog
 
+## TUI/CLI-first product transition (development branch)
+
+### Changed
+- The TUI and CLI are now the primary interfaces. The legacy Win32 Hub is
+  disabled by default (`NEXUS_BUILD_HUB=OFF`), receives no new development, and
+  is no longer built or shipped by the installer. Hub source and tests remain in
+  the repository and can be built explicitly with `-DNEXUS_BUILD_HUB=ON`.
+- The installer stages `nexus.exe`, `nexus-server.exe`, the icon, and
+  documentation; Start Menu/Desktop shortcuts and the Finish-page launch now
+  start the TUI. The isolated installer E2E verifies CLI/TUI/server and that the
+  Hub is absent.
+- The TUI adds a wide-terminal sidebar (New Chat, recent sessions, Models,
+  Agents, Settings, Help) with `Ctrl+B` focus and real actions. Narrow terminals
+  hide it; all commands remain available through `/`.
+- The CLI adds `chat` (TUI alias), `run` (non-interactive generate alias),
+  `status`, `doctor`, `version`, and `models inspect`, with CTest smoke coverage.
+- CI product jobs build with Hub OFF; a separate `windows-hub-legacy` job keeps
+  the retained Hub tests runnable.
+- README, architecture, build, install, quick-start, TUI, CLI, ADR 0003, and
+  website copy now describe TUI/CLI as primary and mark the Hub as legacy.
+- Qwen2 CPU/Vulkan inference is documented as available; Gemma2/Phi-3 inference
+  remains unsupported.
+
+### Verification
+- Windows product build (Hub OFF): **298/298 CTest**.
+- Linux CPU build: **242/242 CTest**; Linux ASAN/UBSAN: **242/242**.
+- Isolated installer E2E: **25/25 PASS**, including CLI/TUI/server checks and
+  "legacy Hub is not installed".
+- Website build/verify: 38 pages PASS (links, SEO, HTTP, OpenAPI).
+- Installer: `dist/NEXUS-1.0.0-rc.9-Setup.exe` (local development artifact; the
+  build log records the final SHA-256).
+
 ## Repository hygiene and CI stabilization (development branch)
 
 ### Fixed

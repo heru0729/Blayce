@@ -1,4 +1,10 @@
-# NEXUS Hub
+# NEXUS Hub (legacy)
+
+> **Legacy status.** New NEXUS development is TUI/CLI-first. The Hub is no
+> longer built or shipped by default (`NEXUS_BUILD_HUB=OFF`), and it is not part
+> of the installer. Its source and tests remain for reference and can be built
+> explicitly with `-DNEXUS_BUILD_HUB=ON`. Use `nexus tui` / `nexus chat` or the
+> CLI commands in [`CLI_REFERENCE.md`](CLI_REFERENCE.md) instead.
 
 NEXUS Hub is the native Windows desktop application for NEXUS 1.0.0-rc.9. It
 links `nexus_runtime` directly. No localhost inference server and no external

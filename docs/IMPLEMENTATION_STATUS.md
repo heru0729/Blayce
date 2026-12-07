@@ -4,6 +4,10 @@ Date: 2026-12-06
 Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 **D** not implemented. Tests do not replace manual terminal/IME/DPI acceptance.
 
+> Product direction update (2026-12-07): the TUI and CLI are the primary
+> interfaces. The Win32 Hub is legacy: it is not built or shipped by default and
+> receives no new development. Hub rows below describe retained legacy source.
+
 ## Runtime
 
 | Item | State | Notes |

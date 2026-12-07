@@ -156,7 +156,7 @@ fail with a confusing built-in parse error.
 | `NEXUS_BUILD_CLI` | `ON` | build `nexus.exe` |
 | `NEXUS_WARNINGS_AS_ERRORS` | `ON` | `-Werror` / `/WX` for project code |
 | `NEXUS_ENABLE_VULKAN` | `ON` | build Vulkan backend when headers + volk exist |
-| `NEXUS_BUILD_HUB` | `ON` | build the Win32 NEXUS Hub GUI on Windows |
+| `NEXUS_BUILD_HUB` | `OFF` | build the legacy Win32 NEXUS Hub GUI on Windows |
 
 ## Runtime DLLs
 
@@ -188,14 +188,15 @@ The harnesses link `-fsanitize=fuzzer,address,undefined` and are validated on
 Linux. The default Windows mingw64 GCC toolchain has no sanitizer runtime;
 Windows ASAN/UBSAN uses the MSYS2 Clang64 toolchain described below.
 
-## Hub
+## Legacy Hub
 
-`build\hub\NEXUSHub.exe` is built by default (`NEXUS_BUILD_HUB=ON` on Windows).
+> The Hub is legacy and not part of new development. It is OFF by default and is
+> not shipped by the installer.
+
+`build\hub\NEXUSHub.exe` is built only with `-DNEXUS_BUILD_HUB=ON` on Windows.
 It links `nexus_hub_core` and `nexus_runtime` directly and does not need a local
-server. Run it with `C:\msys64\mingw64\bin` on `PATH` for the development build,
-or use the installer for a self-contained package.
-
-Hub tests are registered in CTest (`HubSettingsTest.*`, `HubModelStoreTest.*`).
+server. Hub tests are registered in CTest (`HubSettingsTest.*`,
+`HubModelStoreTest.*`) only when that option is enabled.
 
 ## Clean rebuild
 

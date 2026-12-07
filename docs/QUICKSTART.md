@@ -11,21 +11,35 @@ hybrid; it is larger and slower.
 
 ```powershell
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
-  -DNEXUS_BUILD_HUB=ON -DNEXUS_BUILD_SERVER=ON `
+  -DNEXUS_BUILD_SERVER=ON `
   -DNEXUS_BUILD_CPP_SDK=ON -DNEXUS_ENABLE_VULKAN=ON
 cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-Binaries:
+Binaries (Hub is OFF by default):
 
-- `build/cli/nexus.exe`
-- `build/hub/NEXUSHub.exe`
+- `build/cli/nexus.exe` (TUI + CLI)
 - `build/server/nexus-server.exe`
 
-No model is downloaded by the build or the installer.
+To build the legacy GUI explicitly, add `-DNEXUS_BUILD_HUB=ON`; it is not
+required or installed. No model is downloaded by the build or the installer.
 
-## 2. Start the API Server
+## 2. Open the TUI or run a prompt
+
+```powershell
+.\build\cli\nexus.exe status
+.\build\cli\nexus.exe doctor
+.\build\cli\nexus.exe tui --model .\.cache\models\stories260K.gguf
+.\build\cli\nexus.exe run .\.cache\models\stories260K.gguf `
+  --prompt "Once upon a time" --max-new-tokens 32 --backend cpu
+```
+
+`nexus chat` is an alias for `nexus tui`. On wide terminals the TUI shows a
+sidebar (New Chat, recent sessions, Models, Agents, Settings, Help); press
+`Ctrl+B` to focus it.
+
+## 3. Start the API Server
 
 Prefer a key file over a command-line secret for normal use:
 
@@ -46,7 +60,7 @@ Invoke-RestMethod http://127.0.0.1:8080/v1/models `
   -Headers @{ Authorization = "Bearer change-me" }
 ```
 
-## 3. Python SDK
+## 4. Python SDK
 
 ```powershell
 cd sdk\python
@@ -73,7 +87,7 @@ for delta in client.chat_stream(
 The Python SDK is dependency-free (standard library). It does not start the
 server or download a model.
 
-## 4. TypeScript / JavaScript SDK
+## 5. TypeScript / JavaScript SDK
 
 ```powershell
 cd sdk\typescript
@@ -98,7 +112,7 @@ console.log(result.content);
 For a local source run without npm install, import
 `../../sdk/typescript/src/index.js` directly (see `examples/typescript/`).
 
-## 5. C++ SDK (Windows and Linux)
+## 6. C++ SDK (Windows and Linux)
 
 Windows:
 
@@ -118,7 +132,7 @@ CMake target: `NEXUS::CppSdk`. Public header:
 `#include "nexus/sdk/client.hpp"`. The POSIX transport is plain HTTP; use a
 local TLS-terminating reverse proxy when encryption is required.
 
-## 6. Streaming
+## 7. Streaming
 
 `stream=true` on `/v1/completions` or `/v1/chat/completions` returns SSE:
 
@@ -133,7 +147,7 @@ The stream ends with `data: [DONE]`. Direct in-process `handle_request()` tests
 return 501 for streaming because they have no socket sink; the real server uses
 the socket path.
 
-## 7. Sessions
+## 8. Sessions
 
 ```python
 session = client.create_session(system_prompt="Be concise.")
@@ -145,7 +159,7 @@ client.delete_session(session["id"])
 Set `--session-dir` to persist JSON schema 1 sessions. A directory has an
 exclusive process lock; a second server gets 503. The limits return 507.
 
-## 8. Tools
+## 9. Tools
 
 The server never executes a tool. Define tools, inspect the returned calls,
 approve them in the application, execute, and send a `role:"tool"` result back:
@@ -172,7 +186,7 @@ For a bounded approval-gated loop, use `client.run_tool_loop(...)`; without an
 measured 17/17 after policy/schema fixes; see
 `docs/PHASE4_REAL_MODEL_TOOL_CALLING.md`.
 
-## 9. Model lifecycle
+## 10. Model lifecycle
 
 ```python
 print(client.load_model(r"D:\models\stories15M.gguf"))
@@ -184,14 +198,14 @@ The owning server loads in the background. A failed load leaves the old model
 serving. With an explicit startup context, a target model with a smaller
 context fails explicitly. Unload then generation returns 503.
 
-## 10. Errors and limits
+## 11. Errors and limits
 
 See `docs/API_ERRORS.md` for status codes and retry guidance. Do not retry 400
 or 422 unchanged. The Engine serializes generation and the default admission is
 one active generation plus one bounded waiter; excess generation returns 503
 `server_busy` with `Retry-After`. Use client backpressure.
 
-## 11. Metrics, OpenAPI, and API Explorer
+## 12. Metrics, OpenAPI, and API Explorer
 
 ```powershell
 curl.exe http://127.0.0.1:8080/metrics `
@@ -214,7 +228,7 @@ browser requests, start the server with an exact origin:
 
 CORS is off by default.
 
-## 12. Runnable examples
+## 13. Runnable examples
 
 - `examples/python/basic_chat.py`
 - `examples/python/streaming_chat.py`
@@ -230,7 +244,7 @@ python examples\verify_examples.py
 The verifier starts a temporary stories260K server and runs the Python and
 TypeScript basic/streaming examples. It never downloads a model.
 
-## 13. Troubleshooting
+## 14. Troubleshooting
 
 - `401`: use the same key in the server and client; check the key file has no
   unexpected newline.

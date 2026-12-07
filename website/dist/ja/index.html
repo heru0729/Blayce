@@ -105,7 +105,7 @@
       <div class="panel reveal">
         <span class="eyebrow">NEXUS</span>
         <h2>中身を確認できるローカルAI基盤。</h2>
-        <p>NEXUSは、独自C++推論ランタイム、ネイティブWindows Hub、ターミナルUI、ローカルAPIサーバーを統合しています。モデルと会話は既定でお使いのマシン内に保持されます。</p>
+        <p>NEXUSは、独自C++推論ランタイム、フルスクリーンTUI、スクリプト可能なCLI、ローカルAPIサーバーを統合しています。モデルと会話は既定でお使いのマシン内に保持されます。</p>
         <p class="small"><span class="badge experimental">アーリーアクセス / 開発中</span></p>
       </div>
     </div>
@@ -133,8 +133,8 @@
   <div class="container">
     <div class="section-head reveal"><span class="eyebrow">対応環境</span><h2>現在検証済みの環境。</h2><p>検証済み構成と未検証の対象を分けて表示します。それ以外を対応済みとは主張しません。</p></div>
     <div class="grid cols-3">
-      <div class="card reveal"><div class="icon" aria-hidden="true">▣</div><h3>Windows 11</h3><p>主要プラットフォーム。ネイティブHub、CLI/TUI、APIサーバー、CPU/AMD Vulkan推論。</p></div>
-      <div class="card reveal"><div class="icon" aria-hidden="true">⌁</div><h3>Linux (ソースビルド)</h3><p>CPUビルドとテストを検証済み。ネイティブWindows HubはLinuxでは利用できません。</p></div>
+      <div class="card reveal"><div class="icon" aria-hidden="true">▣</div><h3>Windows 11</h3><p>主要プラットフォーム。TUI、CLI、APIサーバー、CPU/AMD Vulkan推論。</p></div>
+      <div class="card reveal"><div class="icon" aria-hidden="true">⌁</div><h3>Linux (ソースビルド)</h3><p>CPUビルドとテストを検証済み。レガシーWindows HubはLinuxビルドに含まれません。</p></div>
       <div class="card reveal"><div class="icon" aria-hidden="true">◈</div><h3>AMD Vulkan</h3><p>AMD Radeon RX 9060 XTで検証済み。Full GPUおよびHybrid配置。</p></div>
       <div class="card reveal"><div class="icon" aria-hidden="true">⊘</div><h3>未検証</h3><p>NVIDIA/Intel Vulkan、CUDA、HIP、マルチGPU、macOS、モバイルは未検証です。</p></div>
     </div>
@@ -152,10 +152,10 @@
   <div class="container">
     <div class="section-head reveal"><span class="eyebrow">製品</span><h2>ひとつの基盤、4つの入口。</h2></div>
     <div class="grid cols-2">
-    <a class="card reveal" href="/ja/products/hub/">
-      <div class="icon" aria-hidden="true">◈</div>
-      <h3>NEXUS Hub</h3>
-      <p>チャット、ローカルモデル、カタログ、ハードウェア、Contextを扱うネイティブWindowsアプリ。</p>
+    <a class="card reveal" href="/ja/products/cli/">
+      <div class="icon" aria-hidden="true">▣</div>
+      <h3>NEXUS TUI</h3>
+      <p>主要インターフェースとなるフルスクリーン端末UI。チャット、ストリーミング、モデル、セッション、状態表示。</p>
       <span class="tag">詳細を見る →</span>
     </a>
     <a class="card reveal" href="/ja/products/runtime/">
@@ -207,7 +207,7 @@
         </div>
         <div>
           <h4>製品</h4>
-          <a href="/ja/products/hub/">NEXUS Hub</a>
+          <a href="/ja/products/cli/">NEXUS TUI / CLI</a>
           <a href="/ja/products/runtime/">NEXUS Runtime</a>
           <a href="/ja/products/cli/">NEXUS CLI</a>
           <a href="/ja/products/api-server/">API Server</a>

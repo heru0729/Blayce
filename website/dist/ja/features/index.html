@@ -62,7 +62,7 @@
   
   <div class="section-head reveal" style="margin-top:28px"><span class="badge available">利用可能</span><h2>利用可能</h2></div>
   <div class="grid cols-3">
-    <div class="card reveal"><h3>ローカルGGUF推論</h3><p>Llama/MistralとQwen2のCPU推論。Qwen2はCPU/Vulkanとも実測済み。</p></div><div class="card reveal"><h3>AMD Vulkan</h3><p>Qwen2のAttention BiasとNeoX RoPEを含むFull GPU/Hybrid配置。</p></div><div class="card reveal"><h3>Hub、CLI/TUI、API</h3><p>ネイティブWindows Hub、ターミナルUI、ローカルOpenAI互換APIサーバー。</p></div><div class="card reveal"><h3>Prefix Cache</h3><p>CPU/Full GPU/HybridでのPrompt Prefix再利用と実測値。</p></div><div class="card reveal"><h3>Tool Calling</h3><p>Schema検証と明示承認を伴うPromptベースJSON Tool Calling。</p></div><div class="card reveal"><h3>セッションとSDK</h3><p>永続セッションとPython/TypeScript/JavaScript/C++クライアント。</p></div><div class="card reveal"><h3>MCPとAgent CLI</h3><p>依存なしMCPサーバー/クライアントとBounded Multi-Agent Plan CLI。</p></div>
+    <div class="card reveal"><h3>ローカルGGUF推論</h3><p>Llama/MistralとQwen2のCPU推論。Qwen2はCPU/Vulkanとも実測済み。</p></div><div class="card reveal"><h3>AMD Vulkan</h3><p>Qwen2のAttention BiasとNeoX RoPEを含むFull GPU/Hybrid配置。</p></div><div class="card reveal"><h3>TUI、CLI、API</h3><p>フルスクリーンTUI、スクリプト可能なCLI、ローカルOpenAI互換APIサーバー。</p></div><div class="card reveal"><h3>Prefix Cache</h3><p>CPU/Full GPU/HybridでのPrompt Prefix再利用と実測値。</p></div><div class="card reveal"><h3>Tool Calling</h3><p>Schema検証と明示承認を伴うPromptベースJSON Tool Calling。</p></div><div class="card reveal"><h3>セッションとSDK</h3><p>永続セッションとPython/TypeScript/JavaScript/C++クライアント。</p></div><div class="card reveal"><h3>MCPとAgent CLI</h3><p>依存なしMCPサーバー/クライアントとBounded Multi-Agent Plan CLI。</p></div>
   </div>
   <div class="section-head reveal" style="margin-top:28px"><span class="badge experimental">実験的</span><h2>実験的</h2></div>
   <div class="grid cols-3">
@@ -70,7 +70,7 @@
   </div>
   <div class="section-head reveal" style="margin-top:28px"><span class="badge notimplemented">未実装 / 未検証</span><h2>未実装 / 未検証</h2></div>
   <div class="grid cols-3">
-    <div class="card reveal"><h3>Gemma2とPhi-3</h3><p>このビルドにはローカルGGUFも検証済みRuntime Graphもありません。</p></div><div class="card reveal"><h3>KV Cache量子化</h3><p>KVはF32のまま。Q8/Q6/Q4 Cacheは未実装。</p></div><div class="card reveal"><h3>投機的Decoding</h3><p>Draft Modelおよび提案/検証Loopはありません。</p></div><div class="card reveal"><h3>Vision入力</h3><p>Image Encoder/Projectorなし。APIはマルチモーダルContent配列を拒否。</p></div><div class="card reveal"><h3>Multi-Agent Hub UI</h3><p>Bounded Agent CLIのみ。HubにPlan/Task UIはありません。</p></div><div class="card reveal"><h3>NVIDIA/Intel/CUDA/HIP</h3><p>未ビルド・未検証。マルチGPUも未実装。</p></div><div class="card reveal"><h3>Markdown表 / 数式 / シンタックスハイライト</h3><p>Hubチャットレンダラーでは未完成。</p></div>
+    <div class="card reveal"><h3>Gemma2とPhi-3</h3><p>このビルドにはローカルGGUFも検証済みRuntime Graphもありません。</p></div><div class="card reveal"><h3>KV Cache量子化</h3><p>KVはF32のまま。Q8/Q6/Q4 Cacheは未実装。</p></div><div class="card reveal"><h3>投機的Decoding</h3><p>Draft Modelおよび提案/検証Loopはありません。</p></div><div class="card reveal"><h3>Vision入力</h3><p>Image Encoder/Projectorなし。APIはマルチモーダルContent配列を拒否。</p></div><div class="card reveal"><h3>Multi-Agent TUI/CLI UI</h3><p>Bounded Agent CLIのみ。TUI/CLIにPlan/Task UIはありません。</p></div><div class="card reveal"><h3>NVIDIA/Intel/CUDA/HIP</h3><p>未ビルド・未検証。マルチGPUも未実装。</p></div><div class="card reveal"><h3>Markdown表 / 数式 / シンタックスハイライト</h3><p>TUI/Hubのチャットレンダラーでは未完成。</p></div>
   </div>
   <div class="notice reveal" style="margin-top:28px"><strong>公開ダウンロードなし</strong><br>機能の提供状況は公開バイナリを意味しません。ダウンロード状況ページをご確認ください。<div class="hero-actions" style="margin-top:10px"><a class="btn" href="/ja/download/">ダウンロード状況</a><a class="btn" href="/ja/roadmap/">ロードマップ</a></div></div>
 </div></section>
@@ -92,7 +92,7 @@
         </div>
         <div>
           <h4>製品</h4>
-          <a href="/ja/products/hub/">NEXUS Hub</a>
+          <a href="/ja/products/cli/">NEXUS TUI / CLI</a>
           <a href="/ja/products/runtime/">NEXUS Runtime</a>
           <a href="/ja/products/cli/">NEXUS CLI</a>
           <a href="/ja/products/api-server/">API Server</a>

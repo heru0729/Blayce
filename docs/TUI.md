@@ -1,16 +1,18 @@
 # NEXUS CLI Interactive TUI
 
 Date: 2026-12-04
-Status: development implementation.
+Status: primary interactive interface.
 
-`nexus tui` is the interactive terminal front end to the NEXUS Runtime. It is
-separate from the Hub GUI and from the non-interactive CLI commands.
+`nexus tui` is the interactive terminal front end to the NEXUS Runtime and the
+primary NEXUS interface. It is independent of the legacy Hub GUI and of the
+non-interactive CLI commands; both use the same Runtime API.
 
 ## Launch
 
 ```powershell
 nexus                         # TUI when stdin/stdout are an interactive console
 nexus tui                     # explicit TUI
+nexus chat                    # alias for tui
 nexus tui --plain             # line-oriented fallback for pipes/dumb terminals
 nexus tui --model model.gguf  # load a model at startup
 ```
@@ -37,8 +39,12 @@ Useful options:
 
 ## Layout
 
-The full-screen view has four clear regions:
+The full-screen view has five clear regions:
 
+- Sidebar (wide terminals, 90+ columns): New Chat, Models, Agents, Settings,
+  Help, and recent sessions. Press `Ctrl+B` to focus it, use `Up`/`Down` to
+  move, `Enter` to activate, and `Esc` to return to the composer. Narrow
+  terminals hide the sidebar and keep all commands available through `/`.
 - Header: NEXUS version, current model, backend, model state, session name,
   discovered model count.
 - Conversation: user/assistant turns, basic Markdown and code-block display,
@@ -133,6 +139,8 @@ behavior so scripted tests and pipelines are unchanged.
 - Shift+Enter: newline on Windows Console/Windows Terminal. On terminals that
   cannot distinguish Shift+Enter, Ctrl+J is the newline fallback.
 - Ctrl+P: open/close the command palette.
+- Ctrl+B: focus/unfocus the sidebar (wide terminals); Up/Down move, Enter
+  activates, Esc returns to the composer.
 - Ctrl+C: stop generation (or clear the input / close the palette when idle).
 - Ctrl+D: exit when input is empty.
 - Ctrl+L: clear and redraw the screen.
@@ -192,9 +200,9 @@ advisory `Recommendation (estimated)` for threads/backend/context/GPU layers.
 Manual `/settings` and `/backend` values are preserved; the plan is not applied
 automatically.
 
-## Sessions and Hub interoperability
+## Sessions and legacy Hub interoperability
 
-The TUI uses the same data directory as the Hub:
+The TUI uses the same data directory as the legacy Hub:
 
 ```text
 %LOCALAPPDATA%\NEXUS\conversations\<name>.txt
