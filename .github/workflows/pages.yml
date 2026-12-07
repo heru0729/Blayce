@@ -5,6 +5,7 @@ on:
     branches: [development, main]
     paths:
       - "website/**"
+      - "scripts/install.ps1"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
