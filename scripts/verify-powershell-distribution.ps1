@@ -133,7 +133,7 @@ exit 0
     $fakeUninstall = $fakeUninstall.Replace("MARKER", $marker)
     Set-Content -LiteralPath (Join-Path $install "uninstall.ps1") -Value $fakeUninstall -Encoding ASCII
     Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
-    & $cli uninstall --purge-user-data --install-dir "C:\Temp\NEXUS test" | Out-Null
+    & $cli uninstall --purge-user-data --install-dir $install | Out-Null
     $deadline = (Get-Date).AddSeconds(15)
     while (-not (Test-Path $marker) -and (Get-Date) -lt $deadline) {
         Start-Sleep -Milliseconds 250
@@ -143,7 +143,7 @@ exit 0
         (($mapped -match "-PurgeUserData") -and
          ($mapped -notmatch "-Yes") -and
          ($mapped -match "-InstallDir") -and
-         ($mapped -match [regex]::Escape("C:\Temp\NEXUS test")))
+         ($mapped -match [regex]::Escape($install)))
     Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
     & $cli uninstall --purge-user-data --yes | Out-Null
     $deadline = (Get-Date).AddSeconds(15)

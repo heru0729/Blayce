@@ -1750,6 +1750,46 @@ int uninstall_command(int argc, char** argv)
         return 0;
     }
 #if defined(_WIN32)
+    if (!options.install_dir.empty()) {
+        std::error_code ec;
+        fs::path requested = path_from_utf8(options.install_dir);
+        fs::path root = fs::weakly_canonical(requested, ec);
+        if (ec) {
+            std::cerr << "nexus uninstall: invalid install directory: "
+                      << options.install_dir << " (" << ec.message() << ")\n";
+            return 2;
+        }
+        if (root == root.root_path()) {
+            std::cerr << "nexus uninstall: refusing a drive root: "
+                      << path_to_utf8(root) << '\n';
+            return 2;
+        }
+        if (!fs::is_directory(root, ec)) {
+            std::cerr << "nexus uninstall: NEXUS is not installed at "
+                      << path_to_utf8(root) << "; nothing was removed.\n";
+            return 1;
+        }
+        const fs::path markers[] = {
+            root / "bin" / "nexus.exe",
+            root / "nexus.exe",
+            root / "NEXUSHub.exe",
+            root / "VERSION",
+        };
+        bool is_nexus = false;
+        for (const fs::path& marker : markers) {
+            if (fs::is_regular_file(marker, ec)) {
+                is_nexus = true;
+                break;
+            }
+        }
+        if (!is_nexus) {
+            std::cerr << "nexus uninstall: refusing to remove a directory that "
+                         "does not look like a NEXUS installation: "
+                      << path_to_utf8(root) << '\n';
+            return 2;
+        }
+        options.install_dir = path_to_utf8(root);
+    }
     std::vector<std::string> arguments;
     if (options.purge_user_data) {
         arguments.push_back("-PurgeUserData");

@@ -38,7 +38,8 @@ nexus doctor
 ```
 
 Models, conversations, settings, and caches live under
-`%LOCALAPPDATA%\NEXUS` and are not removed by install, update, or uninstall.
+`%LOCALAPPDATA%\NEXUS` and are not removed by install, update, or uninstall
+unless `--purge-user-data` is explicitly supplied.
 
 ## Package contents
 
