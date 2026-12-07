@@ -38,6 +38,8 @@
 - Linux coverage: **64.69% total** (engine 82.44%, shared 79.52%); gate passed.
 - Real Qwen2.5-1.5B Q4_K_M CPU: `HelloWorld` returned `Hello, World!` in 5
   generated tokens; a Python Hello World request returned one fenced code block.
+- `scripts/verify-cli-tui.ps1`: PASS, including streaming, cancellation,
+  Japanese input, sessions, history, benchmark, JSON, and stdin.
 - Website build/verify: 38 pages PASS.
 
 ## TUI/CLI-first product transition (development branch)

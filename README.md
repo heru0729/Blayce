@@ -175,6 +175,8 @@ not implemented.
   explicit legacy build and CI job.
 - Real Qwen2.5-1.5B Q4_K_M CPU: `HelloWorld` returned `Hello, World!`; a Python
   Hello World request returned one fenced code block.
+- `scripts/verify-cli-tui.ps1`: PASS (streaming, cancellation, Japanese input,
+  sessions, history, benchmark, JSON, stdin).
 - MCP 18/18 (9 external-peer tests); Python 7/7; TypeScript 6/6 + strict tsc;
   C++ 3/3 on Windows and 3/3 on Linux; examples verifier 4/4.
 - Real Mistral prompt-based tool calling: **17/17** measured after policy/schema
