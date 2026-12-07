@@ -31,7 +31,9 @@ __pycache__/
 .idea/
 *.user
 
-# Release artifacts are kept under release/rcN
+# Generated website and release output
+/website/dist/
+/release/
 
 # Local reference material; not part of the public repository.
 /learning/
