@@ -1,0 +1,139 @@
+# NEXUS uninstall script.
+[CmdletBinding()]
+param(
+    [string]$InstallDir = "",
+    [int]$WaitForPid = 0,
+    [switch]$PurgeUserData,
+    [switch]$Yes
+)
+
+$ErrorActionPreference = "Stop"
+
+function Write-Step([string]$Text) {
+    Write-Host ""
+    Write-Host "==> $Text" -ForegroundColor Cyan
+}
+
+function Normalize-PathEntry([string]$Value) {
+    if ($null -eq $Value) { return "" }
+    return $Value.Trim().TrimEnd("\")
+}
+
+function Remove-UserPath([string]$Root) {
+    $current = [Environment]::GetEnvironmentVariable("Path", "User")
+    if (-not $current) { return }
+    $bin = Normalize-PathEntry (Join-Path $Root "bin")
+    $rootNormalized = Normalize-PathEntry $Root
+    $kept = New-Object System.Collections.Generic.List[string]
+    foreach ($part in ($current -split ";")) {
+        $normalized = Normalize-PathEntry $part
+        if (-not $normalized) { continue }
+        $key = $normalized.ToLowerInvariant()
+        if ($key -eq $bin.ToLowerInvariant() -or
+            $key -eq $rootNormalized.ToLowerInvariant()) {
+            continue
+        }
+        $kept.Add($part)
+    }
+    [Environment]::SetEnvironmentVariable("Path", ($kept -join ";"), "User")
+    $env:Path = ($env:Path -split ";" | Where-Object {
+        $value = Normalize-PathEntry $_
+        $value -and $value.ToLowerInvariant() -ne $bin.ToLowerInvariant()
+    }) -join ";"
+}
+
+function Remove-Shortcuts {
+    $directories = @(
+        (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\NEXUS"),
+        [Environment]::GetFolderPath("Desktop"),
+        (Join-Path $env:PUBLIC "Desktop")
+    )
+    foreach ($directory in $directories) {
+        if (-not $directory -or -not (Test-Path $directory)) { continue }
+        foreach ($name in @("NEXUS TUI.lnk", "NEXUS CLI.lnk", "NEXUS Hub.lnk",
+                            "Uninstall NEXUS.lnk")) {
+            Remove-Item -LiteralPath (Join-Path $directory $name) -Force `
+                -ErrorAction SilentlyContinue
+        }
+    }
+    $programs = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\NEXUS"
+    if (Test-Path $programs) {
+        Remove-Item -LiteralPath $programs -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Wait-ForParent([int]$ProcessId) {
+    if ($ProcessId -le 0) { return }
+    $deadline = (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $deadline) {
+        if ($null -eq (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)) {
+            return
+        }
+        Start-Sleep -Milliseconds 250
+    }
+}
+
+try {
+    Wait-ForParent $WaitForPid
+
+    if (-not $InstallDir) {
+        $InstallDir = $PSScriptRoot
+        if (-not (Test-Path (Join-Path $InstallDir "bin\nexus.exe")) -and
+            -not (Test-Path (Join-Path $InstallDir "nexus.exe"))) {
+            $InstallDir = Join-Path $env:LOCALAPPDATA "Programs\NEXUS"
+        }
+    }
+    $InstallDir = [IO.Path]::GetFullPath($InstallDir)
+
+    Write-Step "Removing NEXUS from $InstallDir"
+    Remove-UserPath $InstallDir
+    Remove-Shortcuts
+    Remove-Item -LiteralPath "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\NEXUS" `
+        -Recurse -Force -ErrorAction SilentlyContinue
+
+    if (Test-Path -LiteralPath $InstallDir) {
+        $removed = $false
+        for ($attempt = 0; $attempt -lt 10; $attempt++) {
+            try {
+                Remove-Item -LiteralPath $InstallDir -Recurse -Force -ErrorAction Stop
+                $removed = $true
+                break
+            } catch {
+                Start-Sleep -Milliseconds 500
+            }
+        }
+        if (-not $removed -and (Test-Path -LiteralPath $InstallDir)) {
+            throw "Could not remove $InstallDir. Close running NEXUS processes and retry."
+        }
+    }
+
+    $userData = Join-Path $env:LOCALAPPDATA "NEXUS"
+    if ($PurgeUserData) {
+        if (-not $Yes) {
+            Write-Host "User data at $userData contains models, conversations and settings."
+            $answer = Read-Host "Type DELETE to remove it, or press Enter to keep it"
+            if ($answer -ne "DELETE") {
+                Write-Host "User data preserved: $userData"
+                $PurgeUserData = $false
+            }
+        }
+        if ($PurgeUserData -and (Test-Path -LiteralPath $userData)) {
+            Write-Step "Removing user data"
+            Remove-Item -LiteralPath $userData -Recurse -Force
+        }
+    }
+    if (-not $PurgeUserData -or (Test-Path -LiteralPath $userData)) {
+        if (Test-Path -LiteralPath $userData) {
+            Write-Host "User data preserved: $userData"
+        }
+    }
+
+    Write-Host ""
+    Write-Host "NEXUS was uninstalled." -ForegroundColor Green
+    exit 0
+} catch {
+    Write-Host ""
+    Write-Host "NEXUS UNINSTALL FAILED" -ForegroundColor Red
+    Write-Host $_.Exception.Message -ForegroundColor Red
+    exit 1
+}

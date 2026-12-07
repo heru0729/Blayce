@@ -3,8 +3,12 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$cli = Join-Path $InstallDir "nexus.exe"
-$server = Join-Path $InstallDir "nexus-server.exe"
+$bin = Join-Path $InstallDir "bin"
+if (-not (Test-Path (Join-Path $bin "nexus.exe"))) {
+    $bin = $InstallDir
+}
+$cli = Join-Path $bin "nexus.exe"
+$server = Join-Path $bin "nexus-server.exe"
 $docs = Join-Path $InstallDir "docs"
 $failures = 0
 
@@ -21,10 +25,12 @@ Write-Host "NEXUS offline verification"
 Write-Host "Install directory: $InstallDir"
 Check "nexus.exe (TUI/CLI)" (Test-Path $cli)
 Check "nexus-server.exe" (Test-Path $server)
-Check "legacy Hub is not installed" (-not (Test-Path (Join-Path $InstallDir 'NEXUSHub.exe')))
-Check "runtime DLLs" ((Test-Path (Join-Path $InstallDir 'libstdc++-6.dll')) -and
-                      (Test-Path (Join-Path $InstallDir 'libgcc_s_seh-1.dll')) -and
-                      (Test-Path (Join-Path $InstallDir 'libwinpthread-1.dll')))
+Check "legacy Hub is not installed" `
+    ((-not (Test-Path (Join-Path $InstallDir 'NEXUSHub.exe'))) -and
+     (-not (Test-Path (Join-Path $bin 'NEXUSHub.exe'))))
+Check "runtime DLLs" ((Test-Path (Join-Path $bin 'libstdc++-6.dll')) -and
+                      (Test-Path (Join-Path $bin 'libgcc_s_seh-1.dll')) -and
+                      (Test-Path (Join-Path $bin 'libwinpthread-1.dll')))
 Check "documentation" (Test-Path $docs)
 Check "README" (Test-Path (Join-Path $InstallDir 'README.md'))
 Check "licenses" ((Test-Path (Join-Path $InstallDir 'LICENSES.md')) -and

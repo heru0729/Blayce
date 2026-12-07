@@ -1,0 +1,95 @@
+name: release-package
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  windows-package:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+      - name: Configure release build
+        shell: msys2 {0}
+        run: >
+          cmake -S . -B build-release -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DNEXUS_ENABLE_VULKAN=ON
+          -DNEXUS_BUILD_HUB=OFF
+          -DNEXUS_BUILD_SERVER=ON
+          -DNEXUS_BUILD_CLI=ON
+          -DNEXUS_BUILD_TESTS=ON
+      - name: Build release binaries
+        shell: msys2 {0}
+        run: cmake --build build-release
+      - name: Run release CTest
+        shell: msys2 {0}
+        run: >
+          set -o pipefail;
+          ctest --test-dir build-release --output-on-failure -j 1
+      - name: Build portable ZIP and checksums
+        shell: msys2 {0}
+        run: >
+          powershell -NoProfile -ExecutionPolicy Bypass
+          -File scripts/package-release.ps1 -BuildDirectory build-release
+      - name: Verify PowerShell 5.1 distribution path
+        shell: powershell
+        run: |
+          ./scripts/verify-powershell-distribution.ps1 -BuildDirectory build-release -SkipPackage
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify PowerShell 7 distribution path
+        shell: pwsh
+        run: |
+          ./scripts/verify-powershell-distribution.ps1 -BuildDirectory build-release -SkipPackage
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Inspect package contents
+        shell: pwsh
+        run: |
+          $zip = "dist/NEXUS-windows-x64.zip"
+          if (-not (Test-Path $zip)) { throw "missing $zip" }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip))
+          try {
+            $names = $archive.Entries | ForEach-Object { $_.FullName }
+            $names | Sort-Object | Out-Host
+            if ($names -match "NEXUSHub") { throw "GUI executable in package" }
+            foreach ($required in @(
+              "NEXUS/bin/nexus.exe",
+              "NEXUS/bin/nexus-server.exe",
+              "NEXUS/bin/libstdc++-6.dll",
+              "NEXUS/bin/libgcc_s_seh-1.dll",
+              "NEXUS/bin/libwinpthread-1.dll",
+              "NEXUS/update.ps1",
+              "NEXUS/uninstall.ps1",
+              "NEXUS/install.ps1",
+              "NEXUS/verify-offline.ps1",
+              "NEXUS/VERSION")) {
+              if (-not ($names -contains $required)) {
+                throw "package missing $required"
+              }
+            }
+          } finally {
+            $archive.Dispose()
+          }
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-windows-x64
+          if-no-files-found: error
+          path: |
+            dist/NEXUS-windows-x64.zip
+            dist/checksums.txt
