@@ -71,6 +71,7 @@ function Wait-ForParent([int]$ProcessId) {
         }
         Start-Sleep -Milliseconds 250
     }
+    throw "NEXUS process $ProcessId did not exit within 30 seconds. Retry after closing it."
 }
 
 try {
@@ -135,6 +136,42 @@ try {
         if (Test-Path -LiteralPath $userData) {
             Write-Host "User data preserved: $userData"
         }
+    }
+
+    $remaining = @()
+    if (Test-Path -LiteralPath $InstallDir) {
+        $remaining += "install directory"
+    }
+    $currentPath = [Environment]::GetEnvironmentVariable("Path", "User")
+    if ($currentPath) {
+        $bin = Normalize-PathEntry (Join-Path $InstallDir "bin")
+        $rootEntry = Normalize-PathEntry $InstallDir
+        foreach ($part in ($currentPath -split ";")) {
+            $normalized = Normalize-PathEntry $part
+            if ($normalized -and
+                ($normalized.ToLowerInvariant() -eq $bin.ToLowerInvariant() -or
+                 $normalized.ToLowerInvariant() -eq $rootEntry.ToLowerInvariant())) {
+                $remaining += "user PATH entry"
+                break
+            }
+        }
+    }
+    if (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\NEXUS") {
+        $remaining += "uninstall registry entry"
+    }
+    $start = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\NEXUS"
+    foreach ($path in @(
+        (Join-Path $start "NEXUS TUI.lnk"),
+        (Join-Path $start "NEXUS Hub.lnk"),
+        (Join-Path ([Environment]::GetFolderPath("Desktop")) "NEXUS TUI.lnk"),
+        (Join-Path ([Environment]::GetFolderPath("Desktop")) "NEXUS Hub.lnk"))) {
+        if (Test-Path -LiteralPath $path) {
+            $remaining += "shortcut: $path"
+        }
+    }
+    if ($remaining.Count -gt 0) {
+        throw ("Uninstall incomplete; remaining: " + ($remaining -join ", ") +
+               ". Retry after closing NEXUS processes.")
     }
 
     Write-Host ""

@@ -111,6 +111,48 @@ try {
     Check "CLI doctor" ($LASTEXITCODE -eq 0)
     & $cli tui --help | Out-Host
     Check "TUI help" ($LASTEXITCODE -eq 0)
+    $uninstallHelp = (& $cli uninstall --help 2>&1 | Out-String)
+    Check "uninstall --help" (($LASTEXITCODE -eq 0) -and
+        ($uninstallHelp -match "Usage: nexus uninstall"))
+    $previousErrorAction = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    & $cli uninstall --not-an-option 2>&1 | Out-Null
+    $badExit = $LASTEXITCODE
+    $ErrorActionPreference = $previousErrorAction
+    Check "uninstall rejects unknown option" ($badExit -ne 0)
+
+    $originalUninstall = Get-Content -LiteralPath (Join-Path $install "uninstall.ps1") -Raw
+    $marker = Join-Path $script:Work "uninstall-args.txt"
+    $fakeUninstall = @'
+$text = ($args -join "|")
+Set-Content -Path 'MARKER' -Value $text
+exit 0
+'@
+    $fakeUninstall = $fakeUninstall.Replace("MARKER", $marker)
+    Set-Content -LiteralPath (Join-Path $install "uninstall.ps1") -Value $fakeUninstall -Encoding ASCII
+    Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
+    & $cli uninstall --purge-user-data --install-dir "C:\Temp\NEXUS test" | Out-Null
+    $deadline = (Get-Date).AddSeconds(15)
+    while (-not (Test-Path $marker) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 250
+    }
+    $mapped = if (Test-Path $marker) { Get-Content -LiteralPath $marker -Raw } else { "" }
+    Check "uninstall maps purge without implicit yes" `
+        (($mapped -match "-PurgeUserData") -and
+         ($mapped -notmatch "-Yes") -and
+         ($mapped -match "-InstallDir") -and
+         ($mapped -match [regex]::Escape("C:\Temp\NEXUS test")))
+    Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
+    & $cli uninstall --purge-user-data --yes | Out-Null
+    $deadline = (Get-Date).AddSeconds(15)
+    while (-not (Test-Path $marker) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 250
+    }
+    $mapped = if (Test-Path $marker) { Get-Content -LiteralPath $marker -Raw } else { "" }
+    Check "uninstall maps --yes" (($mapped -match "-PurgeUserData") -and
+        ($mapped -match "-Yes"))
+    Set-Content -LiteralPath (Join-Path $install "uninstall.ps1") -Value $originalUninstall -Encoding UTF8
+    Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
 
     Set-Content -LiteralPath (Join-Path $data "settings.ini") -Value "keep=1"
     New-Item -ItemType Directory -Force -Path (Join-Path $data "conversations") | Out-Null
@@ -216,6 +258,29 @@ try {
     ) "uninstall-purge.log"
     Check "purge uninstall exit 0" ($result.ExitCode -eq 0)
     Check "purge removed user data" (-not (Test-Path $data))
+
+    New-Item -ItemType Directory -Force -Path $data | Out-Null
+    Set-Content -LiteralPath (Join-Path $data "confirm.txt") -Value "keep"
+    $result = Invoke-ShellScript $installer @(
+        "-InstallDir", $install, "-ArchivePath", $zip,
+        "-ChecksumsPath", $checksums, "-NoPath", "-NoShortcut",
+        "-NoRegistry", "-NoDoctor"
+    ) "reinstall-confirm.log"
+    $output = "n`n" | & $script:Shell -NoProfile -ExecutionPolicy Bypass `
+        -File $uninstaller -InstallDir $install -PurgeUserData 2>&1 | Out-String
+    Check "purge without DELETE cancels" ($LASTEXITCODE -eq 0)
+    Check "purge confirmation preserved data" (Test-Path (Join-Path $data "confirm.txt"))
+    Check "purge confirmation removed install" (-not (Test-Path $install))
+
+    $result = Invoke-ShellScript $installer @(
+        "-InstallDir", $install, "-ArchivePath", $zip,
+        "-ChecksumsPath", $checksums, "-NoPath", "-NoShortcut",
+        "-NoRegistry", "-NoDoctor"
+    ) "reinstall-delete.log"
+    $output = "DELETE`n" | & $script:Shell -NoProfile -ExecutionPolicy Bypass `
+        -File $uninstaller -InstallDir $install -PurgeUserData 2>&1 | Out-String
+    Check "purge with DELETE exits 0" ($LASTEXITCODE -eq 0)
+    Check "purge with DELETE removed data" (-not (Test-Path $data))
 
     if (-not $SkipPathTest) {
         $pathInstall = Join-Path $script:Work "path-install"
