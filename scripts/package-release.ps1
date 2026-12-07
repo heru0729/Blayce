@@ -82,11 +82,11 @@ Copy-Item -LiteralPath (Join-Path $root "docs\LICENSES.md") `
     -Destination (Join-Path $packageRoot "LICENSES.md")
 $docFiles = @(
     "INSTALL.md", "QUICKSTART.md", "TUI.md", "CLI_REFERENCE.md",
-    "API_SERVER.md", "API_ERRORS.md", "LIMITATIONS.md", "COMPATIBILITY.md",
-    "LICENSES.md", "FAQ.md", "SUPPORT_MATRIX.md", "SECURITY_AUDIT_REPORT.md",
-    "ARCHITECTURE.md", "BUILD.md", "CHANGELOG.md",
-    "RELEASE_REQUIREMENTS_1.0.md", "RELEASE_CHECKLIST_1.0.md",
-    "RELEASE_BLOCKERS_1.0.md", "RELEASE_PLAN_1.0.md"
+    "API_SERVER.md", "API_ERRORS.md", "API_SERVER_SECURITY.md",
+    "LIMITATIONS.md", "COMPATIBILITY.md", "LICENSES.md", "FAQ.md",
+    "SUPPORT_MATRIX.md", "ARCHITECTURE.md", "BUILD.md", "CHANGELOG.md",
+    "SDK.md", "DEVELOPER_PLATFORM.md", "VULKAN_BACKEND.md",
+    "RELEASE_NOTES_1.0.0.md"
 )
 foreach ($doc in $docFiles) {
     $source = Join-Path $root ("docs\" + $doc)
