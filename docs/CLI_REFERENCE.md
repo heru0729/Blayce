@@ -16,9 +16,11 @@ nexus tui --help
 
 The TUI provides a sidebar (New Chat, recent sessions, Models, Agents,
 Settings, Help) on wide terminals, a header, chat viewport, multi-line input,
-streaming output, status bar, model picker commands, and sessions. It uses the
-public Runtime API. See [`TUI.md`](TUI.md) for keys, commands, sessions, and
-manual boundaries.
+streaming output, status bar, model picker commands, and sessions. `/model` and
+`Ctrl+O` show local GGUF files separately from runtime-supported catalog
+candidates; catalog entries are marked not downloaded. On startup the TUI
+restores the last used model or selects a recommended local model. See
+[`TUI.md`](TUI.md) for keys, commands, sessions, and manual boundaries.
 
 ## Global
 

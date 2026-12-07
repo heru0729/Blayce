@@ -7,6 +7,12 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 > Product direction update (2026-12-07): the TUI and CLI are the primary
 > interfaces. The Win32 Hub is legacy: it is not built or shipped by default and
 > receives no new development. Hub rows below describe retained legacy source.
+>
+> TUI update: local GGUF files and runtime-supported catalog candidates are
+> listed separately; startup restores the last model or falls back to a
+> recommended local model; a concise default prompt reduces unrequested
+> examples; session lines that look like role prefixes or Markdown headings are
+> escaped so transcripts round-trip.
 
 ## Runtime
 

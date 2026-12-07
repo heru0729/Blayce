@@ -412,16 +412,16 @@ const products = {
     taglineJa: "CPUとAMD Vulkanのための独自C++推論エンジン。",
     availableEn: ["Llama-family GGUF inference", "Quantized CPU matmul (Q4/Q5/Q6/Q8)", "Full-GPU and hybrid Vulkan paths", "Paged KV cache", "CPU, full-GPU, and hybrid prefix cache", "Prefill/decode cancellation checkpoints", "Exact TTFT, cache, and KV statistics"],
     availableJa: ["Llama系GGUF推論", "CPU量子化Matmul（Q4/Q5/Q6/Q8）", "Full GPU / Hybrid Vulkan", "Paged KV Cache", "CPU / Full GPU / Hybrid Prefix Cache", "Prefill/Decodeキャンセル確認", "正確なTTFT・Cache・KV統計"],
-    plannedEn: ["KV cache quantization", "Speculative decoding", "Qwen2/Gemma2/Phi-3 inference"],
-    plannedJa: ["KV Cache量子化", "投機的デコード", "Qwen2/Gemma2/Phi-3推論"],
+    plannedEn: ["KV cache quantization", "Speculative decoding", "Gemma2/Phi-3 inference"],
+    plannedJa: ["KV Cache量子化", "投機的デコード", "Gemma2/Phi-3推論"],
   },
   cli: {
     key: "cli", path: "products/cli", nav: "products",
     en: "NEXUS CLI & TUI", ja: "NEXUS CLI / TUI",
     taglineEn: "A terminal-first interface with exact state and fast completion.",
     taglineJa: "正確な状態表示と高速補完を備えたターミナルUI。",
-    availableEn: ["Full-screen TUI with differential redraw", "Slash commands, descriptions, and argument completion", "Ctrl+P command palette", "Model/session/backend/settings completion", "/lang and /catalog", "Context compression and prefix-cache stats", "Mouse-wheel scroll and IME Enter guard"],
-    availableJa: ["差分描画のフルスクリーンTUI", "スラッシュコマンド、説明、引数補完", "Ctrl+Pコマンドパレット", "モデル/セッション/Backend/設定の補完", "/lang と /catalog", "Context圧縮とPrefix Cache統計", "マウスホイールとIME Enterガード"],
+    availableEn: ["Full-screen TUI with differential redraw", "Slash commands, descriptions, and argument completion", "Ctrl+P palette, Ctrl+O model picker, Ctrl+R sessions", "Model/session/backend/settings completion", "/lang and /catalog", "Context compression and prefix-cache stats", "Mouse-wheel scroll and IME Enter guard"],
+    availableJa: ["差分描画のフルスクリーンTUI", "スラッシュコマンド、説明、引数補完", "Ctrl+Pパレット、Ctrl+Oモデル選択、Ctrl+Rセッション", "モデル/セッション/Backend/設定の補完", "/lang と /catalog", "Context圧縮とPrefix Cache統計", "マウスホイールとIME Enterガード"],
     plannedEn: ["Full localized TUI strings", "Application-level text selection"],
     plannedJa: ["TUI文字列の完全多言語化", "アプリ内テキスト選択"],
   },
@@ -628,11 +628,11 @@ function docsPage(lang) {
       "<p>The legacy Win32 Hub source remains for reference but is no longer developed or shipped by default. Use the NEXUS TUI (<code>nexus tui</code>) or the CLI (<code>nexus run</code>, <code>nexus models</code>) instead.</p>",
       "<p>レガシーWin32 Hubのソースは参照用に残っていますが、新規開発や既定の配布には含まれません。代わりにNEXUS TUI（<code>nexus tui</code>）またはCLI（<code>nexus run</code>、<code>nexus models</code>）を使用してください。</p>")],
     ["cli", t(lang, "NEXUS CLI / TUI", "NEXUS CLI / TUI"), t(lang,
-      "<p>Run <code>nexus</code> in an interactive terminal or <code>nexus tui</code>. Supported commands include <code>/help</code>, <code>/model</code>, <code>/session</code>, <code>/lang</code>, <code>/catalog</code>, <code>/stats</code>, <code>/hardware</code>, and <code>/settings</code>. Tab/Shift+Tab navigate candidates; Ctrl+P opens the command palette; Esc closes panels. Use <code>--no-prefix-cache</code> for a controlled comparison.</p>",
+      "<p>Run <code>nexus</code> in an interactive terminal or <code>nexus tui</code>. Supported commands include <code>/help</code>, <code>/model</code>, <code>/session</code>, <code>/lang</code>, <code>/catalog</code>, <code>/stats</code>, <code>/hardware</code>, and <code>/settings</code>. Tab/Shift+Tab navigate candidates; Ctrl+O opens the model picker; Ctrl+R recent sessions; Ctrl+P opens the command palette; Esc closes panels. Use <code>--no-prefix-cache</code> for a controlled comparison.</p>",
       "<p>対話端末で<code>nexus</code>または<code>nexus tui</code>を実行します。<code>/help</code>、<code>/model</code>、<code>/session</code>、<code>/lang</code>、<code>/catalog</code>、<code>/stats</code>、<code>/hardware</code>、<code>/settings</code>に対応します。Tab/Shift+Tabで候補移動、Ctrl+Pでコマンドパレット、Escで閉じます。比較用に<code>--no-prefix-cache</code>があります。</p>")],
     ["runtime", t(lang, "Runtime", "Runtime"), t(lang,
       "<p>The Runtime exposes <code>Engine</code>, <code>Tokenizer</code>, GGUF inspection, chat templates, benchmark, and system metrics. It supports llama-family and Qwen2 GGUF inference with CPU quantization and full-GPU/hybrid Vulkan. CPU, full-GPU, and hybrid placements reuse identical prompt prefixes through the real KV rewind path. Gemma2/Phi-3 inference is not implemented.</p>",
-      "<p>Runtimeは<code>Engine</code>、<code>Tokenizer</code>、GGUF検査、Chat Template、Benchmark、システムメトリクスを提供します。llama系GGUFのCPU量子化推論とFull GPU/Hybrid Vulkanに対応します。CPU、Full GPU、Hybridの各配置で実KV rewindによる同一Prompt Prefix再利用を行います。Qwen2、Gemma2、Phi-3はメタデータ検査のみで、Transformer推論は未実装です。</p>")],
+      "<p>Runtimeは<code>Engine</code>、<code>Tokenizer</code>、GGUF検査、Chat Template、Benchmark、システムメトリクスを提供します。llama系とQwen2のGGUF推論にCPU量子化とFull GPU/Hybrid Vulkanで対応します。CPU、Full GPU、Hybridの各配置で実KV rewindによる同一Prompt Prefix再利用を行います。Gemma2/Phi-3のTransformer推論は未実装です。</p>")],
     ["api", t(lang, "API", "API"), t(lang,
       "<p>Start <code>nexus-server --model model.gguf --api-key secret</code>. Health and model list are documented in <code>docs/API_SERVER.md</code>. The server defaults to loopback. LAN mode requires an API key; internet exposure must use a TLS-terminating reverse proxy. Sessions are in-memory by default and can persist to a user-selected directory with <code>--session-dir</code>; a process lock rejects concurrent writers. Embeddings require <code>--embeddings pooled</code> and are experimental. Generation admission returns 503 <code>server_busy</code> with Retry-After. <code>/metrics</code> exposes Prometheus text. OpenAPI 3.1 is at <code>/openapi.json</code>, and the local API Explorer is at <code>/explorer/</code>; CORS is opt-in with <code>--cors-origin</code>.</p>",
       "<p><code>nexus-server --model model.gguf --api-key secret</code>で起動します。Healthとモデル一覧は<code>docs/API_SERVER.md</code>に記載しています。既定はループバックです。LANではAPIキーが必須で、インターネット公開にはTLS終端リバースプロキシが必要です。セッションは既定でメモリ内、<code>--session-dir</code>でユーザー選択のディレクトリへ永続化でき、プロセスロックが同時書き込みを拒否します。Embeddingsは<code>--embeddings pooled</code>指定時の実験的機能です。Generation Admissionは503 <code>server_busy</code>とRetry-Afterを返します。<code>/metrics</code>はPrometheusテキストを公開します。OpenAPI 3.1は<code>/openapi.json</code>、ローカルAPI Explorerは<code>/explorer/</code>にあり、CORSは<code>--cors-origin</code>でopt-inです。</p>")],
@@ -649,8 +649,8 @@ function docsPage(lang) {
       "<p>The CLI server owns its model. <code>POST /v1/models/load</code> starts a background load while the old model continues serving; status reports coarse, real phase progress. Cancellation is cooperative at phase boundaries. A failed load leaves the old model available. Unload drops the server owner reference, and in-flight generation keeps a safe snapshot; a new chat after unload returns JSON 503 <code>model_not_loaded</code>. Non-owning test servers return explicit 501. A large-to-large zero-downtime switch needs room for both models; otherwise unload first.</p>",
       "<p>CLIサーバーはモデルを所有します。<code>POST /v1/models/load</code>は旧モデルを提供しながらバックグラウンドでロードし、statusは実際の粗いフェーズ進捗を返します。キャンセルはフェーズ境界での協調方式です。ロード失敗時は旧モデルが利用可能なままです。Unloadはサーバーの所有参照を外し、実行中の生成は安全なスナップショットを保持します。unload後の新しいchatはJSON 503 <code>model_not_loaded</code>を返します。非所有のテストサーバーは明示的に501を返します。大規模同士の無停止切替には両モデル分の余裕が必要で、不足時は先にunloadします。</p>")],
     ["models", t(lang, "Models", "モデル"), t(lang,
-      "<p>Models are local GGUF files. The verified catalog contains seven references (Mistral, Llama 3.2, Qwen2.5, Qwen2.5-Coder, Gemma 2, Phi-3.5, DeepSeek-R1-Distill-Qwen). Catalog entries state license and runtime status. Metadata-only architectures are not shown as runnable. No automatic download.</p>",
-      "<p>モデルはローカルGGUFファイルです。検証済みカタログには7件（Mistral、Llama 3.2、Qwen2.5、Qwen2.5-Coder、Gemma 2、Phi-3.5、DeepSeek-R1-Distill-Qwen）を収録しています。ライセンスとRuntime対応状況を明記し、メタデータのみのアーキテクチャを推論可能として表示しません。自動ダウンロードは行いません。</p>")],
+      "<p>Models are local GGUF files. The verified catalog contains eight references (Mistral, Llama 3.2, Qwen2.5, Qwen2.5-Coder, Gemma 2, Phi-3.5, DeepSeek-R1-Distill-Qwen). Catalog entries state license and runtime status. Metadata-only architectures are not shown as runnable. No automatic download.</p>",
+      "<p>モデルはローカルGGUFファイルです。検証済みカタログには8件（Mistral、Llama 3.2、Qwen2.5、Qwen2.5-Coder、Gemma 2、Phi-3.5、DeepSeek-R1-Distill-Qwen）を収録しています。ライセンスとRuntime対応状況を明記し、メタデータのみのアーキテクチャを推論可能として表示しません。自動ダウンロードは行いません。</p>")],
     ["hardware", t(lang, "Hardware", "ハードウェア"), t(lang, "<p>The TUI and CLI display measured CPU, RAM, DXGI/Vulkan VRAM, and process memory. <code>/hardware</code> also prints an advisory plan for threads/backend/context/GPU layers. Manual settings are preserved and the plan is not applied automatically.</p>", "<p>TUIとCLIはCPU、RAM、DXGI/Vulkan VRAM、プロセスメモリの実測値を表示します。<code>/hardware</code>はThreads/Backend/Context/GPU layersのadvisoryプランも表示します。手動設定は保持され、自動適用はしません。</p>")],
     ["troubleshooting", t(lang, "Troubleshooting", "トラブルシューティング"), t(lang,
       "<p>If a model fails to load, check the exact readiness reason in Models and <code>docs/LIMITATIONS.md</code>. If Vulkan is unavailable, use <code>--backend cpu</code>. If a message exceeds the context, shorten it or raise <code>--context</code>; the TUI refuses before generation rather than truncating silently. Logs: <code>%TEMP%\\nexus-tui.log</code>.</p>",
@@ -747,7 +747,7 @@ function changelogPage(lang) {
   <h3>${t(lang, "Known limitations", "既知の制限")}</h3>
   <ul>
     <li>${t(lang, "Mistral-7B prompt-based tool quality is 17/17 in the current set; competitor comparison is not complete because equal-condition competitors are not installed.", "Mistral-7BのPromptベースTool品質は現行セットで17/17。同一条件の競合が未導入のため競合比較は未完了。")}</li>
-    <li>${t(lang, "KV quantization, speculative decoding, native tool tokens, tool-call streaming, session TTL, multi-agent orchestration, and Qwen2/Gemma2/Phi-3 inference are not implemented.", "KV量子化、投機的デコード、ネイティブToolトークン、Tool Callストリーミング、セッションTTL、マルチAgent連携、Qwen2/Gemma2/Phi-3推論は未実装。")}</li>
+    <li>${t(lang, "KV quantization, speculative decoding, native tool tokens, tool-call streaming, session TTL, multi-agent orchestration, and Gemma2/Phi-3 inference are not implemented.", "KV量子化、投機的デコード、ネイティブToolトークン、Tool Callストリーミング、セッションTTL、マルチAgent連携、Gemma2/Phi-3推論は未実装。")}</li>
     <li>${t(lang, "Hybrid 8/32 long-context prefill is very slow: 1,218 tokens took 436.5 s. A large-to-large zero-downtime switch was not proven.", "Hybrid 8/32の長いContext Prefillは非常に低速: 1,218 tokensで436.5秒。大規模同士の無停止切替は未実証。")}</li>
     <li>${t(lang, "Real IME, Narrator, legacy Console, physical DPI, second-machine LAN/TLS, and OS ACL acceptance remain manual.", "実IME、Narrator、legacy Console、物理DPI、第2マシンLAN/TLS、OS ACLの受入は手動。")}</li>
   </ul>

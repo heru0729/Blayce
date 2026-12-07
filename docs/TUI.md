@@ -47,8 +47,10 @@ The full-screen view has five clear regions:
   terminals hide the sidebar and keep all commands available through `/`.
 - Header: NEXUS version, current model, backend, model state, session name,
   discovered model count.
-- Conversation: user/assistant turns, basic Markdown and code-block display,
-  streaming output, and a scrollable viewport.
+- Conversation: user/assistant turns with one role prefix per message,
+  continuation lines indented, fenced code blocks preserved with original
+  indentation and a subtle `│` marker, streaming output, and a scrollable
+  viewport.
 - Input box: multi-line buffer, placeholder hints, and the command palette.
 - Status bar: state, backend, exact context usage (tokens used / maximum and
   percentage), preferred answer language, prefix-cache hit rate, RAM,
@@ -59,8 +61,9 @@ The full-screen view has five clear regions:
   is shown as `N/A`.
 
 On first run (and after `/settings welcome reset`) the conversation area shows
-a short guide with the model, backend, and next steps. The guide disappears as
-soon as the user types or a conversation exists. Its state is stored in
+a short guide with the model, backend, local/catalog model counts, recommended
+catalog model, working directory, and next steps. The guide disappears as soon
+as the user types or a conversation exists. Its state is stored in
 `tui-settings.ini` as `welcome_shown`; it is not stored in the Hub settings.
 
 The layout adapts to small terminals: below 18 rows the header collapses to two
@@ -112,8 +115,9 @@ same candidate.
 |---|---|
 | `/help` | categorized help: start, input, models, sessions, runtime, other |
 | `/exit`, `/quit` | leave the TUI |
-| `/model [index\|name\|path]` | list or load a model |
-| `/models` | list models with architecture, quantization, size, current marker |
+| `/model [index\|name\|path]` | list local models and runtime-supported catalog candidates, or load a local model |
+| `/models` | list local models and catalog candidates separately |
+| `/session [show\|new\|save\|open\|rename\|delete\|list]` | session management |
 | `/session [show\|new\|save\|open\|rename\|delete\|list]` | session management |
 | `/sessions` | list saved sessions |
 | `/clear` | clear the conversation |
@@ -122,7 +126,7 @@ same candidate.
 | `/hardware` | CPU, RAM, DXGI VRAM, Vulkan device |
 | `/backend [auto\|cpu\|vulkan]` | show/set backend preference |
 | `/lang [list\|auto\|ja\|en\|ko\|zh\|fr\|de\|es]` | show/set the shared answer language |
-| `/catalog [list\|search\|recommend\|info]` | verified reference models, search, and estimated hardware fit |
+| `/catalog [list\|search\|recommend\|info\|download]` | verified reference models, estimated fit, and copyable download/import commands |
 | `/settings [threads\|context\|max-tokens\|backend\|welcome\|save]` | show/change settings |
 | `/benchmark` | one measured 16-token run on the loaded engine |
 | `/cancel` | request cancellation while generating |
@@ -133,12 +137,47 @@ In the interactive TUI, `/session delete` asks for confirmation before removing
 a file. In `--plain` mode the command keeps the existing immediate-delete
 behavior so scripted tests and pipelines are unchanged.
 
+## Models and defaults
+
+The TUI separates two lists:
+
+- **Local models** are GGUF files found under the configured models directory.
+  Only these can be loaded with `/model`.
+- **Catalog candidates** are verified references from
+  `shared/model_catalog.cpp`. They show family, quantization, size, estimated
+  fit, and Runtime support. They are not downloaded automatically.
+
+`/model` and `Ctrl+O` show both lists. Catalog entries are clearly labelled
+`(not downloaded)` and their completion opens `/catalog info <n>`. `/catalog
+download <n>` prints copyable `curl` and `nexus models import` commands; it does
+not start a network transfer.
+
+On startup the TUI selects, in order:
+
+1. an explicit `--model` path;
+2. the saved `last_model` if the file still exists;
+3. a recommended local model (Qwen2 under 2 GiB first, then any loadable local
+   file);
+4. otherwise it stays unloaded and shows the recommended catalog model plus
+   import guidance.
+
+A successful load writes `last_model` to `tui-settings.ini`, so the choice is
+restored on the next start. If the saved model was deleted, the TUI falls back
+to another local model instead of trying to load a missing file.
+
+The default system prompt asks for concise answers, one code block when code is
+requested, and no unrequested multi-language examples. Japanese is preferred
+when the request language is ambiguous. The user can still override the answer
+language with `/lang` or an explicit request in a message.
+
 ## Keys
 
 - Enter: send; when a suggestion panel is open, accept the highlighted item.
 - Shift+Enter: newline on Windows Console/Windows Terminal. On terminals that
   cannot distinguish Shift+Enter, Ctrl+J is the newline fallback.
 - Ctrl+P: open/close the command palette.
+- Ctrl+O: open the model picker (`/model` with local + catalog candidates).
+- Ctrl+R: open recent sessions (`/session open` candidates).
 - Ctrl+B: focus/unfocus the sidebar (wide terminals); Up/Down move, Enter
   activates, Esc returns to the composer.
 - Ctrl+C: stop generation (or clear the input / close the palette when idle).
@@ -252,12 +291,15 @@ initialization, dimensions, model load result, backend, and fatal exceptions.
 
 Automated:
 
-- `nexus_shared_tests` (10 tests): language parsing/priority/persistence,
-  context formatting, catalog metadata/search/local matching/fit estimates.
-- `nexus_cli_tui_tests` (13 tests): option/command parsing, session
-  save/load/corrupt handling including `last-chat`, plain/screen rendering,
-  first-run guide, suggestion panels, no-color, small terminals, long
-  conversations, and Japanese text preservation.
+- `nexus_shared_tests` (23 tests): language parsing/priority/persistence,
+  context formatting, catalog metadata/search/local matching/fit estimates,
+  runtime-support flags, and Qwen2/Gemma2/Phi-3 catalog status.
+- `nexus_cli_tui_tests` (20 tests): option/command parsing, session
+  save/load/corrupt handling including `last-chat`, escaped role-like lines and
+  Markdown headings, plain/screen rendering, multiline/code-block rendering,
+  first-run guide, local/catalog model counts, suggestion panels, no-color,
+  small terminals, long conversations, Japanese text preservation, and scripted
+  plain-mode commands.
 - `scripts/verify-cli-tui.ps1`: help, plain startup, ANSI-free mode, model
   listing/loading, streaming generation, session save/open/rename/delete,
   commands, Japanese input, cancellation, JSON, stdin, invalid arguments, and

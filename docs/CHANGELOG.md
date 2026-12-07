@@ -1,5 +1,45 @@
 # Changelog
 
+## TUI quality, model discovery, and concise responses (development branch)
+
+### Fixed
+- Multiline replies and fenced code blocks render with one role prefix; code
+  lines keep their indentation and use a subtle `│` marker. Streaming an
+  unterminated fence no longer duplicates the `NEXUS>` prefix.
+- Session save/load now escapes and restores lines that begin with `You:`,
+  `NEXUS:`, `Assistant:`, a backslash, or a Markdown heading, so transcripts
+  round-trip without being split into extra turns. Plain-mode startup messages
+  are printed instead of being cleared from the header.
+- The TUI no longer starts with no model when a saved or local model exists.
+  Startup order is explicit `--model`, saved `last_model`, recommended local
+  model, then catalog guidance. Missing saved files fall back to another local
+  model; a successful load persists `last_model`.
+- The CLI model picker now shows local GGUF files separately from
+  runtime-supported catalog candidates. Catalog entries are marked
+  `(not downloaded)` and are never presented as runnable. `/models` lists both
+  groups with source/setup commands; `/catalog download <n>` prints copyable
+  `curl` and `nexus models import` commands without starting a transfer.
+
+### Improved
+- A concise default system prompt reduces unrequested examples and
+  multi-language code dumps for short inputs, while preserving normal model
+  capability and explicit code requests. Japanese is preferred when the request
+  language is ambiguous.
+- The model catalog now reflects the Runtime: Qwen2/DeepSeek Qwen2 entries are
+  marked runtime-supported, Qwen2.5-1.5B is added as the recommended small
+  candidate, and Gemma2/Phi-3 remain explicitly unsupported.
+- New `Ctrl+O` model picker and `Ctrl+R` recent-session shortcuts; the home
+  screen shows local/catalog counts, the recommended model, and the working
+  directory.
+
+### Verification
+- Windows product build (Hub OFF): **307/307 CTest**.
+- Linux CPU: **251/251 CTest**; Linux ASAN/UBSAN: **251/251**.
+- Linux coverage: **64.69% total** (engine 82.44%, shared 79.52%); gate passed.
+- Real Qwen2.5-1.5B Q4_K_M CPU: `HelloWorld` returned `Hello, World!` in 5
+  generated tokens; a Python Hello World request returned one fenced code block.
+- Website build/verify: 38 pages PASS.
+
 ## TUI/CLI-first product transition (development branch)
 
 ### Changed
@@ -172,7 +212,7 @@
 - Host-only virtual-LAN/TLS verification (27 checks), isolated-profile
   installer E2E (25 checks), installer interruption/recovery tests (13 checks),
   UIA/tab-chain verification, and a 30-minute API stress (14,144 health + 354
-  generations, 0 errors, RSS 11.5–11.8 MiB).
+  generations, 0 errors, RSS 11.5 E1.8 MiB).
 - `verify_workflow.py`, `actionlint`, and `act -l` workflow validation.
 - MSVC-ABI sanitizer investigation is BLOCKED by missing MSVC CRT/SDK/runtime;
   this is separate from the Clang64 PASS. Clean Windows VM remains NOT RUN.
@@ -183,7 +223,7 @@
   sanitizer and automation-expansion results. RC.9 tag and artifacts are
   unchanged.
 
-## 1.0.0-rc.9 — development branch (after RC.8)
+## 1.0.0-rc.9  Edevelopment branch (after RC.8)
 
 ### Fixed
 - Max-token cuts inside a multi-byte UTF-8 sequence now drop the incomplete
@@ -213,7 +253,7 @@
 
 RC.4–RC.8 artifacts remain unchanged.
 
-## 1.0.0-rc.8 — development branch (after RC.7)
+## 1.0.0-rc.8  Edevelopment branch (after RC.7)
 
 ### Added
 - Full native Hub UI redesign: dark/light palettes, 224 px navigation rail,
@@ -247,7 +287,7 @@ RC.4–RC.8 artifacts remain unchanged.
 
 RC.4–RC.7 artifacts remain unchanged.
 
-## 1.0.0-rc.7 — development branch (after RC.6)
+## 1.0.0-rc.7  Edevelopment branch (after RC.6)
 
 ### Added
 - `multi_gpu.h/.cpp`: pipeline, tensor, and hybrid placement planning with

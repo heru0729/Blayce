@@ -38,10 +38,10 @@ RC.9 tags and artifacts are not modified.
 | Prompt-based tool calling | Experimental; real Mistral measured 17/17 after policy/schema fixes; caller executes |
 | Python / TypeScript / cross-platform C++ SDKs | Available (WinHTTP / POSIX) |
 | MCP stdio server, client, single-loop agent | Available; 18 tests including 9 external-peer tests |
-| Linux CPU build | Available; 225/225 CTest in WSL Ubuntu (incl. C++ SDK) |
+| Linux CPU build | Available; 242/242 CTest in WSL Ubuntu (incl. C++ SDK) |
 | Linux GPU / C++ SDK Linux transport | Linux GPU unavailable; C++ SDK POSIX HTTP transport available |
 | OpenAPI 3.1 / API Explorer / Prometheus metrics | Available; `/openapi.json`, `/explorer/`, `/metrics` |
-| Qwen2 / Gemma2 / Phi-3 transformer inference | Planned; Qwen2.5 GGUF is inspectable only |
+| Gemma2 / Phi-3 transformer inference | Planned; metadata is inspectable, inference is not implemented |
 | KV cache quantization / speculative decoding | Planned |
 | Mistral-7B measured | CPU/full-GPU/hybrid; competitor comparison not run |
 
@@ -49,8 +49,17 @@ RC.9 tags and artifacts are not modified.
 
 The TUI is launched with `nexus tui` (or `nexus chat`). It provides a sidebar
 (New Chat, Recent Sessions, Models, Agents, Settings, Help), streaming chat,
-Markdown/code rendering, a model picker, and a status bar. It adapts to narrow
-terminals and supports `--plain` and `--no-color` for automation.
+Markdown/code rendering, a model picker, and a status bar. `Ctrl+O` opens the
+model picker, `Ctrl+R` recent sessions, `Ctrl+P` the command palette, and
+`Ctrl+B` the sidebar. It adapts to narrow terminals and supports `--plain` and
+`--no-color` for automation.
+
+The TUI lists local GGUF files separately from runtime-supported catalog
+candidates. Catalog entries are never shown as downloaded or runnable until a
+local file exists. On startup it restores the last used model, then falls back
+to a recommended local model, or shows catalog import guidance when no model is
+available. A concise default system prompt reduces unrequested multi-language
+examples while preserving normal model capability.
 
 The CLI provides the same Runtime without an interactive UI:
 
@@ -156,12 +165,16 @@ not implemented.
 
 ## Verification snapshot
 
-- Windows clean product build (Hub OFF): **298/298 CTest**.
-- Linux clean CPU build: **242/242 CTest** (including 3 C++ SDK tests).
-- Linux ASAN/UBSAN: **242/242 CTest**; C++ SDK 3/3.
-- TUI render/CLI suites: **15/15** TUI unit tests plus CLI version/status/help
-  smoke tests. Legacy Hub UI/surface suites are available only in the explicit
-  legacy build and CI job.
+- Windows clean product build (Hub OFF): **307/307 CTest**.
+- Linux clean CPU build: **251/251 CTest** (including 3 C++ SDK tests).
+- Linux ASAN/UBSAN: **251/251 CTest**; C++ SDK 3/3.
+- Linux coverage: **64.69% total** (engine 82.44%, shared 79.52%); gate passed.
+- TUI suites: 20 unit/integration tests covering render, session round-trip,
+  model fallback, catalog guidance, narrow/wide layouts, Unicode, and scripted
+  plain-mode commands. Legacy Hub UI/surface suites are available only in the
+  explicit legacy build and CI job.
+- Real Qwen2.5-1.5B Q4_K_M CPU: `HelloWorld` returned `Hello, World!`; a Python
+  Hello World request returned one fenced code block.
 - MCP 18/18 (9 external-peer tests); Python 7/7; TypeScript 6/6 + strict tsc;
   C++ 3/3 on Windows and 3/3 on Linux; examples verifier 4/4.
 - Real Mistral prompt-based tool calling: **17/17** measured after policy/schema
