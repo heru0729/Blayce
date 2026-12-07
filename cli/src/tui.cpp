@@ -2345,6 +2345,24 @@ private:
         if (models_.empty()) {
             add_info("No local GGUF model found in " +
                      path_to_utf8(models_directory_) + ".");
+            const auto candidates = catalog_candidates(true, true);
+            if (!candidates.empty()) {
+                add_info("Runtime-supported catalog candidates (not "
+                         "downloaded):");
+                std::size_t shown = 0;
+                for (const auto& entry : candidates) {
+                    if (shown >= 4) {
+                        break;
+                    }
+                    const auto& model = *entry.second;
+                    std::ostringstream line;
+                    line << "  " << model.name << " | " << model.quantization
+                         << " | " << human_bytes(model.file_size_bytes)
+                         << " | /catalog info " << (entry.first + 1);
+                    add_info(line.str());
+                    ++shown;
+                }
+            }
             const std::string recommended = recommended_catalog_label();
             if (!recommended.empty()) {
                 add_info("Recommended catalog model: " + recommended +
@@ -4468,17 +4486,17 @@ private:
                            "Runtime. It is listed for reference only.");
                 return;
             }
-            const std::string filename = model.id + ".gguf";
-            const fs::path target = models_directory_ / filename;
             emit_info(output, "Download guidance for " + model.name + ":");
-            emit_info(output, "  curl -L --fail --output \"" +
-                                  path_to_utf8(target) + "\" \"" +
-                                  model.source_url + "\"");
-            emit_info(output, "  nexus models import \"" +
-                                  path_to_utf8(target) + "\"");
+            emit_info(output, "  Source page: " + model.source_url);
+            emit_info(output, "  Download the " + model.quantization +
+                                  " GGUF for this repository.");
+            emit_info(output, "  Target directory: " +
+                                  path_to_utf8(models_directory_));
+            emit_info(output, "  nexus models import \"<downloaded-file>.gguf\"");
             emit_info(output,
-                      "Run these commands yourself; NEXUS does not start a "
-                      "download or open a browser without an explicit action.");
+                      "NEXUS does not start a download or open a browser "
+                      "automatically; the source page is not a direct file "
+                      "URL.");
             return;
         }
         // Treat an unrecognised argument as a search query.

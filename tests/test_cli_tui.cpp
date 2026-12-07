@@ -294,10 +294,12 @@ TEST(CliTuiPlainTest, RunsScriptedCommands)
     EXPECT_NE(text.find("Context:"), std::string::npos);
     EXPECT_NE(text.find("No local GGUF model found"), std::string::npos);
     EXPECT_NE(text.find("Recommended catalog model"), std::string::npos);
+    EXPECT_NE(text.find("Runtime-supported catalog candidates"),
+              std::string::npos);
     EXPECT_NE(text.find("Catalog candidates (runtime-supported"),
               std::string::npos);
     EXPECT_NE(text.find("Llama-3.2-3B-Instruct"), std::string::npos);
-    EXPECT_NE(text.find("curl -L --fail --output"), std::string::npos);
+    EXPECT_NE(text.find("Source page:"), std::string::npos);
 }
 
 TEST(CliTuiPromptTest, DefaultSystemPromptIsConciseAndBilingual)

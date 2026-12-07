@@ -168,7 +168,7 @@ not implemented.
 - Windows clean product build (Hub OFF): **307/307 CTest**.
 - Linux clean CPU build: **251/251 CTest** (including 3 C++ SDK tests).
 - Linux ASAN/UBSAN: **251/251 CTest**; C++ SDK 3/3.
-- Linux coverage: **64.69% total** (engine 82.44%, shared 79.52%); gate passed.
+- Linux coverage: **64.73% total** (engine 82.44%, shared 79.52%); gate passed.
 - TUI suites: 20 unit/integration tests covering render, session round-trip,
   model fallback, catalog guidance, narrow/wide layouts, Unicode, and scripted
   plain-mode commands. Legacy Hub UI/surface suites are available only in the

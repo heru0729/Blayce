@@ -149,8 +149,9 @@ The TUI separates two lists:
 
 `/model` and `Ctrl+O` show both lists. Catalog entries are clearly labelled
 `(not downloaded)` and their completion opens `/catalog info <n>`. `/catalog
-download <n>` prints copyable `curl` and `nexus models import` commands; it does
-not start a network transfer.
+download <n>` shows the verified source page, quantization, target directory,
+and the `nexus models import` step. It does not start a network transfer or
+pretend the repository page is a direct file URL.
 
 On startup the TUI selects, in order:
 

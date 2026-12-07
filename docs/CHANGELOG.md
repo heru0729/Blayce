@@ -17,8 +17,9 @@
 - The CLI model picker now shows local GGUF files separately from
   runtime-supported catalog candidates. Catalog entries are marked
   `(not downloaded)` and are never presented as runnable. `/models` lists both
-  groups with source/setup commands; `/catalog download <n>` prints copyable
-  `curl` and `nexus models import` commands without starting a transfer.
+  groups with source/setup commands; `/catalog download <n>` shows the source
+  page, quantization, target directory, and the import step without starting a
+  transfer.
 
 ### Improved
 - A concise default system prompt reduces unrequested examples and
@@ -35,7 +36,7 @@
 ### Verification
 - Windows product build (Hub OFF): **307/307 CTest**.
 - Linux CPU: **251/251 CTest**; Linux ASAN/UBSAN: **251/251**.
-- Linux coverage: **64.69% total** (engine 82.44%, shared 79.52%); gate passed.
+- Linux coverage: **64.73% total** (engine 82.44%, shared 79.52%); gate passed.
 - Real Qwen2.5-1.5B Q4_K_M CPU: `HelloWorld` returned `Hello, World!` in 5
   generated tokens; a Python Hello World request returned one fenced code block.
 - `scripts/verify-cli-tui.ps1`: PASS, including streaming, cancellation,
