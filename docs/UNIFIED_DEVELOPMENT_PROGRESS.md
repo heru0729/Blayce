@@ -71,6 +71,11 @@ New analysis files are under `learning/analysis/`:
 `model-selector-design.md`, `visual-bug-analysis.md`,
 `nexus-design-decisions.md`.
 
+> Note: this reference material is no longer tracked in the public repository.
+> It was removed during the BLAYCE repository cleanup; the external backup
+> bundle retains a copy. Historical notes below are retained for development
+> context.
+
 ## Phase 2窶・ 窶・Implementation
 
 ### Chat rendering
@@ -300,8 +305,49 @@ Still not implemented:
 - Markdown table/math/syntax-highlight/code-scroll UI work.
 - NVIDIA/Intel Vulkan, CUDA/HIP, multi-GPU, GPU utilization capture.
 
-Tests: Windows CTest **297/297**, Linux ASAN/UBSAN **233/233**, MCP **27/27**.
+Tests: Windows CTest **302/302** (clean serial rerun), Linux ASAN/UBSAN
+**238/238**, MCP **27/27**.
 Absolute timings were load-limited by a concurrently running game; ratios were
 measured with the diagnostic `NEXUS_DISABLE_MULTIROW_QUANT` A/B switch.
 
 See `docs/PHASE13_RUNTIME_GPU_PERFORMANCE_REPORT.md`.
+
+
+## Phase 14 — CI stabilization, coverage, repository hygiene
+
+Implemented:
+- Windows GPU memory budget contract: `GpuMemoryBudgetInfo` now records
+  `local_segment_available` and `non_local_segment_available`; a successful
+  DXGI query with a zero/absent non-local segment is valid. The test no longer
+  fabricates a positive non-local budget.
+- Coverage tests added: synthetic Qwen2 graph load/decode/batched-prefill with
+  attention bias and NeoX RoPE, missing/extra bias rejection, GPT-2 tokenizer
+  punctuation/number/newline/contraction/error branches, and a tiny-model
+  benchmark/cancellation/validation path.
+- Repository cleanup completed earlier in the public history: learning data and
+  RC2-RC8 binaries removed; RC9 and release/dev retained; checksums retained.
+- Documentation updated for current page/test counts and coverage.
+
+Verification:
+- Windows CTest: **302/302** on the clean serial rerun (one earlier run hit the
+  known transient CppSdk WinHTTP failure; it passed on rerun).
+- Linux ASAN/UBSAN CTest: **238/238**.
+- Coverage gate: engine **82.30%**, shared **78.80%**, SDK **71.68%**, total
+  **64.06%** (thresholds 80/70/70/60).
+- Website build/verify/HTTP: 38 pages, PASS.
+- MCP: 27/27.
+
+Remaining/known:
+- The existing CI failures were Windows runtime tests (GPU budget expectation)
+  and the Linux coverage gate; both are addressed locally and require a new CI
+  run to confirm.
+- The CppSdk WinHTTP test remains a rare environment flake.
+- Gemma2/Phi-3, KV cache quantization, speculative decoding, Vision,
+  Multi-Agent Hub UI, CUDA/HIP/Intel, and multi-GPU execution remain
+  unimplemented/unverified.
+- Windows ASAN is covered by CI; the local Windows ASAN build was not rerun in
+  this pass.
+- GitHub Pages deployment currently succeeds for the owner's latest website
+  commits; Pages/DNS/domain settings were not changed in this pass.
+
+See the final Phase 14 report in the conversation for exact SHAs and CI status.

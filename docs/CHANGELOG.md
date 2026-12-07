@@ -1,5 +1,33 @@
 # Changelog
 
+## Repository hygiene and CI stabilization (development branch)
+
+### Fixed
+- Windows GPU memory budget reporting now exposes whether the local and
+  non-local DXGI segment queries succeeded. A successful query with a zero
+  budget (for example, a machine without shared GPU memory) is reported
+  honestly instead of being treated as an unavailable GPU.
+- Linux coverage gate raised with meaningful tests: synthetic Qwen2
+  attention-bias/NeoX graph execution (decode + batched prefill), invalid-bias
+  rejection, GPT-2 tokenizer punctuation/number/newline/error branches, and a
+  tiny-model benchmark path. Engine 82.30%, shared 78.80%, SDK 71.68%, total
+  64.06%.
+
+### Repository maintenance
+- Removed tracked `learning/` reference data and RC2-RC8 Setup/SDK binaries
+  from the current tree and the rewritten `development` history for the public
+  BLAYCE repository.
+- Retained RC9 and `release/dev` artifacts. RC2-RC8 `SHA256SUMS.txt` files are
+  retained as provenance; the removed binaries are backed up outside the
+  repository.
+
+### Verification
+- Windows CTest 302/302 (clean serial rerun; one earlier run hit the known
+  transient CppSdk WinHTTP failure, which passed on rerun).
+- Linux ASAN/UBSAN CTest 238/238.
+- Website build and link/SEO/HTTP verification pass (38 pages).
+- MCP 27/27.
+
 ## Phase 1 installed-build verification (development branch)
 
 ### Fixed

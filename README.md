@@ -51,12 +51,12 @@ installer, website, favicon, and README share one node-N mark and aurora palette
 - Design system: `docs/ui-redesign/DESIGN_SYSTEM.md`
 - Audit and rationale: `docs/ui-redesign/PHASE0_AUDIT.md`
 - Final UI report: `docs/ui-redesign/FINAL_REPORT.md`
-- Reference study: `learning/README.md` and
-  `learning/analysis/design-analysis.md` (third-party references, not shipped)
+- Reference-study material is no longer tracked in the public repository
+  (third-party references are not shipped; the cleanup backup retains them).
 
 Control IDs, RTL/Japanese localization, light/dark themes, the 1100x720 minimum,
 model/session storage, Runtime, API, SDK, and MCP behavior are unchanged. The
-Hub UI and surface test suites pass (9/9 and 3/3 plus the real-model test).
+Hub UI and surface test suites pass (10/10 and 3/3 plus the real-model test).
 
 ## Build (Windows)
 

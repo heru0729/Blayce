@@ -79,10 +79,12 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 
 ## Verification snapshot
 
-- Windows clean build: CTest 297/297 (with `NEXUS_TEST_QWEN_MODEL`).
-- Linux clean CPU build (WSL Ubuntu, ASAN/UBSAN): CTest 233/233 (including C++ SDK).
+- Windows clean build: CTest 302/302 (with `NEXUS_TEST_QWEN_MODEL`). An earlier
+  serial run hit one known transient CppSdk WinHTTP failure; its single rerun
+  and the following full serial rerun passed.
+- Linux clean CPU build (WSL Ubuntu, ASAN/UBSAN): CTest 238/238 (including C++ SDK).
 - ASAN/UBSAN Windows clang64: 232 passed, 20 skipped, 0 failed.
-- ASAN/UBSAN Linux GCC: 171 passed, 28 skipped, 0 failed; C++ SDK 3/3.
+- ASAN/UBSAN Linux GCC: 238/238 CTest (including C++ SDK).
 - Python SDK: 7/7 Windows and Linux; TypeScript: 6/6 + strict tsc; C++: 3/3
   Windows and 3/3 Linux; MCP: 27/27 (including 8 orchestrator and 1 plan-CLI
   integration test).
@@ -97,10 +99,10 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
   PASS. Development artifact only.
 - Installed binaries refreshed after the final build; exact hashes are in
   `docs/PHASE4_VERIFICATION.md`.
-- Website: 30 pages with Contact and API Explorer; link/SEO/HTTP PASS; axe 0
-  WCAG A/AA violations on all 30 pages.
-- Coverage gate PASS: engine 82.56%, shared 78.80%, SDK 71.68%, non-test total
-  62.58% against a 60% threshold.
+- Website: 38 pages (English/Japanese) with Contact, API Explorer, Features,
+  Download status, Privacy, and Terms; link/SEO/HTTP PASS.
+- Coverage gate PASS: engine 82.30%, shared 78.80%, SDK 71.68%, non-test total
+  64.06% against a 60% threshold.
 - Soak: **PASS**. 60-minute final soak: 17,600 requests, 0 failures, 6,893
   expected 503, 240 expected 422, 0 timeouts/5xx/crash; p95 2,031 ms. A
   10-minute final-code FIFO soak added 2,966 requests, 0 failures. The earlier

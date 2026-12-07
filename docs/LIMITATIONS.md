@@ -209,11 +209,28 @@ working in UI, CLI output, documentation, or release notes.
 - CPU temperature is not reported; no supported sensor API is wired.
 - Windows 11 x64 is the primary target; Linux/macOS are untested.
 
+## Public repository
+
+- The public `development` history removed tracked `learning/` reference data
+  and RC2-RC8 Setup/SDK binaries. RC9 and `release/dev` remain; RC2-RC8
+  `SHA256SUMS.txt` files are retained and the binaries are backed up outside
+  the repository.
+- Historical release notes and UI documents may still reference the removed
+  paths; they are retained as historical records.
+- Local tags and the non-development branches still reference pre-cleanup
+  commits. They are not pushed; pushing them would reintroduce the removed
+  blobs.
+- `query_gpu_memory_budget()` distinguishes whether each DXGI memory segment
+  query succeeded (`local_segment_available`,
+  `non_local_segment_available`). A successful query may legitimately report a
+  zero budget.
+
 ## Test coverage gaps
 
 - GPU tests require a Vulkan device and real TinyLlama files; they skip on
   machines without them.
-- Benchmark tests use the small stories model, not a 1.1B model every run.
+- Benchmark coverage now includes a synthetic tiny-model run; the real-model
+  benchmark still requires `NEXUS_TEST_MODEL`.
 - No fuzzing of GGUF metadata or shader inputs.
 - Hub settings/model-store tests and eight UI automation tests exist, including
   minimum-size bounds, onboarding, tab-chain structure, and real model
