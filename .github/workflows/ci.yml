@@ -112,9 +112,16 @@ jobs:
           --gtest_output=xml:gtest-vulkan.xml | tee gtest-vulkan.txt
       - name: Build installer
         shell: msys2 {0}
-        run: >
-          powershell -ExecutionPolicy Bypass -File
-          scripts/build-installer.ps1 -BuildDirectory build-ci-vulkan
+        run: |
+          set +e
+          powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1 -BuildDirectory build-ci-vulkan 2>&1 | tee installer-build.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            tail -n 40 installer-build.log | while IFS= read -r line; do
+              echo "::error title=Installer build::$line"
+            done
+          fi
+          exit "$status"
       - name: Build SDK
         shell: msys2 {0}
         run: >
@@ -137,6 +144,7 @@ jobs:
           path: |
             gtest-vulkan.txt
             gtest-vulkan.xml
+            installer-build.log
             dist/NEXUS-*-Setup.exe
             dist-sdk/NEXUS-*-SDK.zip
 
@@ -347,7 +355,15 @@ jobs:
         run: |
           cd build-ci-coverage
           find . -name '*.gcda' -print0 | xargs -0 gcov -b -c > /dev/null
-          python3 ../scripts/check-coverage.py .
+          set +e
+          python3 ../scripts/check-coverage.py . 2>&1 | tee coverage.txt
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            while IFS= read -r line; do
+              echo "::error title=Coverage::$line"
+            done < coverage.txt
+          fi
+          exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -355,6 +371,7 @@ jobs:
           if-no-files-found: warn
           path: |
             build-ci-coverage/*.gcov
+            build-ci-coverage/coverage.txt
 
   linux-fuzz-smoke:
     runs-on: ubuntu-latest
