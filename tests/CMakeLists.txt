@@ -66,6 +66,30 @@ if(TARGET nexus)
     add_test(NAME CliTuiHelpAlias COMMAND $<TARGET_FILE:nexus> tui --help)
     set_tests_properties(CliTuiHelpAlias PROPERTIES TIMEOUT 30
         PASS_REGULAR_EXPRESSION "NEXUS Interactive TUI")
+    add_test(NAME CliRuntimeInfo COMMAND $<TARGET_FILE:nexus> runtime info)
+    set_tests_properties(CliRuntimeInfo PROPERTIES TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "NEXUS Runtime")
+    add_test(NAME CliRuntimeMemory COMMAND $<TARGET_FILE:nexus> runtime memory)
+    set_tests_properties(CliRuntimeMemory PROPERTIES TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "Working set|working set|RAM")
+    add_test(NAME CliHardware COMMAND $<TARGET_FILE:nexus> hardware)
+    set_tests_properties(CliHardware PROPERTIES TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "CPU")
+    add_test(NAME CliBackendList COMMAND $<TARGET_FILE:nexus> backend list)
+    set_tests_properties(CliBackendList PROPERTIES TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "cpu")
+    add_test(NAME CliGpuInfo COMMAND $<TARGET_FILE:nexus> gpu info)
+    set_tests_properties(CliGpuInfo PROPERTIES TIMEOUT 60)
+    add_test(NAME CliModelsList COMMAND $<TARGET_FILE:nexus> models list
+        ${CMAKE_CURRENT_BINARY_DIR})
+    set_tests_properties(CliModelsList PROPERTIES TIMEOUT 60)
+    add_test(NAME CliRuntimeSelftest COMMAND $<TARGET_FILE:nexus> runtime selftest
+        --threads 2)
+    set_tests_properties(CliRuntimeSelftest PROPERTIES TIMEOUT 120
+        PASS_REGULAR_EXPRESSION "GFLOP/s")
+    add_test(NAME CliDoctor COMMAND $<TARGET_FILE:nexus> doctor)
+    set_tests_properties(CliDoctor PROPERTIES TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "doctor: (PASS|FAIL)")
 endif()
 
 if(TARGET nexus_shared)

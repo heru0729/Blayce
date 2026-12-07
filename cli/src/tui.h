@@ -108,6 +108,7 @@ struct TuiSuggestion {
     std::string description;
     std::string usage;
     std::string completion;
+    bool submit_on_accept = false;
 };
 
 struct TuiRenderState {
@@ -119,6 +120,9 @@ struct TuiRenderState {
     std::string model_state;
     std::string models_directory;
     std::size_t model_count = 0;
+    std::size_t catalog_count = 0;
+    std::string recommended_model;
+    std::string working_directory;
     bool welcome = false;
     std::vector<TuiMessage> messages;
     std::vector<std::string> status_items;
@@ -148,5 +152,8 @@ std::string render_tui_screen(const TuiRenderState& state,
                               const TuiRenderOptions& options);
 
 int run_tui(int argc, char** argv);
+
+// Concise-by-default system prompt used when the user has not configured one.
+std::string default_tui_system_prompt();
 
 } // namespace nexus::cli

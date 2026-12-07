@@ -35,6 +35,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #if defined(_WIN32)
@@ -412,6 +413,7 @@ std::vector<std::string> render_message_lines(const TuiMessage& message,
     case TuiMessage::Role::info: prefix = "[i] "; break;
     }
     const int content_width = std::max(8, width - display_width(prefix));
+    const std::string indentation(display_width(prefix), ' ');
     std::vector<std::string> output;
     bool code_block = false;
     std::istringstream input(message.text);
@@ -421,29 +423,41 @@ std::vector<std::string> render_message_lines(const TuiMessage& message,
         if (!line.empty() && line.back() == '\r') {
             line.pop_back();
         }
+        const std::string body_prefix = first ? prefix : indentation;
         if (line.rfind("```", 0) == 0) {
+            const std::string fence =
+                code_block ? "```" : line;
             code_block = !code_block;
-            output.push_back(prefix + "```");
+            output.push_back(body_prefix + fence);
             first = false;
             continue;
         }
-        std::string rendered = code_block ? line : strip_inline_markdown(line);
-        const std::string body_prefix = first ? prefix : std::string(
-            display_width(prefix), ' ');
-        const std::string code_prefix = code_block ? "  | " : "";
-        const auto wrapped = wrap_line(code_prefix + rendered,
-                                       first ? content_width
-                                             : width - display_width(body_prefix));
+        if (code_block) {
+            const std::string code_line =
+                line.empty() ? std::string("\xE2\x94\x82")
+                             : "\xE2\x94\x82 " + line;
+            const auto wrapped =
+                wrap_line(code_line, width - display_width(indentation));
+            for (const std::string& text : wrapped) {
+                output.push_back(indentation + text);
+            }
+            first = false;
+            continue;
+        }
+        const std::string rendered = strip_inline_markdown(line);
+        const auto wrapped = wrap_line(
+            rendered, first ? content_width
+                            : width - display_width(indentation));
         for (std::size_t i = 0; i < wrapped.size(); ++i) {
-            output.push_back((i == 0 ? body_prefix : std::string(
-                                  display_width(prefix), ' ')) + wrapped[i]);
+            output.push_back((i == 0 ? body_prefix : indentation) +
+                             wrapped[i]);
         }
         first = false;
     }
     if (message.text.empty()) {
         output.push_back(prefix);
-    } else if (!message.text.empty() && message.text.back() == '\n') {
-        output.push_back(std::string(display_width(prefix), ' '));
+    } else if (message.text.back() == '\n') {
+        output.push_back(indentation);
     }
     return output;
 }
@@ -687,10 +701,22 @@ std::vector<ScreenLine> make_empty_lines(const TuiRenderState& state,
              "\x1b[90m"});
         lines.push_back(
             {std::to_string(state.model_count) +
-                 tui_tr(" model(s) available  \xC2\xB7  ",
-                        " モデル利用可能  \xC2\xB7  ") +
-                 tui_tr("Models directory: ", "モデル保存先: ") +
+                 tui_tr(" local model(s)", " ローカルモデル") +
+                 "  \xC2\xB7  " + std::to_string(state.catalog_count) +
+                 tui_tr(" catalog candidate(s)", " カタログ候補") +
+                 "  \xC2\xB7  " +
+                 tui_tr("Models: ", "モデル: ") +
                  state.models_directory,
+             "\x1b[90m"});
+        if (!state.recommended_model.empty()) {
+            lines.push_back(
+                {tui_tr("Recommended: ", "推奨: ") + state.recommended_model +
+                     "  \xC2\xB7  /catalog list",
+                 "\x1b[90m"});
+        }
+        lines.push_back(
+            {tui_tr("Working directory: ", "作業ディレクトリ: ") +
+                 state.working_directory,
              "\x1b[90m"});
         lines.push_back({"", nullptr});
         lines.push_back(
@@ -1199,22 +1225,30 @@ bool TuiSessionStore::load(const std::string& name, TuiSession& session,
         if (!line.empty() && line.back() == '\r') {
             line.pop_back();
         }
-        if (line.rfind("# name:", 0) == 0) {
+        if (line.rfind("# name:", 0) == 0 && current == nullptr) {
             session.name = trim(line.substr(7));
             continue;
         }
-        if (!line.empty() && line[0] == '#') {
+        if (line.rfind("# created:", 0) == 0 && current == nullptr) {
             continue;
         }
-        if (line.rfind("You: ", 0) == 0) {
+        if (!line.empty() && line[0] == '#' && current == nullptr) {
+            continue;
+        }
+        bool escaped = false;
+        if (!line.empty() && line[0] == '\\') {
+            line.erase(line.begin());
+            escaped = true;
+        }
+        if (!escaped && line.rfind("You: ", 0) == 0) {
             session.messages.push_back(
                 {TuiMessage::Role::user, line.substr(5)});
             current = &session.messages.back();
-        } else if (line.rfind("NEXUS: ", 0) == 0) {
+        } else if (!escaped && line.rfind("NEXUS: ", 0) == 0) {
             session.messages.push_back(
                 {TuiMessage::Role::assistant, line.substr(7)});
             current = &session.messages.back();
-        } else if (line.rfind("Assistant: ", 0) == 0) {
+        } else if (!escaped && line.rfind("Assistant: ", 0) == 0) {
             session.messages.push_back(
                 {TuiMessage::Role::assistant, line.substr(11)});
             current = &session.messages.back();
@@ -1255,10 +1289,37 @@ bool TuiSessionStore::save(TuiSession& session, const std::string& name,
            << "# name: " << sanitize_name(chosen) << "\n"
            << "# created: " << now_display() << "\n";
     for (const TuiMessage& message : session.messages) {
+        const char* role_prefix = nullptr;
         if (message.role == TuiMessage::Role::user) {
-            output << "You: " << message.text << "\n";
+            role_prefix = "You: ";
         } else if (message.role == TuiMessage::Role::assistant) {
-            output << "NEXUS: " << message.text << "\n";
+            role_prefix = "NEXUS: ";
+        }
+        if (role_prefix == nullptr) {
+            continue;
+        }
+        std::istringstream lines(message.text);
+        std::string line;
+        bool first_line = true;
+        while (std::getline(lines, line)) {
+            if (!line.empty() && line.back() == '\r') {
+                line.pop_back();
+            }
+            if (!first_line &&
+                (line.rfind("You: ", 0) == 0 ||
+                 line.rfind("NEXUS: ", 0) == 0 ||
+                 line.rfind("Assistant: ", 0) == 0 ||
+                 line.rfind("\\", 0) == 0)) {
+                line.insert(line.begin(), '\\');
+            }
+            if (first_line) {
+                output << role_prefix;
+            }
+            output << line << "\n";
+            first_line = false;
+        }
+        if (first_line) {
+            output << role_prefix << "\n";
         }
     }
     const std::string content = output.str();
@@ -1441,6 +1502,8 @@ struct KeyEvent {
         ctrl_j,
         ctrl_p,
         ctrl_b,
+        ctrl_o,
+        ctrl_r,
         scroll_up,
         scroll_down,
         resize,
@@ -1718,6 +1781,12 @@ private:
             } else if (ctrl &&
                        (key.wVirtualKeyCode == 'B' || character == 2)) {
                 event.type = KeyEvent::Type::ctrl_b;
+            } else if (ctrl &&
+                       (key.wVirtualKeyCode == 'O' || character == 15)) {
+                event.type = KeyEvent::Type::ctrl_o;
+            } else if (ctrl &&
+                       (key.wVirtualKeyCode == 'R' || character == 18)) {
+                event.type = KeyEvent::Type::ctrl_r;
             } else {
                 switch (key.wVirtualKeyCode) {
                 case VK_RETURN:
@@ -1829,6 +1898,8 @@ private:
         if (byte == 10) return {KeyEvent::Type::ctrl_j, {}};
         if (byte == 16) return {KeyEvent::Type::ctrl_p, {}};
         if (byte == 2) return {KeyEvent::Type::ctrl_b, {}};
+        if (byte == 15) return {KeyEvent::Type::ctrl_o, {}};
+        if (byte == 18) return {KeyEvent::Type::ctrl_r, {}};
         if (byte == 9) return {KeyEvent::Type::tab, {}};
         if (byte == 127 || byte == 8) return {KeyEvent::Type::backspace, {}};
         if (byte == '\r') return {KeyEvent::Type::enter, {}};
@@ -2001,7 +2072,7 @@ std::vector<TuiSuggestion> slash_command_suggestions()
         {"/lang", "Show or change the preferred answer language",
          "/lang <auto|ja|en|ko|zh|fr|de|es>", "/lang "},
         {"/catalog", "Search the verified reference model catalog",
-         "/catalog <list|search|recommend|info>", "/catalog "},
+         "/catalog <list|search|recommend|info|download>", "/catalog "},
         {"/settings", "Show or change TUI settings",
          "/settings <threads|context|max-tokens|backend|welcome>",
          "/settings "},
@@ -2092,7 +2163,12 @@ public:
             if (!load_model(path_from_utf8(options_.model))) {
                 startup_error_ = "Model load failed; use /models and /model.";
                 log("startup model load failed");
+                refresh_models();
+                auto_select_model();
             }
+        } else {
+            refresh_models();
+            auto_select_model();
         }
         if (!plain_mode()) {
             if (!terminal_.initialize(false)) {
@@ -2252,6 +2328,49 @@ private:
                   });
     }
 
+    void auto_select_model()
+    {
+        if (engine_ != nullptr) {
+            return;
+        }
+        std::error_code ec;
+        if (!last_model_.empty() && fs::is_regular_file(last_model_, ec)) {
+            log("auto-selecting last model " + path_to_utf8(last_model_));
+            if (load_model(last_model_)) {
+                return;
+            }
+            add_info("Last model could not be loaded; choosing another local "
+                     "model.");
+        }
+        if (models_.empty()) {
+            add_info("No local GGUF model found in " +
+                     path_to_utf8(models_directory_) + ".");
+            const std::string recommended = recommended_catalog_label();
+            if (!recommended.empty()) {
+                add_info("Recommended catalog model: " + recommended +
+                         ". Run /catalog list and /catalog info <n> for the "
+                         "source URL, then import the GGUF with 'nexus models "
+                         "import <file.gguf>'.");
+            }
+            add_info("Use /model to see local and catalog candidates.");
+            return;
+        }
+        const auto preferred = std::find_if(
+            models_.begin(), models_.end(), [](const ModelEntry& model) {
+                return lower_ascii(model.architecture) == "qwen2" &&
+                       model.bytes <= 2ULL * 1024ULL * 1024ULL * 1024ULL;
+            });
+        if (preferred != models_.end() && load_model(preferred->path)) {
+            return;
+        }
+        for (const ModelEntry& model : models_) {
+            if (model.error.empty() && load_model(model.path)) {
+                return;
+            }
+        }
+        add_error("No local model could be loaded. Run /models for details.");
+    }
+
     bool load_model(const fs::path& path)
     {
         if (worker_.joinable()) {
@@ -2298,7 +2417,9 @@ private:
             shared::resolve_response_language(
                 preferences_.response_language, conversation_language_hint_,
                 prompt);
-        std::string system_prompt = system_prompt_;
+        std::string system_prompt = system_prompt_.empty()
+                                        ? default_tui_system_prompt()
+                                        : system_prompt_;
         if (language != shared::ResponseLanguage::automatic) {
             system_prompt =
                 shared::apply_language_instruction(system_prompt, language);
@@ -2334,7 +2455,9 @@ private:
             shared::resolve_response_language(
                 preferences_.response_language, conversation_language_hint_,
                 prompt);
-        std::string system_prompt = system_prompt_;
+        std::string system_prompt = system_prompt_.empty()
+                                        ? default_tui_system_prompt()
+                                        : system_prompt_;
         if (language != shared::ResponseLanguage::automatic) {
             system_prompt =
                 shared::apply_language_instruction(system_prompt, language);
@@ -2465,7 +2588,9 @@ private:
             shared::resolve_response_language(
                 preferences_.response_language, conversation_language_hint_,
                 "");
-        std::string system_prompt = system_prompt_;
+        std::string system_prompt = system_prompt_.empty()
+                                        ? default_tui_system_prompt()
+                                        : system_prompt_;
         if (language != shared::ResponseLanguage::automatic) {
             system_prompt =
                 shared::apply_language_instruction(system_prompt, language);
@@ -2729,6 +2854,85 @@ private:
         refresh_recent_sessions();
     }
 
+    bool catalog_local_match(const shared::CatalogModel& model) const
+    {
+        for (const ModelEntry& entry : models_) {
+            if (shared::catalog_matches_local_name(model, entry.name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool catalog_has_local_file(const shared::CatalogModel& model) const
+    {
+        const std::string name = lower_ascii(model.name);
+        const std::string id = lower_ascii(model.id);
+        for (const ModelEntry& entry : models_) {
+            const std::string local = lower_ascii(entry.name);
+            if ((!name.empty() && local.find(name) != std::string::npos) ||
+                (!id.empty() && local.find(id) != std::string::npos)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    std::vector<std::pair<std::size_t, const shared::CatalogModel*>>
+    catalog_candidates(bool supported_only, bool skip_local) const
+    {
+        std::vector<std::pair<std::size_t, const shared::CatalogModel*>>
+            entries;
+        const auto& catalog = shared::builtin_catalog();
+        for (std::size_t index = 0; index < catalog.size(); ++index) {
+            const auto& model = catalog[index];
+            if (supported_only && !model.runtime_supported) {
+                continue;
+            }
+            if (skip_local && catalog_has_local_file(model)) {
+                continue;
+            }
+            entries.emplace_back(index, &model);
+        }
+        return entries;
+    }
+
+    std::size_t recommended_catalog_index() const
+    {
+        const auto candidates = catalog_candidates(true, false);
+        if (candidates.empty()) {
+            return 0;
+        }
+        const auto preferred = std::find_if(
+            candidates.begin(), candidates.end(),
+            [](const auto& entry) {
+                return lower_ascii(entry.second->family) == "qwen" &&
+                       entry.second->parameters_billion > 0.0 &&
+                       entry.second->parameters_billion <= 2.0;
+            });
+        if (preferred != candidates.end()) {
+            return preferred->first + 1;
+        }
+        const auto smallest = std::min_element(
+            candidates.begin(), candidates.end(),
+            [](const auto& left, const auto& right) {
+                return left.second->file_size_bytes <
+                       right.second->file_size_bytes;
+            });
+        return smallest->first + 1;
+    }
+
+    std::string recommended_catalog_label() const
+    {
+        const std::size_t index = recommended_catalog_index();
+        if (index == 0) {
+            return {};
+        }
+        const auto& model = shared::builtin_catalog()[index - 1];
+        return model.name + " (" + human_bytes(model.file_size_bytes) + ", " +
+               model.quantization + ")";
+    }
+
     std::vector<TuiSuggestion> model_choices(
         const std::string& query) const
     {
@@ -2764,6 +2968,29 @@ private:
             item.description = description.str();
             item.usage = "/model <name|index|path>";
             item.completion = "/model " + std::to_string(index + 1);
+            item.submit_on_accept = true;
+            items.push_back(std::move(item));
+        }
+        for (const auto& entry : catalog_candidates(true, true)) {
+            const std::size_t catalog_index = entry.first + 1;
+            const auto& model = *entry.second;
+            if (!needle.empty() &&
+                lower_ascii(model.name).find(needle) == std::string::npos &&
+                lower_ascii(model.family).find(needle) == std::string::npos) {
+                continue;
+            }
+            std::ostringstream description;
+            description << "catalog | " << model.family << " | "
+                        << model.quantization << " | "
+                        << human_bytes(model.file_size_bytes)
+                        << " | not downloaded | runtime supported";
+            TuiSuggestion item;
+            item.label = model.name + " (not downloaded)";
+            item.description = description.str();
+            item.usage = "/catalog info <n>";
+            item.completion = "/catalog info " +
+                              std::to_string(catalog_index);
+            item.submit_on_accept = true;
             items.push_back(std::move(item));
         }
         return items;
@@ -2840,8 +3067,10 @@ private:
             suggestions_title_ = "Models";
             suggestions_ = model_choices(rest);
             suggestions_empty_ = models_.empty()
-                                     ? "No models found in " +
-                                           path_to_utf8(models_directory_)
+                                     ? "No local models in " +
+                                           path_to_utf8(models_directory_) +
+                                           "; catalog candidates are not "
+                                           "downloaded."
                                      : "No matching models (候補がありません).";
         } else if (command == "/backend") {
             suggestions_title_ = "Backends";
@@ -2918,6 +3147,7 @@ private:
                  true},
                 {"recommend", "Estimate which entries fit this PC", false},
                 {"info", "Show details for one catalog entry", true},
+                {"download", "Show manual download/import commands", true},
                 {"help", "Show /catalog usage", false},
             };
             for (const auto& action : actions) {
@@ -3101,6 +3331,8 @@ private:
             return;
         }
         const std::string completion = suggestions_[suggestion_index_].completion;
+        const bool submit_on_accept =
+            suggestions_[suggestion_index_].submit_on_accept;
         const bool palette = palette_open_;
         const bool exact = !palette && commit && completion == input_;
         palette_open_ = false;
@@ -3111,8 +3343,8 @@ private:
             suggestions_dismissed_ = true;
         }
         refresh_suggestions();
-        if ((palette || exact) && !completion.empty() &&
-            completion.back() != ' ') {
+        if ((palette || exact || (commit && submit_on_accept)) &&
+            !completion.empty() && completion.back() != ' ') {
             submit_input();
         }
     }
@@ -3196,6 +3428,12 @@ private:
                                                             : "not loaded");
         state.models_directory = path_to_utf8(models_directory_);
         state.model_count = models_.size();
+        state.catalog_count = catalog_candidates(true, true).size();
+        state.recommended_model = recommended_catalog_label();
+        std::error_code cwd_error;
+        const fs::path cwd = fs::current_path(cwd_error);
+        state.working_directory =
+            cwd_error ? std::string("?") : path_to_utf8(cwd);
         state.welcome = show_welcome_ && session_.messages.empty() &&
                         input_.empty();
         state.messages.clear();
@@ -3240,7 +3478,6 @@ private:
     void print_plain_header(std::ostream& output)
     {
         TuiRenderState state = render_state();
-        state.messages.clear();
         output << render_tui_plain(
                       state, {width_ > 0 ? width_ : 80, height_, false, false})
                << "\n";
@@ -3420,6 +3657,9 @@ private:
                       "Keys: Up/Down history or candidate | Ctrl+C stop | "
                       "Ctrl+D exit | Ctrl+L redraw | Ctrl+B sidebar");
             emit_info(output,
+                      "Shortcuts: Ctrl+O model picker | Ctrl+R recent sessions | "
+                      "Ctrl+P command palette");
+            emit_info(output,
                       "Sidebar: New Chat, Models, Agents, Settings, Help, and "
                       "recent sessions (wide terminals; Ctrl+B to focus)");
             emit_info(output,
@@ -3433,8 +3673,8 @@ private:
             emit_info(output,
                       "Language: /lang [list|auto|ja|en|ko|zh|fr|de|es]");
             emit_info(output,
-                      "Catalog: /catalog [list|search|recommend|info] "
-                      "(verified references; downloads require permission)");
+                      "Catalog: /catalog [list|search|recommend|info|download] "
+                      "(verified references; no automatic download)");
             emit_info(output, "Other: /clear | /history | /cancel | /exit");
             break;
         case TuiCommandKind::exit:
@@ -3514,33 +3754,53 @@ private:
     {
         refresh_models();
         if (models_.empty()) {
-            emit_info(output, "No .gguf models in " +
+            emit_info(output, "Local models: none in " +
                                   path_to_utf8(models_directory_));
-            return;
-        }
-        emit_info(output, "Models in " + path_to_utf8(models_directory_) + ":");
-        for (std::size_t i = 0; i < models_.size(); ++i) {
-            const ModelEntry& model = models_[i];
-            std::ostringstream line;
-            line << (i + 1) << ". " << model.name << " | "
-                 << (model.architecture.empty() ? "?" : model.architecture)
-                 << " | "
-                 << (model.quantization.empty() ? "?" : model.quantization)
-                 << " | " << human_bytes(model.bytes);
-            if (!model_path_.empty()) {
-                std::error_code equivalent_error;
-                if (fs::equivalent(model.path, model_path_,
-                                   equivalent_error) &&
-                    !equivalent_error) {
-                    line << " | current";
+        } else {
+            emit_info(output, "Local models in " +
+                                  path_to_utf8(models_directory_) + ":");
+            for (std::size_t i = 0; i < models_.size(); ++i) {
+                const ModelEntry& model = models_[i];
+                std::ostringstream line;
+                line << (i + 1) << ". " << model.name << " | "
+                     << (model.architecture.empty() ? "?" : model.architecture)
+                     << " | "
+                     << (model.quantization.empty() ? "?" : model.quantization)
+                     << " | " << human_bytes(model.bytes);
+                if (!model_path_.empty()) {
+                    std::error_code equivalent_error;
+                    if (fs::equivalent(model.path, model_path_,
+                                       equivalent_error) &&
+                        !equivalent_error) {
+                        line << " | current";
+                    }
                 }
+                if (!model.error.empty()) {
+                    line << " | error: " << model.error;
+                }
+                emit_info(output, line.str());
             }
-            if (!model.error.empty()) {
-                line << " | error: " << model.error;
-            }
-            emit_info(output, line.str());
         }
-        emit_info(output, "Use /model <index|name|path> to load.");
+        const auto candidates = catalog_candidates(true, true);
+        emit_info(output, "Catalog candidates (runtime-supported, not "
+                          "downloaded):");
+        if (candidates.empty()) {
+            emit_info(output, "  none (local models already cover the "
+                              "supported catalog)");
+        } else {
+            for (const auto& entry : candidates) {
+                const std::size_t index = entry.first + 1;
+                const auto& model = *entry.second;
+                std::ostringstream line;
+                line << "  " << model.name << " | " << model.family
+                     << " | " << model.quantization << " | "
+                     << human_bytes(model.file_size_bytes)
+                     << " | /catalog info " << index;
+                emit_info(output, line.str());
+            }
+        }
+        emit_info(output, "Use /model <index|name|path> for a local model, or "
+                          "/catalog info <n> for setup details.");
     }
 
     void select_model(const std::string& argument, std::ostream* output)
@@ -3595,6 +3855,9 @@ private:
         emit_info(output, "Loading " + path_to_utf8(selected.filename()) + "...");
         if (load_model(selected)) {
             emit_info(output, "Model ready.");
+        } else {
+            emit_error(output, "Model load failed. Run /models for local "
+                               "files and /catalog info <n> for setup.");
         }
     }
 
@@ -4050,6 +4313,9 @@ private:
                          << " | " << model.license
                          << " | local: "
                          << (local_match(model) ? "possible" : "no")
+                         << " | runtime: "
+                         << (model.runtime_supported ? "supported"
+                                                     : "not implemented")
                          << " | fit: "
                          << shared::to_string(shared::estimate_fit(
                                 model, memory.total_physical_bytes, vram));
@@ -4071,6 +4337,7 @@ private:
             list_entries(entries);
             emit_info(output,
                       "Use /catalog info <n> for license/runtime details, "
+                      "/catalog download <n> for copyable setup commands, "
                       "/catalog search <text>, or /catalog recommend. "
                       "No download starts without an explicit request.");
             return;
@@ -4079,7 +4346,7 @@ private:
         if (sub == "help" || sub == "-h" || sub == "--help") {
             emit_info(output,
                       "Usage: /catalog [list|search <text>|recommend|"
-                      "info <n>]");
+                      "info <n>|download <n>]");
             emit_info(output,
                       "Recommendations use detected RAM/VRAM and are "
                       "estimates, not guarantees.");
@@ -4163,11 +4430,55 @@ private:
             emit_info(output, "License: " + model.license);
             emit_info(output, "Source: " + model.source_url);
             emit_info(output, "Runtime: " + model.runtime_status);
+            emit_info(output, "Runtime support: " +
+                                  std::string(model.runtime_supported
+                                                  ? "supported"
+                                                  : "not implemented"));
             emit_info(output, "Japanese quality: " + model.japanese_status);
             emit_info(output, "Local file: " +
                                   std::string(local_match(model)
                                                   ? "possible match"
                                                   : "not found"));
+            emit_info(output,
+                      "Setup: download the GGUF from Source, then run "
+                      "'nexus models import <file.gguf>' and reload with "
+                      "/models. NEXUS does not download it automatically.");
+            return;
+        }
+        if (sub == "download" || sub == "setup") {
+            if (command.arguments.size() < 2) {
+                emit_error(output, "Usage: /catalog download <n>");
+                return;
+            }
+            std::size_t index = 0;
+            try {
+                index = static_cast<std::size_t>(
+                    std::stoul(command.arguments[1]));
+            } catch (const std::exception&) {
+                index = 0;
+            }
+            if (index == 0 || index > catalog.size()) {
+                emit_error(output, "Catalog index out of range.");
+                return;
+            }
+            const auto& model = catalog[index - 1];
+            if (!model.runtime_supported) {
+                emit_error(output,
+                           "This catalog entry is not supported by the NEXUS "
+                           "Runtime. It is listed for reference only.");
+                return;
+            }
+            const std::string filename = model.id + ".gguf";
+            const fs::path target = models_directory_ / filename;
+            emit_info(output, "Download guidance for " + model.name + ":");
+            emit_info(output, "  curl -L --fail --output \"" +
+                                  path_to_utf8(target) + "\" \"" +
+                                  model.source_url + "\"");
+            emit_info(output, "  nexus models import \"" +
+                                  path_to_utf8(target) + "\"");
+            emit_info(output,
+                      "Run these commands yourself; NEXUS does not start a "
+                      "download or open a browser without an explicit action.");
             return;
         }
         // Treat an unrecognised argument as a search query.
@@ -4762,6 +5073,16 @@ private:
                 break;
             case KeyEvent::Type::ctrl_b:
                 break;
+            case KeyEvent::Type::ctrl_o:
+                input_ = "/model ";
+                suggestions_dismissed_ = false;
+                suggestion_index_ = 0;
+                break;
+            case KeyEvent::Type::ctrl_r:
+                input_ = "/session open ";
+                suggestions_dismissed_ = false;
+                suggestion_index_ = 0;
+                break;
             case KeyEvent::Type::ctrl_c:
                 if (worker_running_) {
                     cancel_.store(true);
@@ -4884,8 +5205,7 @@ private:
 };
 
 std::string tui_help()
-{
-    return
+{    return
         "NEXUS Interactive TUI\n\n"
         "Usage: nexus tui [options]\n\n"
         "Options:\n"
@@ -4908,11 +5228,24 @@ std::string tui_help()
         "Keys:\n"
         "  Enter send/select; Shift+Enter newline (Ctrl+J fallback);\n"
         "  Tab complete; Shift+Tab previous candidate; Up/Down history/candidate;\n"
-        "  Ctrl+P command palette; Ctrl+B sidebar focus; Ctrl+C stop; Ctrl+D exit;\n"
-        "  Ctrl+L clear; Esc close.\n";
+        "  Ctrl+P command palette; Ctrl+O model picker; Ctrl+R recent sessions;\n"
+        "  Ctrl+B sidebar focus; Ctrl+C stop; Ctrl+D exit; Ctrl+L clear; Esc close.\n";
 }
 
 } // namespace
+
+std::string default_tui_system_prompt()
+{
+    return "You are NEXUS, a local AI assistant. Follow the user's request "
+           "exactly and answer concisely. For greetings or very short inputs, "
+           "give one short sentence or the conventional result; do not add "
+           "examples, list multiple programming languages, or explain things "
+           "the user did not ask for. When the user asks for code, return one "
+           "correct fenced code block in the requested language. Prefer "
+           "Japanese when the request language is ambiguous; otherwise match "
+           "the user's language. Never claim to have run code or accessed the "
+           "network.";
+}
 
 int run_tui(int argc, char** argv)
 {

@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -140,6 +142,36 @@ TEST(CliTuiSessionTest, SavesLoadsListsRenamesAndRemoves)
     std::filesystem::remove_all(directory, ec);
 }
 
+TEST(CliTuiSessionTest, PreservesRoleLikeLinesAndMarkdownHeadings)
+{
+    const auto directory = test_directory();
+    std::error_code ec;
+    std::filesystem::remove_all(directory, ec);
+    TuiSessionStore store(directory);
+    const std::string assistant_text =
+        "NEXUS: this is content, not a new turn\n"
+        "You: also content\n"
+        "# heading\n"
+        "\\literal backslash\n"
+        "```cpp\n"
+        "int x = 1;\n"
+        "```";
+    TuiSession session;
+    session.messages = {
+        {TuiMessage::Role::user, "show a transcript"},
+        {TuiMessage::Role::assistant, assistant_text},
+    };
+    std::string error;
+    ASSERT_TRUE(store.save(session, "escaped", error)) << error;
+
+    TuiSession loaded;
+    ASSERT_TRUE(store.load("escaped", loaded, error)) << error;
+    ASSERT_EQ(loaded.messages.size(), 2U);
+    EXPECT_EQ(loaded.messages[1].role, TuiMessage::Role::assistant);
+    EXPECT_EQ(loaded.messages[1].text, assistant_text);
+    std::filesystem::remove_all(directory, ec);
+}
+
 TEST(CliTuiSessionTest, SavingLastChatKeepsTheFile)
 {
     const auto directory = test_directory();
@@ -219,6 +251,66 @@ TEST(CliTuiChatTemplateTest, FormatsMultiTurnConversation)
     EXPECT_NE(raw.find("Assistant:"), std::string::npos);
 }
 
+TEST(CliTuiPlainTest, RunsScriptedCommands)
+{
+    const std::filesystem::path directory =
+        test_directory() / "plain-scripted";
+    std::filesystem::remove_all(directory);
+
+    std::istringstream input(
+        "/help\n"
+        "/session new\n"
+        "/session save scripted\n"
+        "/sessions\n"
+        "/models\n"
+        "/lang list\n"
+        "/catalog list\n"
+        "/catalog download 1\n"
+        "/settings\n"
+        "/stats\n"
+        "/hardware\n"
+        "/quit\n");
+    std::ostringstream output;
+    std::streambuf* previous_input = std::cin.rdbuf(input.rdbuf());
+    std::streambuf* previous_output = std::cout.rdbuf(output.rdbuf());
+
+    std::string plain = "--plain";
+    std::string data_option = "--data-dir";
+    std::string data_value = directory.string();
+    char* arguments[] = {
+        plain.data(), data_option.data(), data_value.data()};
+    const int code = run_tui(3, arguments);
+
+    std::cin.rdbuf(previous_input);
+    std::cout.rdbuf(previous_output);
+    const std::string text = output.str();
+    std::filesystem::remove_all(directory);
+
+    EXPECT_EQ(code, 0);
+    EXPECT_NE(text.find("NEXUS"), std::string::npos);
+    EXPECT_NE(text.find("Commands:"), std::string::npos);
+    EXPECT_NE(text.find("Saved"), std::string::npos);
+    EXPECT_NE(text.find("scripted"), std::string::npos);
+    EXPECT_NE(text.find("Context:"), std::string::npos);
+    EXPECT_NE(text.find("No local GGUF model found"), std::string::npos);
+    EXPECT_NE(text.find("Recommended catalog model"), std::string::npos);
+    EXPECT_NE(text.find("Catalog candidates (runtime-supported"),
+              std::string::npos);
+    EXPECT_NE(text.find("Llama-3.2-3B-Instruct"), std::string::npos);
+    EXPECT_NE(text.find("curl -L --fail --output"), std::string::npos);
+}
+
+TEST(CliTuiPromptTest, DefaultSystemPromptIsConciseAndBilingual)
+{
+    const std::string prompt = default_tui_system_prompt();
+    EXPECT_NE(prompt.find("concise"), std::string::npos);
+    EXPECT_NE(prompt.find("multiple programming languages"),
+              std::string::npos);
+    EXPECT_NE(prompt.find("one correct fenced code block"),
+              std::string::npos);
+    EXPECT_NE(prompt.find("Japanese"), std::string::npos);
+}
+
 TEST(CliTuiRenderTest, PlainRenderingHasNoAnsiAndIncludesState)
 {
     TuiRenderState state;
@@ -263,7 +355,7 @@ TEST(CliTuiRenderTest, ScreenRenderingAndWidthAreBounded)
     EXPECT_NE(screen.find("tiny.gguf"), std::string::npos);
     EXPECT_NE(screen.find("RAM: 1/2 GiB"), std::string::npos);
     EXPECT_NE(screen.find("```"), std::string::npos);
-    EXPECT_NE(screen.find("| int x = 1;"), std::string::npos);
+    EXPECT_NE(screen.find("\xE2\x94\x82 int x = 1;"), std::string::npos);
     EXPECT_NE(screen.find("> typed"), std::string::npos);
 }
 
@@ -277,6 +369,9 @@ TEST(CliTuiRenderTest, ScreenShowsWelcomeAndCommandSuggestions)
     state.session = "demo";
     state.model_state = "loaded";
     state.model_count = 3;
+    state.catalog_count = 5;
+    state.recommended_model = "Qwen2.5-1.5B-Instruct (1.0 GiB, Q4_K_M)";
+    state.working_directory = "D:\\work";
     state.welcome = true;
     state.suggestions_visible = true;
     state.suggestions_title = "Commands";
@@ -297,6 +392,10 @@ TEST(CliTuiRenderTest, ScreenShowsWelcomeAndCommandSuggestions)
     EXPECT_NE(screen.find("State: Ready"), std::string::npos);
     EXPECT_NE(screen.find("session: demo"), std::string::npos);
     EXPECT_NE(screen.find("Ctrl+P palette"), std::string::npos);
+    EXPECT_NE(screen.find("5 catalog candidate(s)"), std::string::npos);
+    EXPECT_NE(screen.find("Recommended: Qwen2.5-1.5B-Instruct"),
+              std::string::npos);
+    EXPECT_NE(screen.find("Working directory: D:\\work"), std::string::npos);
 }
 
 TEST(CliTuiRenderTest, ScreenNoColorAndSmallTerminalStayUsable)
@@ -392,6 +491,56 @@ TEST(CliTuiRenderTest, NarrowScreenHidesSidebar)
     EXPECT_EQ(screen.find("New Chat"), std::string::npos);
     EXPECT_EQ(screen.find("RECENT SESSIONS"), std::string::npos);
     EXPECT_NE(screen.find("NEXUS TUI"), std::string::npos);
+}
+
+TEST(CliTuiRenderTest, MultilineReplyUsesOnePrefixAndKeepsCodeIndent)
+{
+    TuiRenderState state;
+    state.version = "1.0.0-test";
+    state.model = "tiny.gguf";
+    state.backend = "CPU";
+    state.status = "Ready";
+    state.messages = {
+        {TuiMessage::Role::user, "show code"},
+        {TuiMessage::Role::assistant,
+         "Here is the requested code:\n"
+         "```cpp\n"
+         "    int x = 1;\n"
+         "```\n"
+         "Done."},
+    };
+    const std::string output =
+        render_tui_plain(state, {100, 24, false, false});
+    std::size_t prefixes = 0;
+    std::size_t position = 0;
+    while ((position = output.find("NEXUS> ", position)) !=
+           std::string::npos) {
+        ++prefixes;
+        position += 7;
+    }
+    EXPECT_EQ(prefixes, 1U);
+    EXPECT_NE(output.find("```cpp"), std::string::npos);
+    EXPECT_NE(output.find("\xE2\x94\x82     int x = 1;"),
+              std::string::npos);
+    EXPECT_NE(output.find("Done."), std::string::npos);
+}
+
+TEST(CliTuiRenderTest, StreamingFenceDoesNotDuplicateTheRolePrefix)
+{
+    TuiRenderState state;
+    state.version = "1.0.0-test";
+    state.model = "tiny.gguf";
+    state.backend = "CPU";
+    state.status = "Generating...";
+    state.messages = {
+        {TuiMessage::Role::user, "write python"},
+        {TuiMessage::Role::assistant,
+         "Sure:\n```python\nprint(\"Hello, World!\")\n"},
+    };
+    const std::string output =
+        render_tui_plain(state, {80, 20, false, false});
+    EXPECT_EQ(output.find("NEXUS> "), output.rfind("NEXUS> "));
+    EXPECT_NE(output.find("```python"), std::string::npos);
 }
 
 TEST(CliTuiRenderTest, ScreenPreservesJapaneseText)
