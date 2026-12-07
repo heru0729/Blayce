@@ -209,6 +209,8 @@ int print_usage()
         << "  chat [options]                 Alias for tui\n"
         << "  status                        Show version, directories, backends and GPU budget\n"
         << "  doctor                        Check the local runtime and environment\n"
+        << "  update [options]               Start update.ps1 in a new PowerShell window\n"
+        << "  uninstall [--purge-user-data]  Start uninstall.ps1; user data is kept by default\n"
         << "  config                       Show local paths and backend defaults\n"
         << "  version                      Show version (also --version)\n"
         << "  --version                    Show version\n"
@@ -1543,6 +1545,118 @@ int server_command(int argc, char** argv)
 #endif
 }
 
+#if defined(_WIN32)
+fs::path current_executable_directory()
+{
+    wchar_t module[MAX_PATH]{};
+    const DWORD length = GetModuleFileNameW(nullptr, module, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) {
+        return {};
+    }
+    return fs::path(std::wstring(module, length)).parent_path();
+}
+
+fs::path find_installed_script(const char* name)
+{
+    const fs::path exe_dir = current_executable_directory();
+    if (exe_dir.empty()) {
+        return {};
+    }
+    const fs::path candidates[] = {
+        exe_dir / name,
+        exe_dir.parent_path() / name,
+        exe_dir / "scripts" / name,
+        exe_dir.parent_path() / "scripts" / name,
+        exe_dir.parent_path().parent_path() / "scripts" / name,
+    };
+    std::error_code ec;
+    for (const fs::path& candidate : candidates) {
+        if (fs::is_regular_file(candidate, ec)) {
+            return candidate;
+        }
+    }
+    return {};
+}
+
+int run_powershell_script(const char* script_name, int argc, char** argv)
+{
+    const fs::path script = find_installed_script(script_name);
+    if (script.empty()) {
+        std::cerr << script_name
+                  << " was not found next to the NEXUS installation.\n"
+                  << "Reinstall NEXUS with the PowerShell installer.\n";
+        return 2;
+    }
+    const auto quote = [](const std::wstring& value) {
+        std::wstring result = L"\"";
+        std::size_t backslashes = 0;
+        for (wchar_t character : value) {
+            if (character == L'\\') {
+                ++backslashes;
+                continue;
+            }
+            if (character == L'"') {
+                result.append(backslashes * 2 + 1, L'\\');
+                result.push_back(L'"');
+                backslashes = 0;
+                continue;
+            }
+            result.append(backslashes, L'\\');
+            backslashes = 0;
+            result.push_back(character);
+        }
+        result.append(backslashes * 2, L'\\');
+        result.push_back(L'"');
+        return result;
+    };
+    const fs::path powershellFallback =
+        fs::path(std::getenv("SystemRoot") ? std::getenv("SystemRoot") : "C:\\Windows") /
+        L"System32" / L"WindowsPowerShell" / L"v1.0" / L"powershell.exe";
+    fs::path powershell = powershellFallback;
+    wchar_t discovered[MAX_PATH]{};
+    const DWORD discoveredLength = SearchPathW(
+        nullptr, L"pwsh.exe", nullptr, MAX_PATH, discovered, nullptr);
+    if (discoveredLength > 0 && discoveredLength < MAX_PATH) {
+        powershell = fs::path(std::wstring(discovered, discoveredLength));
+    }
+    if (!fs::exists(powershell)) {
+        std::cerr << "PowerShell was not found: "
+                  << path_to_utf8(powershell) << '\n';
+        return 1;
+    }
+    const bool uninstall = std::string_view(script_name) == "uninstall.ps1";
+    std::wstring command = quote(powershell.wstring()) +
+                           L" -NoProfile -ExecutionPolicy Bypass -File " +
+                           quote(script.wstring());
+    for (int i = 0; i < argc; ++i) {
+        const std::string argument = argv[i];
+        if (uninstall && argument == "--purge-user-data") {
+            command += L" -PurgeUserData -Yes";
+            continue;
+        }
+        command += L" ";
+        command += quote(widen_utf8(argument));
+    }
+    command += L" -WaitForPid " + std::to_wstring(GetCurrentProcessId());
+
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    if (!CreateProcessW(powershell.c_str(), command.data(), nullptr, nullptr,
+                        FALSE, CREATE_NEW_CONSOLE, nullptr, nullptr,
+                        &startup, &process)) {
+        std::cerr << "failed to start " << script_name << " (error "
+                  << GetLastError() << ")\n";
+        return 1;
+    }
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    std::cout << (uninstall ? "Uninstall" : "Update")
+              << " started in a new PowerShell window.\n";
+    return 0;
+}
+#endif
+
 int run(int argc, char** argv)
 {
     if (argc <= 1) {
@@ -1582,6 +1696,16 @@ int run(int argc, char** argv)
     }
     if (command == "doctor") {
         return run_doctor();
+    }
+    if (command == "update" || command == "uninstall") {
+#if defined(_WIN32)
+        return run_powershell_script(
+            command == "update" ? "update.ps1" : "uninstall.ps1",
+            argc - 2, argv + 2);
+#else
+        std::cerr << command << " is available on Windows builds only\n";
+        return 1;
+#endif
     }
     if (command == "config") {
         std::cout << version_line() << '\n'
