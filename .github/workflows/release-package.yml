@@ -66,7 +66,9 @@ jobs:
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip))
           try {
-            $names = $archive.Entries | ForEach-Object { $_.FullName }
+            $names = $archive.Entries | ForEach-Object {
+              $_.FullName.Replace("\", "/")
+            }
             $names | Sort-Object | Out-Host
             if ($names -match "NEXUSHub") { throw "GUI executable in package" }
             foreach ($required in @(
