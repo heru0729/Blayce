@@ -1,3 +1,0 @@
-User-agent: *
-Allow: /
-Sitemap: https://blayce.f5.si/sitemap.xml
