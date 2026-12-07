@@ -93,11 +93,35 @@ nexus tui
 nexus status
 nexus doctor
 nexus models
+nexus sessions
 nexus run .\models\model.gguf --prompt "Hello" --max-new-tokens 64
 nexus server --model .\models\model.gguf --host 127.0.0.1 --port 8080
+nexus update
+nexus uninstall
 ```
 
 Run `nexus --help` or `nexus <command> --help` for the current command reference.
+
+## Update and uninstall
+
+```powershell
+nexus update
+nexus uninstall
+```
+
+`nexus uninstall` removes the application, its user PATH entry, shortcuts, and
+uninstall registry entry. Models, conversations, and settings under
+`%LOCALAPPDATA%\NEXUS` are preserved by default.
+
+```powershell
+nexus uninstall --help
+nexus uninstall --purge-user-data            # asks for DELETE confirmation
+nexus uninstall --purge-user-data --yes      # no confirmation
+nexus uninstall --install-dir "D:\Custom\NEXUS"
+```
+
+The CLI starts the PowerShell uninstaller in a new window and passes its process
+ID so the script can wait for the CLI to exit before removing locked files.
 
 ## API, SDK, and MCP
 

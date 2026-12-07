@@ -31,8 +31,9 @@ nexus --help
 nexus status               # version, directories, backends, GPU budget
 nexus doctor               # runtime and environment checks (exit 1 on failure)
 nexus update               # start update.ps1 in a new PowerShell window
-nexus uninstall [--purge-user-data]
-                           # start uninstall.ps1; user data is kept by default
+nexus uninstall [--purge-user-data] [--yes] [--install-dir PATH]
+                           # remove NEXUS; user data is kept by default
+nexus uninstall --help    # options and data-preservation behavior
 nexus info                 # runtime info + backend list
 nexus config               # models/data directories and defaults
 ```
@@ -56,6 +57,8 @@ prints measured GFLOP/s; it is not a model benchmark.
 
 ```powershell
 nexus models list [directory]
+nexus models                 # alias for models list
+nexus sessions               # list saved TUI conversation files
 nexus models import <file.gguf> [directory]
 nexus models info <file.gguf> [--tensors]
 nexus models inspect <file.gguf>    # alias for info

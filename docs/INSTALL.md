@@ -96,11 +96,19 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\
 nexus uninstall
 ```
 
-or:
+Options:
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\NEXUS\uninstall.ps1"
+```text
+nexus uninstall --help
+nexus uninstall --purge-user-data
+nexus uninstall --purge-user-data --yes
+nexus uninstall --install-dir "D:\Custom\NEXUS"
 ```
+
+`--purge-user-data` asks for a `DELETE` confirmation unless `--yes` is also
+given. `--install-dir` targets a non-default installation directory. The CLI
+starts the uninstaller in a new PowerShell window and passes its process ID so
+the installer can wait for the CLI to exit before deleting locked files.
 
 The uninstaller removes the application, its user PATH entry, its shortcuts, and
 the uninstall registry entry. It preserves `%LOCALAPPDATA%\NEXUS` by default.

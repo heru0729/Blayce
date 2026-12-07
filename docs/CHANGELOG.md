@@ -12,12 +12,29 @@ This file records user-facing changes. Internal phase reports, release-candidate
 - MCP server/client integration.
 - PowerShell-based Windows installation, update, uninstall, and portable ZIP distribution workflow.
 - Environment diagnostics and benchmark commands.
+- `nexus uninstall` with `--help`, `--purge-user-data`, `--yes`, and
+  `--install-dir PATH`. User data is preserved by default; purge asks for an
+  explicit `DELETE` confirmation unless `--yes` is supplied.
+- Uninstaller post-checks for the install directory, NEXUS PATH entries,
+  uninstall registry key, and NEXUS shortcuts. Locked files are handled by
+  waiting for the CLI process to exit.
+- `nexus sessions` lists saved TUI conversation files; `nexus models` aliases
+  `models list`.
 
 ### Improved
 - TUI session persistence, streaming output, cancellation, model selection, and narrow-terminal handling.
 - CLI status, model discovery, diagnostics, and non-interactive generation workflows.
 - API generation admission control and bounded queue behavior.
 - Windows and Linux automated build/test coverage.
+
+### Verification
+- Windows product CTest: **310/310**.
+- Linux CPU: **254/254**; Linux ASAN/UBSAN: **254/254**.
+- Coverage: **64.68% total** (engine 82.44%, shared 79.52%); gate passed.
+- PowerShell 5.1 and PowerShell 7.7 distribution verifiers: PASS.
+- Purge confirmation/cancel, `--yes`, `--install-dir`, CLI help/invalid option,
+  and argument mapping: PASS.
+- Portable ZIP: version/status/doctor/TUI help/runtime selftest PASS.
 
 ### Known limitations
 - Model weights are not bundled and are not automatically downloaded.
