@@ -37,7 +37,7 @@ generation and verification; there are no npm dependencies.
 ```text
 website/
   build.mjs        # bilingual page generator
-  dist/            # generated static output (committed for review)
+  dist/            # generated static output (not committed; built by Actions)
   assets/          # CSS, JS, og.png, nexus.ico
   serve.mjs        # local static preview
   verify.mjs       # file/link/SEO checks
@@ -73,8 +73,8 @@ website/
 - Planned features are labelled Planned.
 - Performance figures separate tiny-model and real Mistral measurements with
   explicit limits.
-- Mistral-7B-Instruct Q4_K_M is measured (14/17 tool cases); Ollama/LM Studio
-  comparison is not done because equal-condition competitors were not installed.
+- Mistral-7B-Instruct Q4_K_M prompt-based tool calling was measured at 17/17
+  in the documented test set; this is not a native tool-token claim.
 - MCP external-peer tests are described; multi-agent orchestration is not.
 - No public download, GitHub URL, contact email, or license URL is invented.
   The `LICENSE` file in the repository is MIT.
@@ -91,6 +91,9 @@ The site is **live** at **https://blayce.f5.si** (GitHub Pages, GitHub Actions).
 - HTTPS is valid and HSTS is enabled.
 - The GitHub Pages source is **GitHub Actions**.
 
-After a website change, push to `development` (or run `deploy-website`) and
-verify the live URLs. Do not commit DDNS or GitHub tokens. See
+The generated `website/dist/` directory is intentionally excluded from Git.
+The Pages workflow builds it from `website/build.mjs`, runs both verification
+scripts, and deploys the generated output. After a website change, push to
+`development` (or run `deploy-website`) and verify the live URLs. Do not commit
+DDNS or GitHub tokens. See
 `website/DEPLOYMENT.md` for current status and maintenance steps.
