@@ -85,6 +85,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: msys2/setup-msys2@v2
+        id: msys2
         with:
           msystem: MINGW64
           update: true
@@ -131,11 +132,12 @@ jobs:
       - name: Verify SDK
         shell: pwsh
         run: |
-          $env:PATH = "C:\msys64\mingw64\bin;$env:PATH"
+          $msys2 = "${{ steps.msys2.outputs.msys2-location }}"
+          $env:PATH = "$msys2\mingw64\bin;$env:PATH"
           $zip = (Get-ChildItem dist-sdk\NEXUS-*-SDK.zip |
             Select-Object -First 1).FullName
           powershell -ExecutionPolicy Bypass -File scripts/verify-sdk.ps1 `
-            -SdkZip $zip
+            -SdkZip $zip -Compiler "$msys2\mingw64\bin\g++.exe"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -359,9 +361,9 @@ jobs:
           python3 ../scripts/check-coverage.py . --details 2>&1 | tee coverage.txt
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
-            while IFS= read -r line; do
+            grep -E 'Lowest-coverage|^  other |FAIL' coverage.txt | while IFS= read -r line; do
               echo "::error title=Coverage::$line"
-            done < coverage.txt
+            done
           fi
           exit "$status"
       - uses: actions/upload-artifact@v4

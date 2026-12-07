@@ -1,10 +1,20 @@
 param(
     [Parameter(Mandatory = $true)][string]$SdkZip,
     [string]$WorkDirectory = "$env:TEMP\nexus-sdk-verify",
-    [string]$Compiler = "C:\msys64\mingw64\bin\g++.exe"
+    [string]$Compiler = ""
 )
 
 $ErrorActionPreference = "Stop"
+if (-not $Compiler -or -not (Test-Path $Compiler)) {
+    $found = Get-Command g++.exe -ErrorAction SilentlyContinue
+    if (-not $found) {
+        $found = Get-Command g++ -ErrorAction SilentlyContinue
+    }
+    if (-not $found) {
+        throw "g++ was not found; pass -Compiler with the MinGW g++ path"
+    }
+    $Compiler = $found.Source
+}
 if (Test-Path $WorkDirectory) {
     Remove-Item -Recurse -Force $WorkDirectory
 }
