@@ -7,12 +7,22 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $build = Join-Path $root $BuildDirectory
 $stage = Join-Path $root "dist\stage"
-$hub = Join-Path $build "hub\NEXUSHub.exe"
 $cli = Join-Path $build "cli\nexus.exe"
+$server = Join-Path $build "server\nexus-server.exe"
+$icon = Join-Path $root "hub\nexus.ico"
 
-if (-not (Test-Path $hub) -or -not (Test-Path $cli)) {
+if (-not (Test-Path $cli) -or -not (Test-Path $server)) {
     Write-Host "Build artifacts are missing. Building..."
     cmake --build $build --config $Configuration
+}
+if (-not (Test-Path $cli)) {
+    throw "Required CLI binary not found: $cli"
+}
+if (-not (Test-Path $server)) {
+    throw "Required API server binary not found: $server"
+}
+if (-not (Test-Path $icon)) {
+    throw "Required NEXUS icon not found: $icon"
 }
 
 Write-Host "Staging NEXUS files..."
@@ -22,12 +32,9 @@ if (Test-Path $stage) {
 New-Item -ItemType Directory -Force $stage | Out-Null
 New-Item -ItemType Directory -Force (Join-Path $stage "docs") | Out-Null
 
-Copy-Item $hub $stage
 Copy-Item $cli $stage
-$server = Join-Path $build "server\nexus-server.exe"
-if (Test-Path $server) {
-    Copy-Item $server $stage
-}
+Copy-Item $server $stage
+Copy-Item $icon (Join-Path $stage "nexus.ico")
 $runtime_dirs = @()
 $gxx = Get-Command g++.exe -ErrorAction SilentlyContinue
 if (-not $gxx) {

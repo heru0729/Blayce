@@ -19,8 +19,8 @@ $script:shellBackup = Join-Path $env:TEMP ("nexus-shell-backup-" +
     [guid]::NewGuid().ToString("N"))
 $script:startMenu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\NEXUS"
 $script:startMenuBackup = Join-Path $script:shellBackup "StartMenuNEXUS"
-$script:desktopShortcut = Join-Path ([Environment]::GetFolderPath("Desktop")) "NEXUS Hub.lnk"
-$script:desktopBackup = Join-Path $script:shellBackup "NEXUS Hub.lnk"
+$script:desktopShortcut = Join-Path ([Environment]::GetFolderPath("Desktop")) "NEXUS TUI.lnk"
+$script:desktopBackup = Join-Path $script:shellBackup "NEXUS TUI.lnk"
 $script:softwareKey = "HKCU\Software\NEXUS"
 $script:softwareBackup = Join-Path $script:shellBackup "software-nexus.reg"
 $script:uninstallKey = "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\NEXUS"
@@ -160,12 +160,21 @@ try {
     Check "isolated install exit 0" ($installer.ExitCode -eq 0)
     $cli = Join-Path $install "nexus.exe"
     $server = Join-Path $install "nexus-server.exe"
-    $hub = Join-Path $install "NEXUSHub.exe"
-    Check "isolated install has CLI/Hub/server" `
-        ((Test-Path $cli) -and (Test-Path $hub) -and (Test-Path $server))
+    Check "isolated install has CLI/TUI/server" `
+        ((Test-Path $cli) -and (Test-Path $server))
+    Check "legacy Hub is not installed" (-not (Test-Path (Join-Path $install "NEXUSHub.exe")))
 
     & $cli --version | Out-Null
     Check "isolated CLI version" ($LASTEXITCODE -eq 0)
+    & $cli help | Out-Null
+    Check "isolated CLI help" ($LASTEXITCODE -eq 0)
+    $statusInfo = & $cli status 2>&1 | Out-String
+    Check "isolated CLI status" `
+        (($LASTEXITCODE -eq 0) -and ($statusInfo -match "backend cpu"))
+    & $cli doctor | Out-Null
+    Check "isolated CLI doctor" ($LASTEXITCODE -eq 0)
+    & $cli tui --help | Out-Null
+    Check "isolated TUI help" ($LASTEXITCODE -eq 0)
     $configInfo = & $cli config 2>&1 | Out-String
     Check "isolated CLI data directory uses temp profile" `
         ($configInfo -match [regex]::Escape($localAppData))
@@ -188,38 +197,8 @@ try {
         (($invalidExit -ne 0) -and
          ($invalidOutput -match "error|failed|not found|load"))
 
-    $hubProcess = Start-Process -FilePath $hub -PassThru
-    $deadline = (Get-Date).AddSeconds(20)
-    while ((Get-Date) -lt $deadline -and
-           $hubProcess.MainWindowHandle -eq [IntPtr]::Zero -and
-           -not $hubProcess.HasExited) {
-        Start-Sleep -Milliseconds 200
-        $hubProcess.Refresh()
-    }
-    Check "isolated Hub starts" `
-        ((-not $hubProcess.HasExited) -and
-         ($hubProcess.MainWindowHandle -ne [IntPtr]::Zero))
-    $isolatedData = Join-Path $localAppData "NEXUS"
-    Check "Hub uses isolated LOCALAPPDATA" (Test-Path $isolatedData)
-    Check "Hub startup log under isolated profile" `
-        (Test-Path (Join-Path $isolatedData "hub-startup.log"))
     Check "real LOCALAPPDATA NEXUS unchanged" `
         ((Get-TreeFingerprint $realData) -eq $realBefore)
-    Stop-Hub $hubProcess
-    $hubProcess = $null
-
-    $settings = Join-Path $isolatedData "settings.ini"
-    Set-Content -Path $settings -Value "first_run=not-a-number`nmodels_dir=Z:\missing" `
-        -Encoding ASCII
-    $hubProcess = Start-Process -FilePath $hub -PassThru
-    Start-Sleep -Seconds 3
-    Check "Hub recovers from corrupted settings" (-not $hubProcess.HasExited)
-    $logText = Get-Content (Join-Path $isolatedData "hub-startup.log") `
-        -Raw -ErrorAction SilentlyContinue
-    Check "Hub reaches controls after corrupted settings" `
-        ([bool]($logText -match "controls: ok"))
-    Stop-Hub $hubProcess
-    $hubProcess = $null
 
     $port = 18330
     $apiLog = Join-Path $WorkDirectory "server.log"
@@ -278,14 +257,14 @@ try {
         -ArgumentList @("/S") -Wait -PassThru
     Check "isolated uninstall exit 0" ($uninstall.ExitCode -eq 0)
     Check "isolated install removed" (-not (Test-Path $install))
-    Check "isolated profile data preserved" (Test-Path $isolatedData)
+    Check "isolated profile root preserved" (Test-Path $profile)
     Check "real LOCALAPPDATA NEXUS still unchanged" `
         ((Get-TreeFingerprint $realData) -eq $realBefore)
 
     $reinstall = Start-Process -FilePath $Setup `
         -ArgumentList @("/S", "/D=$install") -Wait -PassThru
     Check "isolated reinstall exit 0" ($reinstall.ExitCode -eq 0)
-    Check "reinstalled Hub exists" (Test-Path (Join-Path $install "NEXUSHub.exe"))
+    Check "reinstalled CLI/TUI exists" (Test-Path (Join-Path $install "nexus.exe"))
     $uninstall2 = Start-Process -FilePath (Join-Path $install "Uninstall.exe") `
         -ArgumentList @("/S") -Wait -PassThru
     Check "second isolated uninstall exit 0" ($uninstall2.ExitCode -eq 0)

@@ -39,7 +39,7 @@ Contents:
 - LICENSE                   : MIT for NEXUS original code
 - LICENSES.md               : third-party/model license notes
 
-Includes the native Hub UI, API Server management, paged/trimmed Vulkan KV,
+Includes the TUI/CLI surface, API Server management, paged/trimmed Vulkan KV,
 process-wide GPU reservations, SSE API, and UTF-8 path conversion. Not an
 official 1.0.0 release.
 Built with MinGW-w64 GCC 15.2.0 for Windows x64.

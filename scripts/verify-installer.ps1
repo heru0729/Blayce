@@ -19,8 +19,8 @@ $script:shellBackup = Join-Path $env:TEMP ("nexus-shell-backup-" +
     [guid]::NewGuid().ToString("N"))
 $script:startMenu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\NEXUS"
 $script:startMenuBackup = Join-Path $script:shellBackup "StartMenuNEXUS"
-$script:desktopShortcut = Join-Path ([Environment]::GetFolderPath("Desktop")) "NEXUS Hub.lnk"
-$script:desktopBackup = Join-Path $script:shellBackup "NEXUS Hub.lnk"
+$script:desktopShortcut = Join-Path ([Environment]::GetFolderPath("Desktop")) "NEXUS TUI.lnk"
+$script:desktopBackup = Join-Path $script:shellBackup "NEXUS TUI.lnk"
 $script:softwareKey = "HKCU\Software\NEXUS"
 $script:softwareBackup = Join-Path $script:shellBackup "software-nexus.reg"
 $script:uninstallKey = "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\NEXUS"
@@ -84,21 +84,28 @@ $install = Start-Process -FilePath $Setup `
     -ArgumentList @("/S", "/D=$InstallDirectory") -Wait -PassThru
 Check "installer exit 0" ($install.ExitCode -eq 0)
 Check "install directory" (Test-Path $InstallDirectory)
-foreach ($name in @("NEXUSHub.exe", "nexus.exe", "nexus-server.exe",
+foreach ($name in @("nexus.exe", "nexus-server.exe", "nexus.ico",
                     "Uninstall.exe", "README.md", "LICENSE", "LICENSES.md")) {
     Check $name (Test-Path (Join-Path $InstallDirectory $name))
 }
+Check "legacy Hub is not installed" `
+    (-not (Test-Path (Join-Path $InstallDirectory "NEXUSHub.exe")))
 foreach ($dll in @("libstdc++-6.dll", "libgcc_s_seh-1.dll",
                    "libwinpthread-1.dll")) {
     Check $dll (Test-Path (Join-Path $InstallDirectory $dll))
 }
 $cli = Join-Path $InstallDirectory "nexus.exe"
 $server = Join-Path $InstallDirectory "nexus-server.exe"
-$hub = Join-Path $InstallDirectory "NEXUSHub.exe"
 $oldPath = $env:PATH
 $env:PATH = "$InstallDirectory;C:\Windows\System32;C:\Windows\System32\WindowsPowerShell\v1.0;C:\Windows"
 & $cli --version
 Check "CLI version exit 0" ($LASTEXITCODE -eq 0)
+& $cli status | Out-Null
+Check "CLI status exit 0" ($LASTEXITCODE -eq 0)
+& $cli doctor | Out-Null
+Check "CLI doctor exit 0" ($LASTEXITCODE -eq 0)
+& $cli tui --help | Out-Null
+Check "TUI help exit 0" ($LASTEXITCODE -eq 0)
 & $server --version
 Check "server version exit 0" ($LASTEXITCODE -eq 0)
 & $cli runtime info | Out-Null
@@ -109,10 +116,6 @@ Check "runtime selftest exit 0" ($LASTEXITCODE -eq 0)
     (Join-Path $InstallDirectory "verify-offline.ps1") `
     -InstallDir $InstallDirectory
 Check "offline verification" ($LASTEXITCODE -eq 0)
-& powershell.exe -ExecutionPolicy Bypass -File `
-    (Join-Path $PSScriptRoot "verify-hub-smoke.ps1") `
-    -Hub $hub -DataDirectory "$InstallDirectory\..\hub-smoke-data"
-Check "Hub first launch/smoke" ($LASTEXITCODE -eq 0)
 if ($ModelPath -ne "" -and (Test-Path $ModelPath)) {
     & $cli models info $ModelPath | Out-Null
     Check "Unicode/space model path" ($LASTEXITCODE -eq 0)
@@ -183,11 +186,8 @@ $retentionMarker = Join-Path $retention "conversations\keep.txt"
 Set-Content -Path $retentionSettings -Encoding ASCII `
     -Value "theme=light`nfirst_run=1`n"
 Set-Content -Path $retentionMarker -Value "preserved conversation" -Encoding ASCII
-& powershell.exe -ExecutionPolicy Bypass -File `
-    (Join-Path $PSScriptRoot "verify-hub-smoke.ps1") `
-    -Hub $hub -DataDirectory $retention -KeepData
-Check "Hub user-data startup" ($LASTEXITCODE -eq 0)
-Check "Hub wrote startup log" (Test-Path (Join-Path $retention "hub-startup.log"))
+"/quit`n" | & $cli tui --plain --data-dir $retention 2>&1 | Out-Null
+Check "TUI data-directory startup" ($LASTEXITCODE -eq 0)
 
 $uninstall = Start-Process -FilePath (Join-Path $InstallDirectory "Uninstall.exe") `
     -ArgumentList @("/S") -Wait -PassThru
@@ -204,7 +204,7 @@ Check "external conversation preserved" `
 $reinstall = Start-Process -FilePath $Setup `
     -ArgumentList @("/S", "/D=$InstallDirectory") -Wait -PassThru
 Check "reinstall exit 0" ($reinstall.ExitCode -eq 0)
-Check "reinstalled Hub" (Test-Path (Join-Path $InstallDirectory "NEXUSHub.exe"))
+Check "reinstalled CLI/TUI" (Test-Path (Join-Path $InstallDirectory "nexus.exe"))
 $uninstall2 = Start-Process -FilePath (Join-Path $InstallDirectory "Uninstall.exe") `
     -ArgumentList @("/S") -Wait -PassThru
 Check "second uninstaller exit 0" ($uninstall2.ExitCode -eq 0)

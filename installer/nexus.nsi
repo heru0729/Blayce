@@ -37,8 +37,9 @@ VIAddVersionKey "LegalCopyright" "NEXUS Project"
 !define MUI_HEADERIMAGE
 !define MUI_HEADERIMAGE_BITMAP "nexus-header.bmp"
 !define MUI_HEADERIMAGE_RIGHT
-!define MUI_FINISHPAGE_RUN "$INSTDIR\NEXUSHub.exe"
-!define MUI_FINISHPAGE_RUN_TEXT "Launch NEXUS Hub"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\nexus.exe"
+!define MUI_FINISHPAGE_RUN_PARAMETERS "tui"
+!define MUI_FINISHPAGE_RUN_TEXT "Launch NEXUS TUI"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
@@ -51,14 +52,14 @@ VIAddVersionKey "LegalCopyright" "NEXUS Project"
 
 !insertmacro MUI_LANGUAGE "English"
 
-Section "NEXUS Hub and Runtime (required)" SEC_CORE
+Section "NEXUS Runtime, CLI and TUI (required)" SEC_CORE
     SectionIn RO
     SetShellVarContext current
     SetOutPath "$INSTDIR"
     File /r "${STAGE}\*.*"
 
     CreateDirectory "$SMPROGRAMS\NEXUS"
-    CreateShortcut "$SMPROGRAMS\NEXUS\NEXUS Hub.lnk" "$INSTDIR\NEXUSHub.exe"
+    CreateShortcut "$SMPROGRAMS\NEXUS\NEXUS TUI.lnk" "$INSTDIR\nexus.exe" "tui"
     CreateShortcut "$SMPROGRAMS\NEXUS\NEXUS CLI.lnk" "$INSTDIR\nexus.exe"
     CreateShortcut "$SMPROGRAMS\NEXUS\Uninstall NEXUS.lnk" "$INSTDIR\Uninstall.exe"
 
@@ -92,7 +93,7 @@ nexus_path_done:
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NEXUS" \
         "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NEXUS" \
-        "DisplayIcon" "$INSTDIR\NEXUSHub.exe"
+        "DisplayIcon" "$INSTDIR\nexus.ico"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NEXUS" \
         "UninstallString" '"$INSTDIR\Uninstall.exe"'
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NEXUS" \
@@ -105,29 +106,32 @@ SectionEnd
 
 Section "Desktop shortcut" SEC_DESKTOP
     SetShellVarContext current
-    CreateShortcut "$DESKTOP\NEXUS Hub.lnk" "$INSTDIR\NEXUSHub.exe"
+    CreateShortcut "$DESKTOP\NEXUS TUI.lnk" "$INSTDIR\nexus.exe" "tui"
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
 !insertmacro MUI_DESCRIPTION_TEXT ${SEC_CORE} \
-    "NEXUS Hub, nexus CLI, Runtime DLLs and documentation."
+    "NEXUS Runtime, nexus CLI, NEXUS TUI, API server, and documentation."
 !insertmacro MUI_DESCRIPTION_TEXT ${SEC_DESKTOP} \
-    "Create a NEXUS Hub shortcut on the desktop."
+    "Create a NEXUS TUI shortcut on the desktop."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "Uninstall"
     SetShellVarContext current
 
-    Delete "$SMPROGRAMS\NEXUS\NEXUS Hub.lnk"
+    Delete "$SMPROGRAMS\NEXUS\NEXUS TUI.lnk"
     Delete "$SMPROGRAMS\NEXUS\NEXUS CLI.lnk"
+    Delete "$SMPROGRAMS\NEXUS\NEXUS Hub.lnk"
     Delete "$SMPROGRAMS\NEXUS\Uninstall NEXUS.lnk"
     RMDir "$SMPROGRAMS\NEXUS"
+    Delete "$DESKTOP\NEXUS TUI.lnk"
     Delete "$DESKTOP\NEXUS Hub.lnk"
 
     RMDir /r "$INSTDIR\docs"
     Delete "$INSTDIR\NEXUSHub.exe"
     Delete "$INSTDIR\nexus.exe"
     Delete "$INSTDIR\nexus-server.exe"
+    Delete "$INSTDIR\nexus.ico"
     Delete "$INSTDIR\Uninstall.exe"
     Delete "$INSTDIR\README.md"
     Delete "$INSTDIR\LICENSE"

@@ -3,7 +3,6 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$hub = Join-Path $InstallDir "NEXUSHub.exe"
 $cli = Join-Path $InstallDir "nexus.exe"
 $server = Join-Path $InstallDir "nexus-server.exe"
 $docs = Join-Path $InstallDir "docs"
@@ -20,9 +19,9 @@ function Check([string]$Name, [bool]$Condition) {
 
 Write-Host "NEXUS offline verification"
 Write-Host "Install directory: $InstallDir"
-Check "NEXUSHub.exe" (Test-Path $hub)
-Check "nexus.exe" (Test-Path $cli)
+Check "nexus.exe (TUI/CLI)" (Test-Path $cli)
 Check "nexus-server.exe" (Test-Path $server)
+Check "legacy Hub is not installed" (-not (Test-Path (Join-Path $InstallDir 'NEXUSHub.exe')))
 Check "runtime DLLs" ((Test-Path (Join-Path $InstallDir 'libstdc++-6.dll')) -and
                       (Test-Path (Join-Path $InstallDir 'libgcc_s_seh-1.dll')) -and
                       (Test-Path (Join-Path $InstallDir 'libwinpthread-1.dll')))
@@ -33,6 +32,12 @@ Check "licenses" ((Test-Path (Join-Path $InstallDir 'LICENSES.md')) -and
 
 if (Test-Path $cli) {
     & $cli --version | Out-Host
+    & $cli status | Out-Host
+    Check "CLI status" ($LASTEXITCODE -eq 0)
+    & $cli doctor | Out-Host
+    Check "CLI doctor (warnings allowed)" ($LASTEXITCODE -eq 0)
+    & $cli tui --help | Out-Host
+    Check "TUI help" ($LASTEXITCODE -eq 0)
     & $cli runtime info | Out-Host
     Check "runtime info" ($LASTEXITCODE -eq 0)
     & $cli runtime selftest --threads 4 | Out-Host
@@ -44,10 +49,6 @@ if (Test-Path $cli) {
 if (Test-Path $server) {
     & $server --version | Out-Host
     Check "API server version" ($LASTEXITCODE -eq 0)
-}
-
-if (Test-Path $hub) {
-    Check "Hub binary version" ((Get-Item $hub).Length -gt 0)
 }
 
 if ($failures -ne 0) {
