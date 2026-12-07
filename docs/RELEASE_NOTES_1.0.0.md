@@ -1,88 +1,45 @@
-# NEXUS 1.0.0-rc.4 Release Notes
+# NEXUS 1.0.0 — Release Notes
 
-> Historical RC.4 release notes. The current development candidate is
-> `1.0.0-rc.6`; see `docs/RELEASE_NOTES_1.0.0_RC6.md`.
+<small>Status: Draft. NEXUS 1.0.0 has not been published.</small>
 
-Release date: 2026-12-01
-Status: Release Candidate RC.4. Not official 1.0.0.
+## Overview
 
-## RC.4 changes (from RC.3)
+NEXUS 1.0.0 establishes the independent local inference runtime and the TUI/CLI-first product experience. The release target is a dependable local workflow: install NEXUS, provide a compatible model file, start a conversation, and optionally use the local API.
 
-- **Fixed GPU top-p sampling.** When the extracted top-k probability mass did
-  not reach `top_p`, RC.3 collapsed to one survivor. RC.4 keeps all ranked
-  entries, matching CPU sampling, and adds a regression test.
-- **Fixed Hub version labels.** Window and first-run titles now derive from the
-  Runtime version instead of the hardcoded RC2 string.
-- **Corrected test reporting.** Actual gtest counts replace CTest's
-  skip-counted-as-pass totals.
-- **Download user agent** updated to 1.0.0.
-- Version bumped to `1.0.0-rc.4`.
-- Independent RC.3 verification reports added:
-  `docs/RC3_QUALITY_REPORT.md`, `docs/RC3_TEST_RESULTS.md`,
-  `docs/RC3_SECURITY_REPORT.md`, `docs/RC3_PERFORMANCE_REPORT.md`,
-  `docs/RELEASE_READINESS.md`.
+## Included
 
-RC.2 and RC.3 artifacts remain unchanged under `release/rc2/` and
-`release/rc3/`.
+- Independent C++20 inference runtime.
+- CPU backend and Vulkan backend on compatible hardware and drivers.
+- Terminal UI for interactive chat, streaming generation, cancellation, and session history.
+- CLI for model inspection, diagnostics, non-interactive generation, and server operation.
+- Local HTTP API server.
+- Python, TypeScript, and C++ SDKs.
+- MCP integration.
+- Windows x64 PowerShell installation and portable ZIP distribution.
+- Automated build, test, packaging, and checksum verification workflows.
 
-## Phase 14 acceleration retained
+## Model setup
 
-- CPU and Vulkan batched prefill with sequential-output parity.
-- Vulkan Flash Attention with online-softmax tiling and legacy fallback.
-- Paged CPU KV cache with lazy allocation, free-list reuse, fragmentation and
-  exception accounting. Vulkan KV remains flat and is not claimed as paged.
-- GPU sampling for greedy, temperature, top-k, and top-p with CPU fallback.
-- Full-GPU token path removes intermediate hidden-state round trips; GPU
-  sampling reads back only the 8-byte token result.
+Model weights are not bundled with NEXUS and are not automatically downloaded. Users must obtain a compatible model file from its publisher or another trusted source and import/select the local file. Supported architectures and limitations are listed in [Compatibility](COMPATIBILITY.md) and [Limitations](LIMITATIONS.md).
 
-## Measured improvements (controlled same-session RC.2 vs RC.4)
+## Platform scope
 
-| Workload | RC.2 | RC.4 |
-|---|---:|---:|
-| TinyLlama Q4_K_M 64 tok, Vulkan | 116.21 tok/s | 135.61 tok/s |
-| Mistral 7B Q4_K_M 64 tok, Vulkan | 23.67 tok/s | 24.07 tok/s |
-| TinyLlama 338-token prefill, Vulkan | 125.23 tok/s | 200.63 tok/s |
-| Mistral 7B 338-token prefill, Vulkan | 23.20 tok/s | 25.81 tok/s |
-| TinyLlama 64 tok, CPU | 18.94 tok/s | 19.22 tok/s |
-| Mistral 7B 64 tok, CPU | 3.11 tok/s | 3.18 tok/s |
+- Windows x64: primary 1.0.0 distribution target; CPU and compatible Vulkan devices.
+- Linux x64: CPU build and CI test coverage; no official packaged installer in this release scope.
+- CUDA, HIP/ROCm, Metal, ARM64, and multi-GPU: outside 1.0.0 scope.
 
-GPU performance varies between sessions; see
-`docs/RC3_PERFORMANCE_REPORT.md` for ranges and caveats.
+## Security and privacy
 
-## Validated environment
+Local inference does not require a cloud account. The API server should remain on localhost unless authentication and secure network deployment have been deliberately configured. Model-generated tool calls are not automatically executed by the API server.
 
-- AMD Ryzen 7 5700X, 8C/16T, AVX2/FMA
-- AMD Radeon RX 9060 XT, Vulkan 1.4.359, 7.95 GiB device-local
-- Windows 11 x64, MinGW-w64 GCC 15.2.0
+## Not included
 
-## Not validated / not implemented
+- Automatic model downloads and model marketplace functionality.
+- CUDA, HIP/ROCm, Metal, and multi-GPU execution.
+- Vision and Audio inference.
+- KV-cache quantization and speculative decoding.
+- Automatic execution of arbitrary shell, filesystem, browser, or network tools.
 
-- NVIDIA and Intel GPUs; CUDA, HIP/ROCm and Intel GPU backends.
-- ARM64 CPU.
-- Multi-GPU / heterogeneous GPU execution.
-- Vulkan paged KV (CPU KV paging only).
-- GPU sampling with vocabulary > 32768, top-k outside 1-128, or an active
-  repetition penalty (falls back to CPU).
-- Unicode CLI model paths (ANSI argv).
-- GPT-2 BPE/tiktoken tokenizers and Qwen2 graph/bias support.
-- 3B/8B/14B models.
-- ASAN/Valgrind, coverage-guided GGUF fuzzing, external security audit,
-  code signing, long-duration thermal soak.
+## Publication
 
-## Install
-
-```text
-dist\NEXUS-1.0.0-rc.4-Setup.exe
-dist\NEXUS-1.0.0-rc.4-SDK.zip   (Runtime static library + headers)
-dist\SHA256SUMS.txt
-release\rc4\                     (preserved artifacts + SHA256SUMS)
-```
-
-Per-user installation, no administrator rights. Models/settings are preserved
-on uninstall. Model files are not bundled.
-
-## Release decision
-
-Official 1.0.0 is withheld until the unvalidated vendor/back-end, tokenizer,
-multi-GPU, memory-safety and product gaps are completed and verified on real
-hardware.
+This document is a release-note draft. The official package, checksums, version tag, and GitHub Release will be published only after the release acceptance checks are complete.
