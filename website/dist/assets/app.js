@@ -278,3 +278,44 @@
     });
   }
 })();
+
+/* AdMax fallback: show a gentle note only when the ad never loads */
+(function () {
+  var slots = document.querySelectorAll(".admax-slot");
+  if (!slots.length) return;
+  function hasAd(slot) {
+    var b = slot.querySelector('div[id^="admax-banner-"]');
+    if (!b) return false;
+    return b.children.length > 0 || b.offsetHeight > 0;
+  }
+  function hideFallbacks() {
+    var pending = false;
+    slots.forEach(function (slot) {
+      var fb = slot.querySelector(".admax-fallback");
+      if (!fb) return;
+      if (hasAd(slot)) { fb.style.display = "none"; } else { pending = true; }
+    });
+    return pending;
+  }
+  function showFallbacks() {
+    slots.forEach(function (slot) {
+      var fb = slot.querySelector(".admax-fallback");
+      if (fb && !hasAd(slot)) { fb.style.display = "block"; }
+    });
+  }
+  window.addEventListener("load", function () {
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      if (!hideFallbacks()) { clearInterval(timer); return; }
+      if (tries >= 10) { clearInterval(timer); showFallbacks(); }
+    }, 2000);
+    slots.forEach(function (slot) {
+      var fb = slot.querySelector(".admax-fallback");
+      if (!fb) return;
+      new MutationObserver(function () {
+        if (hasAd(slot)) { fb.style.display = "none"; }
+      }).observe(slot, { childList: true, subtree: true });
+    });
+  });
+})();

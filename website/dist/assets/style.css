@@ -537,3 +537,11 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 34px 0; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .reveal { opacity: 1; transform: none; }
 }
+
+/* AdMax ad slot */
+.admax-slot { text-align: center; margin: 28px auto 4px; max-width: 100%; }
+.admax-slot div[id^="admax-banner-"] { margin: 0 auto; max-width: 100%; overflow: hidden; }
+.admax-slot div[id^="admax-banner-"] img,
+.admax-slot div[id^="admax-banner-"] iframe { max-width: 100%; }
+.admax-fallback { width: 728px; max-width: 100%; box-sizing: border-box; margin: 0 auto; padding: 18px 16px; border: 1px dashed var(--border-strong); border-radius: var(--radius); color: var(--muted); background: var(--surface); font-size: 14px; line-height: 1.7; }
+@media (max-width: 767px) { .admax-fallback { width: 320px; } }

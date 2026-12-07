@@ -97,7 +97,10 @@ for (const lang of ["en", "ja"]) {
           `${label}: en alternate`);
     check(!html.includes("undefined"), `${label}: literal undefined`);
     check(!html.includes("NaN"), `${label}: literal NaN`);
-    check(!/<script[^>]+src="https?:/.test(html),
+    // The AdMax switching tag is the one allowed external script (ads).
+    const htmlWithoutAdmax = html.replace(
+      /<script src="https:\/\/adm\.shinobi\.jp\/o\/[a-f0-9]+"><\/script>/g, "");
+    check(!/<script[^>]+src="https?:/.test(htmlWithoutAdmax),
           `${label}: external script dependency`);
     check(!/<link[^>]+href="https?:[^"]*stylesheet/.test(html),
           `${label}: external stylesheet dependency`);

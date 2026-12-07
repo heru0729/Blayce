@@ -14,6 +14,8 @@ const CONTACT_FORM_URL =
 const CONTACT_FORM_EMBED_URL =
   "https://docs.google.com/forms/d/e/1FAIpQLScdN6D25VTEMAvp0nkEiqIKmIoQ0ThbqGcr7lAdiER8zUIpWg/viewform?embedded=true";
 
+const ADMAX_SWITCH_TAG = "https://adm.shinobi.jp/o/52f2816e695957123a2cb503b6c58889";
+
 const t = (lang, en, ja) => (lang === "ja" ? ja : en);
 const esc = (value) =>
   String(value).replace(/[&<>"']/g, (c) => ({
@@ -175,6 +177,14 @@ ${structured}
   <main id="main">
 ${body}
   </main>
+  <div class="container">
+    <div class="admax-slot">
+      <div class="admax-fallback" style="display:none">${t(lang,
+        "An ad should have appeared here \uD83E\uDD7A<br>BLAYCE runs on ad revenue. We would be grateful if you could turn off your ad blocker for this site.",
+        "\u3053\u3053\u306B\u306F\u5E83\u544A\u304C\u8868\u793A\u3055\u308C\u308B\u306F\u305A\u3067\u3057\u305F\uD83E\uDD7A<br>BLAYCE\u306F\u5E83\u544A\u53CE\u76CA\u3067\u904B\u55B6\u3057\u3066\u3044\u307E\u3059\u3002\u3088\u304B\u3063\u305F\u3089\u5E83\u544A\u30D6\u30ED\u30C3\u30AF\u3092\u30AA\u30D5\u306B\u3057\u3066\u3082\u3089\u3048\u308B\u3068\u5B09\u3057\u3044\u3067\u3059\u3002")}</div>
+      <script src="${ADMAX_SWITCH_TAG}"></script>
+    </div>
+  </div>
   <footer class="site-footer">
     <div class="container">
       <div class="footer-grid">
@@ -977,6 +987,8 @@ function build() {
                   path.join(dist, "assets", "nexus.ico"));
   fs.copyFileSync(path.join(root, "openapi.json"),
                   path.join(dist, "openapi.json"));
+  fs.copyFileSync(path.join(root, "ads.txt"),
+                  path.join(dist, "ads.txt"));
 
   for (const lang of ["en", "ja"]) {
     for (const page of pages) {
