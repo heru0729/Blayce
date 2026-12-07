@@ -866,6 +866,7 @@ function featuresPage(lang) {
 
 function downloadPage(lang) {
   return `
+<section class="section" style="padding-top:24px"><div class="container"><div class="panel reveal"><h3>${t(lang, "PowerShell install (Windows 11 x64)", "PowerShellインストール（Windows 11 x64）")}</h3><p>${t(lang, "After an approved GitHub Release publishes the package, install from PowerShell:", "承認済みGitHub Releaseでパッケージが公開された後、PowerShellからインストールします:")}</p><pre><code>irm https://blayce.f5.si/install.ps1 | iex</code></pre><p class="small muted">${t(lang, "This URL is served now, but it reports a clear error until release assets exist. It does not download models.", "このURLは配信済みですが、Releaseアセットが公開されるまで明確なエラーを返します。モデルはダウンロードしません。")}</p></div></div></section>
 <section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "DOWNLOAD", "ダウンロード")}</span><h1>${t(lang, "NEXUS is not publicly downloadable yet.", "NEXUSはまだ一般ダウンロードできません。")}</h1><p class="lead">${t(lang, "This website is a preview for an in-development product. No installer, binary archive, checksum, or model file is distributed here.", "このウェブサイトは開発中製品のプレビューです。インストーラー、バイナリ、チェックサム、モデルファイルは配布していません。")}</p></div></section>
 <section class="section" style="padding-top:10px"><div class="container grid cols-2">
   <div class="panel reveal"><h3>${t(lang, "Current availability", "現在の提供状況")}</h3><ul class="checklist">
@@ -985,6 +986,8 @@ function build() {
                   path.join(dist, "assets", "nexus.ico"));
   fs.copyFileSync(path.join(root, "openapi.json"),
                   path.join(dist, "openapi.json"));
+  fs.copyFileSync(path.join(root, "..", "scripts", "install.ps1"),
+                  path.join(dist, "install.ps1"));
   fs.copyFileSync(path.join(root, "ads.txt"),
                   path.join(dist, "ads.txt"));
 

@@ -150,6 +150,11 @@ for (const asset of requiredAssets) {
 check(fs.existsSync(path.join(dist, "sitemap.xml")), "sitemap missing");
 check(fs.existsSync(path.join(dist, "robots.txt")), "robots missing");
 check(fs.existsSync(path.join(dist, "openapi.json")), "openapi missing");
+check(fs.existsSync(path.join(dist, "install.ps1")), "install.ps1 missing");
+if (fs.existsSync(path.join(dist, "install.ps1"))) {
+  const installer = fs.readFileSync(path.join(dist, "install.ps1"), "utf8");
+  check(installer.includes("NEXUS install failed"), "install.ps1 content");
+}
 check(fs.existsSync(path.join(dist, "CNAME")), "CNAME missing");
 check(fs.existsSync(path.join(dist, ".nojekyll")), ".nojekyll missing");
 if (fs.existsSync(path.join(dist, "CNAME"))) {

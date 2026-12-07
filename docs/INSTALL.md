@@ -1,125 +1,175 @@
 # Installing NEXUS
 
-## Installer
+## PowerShell (recommended, Windows 11 x64)
 
-Build the installer from the repository:
+NEXUS is distributed as a portable ZIP with a PowerShell installer. The public
+install command is:
 
 ```powershell
-$env:PATH = "D:\NEXUS\tools;C:\msys64\mingw64\bin;$env:PATH"
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
+irm https://blayce.f5.si/install.ps1 | iex
 ```
 
-Output:
+The URL is served by GitHub Pages. Installation becomes usable only after an
+approved GitHub Release publishes `NEXUS-windows-x64.zip` and `checksums.txt`.
+Until then the script exits with a clear "no public release" message; it does
+not pretend to install.
+
+The installer:
+
+- checks Windows 11 x64 and PowerShell 5.1 or newer;
+- does not require administrator rights;
+- downloads only over HTTPS;
+- verifies SHA-256 against `checksums.txt`;
+- rejects absolute and `..` paths inside the ZIP;
+- stages the package in a temporary directory;
+- backs up an existing installation and restores it on failure;
+- installs to `%LOCALAPPDATA%\Programs\NEXUS`;
+- adds only `%LOCALAPPDATA%\Programs\NEXUS\bin` to the user PATH;
+- removes legacy `NEXUSHub.exe` files and GUI shortcuts;
+- runs `nexus doctor` after installation.
+
+After installation:
+
+```powershell
+nexus
+nexus tui
+nexus status
+nexus doctor
+```
+
+Models, conversations, settings, and caches live under
+`%LOCALAPPDATA%\NEXUS` and are not removed by install, update, or uninstall.
+
+## Package contents
 
 ```text
-dist\NEXUS-1.0.0-rc.9-Setup.exe
+NEXUS/
+├── bin/
+│   ├── nexus.exe
+│   ├── nexus-server.exe
+│   ├── libstdc++-6.dll
+│   ├── libgcc_s_seh-1.dll
+│   └── libwinpthread-1.dll
+├── docs/
+├── LICENSE
+├── LICENSES.md
+├── README.md
+├── VERSION
+├── install.ps1
+├── update.ps1
+├── uninstall.ps1
+└── verify-offline.ps1
 ```
 
-Automated install/offline/uninstall check:
+DLLs sit next to the executables so extracting the ZIP is enough for portable
+use. `vulkan-1.dll` comes from the installed GPU driver and is not bundled.
+Models are never bundled.
+
+Portable use:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\verify-installer.ps1 `
-  -Setup release\rc9\NEXUS-1.0.0-rc.9-Setup.exe `
-  -ModelPath C:\models\tinyllama.gguf
+Expand-Archive .\NEXUS-windows-x64.zip -DestinationPath C:\NEXUS-portable
+C:\NEXUS-portable\NEXUS\bin\nexus.exe version
+C:\NEXUS-portable\NEXUS\bin\nexus.exe doctor
 ```
 
-The installer is per-user and does not require administrator rights:
+## Update
 
-- installs to `%LOCALAPPDATA%\Programs\NEXUS`
-- installs the `nexus` CLI/TUI, `nexus-server.exe`, Runtime DLLs and documentation
-- creates Start Menu shortcuts for NEXUS TUI and CLI
-- optionally creates a Desktop TUI shortcut
-- registers an uninstaller in Windows Settings / Apps
-- launches NEXUS TUI after installation (interactive mode)
+```powershell
+nexus update
+```
 
-The legacy Hub GUI is not installed. The installer is built with NSIS. NSIS is
-a build-time tool and is not distributed with NEXUS.
+`nexus update` starts `update.ps1` in a new PowerShell window, waits for the
+running CLI to exit, compares the installed `VERSION` with the latest release,
+and calls the same verified install path. The same version is reported as up to
+date. A failed update restores the previous installation.
 
-## First run
+Manual update:
 
-NEXUS does not bundle model files. The TUI shows a short setup message when no
-model is configured:
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\NEXUS\update.ps1"
+```
 
-1. Place a GGUF file in the models directory or import one with
-   `nexus models import <file.gguf>`.
-2. Start `nexus tui` and choose the model with `/model`.
-3. Run `nexus status` and `nexus doctor` to check the backend and environment.
-4. Keep backend `Auto` to use the GPU when the model fits, otherwise CPU.
+## Uninstall
 
-Settings are stored at `%LOCALAPPDATA%\NEXUS\tui-settings.ini` and preferences
-at `%LOCALAPPDATA%\NEXUS\preferences.ini`. Models and conversations are stored
-under `%LOCALAPPDATA%\NEXUS` by default.
+```powershell
+nexus uninstall
+```
+
+or:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\NEXUS\uninstall.ps1"
+```
+
+The uninstaller removes the application, its user PATH entry, its shortcuts, and
+the uninstall registry entry. It preserves `%LOCALAPPDATA%\NEXUS` by default.
+
+To remove user data explicitly:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\NEXUS\uninstall.ps1" -PurgeUserData
+```
+
+`-PurgeUserData` asks for confirmation unless `-Yes` is also supplied.
 
 ## Offline verification
 
-The installed package includes `verify-offline.ps1`:
+The package includes `verify-offline.ps1`:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\NEXUS\verify-offline.ps1"
 ```
 
-It checks the installed files and runs CLI self-tests. It does not require a
-network connection or a model file. GPU availability is reported but is not
-required; CPU-only operation is valid.
+It checks installed files, DLLs, CLI status/doctor, TUI help, runtime info,
+runtime selftest, and the API server version. It needs no network or model file.
+CPU-only operation is valid.
 
-Manual checks:
-
-```powershell
-& "$env:LOCALAPPDATA\Programs\NEXUS\nexus.exe" --version
-& "$env:LOCALAPPDATA\Programs\NEXUS\nexus.exe" status
-& "$env:LOCALAPPDATA\Programs\NEXUS\nexus.exe" doctor
-& "$env:LOCALAPPDATA\Programs\NEXUS\nexus.exe" tui --help
-& "$env:LOCALAPPDATA\Programs\NEXUS\nexus.exe" runtime selftest
-& "$env:LOCALAPPDATA\Programs\NEXUS\nexus.exe" gpu info
-```
-
-## Uninstall
-
-Use Windows Settings / Apps, or run:
+## Build the portable package
 
 ```powershell
-& "$env:LOCALAPPDATA\Programs\NEXUS\Uninstall.exe"
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
+  -DNEXUS_ENABLE_VULKAN=ON -DNEXUS_BUILD_HUB=OFF `
+  -DNEXUS_BUILD_SERVER=ON -DNEXUS_BUILD_CLI=ON
+cmake --build build -j
+powershell -ExecutionPolicy Bypass -File scripts\package-release.ps1 -BuildDirectory build
 ```
 
-Silent uninstall:
+Output:
+
+```text
+dist\NEXUS-windows-x64.zip
+dist\checksums.txt
+```
+
+The packaging script rejects `NEXUSHub.exe`, verifies the ZIP layout, and runs a
+portable extract test (`version`, `status`, `doctor`, TUI help, runtime
+selftest).
+
+## Verify install/update/uninstall locally
 
 ```powershell
-& "$env:LOCALAPPDATA\Programs\NEXUS\Uninstall.exe" /S
+powershell -ExecutionPolicy Bypass -File scripts\verify-powershell-distribution.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\verify-powershell-distribution.ps1
 ```
 
-The uninstaller removes application files, shortcuts and registry entries.
-Models, conversations, benchmark history and settings in
-`%LOCALAPPDATA%\NEXUS` are preserved by default. Delete that directory manually
-if you also want to remove user data.
+The verifier covers fresh install, same-version update, new-version update,
+SHA-256 mismatch, corrupt ZIP, traversal ZIP, download failure, rollback,
+uninstall, reinstall, purge, PATH deduplication/removal, and user-data
+preservation.
 
-## Portable / test data directory
+## Legacy NSIS installer
 
-The CLI/TUI accepts `--data-dir` and reads `NEXUS_HUB_DATA_DIR` when set (name
-retained for compatibility):
-
-```powershell
-$env:NEXUS_HUB_DATA_DIR = "D:\NEXUS-portable-data"
-& "$env:LOCALAPPDATA\Programs\NEXUS\nexus.exe" tui
-```
-
-Settings, conversations and benchmark history then live under that directory.
-Models still come from the configured models directory.
-
-## Silent install for testing
-
-```powershell
-& .\dist\NEXUS-1.0.0-rc.9-Setup.exe /S /D=C:\Temp\NEXUS-test
-```
-
-`/D=` must be the last argument. The silent installer still creates Start Menu
-shortcuts and registry entries for the current user.
+The old NSIS installer is no longer the recommended or release-packaged path.
+It is retained only for historical compatibility testing. It must not be used
+to publish a new GUI-based build; the Hub is legacy and is not included in the
+PowerShell package.
 
 ## Requirements
 
-- Windows 11 x64 (Windows 10 untested)
+- Windows 11 x64
+- PowerShell 5.1 or PowerShell 7
 - CPU with SSE2; AVX2/FMA strongly recommended
-- Vulkan optional: a Vulkan 1.0-capable driver enables GPU inference
-- No Vulkan SDK, CUDA, Python or external runtime is required to run NEXUS
-- MinGW runtime DLLs are included in the installer
+- Vulkan 1.4 optional for GPU inference
+- No Vulkan SDK, CUDA, Python, or administrator rights required to run NEXUS
+- MinGW runtime DLLs are included in the ZIP

@@ -1,5 +1,43 @@
 # Changelog
 
+## PowerShell distribution and portable Windows package (development branch)
+
+### Added
+- `scripts/install.ps1`: admin-free Windows 11 x64 installer with HTTPS-only
+  download, SHA-256 verification, ZIP path-traversal rejection, staged
+  extraction, backup/rollback, user PATH update, legacy GUI cleanup, Start Menu
+  shortcut, uninstall registry entry, and `nexus doctor`.
+- `scripts/update.ps1`: version comparison, same-version no-op, verified update
+  through the installer, rollback on failure, and user-data preservation.
+- `scripts/uninstall.ps1`: app removal, PATH cleanup, shortcut/registry cleanup,
+  and explicit `-PurgeUserData` opt-in. User data is preserved by default.
+- `scripts/package-release.ps1`: portable `NEXUS-windows-x64.zip` with
+  `bin/nexus.exe`, `bin/nexus-server.exe`, Runtime DLLs, docs, licenses,
+  update/uninstall/offline scripts, and `VERSION`; generates `checksums.txt` and
+  runs a portable extract test.
+- `scripts/verify-powershell-distribution.ps1`: fresh install, update,
+  same-version, SHA mismatch, corrupt/traversal ZIP, download failure, rollback,
+  uninstall, reinstall, purge, PATH, GUI migration, and user-data checks.
+- `.github/workflows/release-package.yml`: Windows x64 Hub-OFF/Vulkan/Server-ON
+  build, CTest, package, PS5.1/PS7 verification, content inspection, artifact
+  upload. It does not create a tag or publish a release.
+- `nexus update` and `nexus uninstall` CLI commands start the installed
+  PowerShell scripts in a new window and pass the current process ID so the
+  script can wait for the CLI to exit.
+- Website now serves `https://blayce.f5.si/install.ps1` and documents the
+  PowerShell installation path.
+
+### Verification
+- PowerShell 5.1 distribution verifier: PASS.
+- PowerShell 7.7 distribution verifier: PASS.
+- Portable ZIP extract test: `version`, `status`, `doctor`, TUI help, runtime
+  selftest PASS.
+- ZIP contains no `NEXUSHub.exe`; path traversal and SHA mismatch are rejected.
+- Legacy GUI migration removes `NEXUSHub.exe` while preserving
+  `%LOCALAPPDATA%\NEXUS`.
+- Windows product build and Linux/ASAN/coverage results remain recorded in the
+  next section and the release checklist.
+
 ## TUI quality, model discovery, and concise responses (development branch)
 
 ### Fixed
@@ -36,7 +74,7 @@
 ### Verification
 - Windows product build (Hub OFF): **307/307 CTest**.
 - Linux CPU: **251/251 CTest**; Linux ASAN/UBSAN: **251/251**.
-- Linux coverage: **64.73% total** (engine 82.44%, shared 79.52%); gate passed.
+- Linux coverage: **64.72% total** (engine 82.44%, shared 79.52%); gate passed.
 - Real Qwen2.5-1.5B Q4_K_M CPU: `HelloWorld` returned `Hello, World!` in 5
   generated tokens; a Python Hello World request returned one fenced code block.
 - `scripts/verify-cli-tui.ps1`: PASS, including streaming, cancellation,

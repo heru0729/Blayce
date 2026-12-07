@@ -30,6 +30,9 @@ nexus version
 nexus --help
 nexus status               # version, directories, backends, GPU budget
 nexus doctor               # runtime and environment checks (exit 1 on failure)
+nexus update               # start update.ps1 in a new PowerShell window
+nexus uninstall [--purge-user-data]
+                           # start uninstall.ps1; user data is kept by default
 nexus info                 # runtime info + backend list
 nexus config               # models/data directories and defaults
 ```

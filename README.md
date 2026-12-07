@@ -17,6 +17,32 @@ reference and can be built explicitly with `-DNEXUS_BUILD_HUB=ON`.
   llama.cpp.
 - No telemetry, automatic model download, or cloud dependency for normal use.
 
+## Install (Windows 11 x64)
+
+```powershell
+irm https://blayce.f5.si/install.ps1 | iex
+```
+
+The installer is admin-free, verifies SHA-256, rejects unsafe ZIP paths, keeps
+user data under `%LOCALAPPDATA%\NEXUS`, and runs `nexus doctor` at the end.
+`https://blayce.f5.si/install.ps1` is served, but installation becomes usable
+only after an approved GitHub Release publishes `NEXUS-windows-x64.zip` and
+`checksums.txt`; until then it exits with a clear no-release error.
+
+After installation:
+
+```powershell
+nexus
+nexus tui
+nexus status
+nexus doctor
+nexus update
+nexus uninstall
+```
+
+See [docs/INSTALL.md](docs/INSTALL.md) for the portable ZIP layout, update,
+uninstall, and local verification.
+
 ## Current status
 
 Development build `1.0.0-rc.9` on branch `development`. There is **no public
@@ -168,7 +194,7 @@ not implemented.
 - Windows clean product build (Hub OFF): **307/307 CTest**.
 - Linux clean CPU build: **251/251 CTest** (including 3 C++ SDK tests).
 - Linux ASAN/UBSAN: **251/251 CTest**; C++ SDK 3/3.
-- Linux coverage: **64.73% total** (engine 82.44%, shared 79.52%); gate passed.
+- Linux coverage: **64.72% total** (engine 82.44%, shared 79.52%); gate passed.
 - TUI suites: 20 unit/integration tests covering render, session round-trip,
   model fallback, catalog guidance, narrow/wide layouts, Unicode, and scripted
   plain-mode commands. Legacy Hub UI/surface suites are available only in the
@@ -230,6 +256,10 @@ not implemented.
 - [API Server](docs/API_SERVER.md)
 - [TUI Guide](docs/TUI.md)
 - [CLI Reference](docs/CLI_REFERENCE.md)
+- [Release Requirements](docs/RELEASE_REQUIREMENTS_1.0.md)
+- [Release Checklist](docs/RELEASE_CHECKLIST_1.0.md)
+- [Release Blockers](docs/RELEASE_BLOCKERS_1.0.md)
+- [Release Plan](docs/RELEASE_PLAN_1.0.md)
 - [Quick Start](docs/QUICKSTART.md)
 - [API Error Reference](docs/API_ERRORS.md)
 - [Compatibility and Versioning](docs/COMPATIBILITY.md)

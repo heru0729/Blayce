@@ -13,6 +13,12 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 > recommended local model; a concise default prompt reduces unrequested
 > examples; session lines that look like role prefixes or Markdown headings are
 > escaped so transcripts round-trip.
+>
+> Distribution update: a portable Windows x64 ZIP and PowerShell
+> install/update/uninstall path are implemented. The public install URL is
+> deployed, but installation requires an approved GitHub Release with
+> `NEXUS-windows-x64.zip` and `checksums.txt`. PS5.1/PS7 local verification and
+> the release-package workflow pass without creating a tag.
 
 ## Runtime
 
