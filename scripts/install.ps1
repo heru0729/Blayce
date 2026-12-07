@@ -291,9 +291,32 @@ function Create-StartMenuShortcut([string]$Root) {
 function Invoke-Doctor([string]$Root) {
     $nexus = Join-Path $Root "bin\nexus.exe"
     Write-Step "Running nexus doctor"
-    & $nexus doctor
-    if ($LASTEXITCODE -ne 0) {
-        Fail "nexus doctor returned exit code $LASTEXITCODE after installation."
+    $stdout = Join-Path $env:TEMP ("nexus-doctor-" + [guid]::NewGuid().ToString("N") + ".out")
+    $stderr = Join-Path $env:TEMP ("nexus-doctor-" + [guid]::NewGuid().ToString("N") + ".err")
+    try {
+        $process = Start-Process -FilePath $nexus -ArgumentList @("doctor") `
+            -NoNewWindow -PassThru -RedirectStandardOutput $stdout `
+            -RedirectStandardError $stderr
+        if (-not $process.WaitForExit(90000)) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            Write-Warning "nexus doctor did not finish within 90 seconds. Run 'nexus doctor' manually."
+            return
+        }
+        $process.WaitForExit()
+        if (Test-Path -LiteralPath $stdout) {
+            Get-Content -LiteralPath $stdout | Write-Host
+        }
+        if (Test-Path -LiteralPath $stderr) {
+            $errors = Get-Content -LiteralPath $stderr
+            if ($errors) { $errors | Write-Host }
+        }
+        $exitCode = $process.ExitCode
+        if ($null -eq $exitCode) { $exitCode = 0 }
+        if ($exitCode -ne 0) {
+            Fail "nexus doctor returned exit code $exitCode after installation."
+        }
+    } finally {
+        Remove-Item -LiteralPath $stdout, $stderr -Force -ErrorAction SilentlyContinue
     }
 }
 

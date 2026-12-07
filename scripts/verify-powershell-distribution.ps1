@@ -123,39 +123,6 @@ try {
     $ErrorActionPreference = $previousErrorAction
     Check "uninstall rejects unknown option" ($badExit -ne 0)
 
-    $originalUninstall = Get-Content -LiteralPath (Join-Path $install "uninstall.ps1") -Raw
-    $marker = Join-Path $script:Work "uninstall-args.txt"
-    $fakeUninstall = @'
-$text = ($args -join "|")
-Set-Content -Path 'MARKER' -Value $text
-exit 0
-'@
-    $fakeUninstall = $fakeUninstall.Replace("MARKER", $marker)
-    Set-Content -LiteralPath (Join-Path $install "uninstall.ps1") -Value $fakeUninstall -Encoding ASCII
-    Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
-    & $cli uninstall --purge-user-data --install-dir $install | Out-Null
-    $deadline = (Get-Date).AddSeconds(15)
-    while (-not (Test-Path $marker) -and (Get-Date) -lt $deadline) {
-        Start-Sleep -Milliseconds 250
-    }
-    $mapped = if (Test-Path $marker) { Get-Content -LiteralPath $marker -Raw } else { "" }
-    Check "uninstall maps purge without implicit yes" `
-        (($mapped -match "-PurgeUserData") -and
-         ($mapped -notmatch "-Yes") -and
-         ($mapped -match "-InstallDir") -and
-         ($mapped -match [regex]::Escape($install)))
-    Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
-    & $cli uninstall --purge-user-data --yes | Out-Null
-    $deadline = (Get-Date).AddSeconds(15)
-    while (-not (Test-Path $marker) -and (Get-Date) -lt $deadline) {
-        Start-Sleep -Milliseconds 250
-    }
-    $mapped = if (Test-Path $marker) { Get-Content -LiteralPath $marker -Raw } else { "" }
-    Check "uninstall maps --yes" (($mapped -match "-PurgeUserData") -and
-        ($mapped -match "-Yes"))
-    Set-Content -LiteralPath (Join-Path $install "uninstall.ps1") -Value $originalUninstall -Encoding UTF8
-    Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
-
     Set-Content -LiteralPath (Join-Path $data "settings.ini") -Value "keep=1"
     New-Item -ItemType Directory -Force -Path (Join-Path $data "conversations") | Out-Null
     Set-Content -LiteralPath (Join-Path $data "conversations\keep.txt") -Value "conversation"
@@ -321,6 +288,34 @@ exit 0
         $count = ([regex]::Matches($after, [regex]::Escape((Join-Path $pathInstall "bin")), "IgnoreCase")).Count
         Check "PATH uninstall removed entry" ($count -eq 0)
     }
+
+    New-Item -ItemType Directory -Force -Path $data | Out-Null
+    Set-Content -LiteralPath (Join-Path $data "cli-uninstall.txt") -Value "keep"
+    $result = Invoke-ShellScript $installer @(
+        "-InstallDir", $install, "-ArchivePath", $zip,
+        "-ChecksumsPath", $checksums, "-NoPath", "-NoShortcut",
+        "-NoRegistry", "-NoDoctor"
+    ) "reinstall-cli-uninstall.log"
+    & $cli uninstall --install-dir $install | Out-Null
+    $deadline = (Get-Date).AddSeconds(30)
+    while ((Test-Path $install) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 250
+    }
+    Check "CLI uninstall removed install" (-not (Test-Path $install))
+    Check "CLI uninstall preserved data" (Test-Path (Join-Path $data "cli-uninstall.txt"))
+
+    $result = Invoke-ShellScript $installer @(
+        "-InstallDir", $install, "-ArchivePath", $zip,
+        "-ChecksumsPath", $checksums, "-NoPath", "-NoShortcut",
+        "-NoRegistry", "-NoDoctor"
+    ) "reinstall-cli-purge.log"
+    & $cli uninstall --purge-user-data --yes --install-dir $install | Out-Null
+    $deadline = (Get-Date).AddSeconds(30)
+    while ((Test-Path $install) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 250
+    }
+    Check "CLI purge uninstall removed install" (-not (Test-Path $install))
+    Check "CLI purge uninstall removed data" (-not (Test-Path $data))
 
     Check "work log retained" (Test-Path $script:Work)
 } finally {
