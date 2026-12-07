@@ -57,6 +57,11 @@ def classify(source: str, root: Path) -> str | None:
     parts = relative.parts
     if "third_party" in parts:
         return None
+    # Never count generated build trees as repository sources. CI's gcov run
+    # includes CMake/compiler probes under build-ci-coverage; those are not
+    # production code and were previously misclassified as "other"/headers.
+    if parts[0] in {"out", "dist", "CMakeFiles"} or parts[0].startswith("build"):
+        return None
     if parts[0] == "tests":
         return "tests"
     if source.endswith((".h", ".hpp")):
