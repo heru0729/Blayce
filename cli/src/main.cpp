@@ -175,6 +175,7 @@ int print_usage()
         << "                               Run real tensor-op correctness and throughput test\n"
         << "  runtime memory               Show process and system memory counters\n"
         << "  models list [directory]      Inspect GGUF files in a directory\n"
+        << "  models                       Alias for models list\n"
         << "  models import <file> [dir]   Copy a GGUF file into the models directory\n"
         << "  models info <file.gguf> [--tensors]\n"
         << "                               Show GGUF metadata, tensor types and support status\n"
@@ -210,8 +211,10 @@ int print_usage()
         << "  status                        Show version, directories, backends and GPU budget\n"
         << "  doctor                        Check the local runtime and environment\n"
         << "  update [options]               Start update.ps1 in a new PowerShell window\n"
-        << "  uninstall [--purge-user-data]  Start uninstall.ps1; user data is kept by default\n"
+        << "  uninstall [--purge-user-data] [--yes] [--install-dir PATH]\n"
+        << "                               Remove NEXUS; user data is kept by default\n"
         << "  config                       Show local paths and backend defaults\n"
+        << "  sessions                     List saved TUI conversation files\n"
         << "  version                      Show version (also --version)\n"
         << "  --version                    Show version\n"
         << "  --help                       Show this help\n\n"
@@ -261,6 +264,43 @@ int print_status()
               << human_bytes(budget.non_local_budget_bytes)
               << " (segment="
               << (budget.non_local_segment_available ? "yes" : "no") << ")\n";
+    return 0;
+}
+
+int print_sessions()
+{
+    const fs::path directory = data_directory() / "conversations";
+    std::cout << "Conversations: " << directory.string() << '\n';
+    std::error_code ec;
+    if (!fs::is_directory(directory, ec)) {
+        std::cout << "No saved sessions yet.\n";
+        return 0;
+    }
+    std::vector<fs::path> files;
+    for (const auto& entry : fs::directory_iterator(directory, ec)) {
+        if (ec || !entry.is_regular_file(ec)) {
+            continue;
+        }
+        std::string extension = entry.path().extension().string();
+        std::transform(extension.begin(), extension.end(), extension.begin(),
+                       [](unsigned char ch) {
+                           return static_cast<char>(std::tolower(ch));
+                       });
+        if (extension == ".txt") {
+            files.push_back(entry.path());
+        }
+    }
+    if (files.empty()) {
+        std::cout << "No saved sessions yet.\n";
+        return 0;
+    }
+    std::sort(files.begin(), files.end());
+    std::cout << files.size() << " saved session(s):\n";
+    for (const fs::path& file : files) {
+        const auto size = fs::file_size(file, ec);
+        std::cout << "  " << file.filename().string() << " | "
+                  << human_bytes(ec ? 0 : size) << '\n';
+    }
     return 0;
 }
 
@@ -1578,7 +1618,8 @@ fs::path find_installed_script(const char* name)
     return {};
 }
 
-int run_powershell_script(const char* script_name, int argc, char** argv)
+int run_powershell_script(const char* script_name,
+                          const std::vector<std::string>& arguments)
 {
     const fs::path script = find_installed_script(script_name);
     if (script.empty()) {
@@ -1628,12 +1669,7 @@ int run_powershell_script(const char* script_name, int argc, char** argv)
     std::wstring command = quote(powershell.wstring()) +
                            L" -NoProfile -ExecutionPolicy Bypass -File " +
                            quote(script.wstring());
-    for (int i = 0; i < argc; ++i) {
-        const std::string argument = argv[i];
-        if (uninstall && argument == "--purge-user-data") {
-            command += L" -PurgeUserData -Yes";
-            continue;
-        }
+    for (const std::string& argument : arguments) {
         command += L" ";
         command += quote(widen_utf8(argument));
     }
@@ -1656,6 +1692,88 @@ int run_powershell_script(const char* script_name, int argc, char** argv)
     return 0;
 }
 #endif
+
+struct UninstallOptions {
+    bool help = false;
+    bool purge_user_data = false;
+    bool yes = false;
+    std::string install_dir;
+};
+
+bool parse_uninstall_options(int argc, char** argv, UninstallOptions& options,
+                             std::string& error)
+{
+    for (int i = 0; i < argc; ++i) {
+        const std::string argument = argv[i];
+        if (argument == "--help" || argument == "-h") {
+            options.help = true;
+        } else if (argument == "--purge-user-data") {
+            options.purge_user_data = true;
+        } else if (argument == "--yes" || argument == "-y") {
+            options.yes = true;
+        } else if (argument == "--install-dir") {
+            if (i + 1 >= argc) {
+                error = "--install-dir requires a path";
+                return false;
+            }
+            options.install_dir = argv[++i];
+        } else {
+            error = "unknown uninstall option: " + argument;
+            return false;
+        }
+    }
+    return true;
+}
+
+int uninstall_command(int argc, char** argv)
+{
+    UninstallOptions options;
+    std::string error;
+    if (!parse_uninstall_options(argc, argv, options, error)) {
+        std::cerr << "nexus uninstall: " << error << "\n"
+                  << "Run 'nexus uninstall --help' for usage.\n";
+        return 2;
+    }
+    if (options.help) {
+        std::cout
+            << "Usage: nexus uninstall [options]\n\n"
+            << "Removes the NEXUS application, its user PATH entry, its\n"
+            << "shortcuts, and its uninstall registry entry.\n\n"
+            << "Options:\n"
+            << "  --purge-user-data   Also remove models, conversations and\n"
+            << "                      settings under %LOCALAPPDATA%\\NEXUS\n"
+            << "  --yes               Skip the purge confirmation prompt\n"
+            << "  --install-dir PATH  Uninstall from a custom install directory\n"
+            << "  --help              Show this help\n\n"
+            << "User data is preserved unless --purge-user-data is used.\n"
+            << "The script runs in a new PowerShell window after this CLI exits.\n";
+        return 0;
+    }
+#if defined(_WIN32)
+    std::vector<std::string> arguments;
+    if (options.purge_user_data) {
+        arguments.push_back("-PurgeUserData");
+    }
+    if (options.yes) {
+        arguments.push_back("-Yes");
+    }
+    if (!options.install_dir.empty()) {
+        arguments.push_back("-InstallDir");
+        arguments.push_back(options.install_dir);
+    }
+    return run_powershell_script("uninstall.ps1", arguments);
+#else
+    (void)options;
+    std::cerr
+        << "nexus uninstall: automatic uninstall is available for Windows\n"
+        << "PowerShell installations only.\n"
+        << "NEXUS did not install files through a Linux/macOS package, so this\n"
+        << "command will not delete anything here.\n"
+        << "If you installed from a source build, remove that build directory\n"
+        << "manually and delete only the NEXUS data directory you created.\n";
+    return 1;
+#endif
+}
 
 int run(int argc, char** argv)
 {
@@ -1694,16 +1812,24 @@ int run(int argc, char** argv)
     if (command == "status") {
         return print_status();
     }
+    if (command == "sessions") {
+        return print_sessions();
+    }
     if (command == "doctor") {
         return run_doctor();
     }
-    if (command == "update" || command == "uninstall") {
+    if (command == "uninstall") {
+        return uninstall_command(argc - 2, argv + 2);
+    }
+    if (command == "update") {
 #if defined(_WIN32)
-        return run_powershell_script(
-            command == "update" ? "update.ps1" : "uninstall.ps1",
-            argc - 2, argv + 2);
+        std::vector<std::string> arguments;
+        for (int i = 2; i < argc; ++i) {
+            arguments.emplace_back(argv[i]);
+        }
+        return run_powershell_script("update.ps1", arguments);
 #else
-        std::cerr << command << " is available on Windows builds only\n";
+        std::cerr << "update is available on Windows builds only\n";
         return 1;
 #endif
     }
@@ -1747,6 +1873,9 @@ int run(int argc, char** argv)
         }
     }
 
+    if (command == "models" && argc < 3) {
+        return models_list(0, nullptr);
+    }
     if (command == "models" && argc >= 3) {
         const std::string subcommand = argv[2];
         if (subcommand == "import") {

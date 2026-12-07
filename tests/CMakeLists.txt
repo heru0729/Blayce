@@ -90,6 +90,17 @@ if(TARGET nexus)
     add_test(NAME CliDoctor COMMAND $<TARGET_FILE:nexus> doctor)
     set_tests_properties(CliDoctor PROPERTIES TIMEOUT 60
         PASS_REGULAR_EXPRESSION "doctor: (PASS|FAIL)")
+    add_test(NAME CliUninstallHelp COMMAND $<TARGET_FILE:nexus>
+        uninstall --help)
+    set_tests_properties(CliUninstallHelp PROPERTIES TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "Usage: nexus uninstall")
+    add_test(NAME CliUninstallInvalid COMMAND $<TARGET_FILE:nexus>
+        uninstall --not-an-option)
+    set_tests_properties(CliUninstallInvalid PROPERTIES TIMEOUT 30
+        WILL_FAIL TRUE)
+    add_test(NAME CliSessions COMMAND $<TARGET_FILE:nexus> sessions)
+    set_tests_properties(CliSessions PROPERTIES TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "Conversations:")
 endif()
 
 if(TARGET nexus_shared)
