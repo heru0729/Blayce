@@ -94,6 +94,23 @@ try {
                                [StringComparison]::OrdinalIgnoreCase)) {
         throw "Refusing to uninstall the user-data directory: $userData"
     }
+    if (-not (Test-Path -LiteralPath $InstallDir)) {
+        Write-Host "NEXUS is not installed at $InstallDir. Nothing was removed."
+        exit 0
+    }
+    $markers = @(
+        (Join-Path $InstallDir "bin\nexus.exe"),
+        (Join-Path $InstallDir "nexus.exe"),
+        (Join-Path $InstallDir "NEXUSHub.exe"),
+        (Join-Path $InstallDir "VERSION")
+    )
+    $isNexus = $false
+    foreach ($marker in $markers) {
+        if (Test-Path -LiteralPath $marker) { $isNexus = $true; break }
+    }
+    if (-not $isNexus) {
+        throw "Refusing to remove a directory that does not look like a NEXUS installation: $InstallDir"
+    }
 
     Write-Step "Removing NEXUS from $InstallDir"
     Remove-UserPath $InstallDir

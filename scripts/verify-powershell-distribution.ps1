@@ -242,6 +242,19 @@ exit 0
     ) "install-drive-root.log"
     Check "drive-root install rejected" ($result.ExitCode -ne 0)
 
+    $missingInstall = Join-Path $script:Work "missing-install"
+    $result = Invoke-ShellScript $uninstaller @("-InstallDir", $missingInstall) "uninstall-missing.log"
+    Check "missing install exits safely" ($result.ExitCode -eq 0)
+    $invalidInstall = Join-Path $script:Work "invalid-install"
+    New-Item -ItemType Directory -Force -Path $invalidInstall | Out-Null
+    Set-Content -LiteralPath (Join-Path $invalidInstall "stray.txt") -Value "keep"
+    $result = Invoke-ShellScript $uninstaller @("-InstallDir", $invalidInstall) "uninstall-invalid.log"
+    Check "non-NEXUS directory rejected" ($result.ExitCode -ne 0)
+    Check "non-NEXUS directory preserved" (Test-Path (Join-Path $invalidInstall "stray.txt"))
+    $result = Invoke-ShellScript $uninstaller @("-InstallDir", $data) "uninstall-userdata.log"
+    Check "user-data directory rejected" ($result.ExitCode -ne 0)
+    Check "user-data directory preserved" (Test-Path (Join-Path $data "settings.ini"))
+
     $result = Invoke-ShellScript $uninstaller @("-InstallDir", $install) "uninstall.log"
     Check "uninstall exit 0" ($result.ExitCode -eq 0)
     Check "install directory removed" (-not (Test-Path $install))

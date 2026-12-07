@@ -18,6 +18,9 @@ This file records user-facing changes. Internal phase reports, release-candidate
 - Uninstaller post-checks for the install directory, NEXUS PATH entries,
   uninstall registry key, and NEXUS shortcuts. Locked files are handled by
   waiting for the CLI process to exit.
+- Uninstaller refuses drive roots, the user-data directory, and directories that
+  do not contain NEXUS markers; a missing install exits without changing PATH or
+  registry.
 - `nexus sessions` lists saved TUI conversation files; `nexus models` aliases
   `models list`.
 

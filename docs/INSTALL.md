@@ -112,6 +112,8 @@ the installer can wait for the CLI to exit before deleting locked files.
 
 The uninstaller removes the application, its user PATH entry, its shortcuts, and
 the uninstall registry entry. It preserves `%LOCALAPPDATA%\NEXUS` by default.
+It refuses to delete a drive root, the user-data directory, or a directory that
+does not contain NEXUS markers.
 
 To remove user data explicitly:
 
