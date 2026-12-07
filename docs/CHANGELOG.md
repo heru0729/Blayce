@@ -13,6 +13,16 @@
   tiny-model benchmark path. Engine 82.30%, shared 78.80%, SDK 71.68%, total
   64.06%.
 
+### CI / website
+- Installer and SDK verification resolve the active MSYS2 toolchain/MSYS2
+  location instead of assuming `C:\msys64`.
+- Coverage excludes generated build trees (gtest `_deps` under
+  `build-ci-coverage`) from repository coverage; thresholds are unchanged.
+- GitHub Actions `build-and-test` passes all jobs: windows-cpu,
+  windows-vulkan, windows-asan, linux-cpu, linux-asan, linux-coverage, and
+  linux-fuzz-smoke.
+- GitHub Pages is live at https://blayce.f5.si (HTTP 200, HTTPS/HSTS).
+
 ### Repository maintenance
 - Removed tracked `learning/` reference data and RC2-RC8 Setup/SDK binaries
   from the current tree and the rewritten `development` history for the public

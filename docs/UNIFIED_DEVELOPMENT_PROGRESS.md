@@ -326,6 +326,10 @@ Implemented:
   benchmark/cancellation/validation path.
 - Repository cleanup completed earlier in the public history: learning data and
   RC2-RC8 binaries removed; RC9 and release/dev retained; checksums retained.
+- CI installer/SDK steps resolve the MSYS2 location from the setup action
+  output and active g++ toolchain instead of hardcoding `C:\msys64`.
+- Coverage gate excludes generated build trees (including gtest under
+  `build-ci-coverage`); thresholds are unchanged.
 - Documentation updated for current page/test counts and coverage.
 
 Verification:
@@ -338,16 +342,17 @@ Verification:
 - MCP: 27/27.
 
 Remaining/known:
-- The existing CI failures were Windows runtime tests (GPU budget expectation)
-  and the Linux coverage gate; both are addressed locally and require a new CI
-  run to confirm.
+- CI is green: build-and-test run 47814862814 passed windows-cpu,
+  windows-vulkan, windows-asan, linux-cpu, linux-asan, linux-coverage, and
+  linux-fuzz-smoke.
 - The CppSdk WinHTTP test remains a rare environment flake.
 - Gemma2/Phi-3, KV cache quantization, speculative decoding, Vision,
   Multi-Agent Hub UI, CUDA/HIP/Intel, and multi-GPU execution remain
   unimplemented/unverified.
 - Windows ASAN is covered by CI; the local Windows ASAN build was not rerun in
   this pass.
-- GitHub Pages deployment currently succeeds for the owner's latest website
-  commits; Pages/DNS/domain settings were not changed in this pass.
+- GitHub Pages is live: https://blayce.f5.si returns HTTP 200 with valid
+  HTTPS/HSTS; DNS CNAME is `heru0729.github.io`. No Pages/DNS/domain settings
+  were changed in this pass.
 
 See the final Phase 14 report in the conversation for exact SHAs and CI status.

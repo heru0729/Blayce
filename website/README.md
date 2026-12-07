@@ -82,26 +82,15 @@ website/
 
 ## Deployment
 
-The output is plain static files. The repository includes
-`.github/workflows/pages.yml`, which builds `website/dist` and deploys only that
-directory to GitHub Pages.
+The site is **live** at **https://blayce.f5.si** (GitHub Pages, GitHub Actions).
+`https://heru0729.github.io/Blayce/` also returns the same site.
 
-For GitHub Pages + `blayce.f5.si`:
+- `.github/workflows/pages.yml` builds `website/dist`, runs both verification
+  scripts, and deploys only that directory to GitHub Pages.
+- `CNAME` is `blayce.f5.si`; DDNS Now points it to `heru0729.github.io` by CNAME.
+- HTTPS is valid and HSTS is enabled.
+- The GitHub Pages source is **GitHub Actions**.
 
-1. Push the repository to a GitHub repository (website source stays private or
-   public as chosen; the Pages artifact contains only `website/dist`).
-2. In **Settings → Pages**, set **Source: GitHub Actions**.
-3. Run the `deploy-website` workflow (or push a relevant commit).
-4. Set **Custom domain** to `blayce.f5.si` and wait for the DNS check.
-5. Enable **Enforce HTTPS** only after the certificate is issued.
-
-At DDNS Now, point `blayce.f5.si` at GitHub Pages. Use a CNAME to
-`<github-owner>.github.io` (the owner is not known until the repository exists),
-or GitHub Pages' documented A/AAAA records. If GitHub asks for a TXT ownership
-record, add the exact value it displays. Do not commit DDNS or GitHub tokens.
-
-Current environment limitation: this workspace has **no git remote**, no GitHub
-CLI/token/SSH credentials, and no DDNS/server credentials. The live host at
-`blayce.f5.si` currently returns a TLS internal error on port 443, so public
-deployment and HTTPS cannot be completed from here. See
-`website/DEPLOYMENT.md` for the exact remaining steps.
+After a website change, push to `development` (or run `deploy-website`) and
+verify the live URLs. Do not commit DDNS or GitHub tokens. See
+`website/DEPLOYMENT.md` for current status and maintenance steps.

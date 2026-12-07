@@ -85,6 +85,11 @@ Legend: **A** implemented/tested, **B** implemented/unverified, **C** partial,
 - Linux clean CPU build (WSL Ubuntu, ASAN/UBSAN): CTest 238/238 (including C++ SDK).
 - ASAN/UBSAN Windows clang64: 232 passed, 20 skipped, 0 failed.
 - ASAN/UBSAN Linux GCC: 238/238 CTest (including C++ SDK).
+- GitHub Actions build-and-test: **all jobs pass** (windows-cpu,
+  windows-vulkan, windows-asan, linux-cpu, linux-asan, linux-coverage,
+  linux-fuzz-smoke).
+- Website live: **https://blayce.f5.si** (HTTP 200, HTTPS/HSTS); CNAME to
+  `heru0729.github.io`.
 - Python SDK: 7/7 Windows and Linux; TypeScript: 6/6 + strict tsc; C++: 3/3
   Windows and 3/3 Linux; MCP: 27/27 (including 8 orchestrator and 1 plan-CLI
   integration test).
