@@ -78,6 +78,8 @@ def main() -> int:
     parser.add_argument("--minimum-total", type=float, default=60.0)
     parser.add_argument("--minimum-engine", type=float, default=80.0)
     parser.add_argument("--minimum-shared", type=float, default=70.0)
+    parser.add_argument("--details", action="store_true",
+                        help="print the lowest-coverage files per group")
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parent.parent
@@ -101,6 +103,24 @@ def main() -> int:
     total = sum(groups[group][1] for group in production)
     total_percent = 100.0 * hit / total if total else 0.0
     print(f"  TOTAL    {hit:6d}/{total:<6d} {total_percent:6.2f}%")
+
+    if args.details:
+        stats: list[tuple[str, str, int, int]] = []
+        for source, lines in executable.items():
+            group = classify(source, root)
+            if group is None:
+                continue
+            covered_lines = len(covered.get(source, set()))
+            stats.append((group, source, covered_lines, len(lines)))
+        print("Lowest-coverage source files:")
+        for group in sorted({entry[0] for entry in stats}):
+            rows = [entry for entry in stats if entry[0] == group]
+            rows.sort(key=lambda entry: (
+                entry[2] / entry[3] if entry[3] else 0.0, -entry[3]))
+            for _, source, covered_lines, lines in rows[:5]:
+                percent = 100.0 * covered_lines / lines if lines else 0.0
+                print(f"  {group:8s} {covered_lines:5d}/{lines:<5d} "
+                      f"{percent:6.2f}% {source}")
 
     def percent(group: str) -> float:
         group_hit, group_total = groups.get(group, [0, 0])

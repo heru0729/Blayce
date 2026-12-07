@@ -356,7 +356,7 @@ jobs:
           cd build-ci-coverage
           find . -name '*.gcda' -print0 | xargs -0 gcov -b -c > /dev/null
           set +e
-          python3 ../scripts/check-coverage.py . 2>&1 | tee coverage.txt
+          python3 ../scripts/check-coverage.py . --details 2>&1 | tee coverage.txt
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
             while IFS= read -r line; do

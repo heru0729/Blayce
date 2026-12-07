@@ -28,10 +28,33 @@ $server = Join-Path $build "server\nexus-server.exe"
 if (Test-Path $server) {
     Copy-Item $server $stage
 }
+$runtime_dirs = @()
+$gxx = Get-Command g++.exe -ErrorAction SilentlyContinue
+if (-not $gxx) {
+    $gxx = Get-Command g++ -ErrorAction SilentlyContinue
+}
+if ($gxx) {
+    $runtime_dirs += (Split-Path $gxx.Source -Parent)
+}
+foreach ($entry in ($env:PATH -split ';')) {
+    if ($entry -and ($runtime_dirs -notcontains $entry)) {
+        $runtime_dirs += $entry
+    }
+}
+if ($runtime_dirs -notcontains "C:\msys64\mingw64\bin") {
+    $runtime_dirs += "C:\msys64\mingw64\bin"
+}
 foreach ($dll in @("libstdc++-6.dll", "libgcc_s_seh-1.dll", "libwinpthread-1.dll")) {
-    $source = Join-Path "C:\msys64\mingw64\bin" $dll
-    if (-not (Test-Path $source)) {
-        throw "Required MinGW runtime DLL not found: $source"
+    $source = $null
+    foreach ($directory in $runtime_dirs) {
+        $candidate = Join-Path $directory $dll
+        if (Test-Path $candidate) {
+            $source = $candidate
+            break
+        }
+    }
+    if ($null -eq $source) {
+        throw "Required MinGW runtime DLL not found: $dll (searched: $($runtime_dirs -join ', '))"
     }
     Copy-Item $source $stage
 }
