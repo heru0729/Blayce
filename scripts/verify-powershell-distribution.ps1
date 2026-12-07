@@ -84,6 +84,8 @@ try {
     }
     Check "portable zip exists" (Test-Path -LiteralPath $zip)
     Check "checksums exist" (Test-Path -LiteralPath $checksums)
+    $baseVersion = (Get-Content -LiteralPath (Join-Path $packageRoot "VERSION") -Raw).Trim()
+    $newVersion = "1.0.0-verify"
 
     New-Item -ItemType Directory -Force -Path $install | Out-Null
     Set-Content -LiteralPath (Join-Path $install "NEXUSHub.exe") -Value "legacy"
@@ -100,7 +102,7 @@ try {
     Check "installed update.ps1" (Test-Path (Join-Path $install "update.ps1"))
     Check "installed uninstall.ps1" (Test-Path (Join-Path $install "uninstall.ps1"))
     Check "legacy GUI removed" (-not (Test-Path (Join-Path $install "NEXUSHub.exe")))
-    Check "installed VERSION" ((Get-Content (Join-Path $install "VERSION") -Raw).Trim() -eq "1.0.0-rc.9")
+    Check "installed VERSION" ((Get-Content (Join-Path $install "VERSION") -Raw).Trim() -eq $baseVersion)
 
     $cli = Join-Path $install "bin\nexus.exe"
     & $cli version | Out-Host
@@ -167,14 +169,14 @@ exit 0
     Check "same-version message" ($result.Output -match "already up to date")
 
     $newZip = Join-Path $script:Work "NEXUS-windows-x64-rc10.zip"
-    $newChecksums = New-TestPackage $packageRoot $newZip "1.0.0-rc.10"
+    $newChecksums = New-TestPackage $packageRoot $newZip $newVersion
     $result = Invoke-ShellScript $updater @(
         "-InstallDir", $install, "-ArchivePath", $newZip,
         "-ChecksumsPath", $newChecksums, "-NoPath", "-NoShortcut",
         "-NoRegistry", "-NoDoctor"
     ) "update-new.log"
     Check "new-version update exit 0" ($result.ExitCode -eq 0)
-    Check "update wrote VERSION" ((Get-Content (Join-Path $install "VERSION") -Raw).Trim() -eq "1.0.0-rc.10")
+    Check "update wrote VERSION" ((Get-Content (Join-Path $install "VERSION") -Raw).Trim() -eq $newVersion)
 
     $badChecksums = Join-Path $script:Work "bad-checksums.txt"
     Set-Content -LiteralPath $badChecksums -Value (("0" * 64) + "  NEXUS-windows-x64.zip") -Encoding ASCII
@@ -185,7 +187,7 @@ exit 0
     ) "update-bad-hash.log"
     Check "SHA mismatch rejected" ($result.ExitCode -ne 0)
     Check "SHA mismatch preserved install" (Test-Path (Join-Path $install "bin\nexus.exe"))
-    Check "SHA mismatch preserved VERSION" ((Get-Content (Join-Path $install "VERSION") -Raw).Trim() -eq "1.0.0-rc.10")
+    Check "SHA mismatch preserved VERSION" ((Get-Content (Join-Path $install "VERSION") -Raw).Trim() -eq $newVersion)
 
     $corrupt = Join-Path $script:Work "corrupt.zip"
     Set-Content -LiteralPath $corrupt -Value "not a zip"
