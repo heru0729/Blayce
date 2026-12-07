@@ -102,13 +102,29 @@ TEST(SystemInfoTest, ReportsGpuMemoryBudgetHonestly)
     const GpuMemoryBudgetInfo budget = query_gpu_memory_budget();
     if (!budget.available) {
         EXPECT_TRUE(budget.adapter_name.empty());
+        EXPECT_FALSE(budget.local_segment_available);
+        EXPECT_FALSE(budget.non_local_segment_available);
         EXPECT_EQ(budget.local_budget_bytes, 0U);
+        EXPECT_EQ(budget.local_usage_bytes, 0U);
         EXPECT_EQ(budget.non_local_budget_bytes, 0U);
+        EXPECT_EQ(budget.non_local_usage_bytes, 0U);
         return;
     }
+    EXPECT_TRUE(budget.local_segment_available ||
+                budget.non_local_segment_available);
     EXPECT_FALSE(budget.adapter_name.empty());
-    EXPECT_GT(budget.local_budget_bytes, 0U);
-    EXPECT_GT(budget.non_local_budget_bytes, 0U);
+    // A successful DXGI query can still return a zero budget for a segment
+    // that is absent or not budgeted (notably non-local/shared memory on CI
+    // and discrete-only machines). Only assert that unavailable segments are
+    // reported as zero; do not fabricate a positive GPU budget.
+    if (!budget.local_segment_available) {
+        EXPECT_EQ(budget.local_budget_bytes, 0U);
+        EXPECT_EQ(budget.local_usage_bytes, 0U);
+    }
+    if (!budget.non_local_segment_available) {
+        EXPECT_EQ(budget.non_local_budget_bytes, 0U);
+        EXPECT_EQ(budget.non_local_usage_bytes, 0U);
+    }
 }
 
 TEST(LoggerTest, WritesToLocalFile)

@@ -42,6 +42,11 @@ ProcessCpuTime query_process_cpu_time() noexcept;
 // fields remain zero.
 struct GpuMemoryBudgetInfo {
     bool available = false;
+    // True when the corresponding DXGI memory-segment query succeeded. A
+    // successful query may still report a zero budget (for example, a machine
+    // without a non-local/shared-memory segment); that is not a failure.
+    bool local_segment_available = false;
+    bool non_local_segment_available = false;
     std::string adapter_name;
     std::uint64_t local_budget_bytes = 0;
     std::uint64_t local_usage_bytes = 0;

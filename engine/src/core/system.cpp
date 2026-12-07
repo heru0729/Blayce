@@ -176,6 +176,8 @@ GpuMemoryBudgetInfo query_gpu_memory_budget() noexcept
                     0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &non_local));
             if (local_ok || non_local_ok) {
                 info.available = true;
+                info.local_segment_available = local_ok;
+                info.non_local_segment_available = non_local_ok;
                 info.local_budget_bytes = local.Budget;
                 info.local_usage_bytes = local.CurrentUsage;
                 info.non_local_budget_bytes = non_local.Budget;
