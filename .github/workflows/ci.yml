@@ -58,7 +58,7 @@ jobs:
           ./build-ci-cpu/cli/nexus.exe help
           ./build-ci-cpu/cli/nexus.exe status
           ./build-ci-cpu/cli/nexus.exe doctor
-          ./build-ci-cpu/cli/nexus.exe tui --help
+          ./build-ci-cpu/cli/nexus.exe --plain --help
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -183,7 +183,7 @@ jobs:
           ./build-ci-asan-clang64/cli/nexus.exe --version
           ./build-ci-asan-clang64/cli/nexus.exe status
           ./build-ci-asan-clang64/cli/nexus.exe doctor
-          ./build-ci-asan-clang64/cli/nexus.exe tui --help
+          ./build-ci-asan-clang64/cli/nexus.exe --plain --help
       - uses: actions/upload-artifact@v4
         if: always()
         with:
