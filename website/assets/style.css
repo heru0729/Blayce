@@ -540,6 +540,7 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 34px 0; }
 
 /* AdMax ad slot */
 .admax-slot { text-align: center; margin: 28px auto 4px; max-width: 100%; }
+.admax-slot--top { margin: 18px auto 2px; }
 .admax-slot div[id^="admax-banner-"] { margin: 0 auto; max-width: 100%; overflow: hidden; }
 .admax-slot div[id^="admax-banner-"] img,
 .admax-slot div[id^="admax-banner-"] iframe { max-width: 100%; }
