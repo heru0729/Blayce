@@ -151,15 +151,26 @@ working in UI, CLI output, documentation, or release notes.
   suite.
 - `nexus gpu benchmark` measures only the reference matmul shader, not token
   generation.
+- Only the dark theme exists; a light theme is not implemented (reported in
+  `/settings theme` instead of pretending).
+- Plan/Build agent modes change the system prompt and enable `/write`; NEXUS
+  never executes code, tests, or shell commands. `Ctrl+X T` reports this.
+- Session tabs are in-memory per run; saved `.txt` conversations keep the same
+  on-disk format as before, and undo/redo is per tab and per run.
+- Installer model downloads cover only the verified catalog entries; models
+  whose file list could not be confirmed are shown as references without a
+  download URL, never with a guessed one.
   history in `benchmarks.tsv`.
 - No automatic upload of telemetry; nothing is sent to a network service.
 
 ## Data / security / quality
 
 - No sandboxing of downloaded models; users must verify sources and licenses.
-- Model files are memory-mapped read-only but not cryptographically verified.
-- Download checksum verification is optional; HTTPS uses standard Windows
-  certificate validation, with no certificate pinning.
+- Model files are memory-mapped read-only. The installer verifies SHA-256 and
+  exact size before a downloaded model is registered; manually imported models
+  are not re-hashed at load time.
+- Download checksum verification is mandatory for installer downloads; HTTPS
+  uses standard Windows certificate validation, with no certificate pinning.
 - Model files are not signed or sandboxed; verify sources and licenses.
 - Release executables and the installer are not Authenticode signed. Defender
   custom scans completed without a reported threat; SmartScreen reputation is

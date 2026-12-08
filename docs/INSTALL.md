@@ -32,8 +32,62 @@ The installer:
 - adds only `%LOCALAPPDATA%\Programs\NEXUS\bin` to the user PATH;
 - runs `nexus doctor` after installation.
 
-After a successful install, the installer starts NEXUS automatically. Exit the
-CLI with `/exit`, then use:
+### Install modes
+
+| Mode | What it installs |
+|---|---|
+| `Standard` (default) | Runtime + CLI + server + docs. Models are optional and selected in the same step. |
+| `All` | Standard plus the bundled developer components: Python/TypeScript/C++ SDK sources and the MCP server/client/agent (`dev\`). Backends are already inside the single binary; All does not install a second copy. |
+| `Portable` | The same application files into a directory of your choice with no PATH, shortcut, or registry changes. A `nexus-portable.cmd` launcher keeps data and models inside the install directory. |
+
+```powershell
+# All components, no models
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Mode All -Models none
+
+# Portable, data stays inside D:\NEXUS-portable
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Mode Portable `
+  -InstallDir D:\NEXUS-portable
+```
+
+### Model selection during install
+
+The installer lists the verified catalog (name, developer, parameters,
+quantization, download size, license, CPU/Vulkan support, and a RAM-fit
+estimate) and lets you pick several models, download none, or (only with
+explicit confirmation) download all of them, showing the total size first:
+
+```powershell
+# one model
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 `
+  -Models qwen2.5-1.5b-instruct-q4km
+# several models into a custom directory
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 `
+  -Models "qwen2.5-0.5b-instruct-q4km,tinyllama-1.1b-chat-v1.0-q4km" `
+  -ModelsDir D:\Models
+# none
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Models none
+```
+
+Downloaded files come from the official Hugging Face repositories, are checked
+against the exact byte size and SHA-256 recorded from the repository listings,
+and are only moved into the models directory after verification. A failed
+download keeps its `.part` file so a retry resumes (HTTP 206) or restarts
+cleanly; an incomplete or mismatching file is never registered as a model.
+Existing files are never overwritten: a matching file is skipped, a
+mismatching one aborts the install with a clear message.
+
+### Hardware detection
+
+Before installing, the installer reports the CPU model and cores, RAM, GPUs
+and reported VRAM, free disk space, and a Vulkan availability probe from the
+packaged binary. The package ships CPU and Vulkan in one binary: Vulkan runs
+only where the driver reports support, and CPU inference works everywhere.
+Models that do not fit the detected RAM+VRAM are flagged with a memory warning
+in the selection list.
+
+After a successful install, the installer starts NEXUS automatically. On first
+start the CLI restores or recommends a model; if none was installed, it guides
+you to `/model` and the catalog instead of pretending inference is ready.
 
 ```powershell
 nexus
@@ -64,7 +118,13 @@ NEXUS/
 ├── install.ps1
 ├── update.ps1
 ├── uninstall.ps1
-└── verify-offline.ps1
+├── verify-offline.ps1
+└── dev/                    # SDK + MCP sources (All install mode)
+    ├── sdk-python
+    ├── sdk-typescript
+    ├── sdk-cpp
+    ├── mcp
+    └── DEV-COMPONENTS.txt
 ```
 
 DLLs sit next to the executables so extracting the ZIP is enough for portable

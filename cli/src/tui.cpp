@@ -570,7 +570,7 @@ std::vector<ScreenLine> make_input_lines(const TuiRenderState& state,
     if (state.input.empty()) {
         const std::string placeholder =
             palette ? tui_tr("Filter commands...", "コマンドを絞り込む...")
-                    : tui_tr("Type a message...", "NEXUSへメッセージ...");
+                    : tui_tr("Message NEXUS...", "NEXUSへメッセージ...");
         lines.push_back(
             {"> " + truncate_width(placeholder, content_width - 3),
              "\x1b[90m"});
@@ -612,12 +612,36 @@ std::vector<ScreenLine> make_input_lines(const TuiRenderState& state,
                       "\xC2\xB7  Tab 補完  \xC2\xB7  Ctrl+P パレット");
     }
     lines.push_back({truncate_width(hint, content_width), "\x1b[90m"});
+    if (state.leader_active) {
+        lines.push_back(
+            {truncate_width(
+                 tui_tr("Ctrl+X chords: B sidebar \xC2\xB7 M model \xC2\xB7 "
+                        "L sessions \xC2\xB7 A agent \xC2\xB7 T terminal "
+                        "status \xC2\xB7 Esc cancel",
+                        "Ctrl+X: B \u30b5\u30a4\u30c9\u30d0\u30fc \xC2\xB7 "
+                        "M \u30e2\u30c7\u30eb \xC2\xB7 L \u30bb\u30c3\u30b7"
+                        "\u30e7\u30f3 \xC2\xB7 A \u30a8\u30fc\u30b8\u30a7"
+                        "\u30f3\u30c8 \xC2\xB7 T \u7aef\u672b\u72b6\u614b "
+                        "\xC2\xB7 Esc \u30ad\u30e3\u30f3\u30bb\u30eb"),
+                 content_width),
+             "\x1b[33m"});
+    }
     if (width >= 60) {
         const std::string model =
             state.model.empty() ? "no model" : state.model;
         const std::string backend =
             state.backend.empty() ? "N/A" : state.backend;
-        std::string footer = "  " + model + "  \xC2\xB7  " + backend;
+        std::string footer = "  " + state.agent_mode + "  \xC2\xB7  " +
+                             model + "  \xC2\xB7  " + backend;
+        if (!state.attached_files.empty()) {
+            footer += "  \xC2\xB7  " +
+                      std::to_string(state.attached_files.size()) +
+                      tui_tr(" attached", " \u6dfb\u4ed8");
+        }
+        if (state.queued_count != 0) {
+            footer += "  \xC2\xB7  " + std::to_string(state.queued_count) +
+                      tui_tr(" queued", " \u4fdd\u7559");
+        }
         if (display_width(footer) + 6 <= content_width) {
             footer += std::string(
                 static_cast<std::size_t>(content_width -
@@ -734,10 +758,35 @@ std::vector<ScreenLine> make_status_lines(const TuiRenderState& state,
                    : "\x1b[33m"});
     std::string runtime_line =
         item("RAM:") + "  \xC2\xB7  " + context;
-    if (width >= 88) {
+    if (width >= 88 && width < 110) {
         runtime_line += "  \xC2\xB7  " + item("GPU:");
     }
     runtime_line += "  \xC2\xB7  " + item("Tok/s:");
+    if (width >= 110) {
+        const std::string session =
+            state.session.empty() ? "unsaved" : state.session;
+        const std::string cwd = state.working_directory.empty()
+                                    ? "?"
+                                    : state.working_directory;
+        runtime_line += "  \xC2\xB7  " +
+                        std::string(tui_tr("Agent: ", "\u30a8\u30fc\u30b8"
+                                                        "\u30a7\u30f3\u30c8: ")) +
+                        state.agent_mode +
+                        "  \xC2\xB7  " +
+                        std::string(tui_tr("Session: ",
+                                           "\u30bb\u30c3\u30b7\u30e7\u30f3: ")) +
+                        session +
+                        "  \xC2\xB7  " +
+                        std::string(tui_tr("Cwd: ",
+                                           "\u30ab\u30ec\u30f3\u30c8\u30c7\u30a3"
+                                           "\u30ec\u30af\u30c8\u30ea: ")) +
+                        cwd;
+        if (width >= 140) {
+            runtime_line += "  \xC2\xB7  " +
+                            std::string(tui_tr("MCP: API tools",
+                                               "MCP: API\u30c4\u30fc\u30eb"));
+        }
+    }
     lines.push_back(
         {truncate_width(runtime_line, width), "\x1b[90m"});
     return lines;
@@ -803,6 +852,12 @@ std::vector<ScreenLine> make_empty_lines(const TuiRenderState& state,
         lines.push_back({tui_tr("Ready for a local conversation.",
                                 "ローカル会話の準備ができました。"),
                          "\x1b[37m"});
+        if (state.sidebar_visible && width >= 90) {
+            lines.push_back(
+                {tui_tr("New Chat (Ctrl+N) opens a fresh session in a new tab.",
+                        "New Chat (Ctrl+N) で新しいタブのセッションを開始します。"),
+                 "\x1b[90m"});
+        }
         lines.push_back(
             {std::string(tui_tr("Model: ", "モデル: ")) + model +
                  "  \xC2\xB7  " + tui_tr("Backend: ", "バックエンド: ") +
@@ -851,6 +906,38 @@ std::string render_plain_state(const TuiRenderState& state,
     return output.str();
 }
 
+std::vector<ScreenLine> make_tabs_lines(const TuiRenderState& state,
+                                        int width)
+{
+    std::vector<ScreenLine> lines;
+    if (state.session_tabs.empty()) {
+        return lines;
+    }
+    std::ostringstream text;
+    std::size_t shown = 0;
+    for (std::size_t index = 0; index < state.session_tabs.size(); ++index) {
+        const bool active = index == state.active_tab;
+        const std::string label = state.session_tabs[index];
+        const std::string cell =
+            std::string(active ? "[" : " ") + label +
+            std::string(active ? "]" : " ");
+        if (display_width(text.str()) + display_width(cell) + 2 > width) {
+            break;
+        }
+        if (index != 0) {
+            text << " ";
+        }
+        text << cell;
+        ++shown;
+    }
+    if (shown < state.session_tabs.size()) {
+        text << "  +" << (state.session_tabs.size() - shown)
+             << tui_tr(" more", "他");
+    }
+    lines.push_back({truncate_width(text.str(), width), nullptr});
+    return lines;
+}
+
 std::vector<ScreenLine> make_sidebar_lines(const TuiRenderState& state,
                                           int height)
 {
@@ -863,13 +950,15 @@ std::vector<ScreenLine> make_sidebar_lines(const TuiRenderState& state,
     add(tui_tr("local runtime", "ローカルランタイム"), "\x1b[90m");
     add("");
     const char* items[] = {
-        tui_tr("New Chat", "新しいチャット"),
+        tui_tr("New Session", "新しいセッション"),
+        tui_tr("Sessions", "セッション"),
         tui_tr("Models", "モデル"),
         tui_tr("Agents", "エージェント"),
+        tui_tr("Commands", "コマンド"),
         tui_tr("Settings", "設定"),
         tui_tr("Help", "ヘルプ"),
     };
-    for (std::size_t index = 0; index < 5; ++index) {
+    for (std::size_t index = 0; index < 7; ++index) {
         const bool selected = index == state.sidebar_selected;
         std::string text = std::string(selected ? "> " : "  ") + items[index];
         const char* color = selected ? (state.sidebar_focus ? "\x1b[7m"
@@ -879,7 +968,7 @@ std::vector<ScreenLine> make_sidebar_lines(const TuiRenderState& state,
     }
     add("");
     add(tui_tr("RECENT SESSIONS", "最近のセッション"), "\x1b[90m");
-    const std::size_t base = 5;
+    const std::size_t base = 7;
     const std::size_t max_recent = static_cast<std::size_t>(
         std::max(0, height - static_cast<int>(lines.size()) - 3));
     std::size_t shown = 0;
@@ -925,7 +1014,8 @@ std::string render_screen_state(const TuiRenderState& state,
     const int width = std::max(20, options.width);
     const int height = std::max(8, options.height);
     const bool fancy = options.color;
-    const bool show_sidebar = width >= 90 && height >= 16;
+    const bool show_sidebar = state.sidebar_visible && width >= 90 &&
+                              height >= 16;
     const int sidebar_width = show_sidebar ? 24 : 0;
     const int main_width = width - sidebar_width;
     const int content_width = std::max(20, std::min(main_width - 4, 112));
@@ -980,12 +1070,26 @@ std::string render_screen_state(const TuiRenderState& state,
     }
     std::vector<ScreenLine> status =
         make_status_lines(state, content_width);
+    if (width < 40) {
+        status.clear();
+        status.push_back(
+            {truncate_width(
+                 tui_tr("Terminal is too narrow (40 columns minimum); "
+                        "resize the window.",
+                        "\u7aef\u672b\u5e45\u304c\u72ed\u3059\u304e\u307e\u3059"
+                        "\uff0840\u6841\u4ee5\u4e0a\u5fc5\u8981\uff09\u3002"),
+                 content_width),
+             "\x1b[31m"});
+    }
     if (height < 14 && status.size() > 1) {
         status.resize(1);
     }
+    std::vector<ScreenLine> tabs =
+        height >= 12 ? make_tabs_lines(state, content_width)
+                     : std::vector<ScreenLine>{};
 
-    const int fixed = static_cast<int>(header.size() + input.size() +
-                                       status.size());
+    const int fixed = static_cast<int>(header.size() + tabs.size() +
+                                       input.size() + status.size());
     int suggestion_height = 0;
     if (state.suggestions_visible) {
         const int available = height - fixed;
@@ -1084,9 +1188,10 @@ std::string render_screen_state(const TuiRenderState& state,
     std::ostringstream output;
     output << "\x1b[H\x1b[2J";
     std::vector<ScreenLine> rows;
-    rows.reserve(header.size() + body.size() + suggestions.size() +
-                 input.size() + status.size());
+    rows.reserve(header.size() + tabs.size() + body.size() +
+                 suggestions.size() + input.size() + status.size());
     rows.insert(rows.end(), header.begin(), header.end());
+    rows.insert(rows.end(), tabs.begin(), tabs.end());
     rows.insert(rows.end(), body.begin(), body.end());
     rows.insert(rows.end(), suggestions.begin(), suggestions.end());
     rows.insert(rows.end(), input.begin(), input.end());
@@ -1500,6 +1605,20 @@ TuiCommand parse_tui_command(std::string_view line)
         command.kind = TuiCommandKind::exit;
     } else if (name == "/model") {
         command.kind = TuiCommandKind::model;
+    } else if (name == "/new") {
+        command.kind = TuiCommandKind::new_session;
+    } else if (name == "/undo") {
+        command.kind = TuiCommandKind::undo;
+    } else if (name == "/redo") {
+        command.kind = TuiCommandKind::redo;
+    } else if (name == "/agent" || name == "/mode") {
+        command.kind = TuiCommandKind::agent;
+    } else if (name == "/attach" || name == "/file") {
+        command.kind = TuiCommandKind::attach;
+    } else if (name == "/write") {
+        command.kind = TuiCommandKind::write;
+    } else if (name == "/commands" || name == "/palette") {
+        command.kind = TuiCommandKind::commands;
     } else if (name == "/session") {
         command.kind = TuiCommandKind::session;
     } else if (name == "/sessions") {
@@ -1531,6 +1650,24 @@ TuiCommand parse_tui_command(std::string_view line)
         command.error = "unknown command; run /help";
     }
     return command;
+}
+
+bool tui_fuzzy_match(std::string_view query, std::string_view text)
+{
+    const std::string needle = lower_ascii(std::string(query));
+    const std::string haystack = lower_ascii(std::string(text));
+    if (needle.empty()) {
+        return true;
+    }
+    std::size_t position = 0;
+    for (const char character : needle) {
+        position = haystack.find(character, position);
+        if (position == std::string::npos) {
+            return false;
+        }
+        ++position;
+    }
+    return true;
 }
 
 std::string render_tui_plain(const TuiRenderState& state,
@@ -1574,12 +1711,16 @@ struct KeyEvent {
         ctrl_b,
         ctrl_o,
         ctrl_r,
+        ctrl_x,
+        ctrl_n,
         scroll_up,
         scroll_down,
         resize,
     };
     Type type = Type::none;
     std::string text;
+    bool ctrl = false;
+    bool shift = false;
 };
 
 class Terminal {
@@ -1834,6 +1975,8 @@ private:
             const bool shift = (control & SHIFT_PRESSED) != 0;
             const wchar_t character = key.uChar.UnicodeChar;
             KeyEvent event;
+            event.ctrl = ctrl;
+            event.shift = shift;
             if (ctrl && (key.wVirtualKeyCode == 'C' || character == 3)) {
                 event.type = KeyEvent::Type::ctrl_c;
             } else if (ctrl &&
@@ -1854,6 +1997,12 @@ private:
             } else if (ctrl &&
                        (key.wVirtualKeyCode == 'O' || character == 15)) {
                 event.type = KeyEvent::Type::ctrl_o;
+            } else if (ctrl &&
+                       (key.wVirtualKeyCode == 'X' || character == 24)) {
+                event.type = KeyEvent::Type::ctrl_x;
+            } else if (ctrl &&
+                       (key.wVirtualKeyCode == 'N' || character == 14)) {
+                event.type = KeyEvent::Type::ctrl_n;
             } else if (ctrl &&
                        (key.wVirtualKeyCode == 'R' || character == 18)) {
                 event.type = KeyEvent::Type::ctrl_r;
@@ -1970,6 +2119,8 @@ private:
         if (byte == 2) return {KeyEvent::Type::ctrl_b, {}};
         if (byte == 15) return {KeyEvent::Type::ctrl_o, {}};
         if (byte == 18) return {KeyEvent::Type::ctrl_r, {}};
+        if (byte == 24) return {KeyEvent::Type::ctrl_x, {}};
+        if (byte == 14) return {KeyEvent::Type::ctrl_n, {}};
         if (byte == 9) return {KeyEvent::Type::tab, {}};
         if (byte == 127 || byte == 8) return {KeyEvent::Type::backspace, {}};
         if (byte == '\r') return {KeyEvent::Type::enter, {}};
@@ -2124,10 +2275,22 @@ std::vector<TuiSuggestion> slash_command_suggestions()
     return {
         {"/help", "Show categorized help and key bindings",
          "/help", "/help"},
+        {"/new", "Start a new session (keeps the current tab)",
+         "/new", "/new"},
         {"/model", "Select or change the active model",
          "/model [name|index|path]", "/model "},
         {"/copy", "Copy the last NEXUS reply to the clipboard", "/copy",
          "/copy"},
+        {"/undo", "Undo the last conversation turn", "/undo", "/undo"},
+        {"/redo", "Redo an undone conversation turn", "/redo", "/redo"},
+        {"/agent", "Show or change the agent mode",
+         "/agent <show|plan|build>", "/agent "},
+        {"/attach", "Attach file contents to the next message",
+         "/attach <path...|list|clear>", "/attach "},
+        {"/write", "Create a file from the given text (Build mode)",
+         "/write <path> <text>", "/write "},
+        {"/commands", "List all commands and key bindings", "/commands",
+         "/commands"},
         {"/session", "Manage saved sessions",
          "/session <list|new|save|open|rename|delete>", "/session "},
         {"/sessions", "List saved sessions", "/sessions", "/sessions"},
@@ -2144,13 +2307,13 @@ std::vector<TuiSuggestion> slash_command_suggestions()
          "/lang <auto|ja|en|ko|zh|fr|de|es>", "/lang "},
         {"/catalog", "Search the verified reference model catalog",
          "/catalog <list|search|recommend|info|download>", "/catalog "},
-        {"/settings", "Show or change TUI settings",
-         "/settings <threads|context|max-tokens|backend|welcome>",
+        {"/settings", "Show or change settings",
+         "/settings <threads|context|max-tokens|backend|agent|sidebar|welcome>",
          "/settings "},
         {"/benchmark", "Run a measured benchmark on the loaded model",
          "/benchmark", "/benchmark"},
         {"/cancel", "Cancel the running generation", "/cancel", "/cancel"},
-        {"/exit", "Exit the TUI (alias /quit)", "/exit", "/exit"},
+        {"/exit", "Exit NEXUS (alias /quit)", "/exit", "/exit"},
     };
 }
 
@@ -2182,6 +2345,33 @@ std::string template_name(ChatTemplateKind kind)
     return "Raw";
 }
 
+struct TransientMessage {
+    std::size_t anchor = 0;
+    TuiMessage message;
+};
+
+enum class AgentMode { plan, build };
+
+const char* agent_mode_name(AgentMode mode)
+{
+    return mode == AgentMode::plan ? "Plan" : "Build";
+}
+
+AgentMode agent_mode_from_text(std::string_view text)
+{
+    return lower_ascii(std::string(text)) == "plan" ? AgentMode::plan
+                                                    : AgentMode::build;
+}
+
+struct TabState {
+    TuiSession session;
+    std::vector<TransientMessage> transient;
+    shared::ResponseLanguage hint =
+        shared::ResponseLanguage::automatic;
+    std::vector<std::vector<TuiMessage>> undo;
+    std::vector<std::vector<TuiMessage>> redo;
+};
+
 class TuiApp {
 public:
     explicit TuiApp(TuiOptions options)
@@ -2199,6 +2389,7 @@ public:
         load_settings();
         preferences_ = shared::load_preferences_from(preferences_file_);
         show_welcome_ = !welcome_shown_;
+        tabs_.push_back(TabState{});
         if (!options_.models_directory.empty()) {
             models_directory_ = options_.models_directory;
         }
@@ -2312,6 +2503,10 @@ private:
                 last_model_ = path_from_utf8(value);
             } else if (key == "welcome_shown") {
                 welcome_shown_ = value == "1";
+            } else if (key == "agent") {
+                agent_mode_ = agent_mode_from_text(value);
+            } else if (key == "sidebar") {
+                sidebar_visible_ = value == "1";
             }
         }
         // Legacy settings are read-only here so the CLI does not rewrite the
@@ -2360,7 +2555,9 @@ private:
                << "context=" << context_ << "\n"
                << "max_tokens=" << max_tokens_ << "\n"
                << "last_model=" << path_to_utf8(last_model_) << "\n"
-               << "welcome_shown=" << (welcome_shown_ ? 1 : 0) << "\n";
+               << "welcome_shown=" << (welcome_shown_ ? 1 : 0) << "\n"
+               << "agent=" << agent_mode_name(agent_mode_) << "\n"
+               << "sidebar=" << (sidebar_visible_ ? 1 : 0) << "\n";
         output.flush();
         if (!output) {
             return;
@@ -2509,17 +2706,7 @@ private:
     std::string build_prompt(const std::string& prompt) const
     {
         std::vector<ChatTurn> turns;
-        const shared::ResponseLanguage language =
-            shared::resolve_response_language(
-                preferences_.response_language, conversation_language_hint_,
-                prompt);
-        std::string system_prompt = system_prompt_.empty()
-                                        ? default_tui_system_prompt()
-                                        : system_prompt_;
-        if (language != shared::ResponseLanguage::automatic) {
-            system_prompt =
-                shared::apply_language_instruction(system_prompt, language);
-        }
+        const std::string system_prompt = system_prompt_for(prompt);
         if (!system_prompt.empty()) {
             turns.push_back({ChatRole::system, system_prompt});
         }
@@ -2557,6 +2744,17 @@ private:
         if (language != shared::ResponseLanguage::automatic) {
             system_prompt =
                 shared::apply_language_instruction(system_prompt, language);
+        }
+        if (agent_mode_ == AgentMode::plan) {
+            system_prompt +=
+                "\nAgent mode: Plan. Analyze the request and produce a "
+                "step-by-step plan. Do not claim to modify files, run code, "
+                "or execute tests.";
+        } else {
+            system_prompt +=
+                "\nAgent mode: Build. Propose concrete edits and file "
+                "contents. The user creates files with /write; NEXUS does "
+                "not execute code or tests.";
         }
         return system_prompt;
     }
@@ -2894,7 +3092,7 @@ private:
                 break;
             }
         }
-        const std::size_t item_count = 5 + recent_sessions_.size();
+        const std::size_t item_count = 7 + recent_sessions_.size();
         if (sidebar_selected_ >= item_count) {
             sidebar_selected_ = item_count == 0 ? 0 : item_count - 1;
         }
@@ -2902,7 +3100,7 @@ private:
 
     void move_sidebar(int delta)
     {
-        const std::size_t item_count = 5 + recent_sessions_.size();
+        const std::size_t item_count = 7 + recent_sessions_.size();
         if (item_count == 0) {
             sidebar_selected_ = 0;
             return;
@@ -2922,23 +3120,25 @@ private:
         const std::size_t index = sidebar_selected_;
         sidebar_focus_ = false;
         if (index == 0) {
-            handle_command(parse_tui_command("/session new"), nullptr);
+            handle_command(parse_tui_command("/new"), nullptr);
         } else if (index == 1) {
+            handle_command(parse_tui_command("/sessions"), nullptr);
+        } else if (index == 2) {
             input_ = "/model ";
             suggestions_dismissed_ = false;
             suggestion_index_ = 0;
-        } else if (index == 2) {
-            add_info("Agents: multi-agent orchestration is not implemented "
-                     "in this build.");
-            add_info("MCP: use the nexus-server tools endpoint and the MCP "
-                     "server/client under mcp/. Tool calls are not executed "
-                     "automatically.");
         } else if (index == 3) {
-            handle_command(parse_tui_command("/settings"), nullptr);
+            input_ = "/agent ";
+            suggestions_dismissed_ = false;
+            suggestion_index_ = 0;
         } else if (index == 4) {
+            handle_command(parse_tui_command("/commands"), nullptr);
+        } else if (index == 5) {
+            handle_command(parse_tui_command("/settings"), nullptr);
+        } else if (index == 6) {
             handle_command(parse_tui_command("/help"), nullptr);
         } else {
-            const std::size_t recent = index - 5;
+            const std::size_t recent = index - 7;
             if (recent < recent_sessions_.size()) {
                 handle_command(
                     parse_tui_command("/session open " +
@@ -3121,9 +3321,8 @@ private:
             const std::string query = lower_ascii(trim(palette_query_));
             for (const auto& item : command_palette_suggestions()) {
                 if (query.empty() ||
-                    lower_ascii(item.label).find(query) != std::string::npos ||
-                    lower_ascii(item.description).find(query) !=
-                        std::string::npos) {
+                    tui_fuzzy_match(query, item.label) ||
+                    tui_fuzzy_match(query, item.description)) {
                     suggestions_.push_back(item);
                 }
             }
@@ -3229,6 +3428,28 @@ private:
                 suggestions_.push_back(std::move(item));
             }
             suggestions_empty_ = "No matching languages.";
+        } else if (command == "/agent") {
+            suggestions_title_ = "Agents";
+            struct Action {
+                const char* name;
+                const char* description;
+            };
+            const Action actions[] = {
+                {"show", "Show the current agent mode and its rules"},
+                {"plan", "Plan mode: analysis and plans, read-only"},
+                {"build", "Build mode: plans plus /write file creation"},
+            };
+            for (const auto& action : actions) {
+                const std::string name = action.name;
+                if (!needle.empty() && name.find(needle) != 0) {
+                    continue;
+                }
+                suggestions_.push_back(
+                    {name, action.description,
+                     std::string("/agent ") + name,
+                     std::string("/agent ") + name});
+            }
+            suggestions_empty_ = "No matching agent modes.";
         } else if (command == "/catalog") {
             suggestions_title_ = "Catalog";
             const std::string query = lower_ascii(rest);
@@ -3389,6 +3610,8 @@ private:
                     {"context", "Context length (0=model)"},
                     {"max-tokens", "Generation limit"},
                     {"backend", "Backend preference"},
+                    {"agent", "Agent mode (plan|build)"},
+                    {"sidebar", "Sidebar visibility (on|off)"},
                     {"welcome", "Re-enable the first-run guide"},
                     {"save", "Write cli-settings.ini"},
                 };
@@ -3477,11 +3700,6 @@ private:
         suggestion_index_ = static_cast<std::size_t>(index);
     }
 
-    struct TransientMessage {
-        std::size_t anchor = 0;
-        TuiMessage message;
-    };
-
     void add_info(std::string text)
     {
         transient_.push_back(
@@ -3568,6 +3786,20 @@ private:
         state.sidebar_recent_sessions = recent_sessions_;
         state.sidebar_selected = sidebar_selected_;
         state.sidebar_focus = sidebar_focus_;
+        state.sidebar_visible = sidebar_visible_;
+        state.agent_mode = agent_mode_name(agent_mode_);
+        state.leader_active = leader_;
+        state.active_tab = active_tab_;
+        state.session_tabs.clear();
+        for (std::size_t index = 0; index < tabs_.size(); ++index) {
+            state.session_tabs.push_back(tab_label(index));
+        }
+        state.attached_files.clear();
+        for (const fs::path& path : attached_) {
+            state.attached_files.push_back(
+                path_to_utf8(path.filename()));
+        }
+        state.queued_count = queued_prompts_.size();
         return state;
     }
 
@@ -3741,29 +3973,37 @@ private:
             emit_info(output, "NEXUS CLI help");
             emit_info(output,
                       "Commands: /help /model /copy /session /sessions "
-                      "/clear /history /stats /hardware /backend /lang "
+                      "/clear /new /undo /redo /agent /attach /write "
+                      "/commands /history /stats /hardware /backend /lang "
                       "/catalog /settings /benchmark /cancel /exit");
             emit_info(output,
                       "Start: type a message and press Enter. Type / for "
                       "commands, Ctrl+P for the command palette.");
             emit_info(output,
                       "Input: Enter send | Shift+Enter newline | Tab complete | "
-                      "Shift+Tab previous candidate | Esc close panel");
+                      "Shift+Tab agent mode | Esc close panel");
             emit_info(output,
                       "Keys: Up/Down/Left/Right candidate or history | Ctrl+C stop | "
-                      "Ctrl+D exit | Ctrl+L redraw | Ctrl+B sidebar");
+                      "Ctrl+D exit | Ctrl+L redraw | Ctrl+B sidebar | Ctrl+N new session");
             emit_info(output,
-                      "Shortcuts: Ctrl+O model picker | Ctrl+R recent sessions | "
-                      "Ctrl+P command palette");
+                      "Shortcuts: Ctrl+P palette | Ctrl+O recent sessions | "
+                      "Ctrl+X chords: B sidebar, M model, L sessions, A agent, "
+                      "T terminal status");
             emit_info(output,
-                      "Sidebar: New Chat, Models, Agents, Settings, Help, and "
-                      "recent sessions (wide terminals; Ctrl+B to focus)");
+                      "Sidebar: New Session, Sessions, Models, Agents, Commands, "
+                      "Settings, Help, and recent sessions (Ctrl+B to focus)");
+            emit_info(output,
+                      "Sessions: tabs keep independent histories | /session "
+                      "new|save|open|rename|delete | /undo /redo revert turns");
+            emit_info(output,
+                      "Agents: /agent plan is read-only planning; /agent build "
+                      "adds /write file creation. NEXUS never executes code.");
+            emit_info(output,
+                      "Attach: /attach <path...> includes file contents in the "
+                      "next message; /attach clear removes them.");
             emit_info(output,
                       "Models: /model opens the selector; /model <name|index> "
                       "loads directly | /backend [auto|cpu|vulkan]");
-            emit_info(output,
-                      "Sessions: /sessions list | /session new|save|open|"
-                      "rename|delete");
             emit_info(output,
                       "Runtime: /hardware | /stats | /benchmark | /settings");
             emit_info(output,
@@ -3795,6 +4035,28 @@ private:
         case TuiCommandKind::copy:
             copy_last_reply(output);
             break;
+        case TuiCommandKind::new_session:
+            new_session_tab();
+            emit_info(output, "New session started in a new tab.");
+            break;
+        case TuiCommandKind::undo:
+            undo_turn(output);
+            break;
+        case TuiCommandKind::redo:
+            redo_turn(output);
+            break;
+        case TuiCommandKind::agent:
+            handle_agent(command, output);
+            break;
+        case TuiCommandKind::attach:
+            handle_attach(command, output);
+            break;
+        case TuiCommandKind::write:
+            handle_write(command, output);
+            break;
+        case TuiCommandKind::commands:
+            handle_commands(output);
+            break;
         case TuiCommandKind::session:
             handle_session(command, output);
             break;
@@ -3806,6 +4068,8 @@ private:
             session_.path.clear();
             session_.name.clear();
             transient_.clear();
+            undo_stack_.clear();
+            redo_stack_.clear();
             status_ = "Ready";
             conversation_language_hint_ =
                 shared::ResponseLanguage::automatic;
@@ -3844,15 +4108,167 @@ private:
             } else {
                 emit_info(output, "No generation is running.");
             }
+            if (!queued_prompts_.empty()) {
+                const std::size_t dropped = queued_prompts_.size();
+                queued_prompts_.clear();
+                emit_info(output, "Dropped " + std::to_string(dropped) +
+                                      " queued message(s).");
+            }
             break;
         case TuiCommandKind::unknown:
             emit_error(output, command.error.empty()
                                    ? "Unknown command; run /help"
                                    : command.error);
             break;
+        case TuiCommandKind::models:
+            emit_error(output, "/models is not a command; use /model to "
+                               "select a model.");
+            break;
         case TuiCommandKind::none:
             break;
         }
+    }
+
+    void handle_agent(const TuiCommand& command, std::ostream* output)
+    {
+        if (command.arguments.empty() ||
+            lower_ascii(command.arguments[0]) == "show") {
+            emit_info(output, std::string("Agent mode: ") +
+                                  agent_mode_name(agent_mode_));
+            emit_info(output,
+                      "Plan: analysis and step-by-step plans only; files are "
+                      "not modified and /write is disabled.");
+            emit_info(output,
+                      "Build: plans plus file creation through /write. NEXUS "
+                      "never executes code, tests, or shell commands by "
+                      "itself.");
+            emit_info(output, "Switch with /agent plan or /agent build, or "
+                              "Shift+Tab.");
+            return;
+        }
+        const std::string value = lower_ascii(command.arguments[0]);
+        if (value == "plan") {
+            agent_mode_ = AgentMode::plan;
+        } else if (value == "build") {
+            agent_mode_ = AgentMode::build;
+        } else {
+            emit_error(output, "Agent mode must be plan or build.");
+            return;
+        }
+        save_settings();
+        emit_info(output, std::string("Agent mode: ") +
+                              agent_mode_name(agent_mode_) +
+                              " (saved).");
+    }
+
+    void handle_attach(const TuiCommand& command, std::ostream* output)
+    {
+        if (command.arguments.empty() ||
+            lower_ascii(command.arguments[0]) == "list") {
+            if (attached_.empty()) {
+                emit_info(output, "No files attached. Use /attach <path>.");
+            } else {
+                for (const fs::path& path : attached_) {
+                    emit_info(output, "attached: " + path_to_utf8(path));
+                }
+            }
+            return;
+        }
+        if (lower_ascii(command.arguments[0]) == "clear") {
+            attached_.clear();
+            emit_info(output, "Attachments cleared.");
+            return;
+        }
+        std::size_t added = 0;
+        for (const std::string& argument : command.arguments) {
+            const fs::path path = path_from_utf8(argument);
+            std::error_code ec;
+            if (!fs::is_regular_file(path, ec)) {
+                emit_error(output, "Not a readable file: " + argument);
+                continue;
+            }
+            if (attached_.size() >= 8) {
+                emit_error(output, "Attachment limit (8 files) reached.");
+                break;
+            }
+            if (std::find(attached_.begin(), attached_.end(), path) !=
+                attached_.end()) {
+                emit_info(output, "Already attached: " + argument);
+                continue;
+            }
+            attached_.push_back(path);
+            ++added;
+        }
+        if (added != 0) {
+            emit_info(output, "Attached " + std::to_string(added) +
+                                  " file(s); contents are included in the "
+                                  "next message.");
+        }
+    }
+
+    void handle_write(const TuiCommand& command, std::ostream* output)
+    {
+        if (command.arguments.size() < 2) {
+            emit_error(output, "Usage: /write <path> <text...>");
+            return;
+        }
+        if (agent_mode_ == AgentMode::plan) {
+            emit_error(output, "Plan mode is read-only. Use /agent build to "
+                               "enable /write.");
+            return;
+        }
+        fs::path target = path_from_utf8(command.arguments[0]);
+        if (target.is_absolute() || target.has_root_path() ||
+            (!target.empty() &&
+             (target.string().find("..") != std::string::npos))) {
+            emit_error(output, "/write only accepts relative paths inside the "
+                               "current directory.");
+            return;
+        }
+        std::string text;
+        for (std::size_t index = 1; index < command.arguments.size();
+             ++index) {
+            if (index != 1) {
+                text.push_back(' ');
+            }
+            text += command.arguments[index];
+        }
+        std::error_code ec;
+        if (target.has_parent_path()) {
+            fs::create_directories(target.parent_path(), ec);
+            if (ec) {
+                emit_error(output, "Cannot create directory: " +
+                                       ec.message());
+                return;
+            }
+        }
+        {
+            std::ofstream stream(target, std::ios::binary |
+                                             std::ios::trunc);
+            if (!stream) {
+                emit_error(output, "Cannot write file: " +
+                                       path_to_utf8(target));
+                return;
+            }
+            stream << text << "\n";
+        }
+        emit_info(output, "Wrote " + path_to_utf8(target) + " (" +
+                              std::to_string(text.size()) +
+                              " bytes). The model does not execute this file.");
+    }
+
+    void handle_commands(std::ostream* output)
+    {
+        emit_info(output, "Commands:");
+        for (const TuiSuggestion& item : slash_command_suggestions()) {
+            emit_info(output, "  " + item.label + "  " + item.description);
+        }
+        emit_info(output, "Keys: Ctrl+P palette | Ctrl+X chords "
+                          "(B sidebar, M model, L sessions, A agent, T "
+                          "terminal status) | Ctrl+O recent sessions | "
+                          "Ctrl+N new session | Shift+Tab agent | Tab "
+                          "complete | Enter send | Shift+Enter newline | "
+                          "Ctrl+C stop | Ctrl+D exit | Esc close.");
     }
 
     void list_models(std::ostream* output)
@@ -4633,6 +5049,12 @@ private:
             emit_info(output, "context: " + std::to_string(context_) +
                                   " (0=model)");
             emit_info(output, "max_tokens: " + std::to_string(max_tokens_));
+            emit_info(output, "agent: " +
+                                  std::string(agent_mode_name(agent_mode_)) +
+                                  " (plan|build)");
+            emit_info(output, "sidebar: " +
+                                  std::string(sidebar_visible_ ? "on" : "off"));
+            emit_info(output, "theme: dark (light theme is not implemented)");
             return;
         }
         const std::string& key = command.arguments[0];
@@ -4655,6 +5077,30 @@ private:
                 save_settings();
                 emit_info(output,
                           "First-run guide re-enabled; clear or restart to see it.");
+                return;
+            } else if (key == "agent") {
+                if (value != "plan" && value != "build") {
+                    emit_error(output, "agent must be plan or build.");
+                    return;
+                }
+                agent_mode_ = agent_mode_from_text(value);
+                save_settings();
+                emit_info(output,
+                          "Agent mode: " +
+                              std::string(agent_mode_name(agent_mode_)) +
+                              ". Saved for NEXUS CLI.");
+                return;
+            } else if (key == "sidebar") {
+                sidebar_visible_ = value != "0" && value != "off";
+                save_settings();
+                emit_info(output, std::string("Sidebar: ") +
+                                      (sidebar_visible_ ? "on" : "off") +
+                                      ". Saved for NEXUS CLI.");
+                return;
+            } else if (key == "theme") {
+                emit_info(output,
+                          "Theme: dark. NEXUS 1.0.0 ships the dark theme "
+                          "only; a light theme is not implemented.");
                 return;
             } else if (key == "save") {
                 save_settings();
@@ -4711,6 +5157,166 @@ private:
         }
     }
 
+    void snapshot_turn()
+    {
+        undo_stack_.push_back(session_.messages);
+        if (undo_stack_.size() > 50) {
+            undo_stack_.erase(undo_stack_.begin());
+        }
+        redo_stack_.clear();
+    }
+
+    bool undo_turn(std::ostream* output)
+    {
+        if (undo_stack_.empty()) {
+            emit_info(output, "Nothing to undo in this session.");
+            return false;
+        }
+        redo_stack_.push_back(session_.messages);
+        session_.messages = std::move(undo_stack_.back());
+        undo_stack_.pop_back();
+        reset_context_tracking();
+        refresh_context_usage();
+        status_ = "Ready";
+        emit_info(output, "Undid the last turn.");
+        return true;
+    }
+
+    bool redo_turn(std::ostream* output)
+    {
+        if (redo_stack_.empty()) {
+            emit_info(output, "Nothing to redo in this session.");
+            return false;
+        }
+        undo_stack_.push_back(session_.messages);
+        session_.messages = std::move(redo_stack_.back());
+        redo_stack_.pop_back();
+        reset_context_tracking();
+        refresh_context_usage();
+        status_ = "Ready";
+        emit_info(output, "Redid the last turn.");
+        return true;
+    }
+
+    std::string tab_label(std::size_t index) const
+    {
+        if (index == active_tab_) {
+            if (!session_.name.empty()) {
+                return session_.name;
+            }
+            return "new " + std::to_string(index + 1);
+        }
+        const std::string name = tabs_[index].session.name;
+        if (!name.empty()) {
+            return name;
+        }
+        return "new " + std::to_string(index + 1);
+    }
+
+    void save_active_tab()
+    {
+        if (active_tab_ >= tabs_.size()) {
+            return;
+        }
+        TabState& tab = tabs_[active_tab_];
+        tab.session = session_;
+        tab.transient = transient_;
+        tab.hint = conversation_language_hint_;
+        tab.undo = undo_stack_;
+        tab.redo = redo_stack_;
+    }
+
+    void switch_tab(std::size_t index)
+    {
+        if (index >= tabs_.size()) {
+            return;
+        }
+        save_active_tab();
+        active_tab_ = index;
+        const TabState& tab = tabs_[active_tab_];
+        session_ = tab.session;
+        transient_ = tab.transient;
+        conversation_language_hint_ = tab.hint;
+        undo_stack_ = tab.undo;
+        redo_stack_ = tab.redo;
+        status_ = "Ready";
+        reset_context_tracking();
+        refresh_context_usage();
+        scroll_ = 0;
+        refresh_suggestions();
+    }
+
+    void new_session_tab()
+    {
+        save_active_tab();
+        tabs_.push_back(TabState{});
+        active_tab_ = tabs_.size() - 1;
+        session_ = TuiSession{};
+        transient_.clear();
+        conversation_language_hint_ =
+            shared::ResponseLanguage::automatic;
+        undo_stack_.clear();
+        redo_stack_.clear();
+        reset_context_tracking();
+        status_ = "Ready";
+        scroll_ = 0;
+        show_welcome_ = true;
+    }
+
+    void close_active_tab()
+    {
+        if (tabs_.size() <= 1) {
+            session_ = TuiSession{};
+            transient_.clear();
+            undo_stack_.clear();
+            redo_stack_.clear();
+            reset_context_tracking();
+            status_ = "Ready";
+            return;
+        }
+        tabs_.erase(tabs_.begin() +
+                    static_cast<std::ptrdiff_t>(active_tab_));
+        if (active_tab_ >= tabs_.size()) {
+            active_tab_ = tabs_.size() - 1;
+        }
+        const TabState& tab = tabs_[active_tab_];
+        session_ = tab.session;
+        transient_ = tab.transient;
+        conversation_language_hint_ = tab.hint;
+        undo_stack_ = tab.undo;
+        redo_stack_ = tab.redo;
+        status_ = "Ready";
+        reset_context_tracking();
+        refresh_context_usage();
+    }
+
+    std::string attach_block() const
+    {
+        std::ostringstream output;
+        for (const fs::path& path : attached_) {
+            std::ifstream input(path, std::ios::binary);
+            if (!input) {
+                continue;
+            }
+            std::ostringstream content;
+            content << input.rdbuf();
+            std::string text = content.str();
+            constexpr std::size_t kMax = 8192;
+            bool truncated = text.size() > kMax;
+            if (truncated) {
+                text.resize(kMax);
+            }
+            output << "[attached: " << path_to_utf8(path.filename()) << "]\n"
+                   << "```\n"
+                   << text;
+            if (truncated) {
+                output << "\n... (attachment truncated)";
+            }
+            output << "\n```\n\n";
+        }
+        return output.str();
+    }
+
     void start_generation(const std::string& prompt)
     {
         if (!engine_ || worker_running_) {
@@ -4757,6 +5363,7 @@ private:
                    << prepared.compression_ms << " ms";
             add_info(notice.str());
         }
+        snapshot_turn();
         session_.messages.push_back({TuiMessage::Role::user, prompt});
         {
             std::lock_guard lock(mutex_);
@@ -4835,6 +5442,7 @@ private:
             streamed_tokens_ = 0;
             add_error("Generation failed: " + error);
             status_ = "Error";
+            continue_queued();
             return;
         }
         TuiMessage reply{TuiMessage::Role::assistant,
@@ -4858,6 +5466,18 @@ private:
                << format_rate(result.stats.generation_tokens_per_second)
                << " tok/s";
         add_info(finish.str());
+        continue_queued();
+    }
+
+    void continue_queued()
+    {
+        if (queued_prompts_.empty()) {
+            return;
+        }
+        std::string next = std::move(queued_prompts_.front());
+        queued_prompts_.pop_front();
+        add_info("Running queued message: " + next);
+        start_generation(next);
     }
 
     void submit_input()
@@ -4879,6 +5499,17 @@ private:
                 shared::detect_explicit_language(submitted);
             explicit_language != shared::ResponseLanguage::automatic) {
             conversation_language_hint_ = explicit_language;
+        }
+        if (worker_running_) {
+            queued_prompts_.push_back(std::move(submitted));
+            add_info("Generation is running; the message was queued and will "
+                     "run next. /cancel stops the current generation and the "
+                     "queue.");
+            refresh_suggestions();
+            return;
+        }
+        if (!attached_.empty()) {
+            submitted = attach_block() + submitted;
         }
         start_generation(submitted);
         refresh_suggestions();
@@ -4944,10 +5575,11 @@ private:
             }
         }
         const std::vector<std::string> commands = {
-            "/help", "/exit", "/quit", "/model", "/model", "/session",
-            "/sessions", "/clear", "/history", "/stats", "/hardware",
-            "/backend", "/lang", "/catalog", "/settings", "/benchmark",
-            "/cancel"};
+            "/help", "/exit", "/quit", "/model", "/new", "/undo", "/redo",
+            "/agent", "/attach", "/write", "/commands", "/session",
+            "/sessions", "/clear", "/copy", "/history", "/stats",
+            "/hardware", "/backend", "/lang", "/catalog", "/settings",
+            "/benchmark", "/cancel"};
         std::vector<std::string> matches;
         for (const auto& command : commands) {
             if (command.rfind(input_, 0) == 0) {
@@ -5056,12 +5688,55 @@ private:
                 continue;
             }
             if (key.type == KeyEvent::Type::ctrl_b) {
-                sidebar_focus_ = !sidebar_focus_;
+                if (!sidebar_visible_) {
+                    sidebar_visible_ = true;
+                    sidebar_focus_ = true;
+                } else {
+                    sidebar_focus_ = !sidebar_focus_;
+                }
                 if (sidebar_focus_) {
                     refresh_recent_sessions();
                 }
                 force_full = true;
                 continue;
+            }
+            if (leader_ && key.type != KeyEvent::Type::none &&
+                key.type != KeyEvent::Type::resize) {
+                leader_ = false;
+                char chord = 0;
+                if (key.type == KeyEvent::Type::character &&
+                    !key.text.empty()) {
+                    chord = static_cast<char>(
+                        std::tolower(static_cast<unsigned char>(
+                            key.text.front())));
+                }
+                bool handled = true;
+                if (chord == 'b') {
+                    sidebar_visible_ = !sidebar_visible_;
+                } else if (chord == 'm') {
+                    input_ = "/model ";
+                    suggestions_dismissed_ = false;
+                    suggestion_index_ = 0;
+                } else if (chord == 'l') {
+                    input_ = "/session open ";
+                    suggestions_dismissed_ = false;
+                    suggestion_index_ = 0;
+                    refresh_session_choices();
+                } else if (chord == 'a') {
+                    input_ = "/agent ";
+                    suggestions_dismissed_ = false;
+                    suggestion_index_ = 0;
+                } else if (chord == 't') {
+                    add_info("Terminal tools are not part of NEXUS; file "
+                             "changes happen through /write and the local "
+                             "filesystem.");
+                } else {
+                    handled = false;
+                }
+                force_full = true;
+                if (handled) {
+                    continue;
+                }
             }
             if (sidebar_focus_ && key.type != KeyEvent::Type::none &&
                 key.type != KeyEvent::Type::resize) {
@@ -5090,6 +5765,8 @@ private:
                     suggestions_dismissed_ = false;
                     suggestion_index_ = 0;
                 }
+                break;
+            case KeyEvent::Type::ctrl_b:
                 break;
             case KeyEvent::Type::enter: {
                 bool submit = false;
@@ -5174,11 +5851,6 @@ private:
                     complete_input();
                 }
                 break;
-            case KeyEvent::Type::shift_tab:
-                if (suggestions_visible_ && !suggestions_.empty()) {
-                    move_suggestion(-1);
-                }
-                break;
             case KeyEvent::Type::escape:
                 if (palette_open_) {
                     close_palette();
@@ -5196,12 +5868,30 @@ private:
                     open_palette();
                 }
                 break;
-            case KeyEvent::Type::ctrl_b:
-                break;
             case KeyEvent::Type::ctrl_o:
-                input_ = "/model ";
+                input_ = "/session open ";
                 suggestions_dismissed_ = false;
                 suggestion_index_ = 0;
+                refresh_session_choices();
+                break;
+            case KeyEvent::Type::ctrl_n:
+                new_session_tab();
+                add_info("New session tab created.");
+                break;
+            case KeyEvent::Type::ctrl_x:
+                leader_ = true;
+                break;
+            case KeyEvent::Type::shift_tab:
+                if (suggestions_visible_ && !suggestions_.empty()) {
+                    move_suggestion(-1);
+                } else {
+                    agent_mode_ = agent_mode_ == AgentMode::plan
+                                      ? AgentMode::build
+                                      : AgentMode::plan;
+                    save_settings();
+                    add_info(std::string("Agent mode: ") +
+                             agent_mode_name(agent_mode_));
+                }
                 break;
             case KeyEvent::Type::ctrl_r:
                 input_ = "/session open ";
@@ -5219,6 +5909,10 @@ private:
                     input_.clear();
                     suggestions_dismissed_ = false;
                     suggestion_index_ = 0;
+                }
+                if (!queued_prompts_.empty()) {
+                    queued_prompts_.clear();
+                    add_info("Queued messages dropped.");
                 }
                 break;
             case KeyEvent::Type::ctrl_d:
@@ -5271,6 +5965,8 @@ private:
     fs::path data_directory_;
     TuiSessionStore store_;
     TuiSession session_;
+    std::vector<TabState> tabs_;
+    std::size_t active_tab_ = 0;
     std::vector<TransientMessage> transient_;
     std::vector<ModelEntry> models_;
     std::unique_ptr<Engine> engine_;
@@ -5316,6 +6012,13 @@ private:
     std::string confirm_name_;
     bool welcome_shown_ = false;
     bool show_welcome_ = true;
+    AgentMode agent_mode_ = AgentMode::build;
+    bool sidebar_visible_ = true;
+    bool leader_ = false;
+    std::vector<fs::path> attached_;
+    std::deque<std::string> queued_prompts_;
+    std::vector<std::vector<TuiMessage>> undo_stack_;
+    std::vector<std::vector<TuiMessage>> redo_stack_;
     GenerationStats last_stats_;
     bool has_stats_ = false;
     std::vector<std::string> status_cache_;
@@ -5355,13 +6058,15 @@ std::string tui_help()
         "  --width N --height N\n"
         "  --help\n\n"
         "Commands:\n"
-        "  /help /exit /quit /model /copy /session /sessions /clear\n"
+        "  /help /exit /quit /model /copy /new /undo /redo /agent\n"
+        "  /attach /write /commands /session /sessions /clear\n"
         "  /history /stats /hardware /backend /lang /catalog /settings\n"
         "  /benchmark /cancel\n\n"
         "Keys:\n"
         "  Enter send/select; Shift+Enter newline (Ctrl+J fallback);\n"
-        "  Tab complete; Shift+Tab previous candidate; Up/Down/Left/Right history/candidate;\n"
-        "  Ctrl+P command palette; Ctrl+O model picker; Ctrl+R recent sessions;\n"
+        "  Tab complete; Shift+Tab agent mode; Up/Down/Left/Right history/candidate;\n"
+        "  Ctrl+P command palette; Ctrl+O recent sessions; Ctrl+N new session;\n"
+        "  Ctrl+X chords: B sidebar, M model, L sessions, A agent, T terminal status;\n"
         "  Ctrl+B sidebar focus; Ctrl+C stop; Ctrl+D exit; Ctrl+L clear; Esc close.\n";
 }
 

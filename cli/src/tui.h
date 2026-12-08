@@ -78,10 +78,18 @@ enum class TuiCommandKind {
     help,
     exit,
     model,
+    models,
+    new_session,
     session,
     sessions,
     clear,
     copy,
+    undo,
+    redo,
+    agent,
+    attach,
+    write,
+    commands,
     history,
     stats,
     hardware,
@@ -102,6 +110,10 @@ struct TuiCommand {
 };
 
 TuiCommand parse_tui_command(std::string_view line);
+
+// Subsequence fuzzy match used by the command palette. Case-insensitive on
+// ASCII; an empty query matches everything.
+bool tui_fuzzy_match(std::string_view query, std::string_view text);
 
 struct TuiSuggestion {
     std::string label;
@@ -137,6 +149,13 @@ struct TuiRenderState {
     std::vector<std::string> sidebar_recent_sessions;
     std::size_t sidebar_selected = 0;
     bool sidebar_focus = false;
+    bool sidebar_visible = true;
+    std::string agent_mode = "Build";
+    std::vector<std::string> session_tabs;
+    std::size_t active_tab = 0;
+    std::vector<std::string> attached_files;
+    std::size_t queued_count = 0;
+    bool leader_active = false;
 };
 
 struct TuiRenderOptions {

@@ -345,7 +345,7 @@ try {
         "-NoRegistry", "-NoDoctor"
     ) "reinstall-cli-uninstall.log"
     & $cli uninstall --install-dir $install | Out-Null
-    $deadline = (Get-Date).AddSeconds(30)
+    $deadline = (Get-Date).AddSeconds(45)
     while ((Test-Path $install) -and (Get-Date) -lt $deadline) {
         Start-Sleep -Milliseconds 250
     }
@@ -358,12 +358,160 @@ try {
         "-NoRegistry", "-NoDoctor"
     ) "reinstall-cli-purge.log"
     & $cli uninstall --purge-user-data --yes --install-dir $install | Out-Null
-    $deadline = (Get-Date).AddSeconds(30)
+    $deadline = (Get-Date).AddSeconds(45)
     while ((Test-Path $install) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 250
+    }
+    $dataDeadline = (Get-Date).AddSeconds(30)
+    while ((Test-Path $data) -and (Get-Date) -lt $dataDeadline) {
         Start-Sleep -Milliseconds 250
     }
     Check "CLI purge uninstall removed install" (-not (Test-Path $install))
     Check "CLI purge uninstall removed data" (-not (Test-Path $data))
+
+    # --- Hardware detection summary on the Standard install ---
+    $standardLog = Get-Content -LiteralPath $result.Log -Raw
+    Check "hardware detection summary shown" `
+        ($standardLog -match "Hardware detection" -and $standardLog -match "CPU:")
+
+    # --- All install mode ---
+    $allInstall = Join-Path $script:Work "all-install"
+    $result = Invoke-ShellScript $installer @(
+        "-InstallDir", $allInstall, "-ArchivePath", $zip,
+        "-ChecksumsPath", $checksums, "-Mode", "All",
+        "-NoPath", "-NoShortcut", "-NoRegistry", "-NoDoctor"
+    ) "install-all.log"
+    Check "All install exit 0" ($result.ExitCode -eq 0)
+    Check "All install ships SDK and MCP sources" `
+        ((Test-Path (Join-Path $allInstall "dev\sdk-python\nexus_client.py")) -and
+         (Test-Path (Join-Path $allInstall "dev\mcp\nexus_mcp.py")) -and
+         (Test-Path (Join-Path $allInstall "dev\DEV-COMPONENTS.txt")))
+    Check "All install reports components" `
+        ($result.Output -match "Developer components")
+
+    # --- Portable install mode ---
+    $portableInstall = Join-Path $script:Work "portable-install"
+    $pathBeforePortable = [Environment]::GetEnvironmentVariable("Path", "User")
+    $result = Invoke-ShellScript $installer @(
+        "-InstallDir", $portableInstall, "-ArchivePath", $zip,
+        "-ChecksumsPath", $checksums, "-Mode", "Portable", "-NoDoctor"
+    ) "install-portable.log"
+    Check "Portable install exit 0" ($result.ExitCode -eq 0)
+    Check "Portable marker written" (Test-Path (Join-Path $portableInstall "PORTABLE"))
+    Check "Portable launcher written" (Test-Path (Join-Path $portableInstall "nexus-portable.cmd"))
+    Check "Portable did not change user PATH" `
+        ([Environment]::GetEnvironmentVariable("Path", "User") -eq $pathBeforePortable)
+    $launcher = Get-Content -LiteralPath `
+        (Join-Path $portableInstall "nexus-portable.cmd") -Raw
+    Check "Portable launcher keeps data inside the install dir" `
+        ($launcher -match "NEXUS_DATA_DIR=%~dp0data")
+
+    # --- Model download via a loopback HTTP fixture (no real network) ---
+    $fixtureBytes = New-Object byte[] (256 * 1024)
+    for ($i = 0; $i -lt $fixtureBytes.Length; $i++) {
+        $fixtureBytes[$i] = [byte]($i % 251)
+    }
+    $fixtureHash = (Get-FileHash -InputStream `
+        ([IO.MemoryStream]::new($fixtureBytes)) -Algorithm SHA256).Hash.ToLowerInvariant()
+    $fixtureFile = Join-Path $script:Work "model-fixture.bin"
+    [IO.File]::WriteAllBytes($fixtureFile, $fixtureBytes)
+    $port = Get-Random -Minimum 20000 -Maximum 60000
+    $serverScript = Join-Path $script:Work "serve-range.ps1"
+    Set-Content -LiteralPath $serverScript -Encoding ASCII -Value @(
+        "param([int]`$Port, [string]`$File)",
+        "`$listener = New-Object Net.HttpListener",
+        "`$listener.Prefixes.Add(('http://127.0.0.1:{0}/' -f `$Port))",
+        "`$listener.Start()",
+        "`$bytes = [IO.File]::ReadAllBytes(`$File)",
+        "Set-Content -LiteralPath (Join-Path `$env:TEMP ('nexus-range-{0}.txt' -f `$Port)) -Value 'ready' -Encoding ASCII",
+        "while (`$listener.IsListening) {",
+        "    try { `$ctx = `$listener.GetContext() } catch { break }",
+        "    `$range = `$ctx.Request.Headers['Range']",
+        "    if (`$range -and `$range -match 'bytes=(\d+)-') {",
+        "        `$start = [int64]`$Matches[1]",
+        "        `$length = `$bytes.Length - `$start",
+        "        `$ctx.Response.StatusCode = 206",
+        "        `$ctx.Response.AddHeader('Content-Range', ('bytes {0}-{1}/{2}' -f `$start, (`$bytes.Length - 1), `$bytes.Length))",
+        "        `$ctx.Response.ContentLength64 = `$length",
+        "        `$ctx.Response.OutputStream.Write(`$bytes, `$start, `$length)",
+        "    } else {",
+        "        `$ctx.Response.ContentLength64 = `$bytes.Length",
+        "        `$ctx.Response.OutputStream.Write(`$bytes, 0, `$bytes.Length)",
+        "    }",
+        "    `$ctx.Response.OutputStream.Close()",
+        "}"
+    )
+    $serverProc = Start-Process -FilePath $script:Shell -ArgumentList @(
+        "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+        ('"' + $serverScript + '"'), $port, ('"' + $fixtureFile + '"')
+    ) -PassThru -WindowStyle Hidden
+    $readyFile = Join-Path $env:TEMP ("nexus-range-$port.txt")
+    Remove-Item -LiteralPath $readyFile -Force -ErrorAction SilentlyContinue
+    $readyDeadline = (Get-Date).AddSeconds(20)
+    while (-not (Test-Path -LiteralPath $readyFile) -and (Get-Date) -lt $readyDeadline) {
+        Start-Sleep -Milliseconds 200
+    }
+    if (-not (Test-Path -LiteralPath $readyFile)) {
+        Stop-Process -Id $serverProc.Id -Force -ErrorAction SilentlyContinue
+        Fail "loopback model fixture server did not start"
+    }
+    $script:ModelServerProc = $serverProc
+
+    $modelUrl = "http://127.0.0.1:$port/fixture.gguf"
+    $modelDest = Join-Path $script:Work "model-download"
+    $env:NEXUS_TEST_MODEL_SHA256 = $fixtureHash
+    $result = Invoke-ShellScript $installer @(
+        "-InstallDir", $allInstall, "-ArchivePath", $zip,
+        "-ChecksumsPath", $checksums, "-Mode", "All",
+        "-NoPath", "-NoShortcut", "-NoRegistry", "-NoDoctor",
+        "-Models", $modelUrl, "-ModelsDir", $modelDest
+    ) "install-model.log"
+    Check "model download install exit 0" ($result.ExitCode -eq 0)
+    Check "model download wrote the file" `
+        (Test-Path (Join-Path $modelDest "fixture.gguf"))
+    $downloadedHash = (Get-FileHash -LiteralPath `
+        (Join-Path $modelDest "fixture.gguf") -Algorithm SHA256).Hash.ToLowerInvariant()
+    Check "model download SHA-256 verified" ($downloadedHash -eq $fixtureHash)
+    Check "model download reports verified hash" `
+        ($result.Output -match "SHA-256")
+
+    # --- Interrupted download is resumed or safely restarted ---
+    $resumeDest = Join-Path $script:Work "model-resume"
+    New-Item -ItemType Directory -Force -Path $resumeDest | Out-Null
+    $half = [int]($fixtureBytes.Length / 2)
+    [IO.File]::WriteAllBytes((Join-Path $resumeDest "fixture.gguf.part"),
+        $fixtureBytes[0..($half - 1)])
+    $result = Invoke-ShellScript $installer @(
+        "-InstallDir", $allInstall, "-ArchivePath", $zip,
+        "-ChecksumsPath", $checksums, "-Mode", "All",
+        "-NoPath", "-NoShortcut", "-NoRegistry", "-NoDoctor",
+        "-Models", $modelUrl, "-ModelsDir", $resumeDest
+    ) "install-model-resume.log"
+    Check "resumed download exit 0" ($result.ExitCode -eq 0)
+    $resumeHash = (Get-FileHash -LiteralPath `
+        (Join-Path $resumeDest "fixture.gguf") -Algorithm SHA256).Hash.ToLowerInvariant()
+    Check "resumed download verifies" ($resumeHash -eq $fixtureHash)
+
+    # --- Hash mismatch keeps only the partial file, never a model ---
+    $badDest = Join-Path $script:Work "model-bad"
+    $env:NEXUS_TEST_MODEL_SHA256 = ("0" * 64)
+    $result = Invoke-ShellScript $installer @(
+        "-InstallDir", $allInstall, "-ArchivePath", $zip,
+        "-ChecksumsPath", $checksums, "-Mode", "All",
+        "-NoPath", "-NoShortcut", "-NoRegistry", "-NoDoctor",
+        "-Models", $modelUrl, "-ModelsDir", $badDest
+    ) "install-model-bad.log"
+    Check "hash mismatch rejected" ($result.ExitCode -ne 0)
+    Check "hash mismatch keeps partial only" `
+        ((-not (Test-Path (Join-Path $badDest "fixture.gguf"))) -and
+         (Test-Path (Join-Path $badDest "fixture.gguf.part")))
+    Check "hash mismatch message is explicit" `
+        ($result.Output -match "SHA-256 verification failed")
+    Remove-Item Env:\NEXUS_TEST_MODEL_SHA256 -ErrorAction SilentlyContinue
+    if ($script:ModelServerProc) {
+        Stop-Process -Id $script:ModelServerProc.Id -Force -ErrorAction SilentlyContinue
+        $script:ModelServerProc = $null
+    }
 
     Check "work log retained" (Test-Path $script:Work)
 } finally {

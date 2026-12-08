@@ -535,3 +535,42 @@ TEST(SharedHardwareTest, ReportsWhenTheModelCannotFit)
     EXPECT_EQ(plan.backend, "cpu");
     EXPECT_FALSE(plan.notes.empty());
 }
+
+
+TEST(SharedCatalogTest, DownloadableEntriesCarryVerifiedFiles)
+{
+    const auto& catalog = builtin_catalog();
+    std::size_t downloadable = 0;
+    for (const auto& model : catalog) {
+        if (model.download_url.empty()) {
+            continue;
+        }
+        ++downloadable;
+        EXPECT_EQ(model.download_url.rfind("https://", 0), 0U);
+        EXPECT_NE(model.download_url.find("/resolve/main/"),
+                  std::string::npos);
+        EXPECT_NE(model.file_name.rfind(".gguf"), std::string::npos);
+        EXPECT_EQ(model.sha256.size(), 64U);
+        for (const char character : model.sha256) {
+            EXPECT_TRUE(std::isxdigit(static_cast<unsigned char>(character)))
+                << model.id;
+        }
+    }
+    EXPECT_GE(downloadable, 5U);
+    const auto find_id = [&](std::string_view id) -> const CatalogModel& {
+        for (const auto& model : catalog) {
+            if (model.id == id) {
+                return model;
+            }
+        }
+        throw std::runtime_error("missing catalog id");
+    };
+    EXPECT_EQ(find_id("qwen2.5-1.5b-instruct-q4km").sha256,
+              "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e");
+    EXPECT_EQ(find_id("qwen2.5-0.5b-instruct-q4km").sha256,
+              "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db");
+    EXPECT_EQ(find_id("tinyllama-1.1b-chat-v1.0-q4km").sha256,
+              "9fecc3b3cd76bba89d504f29b616eedf7da85b96540e490ca5824d3f7d2776a0");
+    EXPECT_EQ(find_id("qwen2.5-7b-instruct-q4km").sha256,
+              "65b8fcd92af6b4fefa935c625d1ac27ea29dcb6ee14589c55a8f115ceaaa1423");
+}

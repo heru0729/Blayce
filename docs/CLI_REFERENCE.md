@@ -12,13 +12,17 @@ nexus --plain             # line-oriented mode for pipes/dumb terminals
 nexus --help
 ```
 
-The CLI provides a sidebar (New Chat, recent sessions, Models, Agents,
-Settings, Help) on wide terminals, a header, chat viewport, multi-line input,
-streaming output, status bar, model picker commands, and sessions. `/model` and
-`Ctrl+O` show local GGUF files separately from runtime-supported catalog
-candidates; catalog entries are marked not downloaded. On startup the CLI
-restores the last used model or selects a recommended local model. See
-[`CLI.md`](CLI.md) for keys, commands, sessions, and manual boundaries.
+The CLI has four OpenCode-style regions: a toggleable menu (New Session,
+Sessions, Models, Agents, Commands, Settings, Help, recent sessions), session
+tabs, an independently scrolling conversation, a separate composer labelled
+`Message NEXUS...`, and a status bar under the input. `/model` (or `Ctrl+X M`)
+shows local GGUF files separately from runtime-supported catalog candidates;
+catalog entries are marked not downloaded. `Ctrl+P` opens a fuzzy command
+palette; `Ctrl+X` chords cover sidebar (`B`), models (`M`), sessions (`L`),
+agents (`A`), and the terminal-status note (`T`). On startup the CLI restores
+the last used model or selects a recommended local model. See
+[`CLI.md`](CLI.md) for keys, commands, agents, tabs, sessions, and manual
+boundaries.
 
 ## Global
 

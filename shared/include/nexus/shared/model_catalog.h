@@ -26,6 +26,9 @@ struct CatalogModel {
     std::string japanese_status;
     // True only when the Runtime architecture registry can execute this family.
     bool runtime_supported = false;
+    std::string file_name;
+    std::string download_url;
+    std::string sha256;
 };
 
 const std::vector<CatalogModel>& builtin_catalog();

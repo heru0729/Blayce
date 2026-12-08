@@ -95,7 +95,10 @@ jobs:
               "NEXUS/verify-offline.ps1",
               "NEXUS/VERSION",
               "NEXUS/DISTRIBUTION",
-              "NEXUS/docs/CLI.md")) {
+              "NEXUS/docs/CLI.md",
+              "NEXUS/dev/DEV-COMPONENTS.txt",
+              "NEXUS/dev/sdk-python/nexus_client.py",
+              "NEXUS/dev/mcp/nexus_mcp.py")) {
               if (-not ($names -contains $required)) {
                 throw "package missing $required"
               }

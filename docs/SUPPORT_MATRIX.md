@@ -151,7 +151,11 @@ Implemented:
 - `nexus backend list`, `backend test`
 - `nexus models list`, `models import`, `models info`, `models verify`
 - `nexus generate <model> --prompt ... [--backend auto|cpu|vulkan] [--gpu-layers N] [--chat] [--system TEXT] [--chat-template NAME] [--json] [--prompt -|--stdin]`
-- `nexus` interactive terminal UI (full-screen or `--plain`); model/session selection, streaming, commands, status/metrics
+- `nexus` interactive CLI (full-screen or `--plain`): four regions (menu,
+  session tabs, conversation, composer, status), fuzzy command palette,
+  `/model` picker, Plan/Build agent modes, `/undo` `/redo`, `/attach`,
+  `/write`, queued messages during generation, streaming, commands, and
+  measured status/metrics
 - `nexus benchmark <model>` (single-run measured values; same backend options)
 - `nexus hardware` (CPU/RAM/Vulkan device)
 - `nexus gpu info|selftest|benchmark`
@@ -159,6 +163,9 @@ Implemented:
 Not implemented in the CLI:
 
 - Engine Manager diagnostics beyond info
+- light theme (dark only), built-in terminal pane, and automatic execution of
+  code/tests (agents propose; `/write` creates files; nothing else runs)
+- `/models` is not a command; `/model` covers model selection
 
 
 ## Tested models

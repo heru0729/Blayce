@@ -9,9 +9,11 @@ CLI, API Server, SDKs, MCP, PowerShell distribution, and website.
 
 - Package version: `1.0.0`
 - `NEXUS-windows-x64.zip` SHA-256:
-  `d1f1e2f2d0a16e64604ee4cc9992851e292039500e0787c36056241919d6b316`
+  `ff677cb6e04b4d5c97fdaf9d838db99f1f6c92d35592a898eb1f384e281d2bdd`
 - `checksums.txt` carries `# NEXUS distribution: unified-cli` and
   `# package-format: 2`.
+- The ZIP bundles the SDK/MCP sources under `NEXUS/dev/` for the All install
+  mode; the general Release still exposes only the three public assets.
 - The known legacy `v1.0.0` ZIP
   (`24fdc1b02e067f121d57193df9c35174d9e0de7a0b9a299b0f6eadccaf05681a`)
   is rejected by the installer before any files are changed.
@@ -25,7 +27,7 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-Current result: **310/310 CTest PASS** on the reference Windows 11 machine.
+Current result: **311/311 CTest PASS** on the reference Windows 11 machine.
 
 ## Interactive CLI
 
@@ -33,13 +35,17 @@ Current result: **310/310 CTest PASS** on the reference Windows 11 machine.
 .\build\cli\nexus.exe --plain --no-color --data-dir "$env:TEMP\nexus-cli-test"
 ```
 
-The plain mode accepts scripted `/help`, `/model`, `/copy`, `/session`,
-`/lang`, `/catalog`, `/settings`, `/stats`, `/hardware`, and `/exit` commands.
-The interactive mode adds arrow-key selection, command completion, streaming
-cancellation, session switching, and the model picker.
+The plain mode accepts scripted `/help`, `/model`, `/copy`, `/new`, `/undo`,
+`/redo`, `/agent`, `/attach`, `/write`, `/commands`, `/session`, `/lang`,
+`/catalog`, `/settings`, `/stats`, `/hardware`, and `/exit` commands. The
+interactive mode adds the four OpenCode-style regions (menu, session tabs,
+scrolling conversation, composer, status), arrow-key selection, fuzzy command
+palette, Plan/Build agent modes, file attachments, queued messages during
+generation, and the model picker.
 
 `nexus` with no arguments starts the interactive CLI. The old `nexus tui` and
-`nexus chat` commands are rejected. Version output is `nexus 1.0.0`.
+`nexus chat` commands are rejected; `/models` is not a command. Version output
+is `nexus 1.0.0`.
 
 Automated command/rendering/session tests:
 
@@ -82,8 +88,9 @@ cmake --build build-linux
 ctest --test-dir build-linux --output-on-failure
 ```
 
-Current result: **254/254 Linux CPU** and **254/254 ASAN/UBSAN**.
-Coverage is **64.68% total** with the existing engine/shared/total gates.
+Current result: **255/255 Linux CPU** and **255/255 ASAN/UBSAN**.
+Coverage is **64.68% total** (258/258 coverage CTest) with the existing
+engine/shared/total gates.
 
 ## PowerShell distribution
 
@@ -104,6 +111,14 @@ user-data preservation, and CLI uninstall. The suite also verifies that
 The public installer was checked directly against the legacy release archive:
 it exits nonzero before changing files and reports `NEXUS distribution is
 suspended`.
+
+New installer coverage: hardware-detection summary, `-Mode All` (dev SDK/MCP
+components shipped and reported), `-Mode Portable` (PORTABLE marker, launcher
+that keeps data inside the install directory, no user PATH change), and model
+downloads against a loopback HTTP fixture: full download with SHA-256
+verification, interrupted download resumed via HTTP 206, and a hash mismatch
+that keeps only the `.part` file and registers no model. The fixture runs
+without a network connection; the real catalog URLs stay HTTPS-only.
 
 ## Website
 

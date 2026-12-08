@@ -8,8 +8,24 @@ This file records user-facing changes. Internal phase reports, release-candidate
 - NEXUS now starts the interactive CLI directly with `nexus`; the separate
   `nexus tui` and `nexus chat` modes were removed. Automation can use
   `nexus --plain ...`.
-- `/models` was removed. `/model` opens an arrow-key model selector; `/model
-  <name|index|path>` still loads directly.
+- The screen is split into four independent regions: a toggleable menu
+  (New Session, Sessions, Models, Agents, Commands, Settings, Help, recent
+  sessions), session tabs, an independently scrolling conversation, a
+  composer labelled `Message NEXUS...`, and a status bar under the input.
+- `Ctrl+P` opens a fuzzy command palette; `Ctrl+X` chords toggle the sidebar
+  (`B`), model picker (`M`), session picker (`L`), agent picker (`A`), and the
+  terminal-status note (`T`). `Ctrl+N` opens a new session tab; `Ctrl+O` opens
+  recent sessions.
+- Added Plan/Build agent modes: Plan is read-only planning, Build adds
+  `/write` file creation. NEXUS never executes code or tests in either mode.
+- Added `/new`, `/undo`, `/redo`, `/agent`, `/attach`, `/write`, and
+  `/commands`. Messages sent during a generation are queued and run next;
+  `/cancel` drops the queue.
+- Installer: Standard / All / Portable modes, hardware detection, and
+  install-time model selection from a verified Hugging Face catalog with
+  exact-size + SHA-256 checks, resume, and safe retry.
+- `/models` remains removed. `/model` opens an arrow-key model selector;
+  `/model <name|index|path>` still loads directly.
 - Added `/copy` to copy the last NEXUS reply to the Windows clipboard, including
   Markdown and code blocks. Non-Windows builds return a clear error.
 - Left/Right keys now navigate suggestion/model/session panels in addition to
@@ -29,10 +45,15 @@ This file records user-facing changes. Internal phase reports, release-candidate
 - The version string is now `1.0.0` for release packages.
 
 ### Verification
-- Windows CTest: **310/310 PASS**.
-- PowerShell 5.1 / 7.7 distribution verifiers: PASS.
+- Windows CTest: **311/311 PASS**.
+- Linux CPU CTest: **255/255 PASS**; ASAN/UBSAN **255/255 PASS**.
+- Coverage: **64.68%** total, gate PASSED.
+- PowerShell 5.1 / 7.7 distribution verifiers: PASS, including Standard/All/
+  Portable modes and loopback model-download/resume/hash-mismatch checks.
 - Installer auto-launch: verified with the installed executable.
 - `/copy`: real clipboard copy verified on Windows.
+- Interactive UX (tmux): tabs, sidebar toggle, fuzzy palette, model picker,
+  agent toggle, queued message, `/undo` verified.
 - Real Qwen2.5-1.5B CPU/Vulkan inference remains PASS.
 
 ## NEXUS 1.0.0

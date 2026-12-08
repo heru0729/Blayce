@@ -28,17 +28,19 @@ Do not treat development builds or historical release-candidate artifacts as sta
 | Local API server | Included |
 | Python / TypeScript / C++ SDKs | Included |
 | MCP integration | Included |
-| Windows x64 distribution | PowerShell installer and portable ZIP workflow |
+| Windows x64 distribution | PowerShell installer (Standard / All / Portable modes) and portable ZIP workflow |
 | Linux | CPU build and automated test coverage; official packaged distribution is not promised |
 | CUDA / HIP / Metal | Not included in 1.0.0 |
 | Multi-GPU, Vision, Audio | Not included in 1.0.0 |
-| Automatic model downloads | Not included; users obtain model files from their chosen source |
+| Install-time model downloads | Verified Hugging Face catalog with SHA-256 checks; models are never bundled |
 
 The exact supported model architectures and known limitations are documented in [Limitations](docs/LIMITATIONS.md) and [Compatibility](docs/COMPATIBILITY.md).
 
 ## Install and run
 
-After the official Windows x64 package is published, install with PowerShell:
+After the official Windows x64 package is published, install with PowerShell.
+The installer detects the hardware, offers Standard / All / Portable modes,
+and can download verified catalog models with SHA-256 checks in the same step:
 
 ```powershell
 irm https://blayce.f5.si/install.ps1 | iex
@@ -53,7 +55,9 @@ nexus doctor
 nexus models
 ```
 
-For development builds, build from source as described below. A compatible local model file is required for inference; NEXUS does not automatically download model weights.
+For development builds, build from source as described below. A compatible
+local model file is required for inference; NEXUS never downloads model
+weights unless you explicitly select them during installation.
 
 ## Build from source
 
@@ -86,7 +90,6 @@ ctest --test-dir build --output-on-failure
 
 ```powershell
 nexus
-nexus
 nexus status
 nexus doctor
 nexus models
@@ -96,6 +99,10 @@ nexus server --model .\models\model.gguf --host 127.0.0.1 --port 8080
 nexus update
 nexus uninstall
 ```
+
+The interactive CLI splits the screen into a toggleable menu, session tabs,
+an independently scrolling conversation, a separate composer, and a status
+bar. See [CLI Guide](docs/CLI.md) for commands, agent modes, and key bindings.
 
 Run `nexus --help` or `nexus <command> --help` for the current command reference.
 

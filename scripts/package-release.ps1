@@ -101,6 +101,34 @@ Copy-Item -LiteralPath (Join-Path $root "scripts\update.ps1") -Destination $pack
 Copy-Item -LiteralPath (Join-Path $root "scripts\uninstall.ps1") -Destination $packageRoot
 Copy-Item -LiteralPath (Join-Path $root "scripts\install.ps1") -Destination $packageRoot
 Copy-Item -LiteralPath (Join-Path $root "scripts\verify-offline.ps1") -Destination $packageRoot
+
+# Developer components for the All install mode. They are sources/tools, not
+# additional binaries: the single nexus.exe already contains both backends.
+$devRoot = Join-Path $packageRoot "dev"
+New-Item -ItemType Directory -Force -Path $devRoot | Out-Null
+foreach ($pair in @(
+        @("sdk\python", "sdk-python"),
+        @("sdk\typescript", "sdk-typescript"),
+        @("sdk\cpp", "sdk-cpp"),
+        @("mcp", "mcp"))) {
+    $source = Join-Path $root $pair[0]
+    $target = Join-Path $devRoot $pair[1]
+    if (Test-Path -LiteralPath $source) {
+        New-Item -ItemType Directory -Force -Path $target | Out-Null
+        Copy-Item -Path (Join-Path $source "*") -Destination $target -Recurse
+    }
+}
+Set-Content -LiteralPath (Join-Path $devRoot "DEV-COMPONENTS.txt") `
+    -Encoding ASCII -Value @(
+    "NEXUS 1.0.0 developer components",
+    "- sdk-python   : Python client for the local API (sdk/python)",
+    "- sdk-typescript: TypeScript client for the local API (sdk/typescript)",
+    "- sdk-cpp      : C++20 client sources and examples (sdk/cpp)",
+    "- mcp          : dependency-free MCP server/client/agent (mcp)",
+    "The runtime binary already includes the CPU and Vulkan backends.",
+    "Components are copied as-is by the All install mode; Standard and",
+    "Portable installs leave them inside the ZIP only."
+)
 Set-Content -LiteralPath (Join-Path $packageRoot "VERSION") -Value $version `
     -Encoding ASCII
 Set-Content -LiteralPath (Join-Path $packageRoot "DISTRIBUTION") -Value @(

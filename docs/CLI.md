@@ -37,26 +37,30 @@ Useful options:
 
 ## Layout
 
-The full-screen view has five clear regions:
+The full-screen view has four independent regions, OpenCode-style:
 
-- Sidebar (wide terminals, 90+ columns): New Chat, Models, Agents, Settings,
-  Help, and recent sessions. Press `Ctrl+B` to focus it, use `Up`/`Down` to
-  move, `Enter` to activate, and `Esc` to return to the composer. Narrow
-  terminals hide the sidebar and keep all commands available through `/`.
-- Header: NEXUS version, current model, backend, model state, session name,
-  discovered model count.
-- Conversation: user/assistant turns with one role prefix per message,
-  continuation lines indented, fenced code blocks preserved with original
-  indentation and a subtle `│` marker, streaming output, and a scrollable
-  viewport.
-- Input box: multi-line buffer, placeholder hints, and the command palette.
-- Status bar: state, backend, exact context usage (tokens used / maximum and
-  percentage), preferred answer language, prefix-cache hit rate, RAM,
-  process-local VRAM, CPU, GPU, and tokens/sec. Context counts come from the
-  Runtime tokenizer and generation statistics, not a character estimate. At 90%
-  or more the meter adds `near limit`. Values the platform cannot report are
-  shown as `N/A`; GPU utilization is not exposed by the current portable API and
-  is shown as `N/A`.
+- Menu/sidebar (wide terminals, 90+ columns): New Session, Sessions, Models,
+  Agents, Commands, Settings, Help, and recent sessions. `Ctrl+X B` toggles it;
+  `Ctrl+B` focuses it (Up/Down move, Enter activates, Esc returns). Narrow
+  terminals hide the sidebar; the same actions stay available through `/` and
+  `Ctrl+X` chords.
+- Conversation: session tabs on top (`[name]` marks the active tab), then the
+  scrollable transcript. User turns and NEXUS replies use distinct role
+  prefixes; fenced code blocks keep their indentation with a subtle `│`
+  marker; streaming output updates in place. Only this region scrolls.
+- Input: a separate composer at the bottom labelled `Message NEXUS...`.
+  Multi-line editing, Enter to send, Shift+Enter for a newline, Tab completion,
+  the model/backend/agent footer, and the command palette. The buffer survives
+  transcript and streaming updates.
+- Status: a separate two-line bar under the input with state, model, backend,
+  agent mode, exact context usage from the Runtime tokenizer, RAM,
+  process-local VRAM, CPU, and tokens/sec. On very wide terminals it also
+  shows the session, working directory, and MCP note. Values the platform
+  cannot report are shown as `N/A`; nothing is estimated into these fields.
+
+Session tabs keep independent conversations. `Ctrl+N` (or `/new`) opens a new
+tab, `Ctrl+X L` opens the session picker, and the tab row truncates with a
+`+N more` marker when it no longer fits.
 
 On first run (and after `/settings welcome reset`) the conversation area shows
 a short guide with the model, backend, local/catalog model counts, recommended
@@ -99,9 +103,9 @@ Typing `/` opens a suggestion panel. Suggestions support:
     `reset`.
 - A localized "no matching commands/candidates" message when nothing matches.
 
-`Ctrl+P` opens the command palette. The palette searches the same command list
-with live filtering, and Enter runs the highlighted command. Opening a palette
-or a suggestion panel never loads a model or starts inference.
+`Ctrl+P` opens the command palette. The palette uses fuzzy subsequence matching
+against command names and descriptions, and Enter runs the highlighted command.
+Opening a palette or a suggestion panel never loads a model or starts inference.
 
 Typing an exact argument (for example `demo` after `/session delete`) closes
 the argument panel so Enter can submit the command instead of re-accepting the
@@ -111,29 +115,52 @@ same candidate.
 
 | Command | Behavior |
 |---|---|
-| `/help` | categorized help: start, input, models, sessions, runtime, other |
+| `/help` | categorized help: start, input, models, sessions, agents, runtime, other |
 | `/exit`, `/quit` | leave the CLI |
 | `/model [index\|name\|path]` | list local models and runtime-supported catalog candidates, or load a local model |
-| `/model` | list local models and catalog candidates separately |
-| `/session [show\|new\|save\|open\|rename\|delete\|list]` | session management |
+| `/new` | start a new session in a new tab (current tab is kept) |
+| `/undo`, `/redo` | revert or restore the last conversation turn (per tab) |
+| `/agent [show\|plan\|build]` | show or change the agent mode |
+| `/attach [path...\|list\|clear]` | include file contents in the next message (max 8 files) |
+| `/write <path> <text>` | create a file relative to the working directory (Build mode only) |
+| `/commands` | list every command and key binding |
 | `/session [show\|new\|save\|open\|rename\|delete\|list]` | session management |
 | `/sessions` | list saved sessions |
 | `/clear` | clear the conversation |
+| `/copy` | copy the last NEXUS reply to the clipboard (Windows) |
 | `/history` | print the current conversation |
 | `/stats` | last TTFT/decode/tokens/sec and context/KV |
 | `/hardware` | CPU, RAM, DXGI VRAM, Vulkan device |
 | `/backend [auto\|cpu\|vulkan]` | show/set backend preference |
 | `/lang [list\|auto\|ja\|en\|ko\|zh\|fr\|de\|es]` | show/set the shared answer language |
 | `/catalog [list\|search\|recommend\|info\|download]` | verified reference models, estimated fit, and copyable download/import commands |
-| `/settings [threads\|context\|max-tokens\|backend\|welcome\|save]` | show/change settings |
+| `/settings [threads\|context\|max-tokens\|backend\|agent\|sidebar\|welcome\|save]` | show/change settings |
 | `/benchmark` | one measured 16-token run on the loaded engine |
-| `/cancel` | request cancellation while generating |
+| `/cancel` | request cancellation while generating (also drops queued messages) |
+
+`/models` is intentionally not a command: `/model` covers model selection and
+shows both local and catalog candidates.
 
 Invalid commands and arguments are reported without leaving the CLI.
 
 In the interactive CLI, `/session delete` asks for confirmation before removing
 a file. In `--plain` mode the command keeps the existing immediate-delete
 behavior so scripted tests and pipelines are unchanged.
+
+### Agent modes
+
+`/agent plan` is read-only: the system prompt asks for analysis and a
+step-by-step plan, and `/write` is refused. `/agent build` additionally allows
+`/write` to create files under the working directory. NEXUS never executes
+code, tests, or shell commands by itself in either mode; `Shift+Tab` toggles
+the mode, and the choice is persisted in `cli-settings.ini`.
+
+### Attachments and queued messages
+
+`/attach <path>` reads up to 8 files (8 KiB each) and prefixes the next message
+with their contents. `/attach clear` removes them. Sending while a generation
+is running queues the message; it runs automatically after the current one
+finishes, and `/cancel` stops both the generation and the queue.
 
 ## Models and defaults
 
@@ -145,7 +172,7 @@ The CLI separates two lists:
   `shared/model_catalog.cpp`. They show family, quantization, size, estimated
   fit, and Runtime support. They are not downloaded automatically.
 
-`/model` and `Ctrl+O` show both lists. Catalog entries are clearly labelled
+`/model` (or `Ctrl+X M`) shows both lists. Catalog entries are clearly labelled
 `(not downloaded)` and their completion opens `/catalog info <n>`. `/catalog
 download <n>` shows the verified source page, quantization, target directory,
 and the `nexus models import` step. It does not start a network transfer or
@@ -174,22 +201,26 @@ language with `/lang` or an explicit request in a message.
 - Enter: send; when a suggestion panel is open, accept the highlighted item.
 - Shift+Enter: newline on Windows Console/Windows Terminal. On terminals that
   cannot distinguish Shift+Enter, Ctrl+J is the newline fallback.
-- Ctrl+P: open/close the command palette.
-- Ctrl+O: open the model picker (`/model` with local + catalog candidates).
-- Ctrl+R: open recent sessions (`/session open` candidates).
+- Ctrl+P: open/close the command palette (fuzzy filtering).
+- Ctrl+N: new session tab.
+- Ctrl+O: recent sessions (`/session open` candidates).
 - Ctrl+B: focus/unfocus the sidebar (wide terminals); Up/Down move, Enter
   activates, Esc returns to the composer.
-- Ctrl+C: stop generation (or clear the input / close the palette when idle).
+- Ctrl+X chords: `B` sidebar on/off, `M` model picker, `L` session picker,
+  `A` agent picker, `T` terminal status note (NEXUS has no built-in terminal).
+- Shift+Tab: toggle the agent mode when no panel is open; otherwise previous
+  candidate.
+- Ctrl+C: stop generation and drop queued messages (or clear the input / close
+  the palette when idle).
 - Ctrl+D: exit when input is empty.
 - Ctrl+L: clear and redraw the screen.
 - Up/Down: candidate navigation when a panel is open, otherwise input history.
-- Shift+Tab: move to the previous candidate.
 - PgUp/PgDn: scroll the chat viewport.
 - Mouse wheel: scroll three lines (Windows console input mode; terminal-level
   selection remains available in Windows Terminal).
 - Tab: accept a candidate, or complete a command/argument when no panel is open.
-- Esc: close the palette or suggestion panel; with no panel open, clear
-  transient info lines.
+- Esc: close the palette or suggestion panel (also cancels a pending Ctrl+X
+  chord); with no panel open, clear transient info lines.
 
 Enter on a bare command such as `/lang` or `/model` runs the command instead of
 silently accepting its first argument candidate. Enter on a partial argument

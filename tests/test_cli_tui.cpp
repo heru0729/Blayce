@@ -565,3 +565,91 @@ TEST(CliTuiRenderTest, ScreenPreservesJapaneseText)
     EXPECT_NE(screen.find("日本語の回答"), std::string::npos);
     EXPECT_NE(screen.find("続けてください"), std::string::npos);
 }
+
+
+TEST(CliTuiCommandTest, ParsesNewCommands)
+{
+    EXPECT_EQ(parse_tui_command("/new").kind, TuiCommandKind::new_session);
+    EXPECT_EQ(parse_tui_command("/undo").kind, TuiCommandKind::undo);
+    EXPECT_EQ(parse_tui_command("/redo").kind, TuiCommandKind::redo);
+    EXPECT_EQ(parse_tui_command("/agent plan").kind, TuiCommandKind::agent);
+    EXPECT_EQ(parse_tui_command("/attach a.txt").kind, TuiCommandKind::attach);
+    EXPECT_EQ(parse_tui_command("/write x.txt hello").kind,
+              TuiCommandKind::write);
+    EXPECT_EQ(parse_tui_command("/commands").kind, TuiCommandKind::commands);
+    EXPECT_EQ(parse_tui_command("/models").kind, TuiCommandKind::unknown);
+}
+
+TEST(CliTuiFuzzyTest, MatchesSubsequenceQueries)
+{
+    EXPECT_TRUE(tui_fuzzy_match("hp", "/help"));
+    EXPECT_TRUE(tui_fuzzy_match("", "anything"));
+    EXPECT_TRUE(tui_fuzzy_match("mdl", "/model"));
+    EXPECT_TRUE(tui_fuzzy_match("MDL", "/model"));
+    EXPECT_FALSE(tui_fuzzy_match("xyz", "/help"));
+}
+
+TEST(CliTuiRenderTest, ScreenShowsTabsAgentAndStatus)
+{
+    TuiRenderState state;
+    state.version = "1.0.0-test";
+    state.model = "tiny.gguf";
+    state.backend = "CPU";
+    state.status = "Ready";
+    state.session_tabs = {"alpha", "beta", "new 3"};
+    state.active_tab = 1;
+    state.agent_mode = "Build";
+    state.working_directory = "/work";
+    state.attached_files = {"note.txt"};
+    state.queued_count = 1;
+    state.sidebar_visible = false;
+    state.messages = {
+        {TuiMessage::Role::user, "hi"},
+        {TuiMessage::Role::assistant, "hello"},
+    };
+    state.status_items = {"RAM: 1/2 GiB", "Context: 0/2048", "Tok/s: N/A"};
+    const std::string screen =
+        render_tui_screen(state, {120, 30, true, true});
+    EXPECT_NE(screen.find("[beta]"), std::string::npos);
+    EXPECT_NE(screen.find("alpha"), std::string::npos);
+    EXPECT_NE(screen.find("Agent: Build"), std::string::npos);
+    EXPECT_NE(screen.find("Cwd: /work"), std::string::npos);
+    EXPECT_NE(screen.find("attached"), std::string::npos);
+    EXPECT_NE(screen.find("queued"), std::string::npos);
+}
+
+TEST(CliTuiRenderTest, SidebarListsRequiredMenuEntries)
+{
+    TuiRenderState state;
+    state.version = "1.0.0-test";
+    state.model = "tiny.gguf";
+    state.backend = "CPU";
+    state.status = "Ready";
+    state.sidebar_visible = true;
+    state.sidebar_recent_sessions = {"alpha"};
+    const std::string screen =
+        render_tui_screen(state, {120, 30, true, true});
+    EXPECT_NE(screen.find("New Session"), std::string::npos);
+    EXPECT_NE(screen.find("Sessions"), std::string::npos);
+    EXPECT_NE(screen.find("Models"), std::string::npos);
+    EXPECT_NE(screen.find("Agents"), std::string::npos);
+    EXPECT_NE(screen.find("Commands"), std::string::npos);
+    EXPECT_NE(screen.find("Settings"), std::string::npos);
+    EXPECT_NE(screen.find("Help"), std::string::npos);
+    EXPECT_NE(screen.find("New Chat"), std::string::npos);
+}
+
+TEST(CliTuiRenderTest, LeaderHintShowsChords)
+{
+    TuiRenderState state;
+    state.version = "1.0.0-test";
+    state.model = "tiny.gguf";
+    state.backend = "CPU";
+    state.status = "Ready";
+    state.leader_active = true;
+    state.sidebar_visible = false;
+    const std::string screen =
+        render_tui_screen(state, {100, 30, true, true});
+    EXPECT_NE(screen.find("Ctrl+X"), std::string::npos);
+    EXPECT_NE(screen.find("B sidebar"), std::string::npos);
+}

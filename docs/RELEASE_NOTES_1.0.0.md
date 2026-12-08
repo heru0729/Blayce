@@ -11,13 +11,17 @@ NEXUS 1.0.0 establishes the independent local inference runtime and the CLI-firs
 - Independent C++20 inference runtime.
 - CPU backend and Vulkan backend on compatible hardware and drivers.
 - Interactive CLI launched by `nexus`, with streaming generation, cancellation,
-  model selection, and session history.
+  model selection, session tabs, a fuzzy command palette, Plan/Build agent
+  modes, `/undo` `/redo`, file attachments, and session history.
 - CLI for model inspection, diagnostics, non-interactive generation, and server operation.
 - Local HTTP API server.
 - Python, TypeScript, and C++ SDKs.
 - MCP integration.
 - Windows x64 PowerShell installation and portable ZIP distribution.
 - Installer starts NEXUS automatically after a successful install.
+- Standard / All / Portable install modes with hardware detection.
+- Install-time model selection from a verified catalog with exact-size and
+  SHA-256 checks, resume, and safe retry; models are never bundled.
 - `nexus uninstall` with user-data preservation and explicit purge options.
 - `/model` arrow-key selector and `/copy` clipboard command.
 - Automated build, test, packaging, and checksum verification workflows.
@@ -46,4 +50,4 @@ Local inference does not require a cloud account. The API server should remain o
 
 ## Publication
 
-NEXUS 1.0.0 is distributed as `NEXUS-windows-x64.zip` with `checksums.txt` and these release notes. The PowerShell installer verifies the package identity and SHA-256 before installation, then starts the CLI.
+NEXUS 1.0.0 is distributed as `NEXUS-windows-x64.zip` with `checksums.txt` and these release notes. The PowerShell installer verifies the package identity and SHA-256 before installation, detects the hardware, offers Standard / All / Portable modes and verified model downloads, then starts the CLI.
