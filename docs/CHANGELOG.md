@@ -23,6 +23,10 @@ This file records user-facing changes. Internal phase reports, release-candidate
   registry.
 - `nexus sessions` lists saved TUI conversation files; `nexus models` aliases
   `models list`.
+- `scripts/build-friend-kit.ps1` assembles a self-contained friend test kit with
+  the portable ZIP, checksums, local install/update/uninstall scripts, install
+  guide, release notes, acceptance guide, and report template.
+- `release-test/` contains the friend acceptance procedure and report template.
 
 ### Improved
 - TUI session persistence, streaming output, cancellation, model selection, and narrow-terminal handling.
@@ -34,6 +38,9 @@ This file records user-facing changes. Internal phase reports, release-candidate
 - Windows product CTest: **310/310**.
 - Linux CPU: **254/254**; Linux ASAN/UBSAN: **254/254**.
 - Coverage: **64.68% total** (engine 82.44%, shared 79.52%); gate passed.
+- Qwen2.5-1.5B CPU prefill weight-row reuse: **14.35 s -> 8.46 s**
+  (1.70x prompt processing) at 240 prompt tokens, 8 threads; generation
+  throughput unchanged. See `docs/PERFORMANCE_QWEN2_CPU_PREFILL.md`.
 - PowerShell 5.1 and PowerShell 7.7 distribution verifiers: PASS.
 - Purge confirmation/cancel, `--yes`, `--install-dir`, CLI help/invalid option,
   and argument mapping: PASS.

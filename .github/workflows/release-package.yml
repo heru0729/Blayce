@@ -48,6 +48,11 @@ jobs:
         run: >
           powershell -NoProfile -ExecutionPolicy Bypass
           -File scripts/package-release.ps1 -BuildDirectory build-release
+      - name: Build friend test kit
+        shell: pwsh
+        run: |
+          ./scripts/build-friend-kit.ps1 -BuildDirectory build-release -OutputDirectory dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify PowerShell 5.1 distribution path
         shell: powershell
         run: |
@@ -97,3 +102,5 @@ jobs:
           path: |
             dist/NEXUS-windows-x64.zip
             dist/checksums.txt
+            dist/NEXUS-*-friend-test-kit.zip
+            dist/NEXUS-*-friend-test-kit.sha256

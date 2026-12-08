@@ -16,6 +16,8 @@ NEXUS 1.0.0 establishes the independent local inference runtime and the TUI/CLI-
 - Python, TypeScript, and C++ SDKs.
 - MCP integration.
 - Windows x64 PowerShell installation and portable ZIP distribution.
+- `nexus uninstall` with user-data preservation and explicit purge options.
+- Self-contained friend acceptance kit with checksums, guide, and report template.
 - Automated build, test, packaging, and checksum verification workflows.
 
 ## Model setup
