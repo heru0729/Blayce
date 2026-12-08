@@ -6,7 +6,9 @@ AMD Radeon RX 9060 XT 8 GB (Vulkan).
 Available models: `stories260K.gguf` (1.12 MiB weights),
 `stories15M.gguf` (98 MB file), `Mistral-7B-Instruct-v0.3-Q4_K_M.gguf`
 (4.37 GB, Phase 4), TinyLlama-1.1B-Chat Q4_K_M, and quantized test variants.
-Qwen2.5-1.5B-Instruct is inspectable only; qwen2 inference is not implemented.
+Qwen2.5-1.5B-Instruct Q4_K_M is supported on CPU and Vulkan. The CPU prefill
+weight-row-reuse measurement is recorded in
+[`PERFORMANCE_QWEN2_CPU_PREFILL.md`](PERFORMANCE_QWEN2_CPU_PREFILL.md).
 
 Mistral-7B-Instruct Q4_K_M is now present and was measured in Phase 4. The
 earlier 24.09 tok/s / 627.6 ms TTFT baseline from a different run was not
