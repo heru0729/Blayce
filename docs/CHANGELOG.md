@@ -23,10 +23,6 @@ This file records user-facing changes. Internal phase reports, release-candidate
   registry.
 - `nexus sessions` lists saved TUI conversation files; `nexus models` aliases
   `models list`.
-- `scripts/build-friend-kit.ps1` assembles a self-contained friend test kit with
-  the portable ZIP, checksums, local install/update/uninstall scripts, install
-  guide, release notes, acceptance guide, and report template.
-- `release-test/` contains the friend acceptance procedure and report template.
 
 ### Improved
 - TUI session persistence, streaming output, cancellation, model selection, and narrow-terminal handling.

@@ -875,19 +875,82 @@ function featuresPage(lang) {
 
 function downloadPage(lang) {
   return `
-<section class="section" style="padding-top:24px"><div class="container"><div class="panel reveal"><h3>${t(lang, "PowerShell install (Windows 11 x64)", "PowerShellインストール（Windows 11 x64）")}</h3><p>${t(lang, "After an approved GitHub Release publishes the package, install from PowerShell:", "承認済みGitHub Releaseでパッケージが公開された後、PowerShellからインストールします:")}</p><pre><code>irm https://blayce.f5.si/install.ps1 | iex</code></pre><p class="small muted">${t(lang, "This URL is served now, but it reports a clear error until release assets exist. It does not download models.", "このURLは配信済みですが、Releaseアセットが公開されるまで明確なエラーを返します。モデルはダウンロードしません。")}</p></div></div></section>
-<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "DOWNLOAD", "ダウンロード")}</span><h1>${t(lang, "NEXUS is not publicly downloadable yet.", "NEXUSはまだ一般ダウンロードできません。")}</h1><p class="lead">${t(lang, "This website is a preview for an in-development product. No installer, binary archive, checksum, or model file is distributed here.", "このウェブサイトは開発中製品のプレビューです。インストーラー、バイナリ、チェックサム、モデルファイルは配布していません。")}</p></div></section>
-<section class="section" style="padding-top:10px"><div class="container grid cols-2">
-  <div class="panel reveal"><h3>${t(lang, "Current availability", "現在の提供状況")}</h3><ul class="checklist">
-    <li>${t(lang, "Website: public preview (this site)", "ウェブサイト: 公開プレビュー（本サイト）")}</li>
-    <li>${t(lang, "NEXUS binaries/installer: not published", "NEXUSバイナリ/インストーラー: 未公開")}</li>
-    <li>${t(lang, "Models: not hosted or downloaded by this site", "モデル: 本サイトではホスト・ダウンロードしません")}</li>
-    <li>${t(lang, "Source: MIT-licensed project; build instructions are in the documentation", "ソース: MITライセンスのプロジェクト。ビルド手順はドキュメントに記載")}</li>
-  </ul></div>
-  <div class="panel reveal"><h3>${t(lang, "Build from source", "ソースからビルド")}</h3><p>${t(lang, "Developers can follow the documentation to build the runtime, TUI/CLI, and API server locally. A model file is required and is not included.", "開発者はドキュメントに従い、Runtime、TUI/CLI、APIサーバーをローカルでビルドできます。モデルファイルは別途必要で、同梱されません。")}</p><div class="hero-actions"><a class="btn primary" href="${urlFor(lang, "docs")}">${t(lang, "Documentation", "ドキュメント")}</a><a class="btn" href="${urlFor(lang, "developers")}">${t(lang, "Developers", "開発者向け")}</a></div></div>
-</div>
-<div class="container" style="margin-top:18px"><div class="notice reveal"><strong>${t(lang, "Why no download?", "ダウンロードがない理由")}</strong><br>${t(lang, "NEXUS is still in development and is not a release. Publishing binaries would imply support and completeness that do not exist yet. Download links will appear here only after an approved release.", "NEXUSは開発中で正式リリースではありません。バイナリを公開すると、まだ存在しないサポートや完成度を示唆してしまいます。承認済みリリース後にのみ、ここへダウンロードリンクを掲載します。")}</div></div>
-</section>`;
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "DOWNLOAD", "ダウンロード")}</span><h1>${t(lang, "Download NEXUS for Windows", "Windows版NEXUSをダウンロード")}</h1><p class="lead">${t(lang, "The stable Windows x64 package is published on GitHub Releases. The page reads the latest stable release; no development build is offered here.", "安定版Windows x64パッケージはGitHub Releasesで公開します。本ページは最新の安定版Releaseを読み取り、開発ビルドは掲載しません。")}</p></div></section>
+<section class="section" style="padding-top:10px"><div class="container">
+  <div id="release-missing" class="notice reveal" hidden><strong>${t(lang, "No stable public release is published yet.", "安定版の公開Releaseはまだありません。")}</strong><br>${t(lang, "The PowerShell URL is served, but it stops safely until an approved stable Release contains the ZIP and checksum files. Do not use development artifacts.", "PowerShell URLは配信済みですが、承認済み安定版ReleaseにZIPとチェックサムが含まれるまで安全に停止します。開発成果物は使用しないでください。")}</div>
+  <div id="release-available" hidden>
+    <div class="panel reveal">
+      <h3>${t(lang, "Latest stable release", "最新安定版")}</h3>
+      <p>${t(lang, "Version", "バージョン")}: <strong id="release-version">-</strong> · ${t(lang, "Windows 11 x64", "Windows 11 x64")}</p>
+      <p class="small muted">${t(lang, "CPU and compatible Vulkan devices. Models are not bundled.", "CPUおよび互換Vulkanデバイス。モデルは同梱しません。")}</p>
+      <div class="hero-actions" style="margin-top:10px">
+        <a id="release-zip" class="btn primary" href="https://github.com/heru0729/Blayce/releases">${t(lang, "Download NEXUS-windows-x64.zip", "NEXUS-windows-x64.zipをダウンロード")}</a>
+        <a id="release-checksums" class="btn" href="https://github.com/heru0729/Blayce/releases">checksums.txt</a>
+      </div>
+      <p class="small" style="margin-top:14px">SHA-256: <code id="release-sha">${t(lang, "available in checksums.txt", "checksums.txtを参照")}</code></p>
+      <p>${t(lang, "PowerShell install", "PowerShellインストール")}:</p>
+      <pre><code>irm https://blayce.f5.si/install.ps1 | iex</code></pre>
+      <p><a id="release-notes" href="https://github.com/heru0729/Blayce/releases">${t(lang, "Release notes", "リリースノート")}</a></p>
+    </div>
+  </div>
+  <div class="grid cols-2" style="margin-top:18px">
+    <div class="panel reveal"><h3>${t(lang, "Requirements", "動作環境")}</h3><ul class="checklist">
+      <li>${t(lang, "Windows 11 x64", "Windows 11 x64")}</li>
+      <li>${t(lang, "PowerShell 5.1 or PowerShell 7", "PowerShell 5.1 または PowerShell 7")}</li>
+      <li>${t(lang, "No administrator rights required", "管理者権限不要")}</li>
+      <li>${t(lang, "8 GiB RAM minimum; 16 GiB recommended", "RAM 8 GiB以上（16 GiB推奨）")}</li>
+      <li>${t(lang, "Vulkan optional; CPU-only is supported", "Vulkanは任意。CPUのみでも動作")}</li>
+    </ul></div>
+    <div class="panel reveal"><h3>${t(lang, "Models and data", "モデルとデータ")}</h3><p>${t(lang, "NEXUS does not bundle or automatically download model weights. Import a GGUF from a trusted source.", "NEXUSはモデルを同梱せず、自動ダウンロードもしません。信頼できる配布元のGGUFをインポートしてください。")}</p><p class="small">${t(lang, "User data lives under %LOCALAPPDATA%\\NEXUS and is preserved by install, update, and normal uninstall.", "ユーザーデータは %LOCALAPPDATA%\\NEXUS に保存され、インストール・更新・通常のアンインストールでは保持されます。")}</p><div class="hero-actions"><a class="btn" href="${urlFor(lang, "docs")}">${t(lang, "Documentation", "ドキュメント")}</a><a class="btn" href="${urlFor(lang, "developers")}">${t(lang, "Developers", "開発者向け")}</a></div></div>
+  </div>
+  <div class="notice reveal" style="margin-top:18px"><strong>${t(lang, "Integrity", "整合性")}</strong><br>${t(lang, "Always compare the ZIP SHA-256 with checksums.txt. The package is checksummed but is not Authenticode-signed.", "必ずZIPのSHA-256をchecksums.txtと照合してください。パッケージはチェックサム検証されますが、Authenticode署名はありません。")}</div>
+</div></section>
+<script>
+(function () {
+  var api = "https://api.github.com/repos/heru0729/Blayce/releases/latest";
+  var missing = document.getElementById("release-missing");
+  var available = document.getElementById("release-available");
+  function showMissing() {
+    if (missing) { missing.hidden = false; }
+    if (available) { available.hidden = true; }
+  }
+  fetch(api, { headers: { Accept: "application/vnd.github+json" } })
+    .then(function (response) {
+      if (!response.ok) { throw new Error("release lookup failed"); }
+      return response.json();
+    })
+    .then(function (release) {
+      if (!release || release.draft || release.prerelease) { throw new Error("not stable"); }
+      if (String(release.tag_name || "").toLowerCase().match(/(dev|rc|alpha|beta|preview)/)) { throw new Error("pre-release"); }
+      var assets = release.assets || [];
+      var zip = null, sums = null, notes = null;
+      for (var i = 0; i < assets.length; i++) {
+        if (assets[i].name === "NEXUS-windows-x64.zip") { zip = assets[i]; }
+        if (assets[i].name === "checksums.txt") { sums = assets[i]; }
+        if (assets[i].name === "RELEASE_NOTES.md") { notes = assets[i]; }
+      }
+      if (!zip || !sums) { throw new Error("assets missing"); }
+      document.getElementById("release-version").textContent = release.tag_name;
+      document.getElementById("release-zip").href = zip.browser_download_url;
+      document.getElementById("release-checksums").href = sums.browser_download_url;
+      if (notes) {
+        document.getElementById("release-notes").href = notes.browser_download_url;
+      } else {
+        document.getElementById("release-notes").style.display = "none";
+      }
+      if (missing) { missing.hidden = true; }
+      if (available) { available.hidden = false; }
+      return fetch(sums.browser_download_url).then(function (r) { return r.text(); })
+        .then(function (text) {
+          var match = text.match(/^([0-9a-fA-F]{64})\s+NEXUS-windows-x64\.zip$/m);
+          if (match) {
+            document.getElementById("release-sha").textContent = match[1].toLowerCase();
+          }
+        }).catch(function () {});
+    })
+    .catch(showMissing);
+})();
+</script>`;
 }
 
 function privacyPage(lang) {

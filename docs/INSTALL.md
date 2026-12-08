@@ -169,18 +169,6 @@ SHA-256 mismatch, corrupt ZIP, traversal ZIP, download failure, rollback,
 uninstall, reinstall, purge, PATH deduplication/removal, and user-data
 preservation.
 
-## Friend acceptance kit
-
-`release-test/` contains `FRIEND_TEST_GUIDE.md`, `REPORT_TEMPLATE.md`,
-`INSTALL.md`, and `RELEASE_NOTES.md`. Build a self-contained kit with:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\build-friend-kit.ps1 -BuildDirectory build
-```
-
-The kit contains the portable ZIP, checksums, local install/update/uninstall
-scripts, and the documents above. It does not require the public release URL.
-
 ## Legacy NSIS installer
 
 The old NSIS installer is no longer the recommended or release-packaged path.

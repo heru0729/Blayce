@@ -80,7 +80,14 @@ function Get-LatestTag {
         }
         $release = Invoke-RestMethod -Uri $uri.AbsoluteUri -UseBasicParsing `
             -Headers @{ "User-Agent" = "NEXUS-PowerShell-Updater" }
-        return [string]$release.tag_name
+        if ($release.draft -or $release.prerelease) {
+            Fail "The latest GitHub release is not a stable public release."
+        }
+        $tag = [string]$release.tag_name
+        if ($tag -match "(?i)(dev|rc|alpha|beta|preview)") {
+            Fail "The latest GitHub release is a pre-release ($tag). Stable NEXUS update is blocked."
+        }
+        return $tag
     } catch {
         Fail ("No public NEXUS release is available yet, or GitHub could not " +
               "be reached. Details: " + $_.Exception.Message)

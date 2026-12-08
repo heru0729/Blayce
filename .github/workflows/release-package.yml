@@ -53,6 +53,11 @@ jobs:
         run: |
           ./scripts/build-friend-kit.ps1 -BuildDirectory build-release -OutputDirectory dist
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Prepare general release assets
+        shell: pwsh
+        run: |
+          ./scripts/prepare-release-assets.ps1 -BuildDirectory build-release -OutputDirectory dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify PowerShell 5.1 distribution path
         shell: powershell
         run: |
@@ -94,7 +99,16 @@ jobs:
           } finally {
             $archive.Dispose()
           }
-      - name: Upload release artifact
+      - name: Upload release asset bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-release-assets
+          if-no-files-found: error
+          path: |
+            dist/general-release/NEXUS-windows-x64.zip
+            dist/general-release/checksums.txt
+            dist/general-release/RELEASE_NOTES.md
+      - name: Upload development test artifacts
         uses: actions/upload-artifact@v4
         with:
           name: NEXUS-windows-x64

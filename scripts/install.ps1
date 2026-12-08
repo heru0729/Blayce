@@ -56,13 +56,21 @@ function Test-Prerequisites {
 function Get-LatestRelease {
     try {
         $safeApi = Assert-HttpsUrl $ReleaseApi
-        return Invoke-RestMethod -Uri $safeApi -UseBasicParsing `
+        $release = Invoke-RestMethod -Uri $safeApi -UseBasicParsing `
             -Headers @{ "User-Agent" = "NEXUS-PowerShell-Installer" }
     } catch {
         Fail ("No public NEXUS release is available yet, or GitHub could not " +
               "be reached. This install URL becomes usable after an approved " +
               "release assets publish. Details: " + $_.Exception.Message)
     }
+    if ($release.draft -or $release.prerelease) {
+        Fail "The latest GitHub release is not a stable public release."
+    }
+    $tag = [string]$release.tag_name
+    if ($tag -match "(?i)(dev|rc|alpha|beta|preview)") {
+        Fail "The latest GitHub release is a pre-release ($tag). Stable NEXUS installation is blocked."
+    }
+    return $release
 }
 
 function Get-ReleaseAssetUrl($Release, [string]$Name) {

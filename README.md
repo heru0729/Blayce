@@ -58,8 +58,6 @@ nexus models
 
 For development builds, build from source as described below. A compatible local model file is required for inference; NEXUS does not automatically download model weights.
 
-For offline acceptance testing, `release-test/` contains the friend test guide, report template, install notes, and release notes. `scripts/build-friend-kit.ps1` packages them with the portable ZIP and checksums into a self-contained test kit.
-
 ## Build from source
 
 Requirements:
