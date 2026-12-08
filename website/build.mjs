@@ -8,7 +8,7 @@ const BASE = "https://blayce.f5.si";
 const BRAND = "BLAYCE";
 const PRODUCT = "NEXUS";
 const PUBLIC_URL = "https://blayce.f5.si";
-const VERSION = "1.0.0-dev";
+const VERSION = "1.0.0";
 const CONTACT_FORM_URL =
   "https://docs.google.com/forms/d/1bnFIaZDYyrVpOX0qhVZ7AogHoUDwyEsbxmZD6qA4pbw/viewform";
 const CONTACT_FORM_EMBED_URL =
@@ -214,7 +214,7 @@ ${body}
         <div>
           <h4>${t(lang, "Resources", "リソース")}</h4>
           <a href="${urlFor(lang, "features")}">${t(lang, "Features", "機能")}</a>
-          <a href="${urlFor(lang, "download")}">${t(lang, "Download status", "ダウンロード状況")}</a>
+          <a href="${urlFor(lang, "download")}">${t(lang, "Download", "ダウンロード")}</a>
           <a href="${urlFor(lang, "docs")}">${t(lang, "Documentation", "ドキュメント")}</a>
           <a href="${urlFor(lang, "performance")}">${t(lang, "Performance", "性能")}</a>
           <a href="${urlFor(lang, "roadmap")}">${t(lang, "Roadmap", "ロードマップ")}</a>
@@ -230,8 +230,8 @@ ${body}
         </div>
       </div>
       <div class="footer-bottom">
-        <span>© <span data-year>2026</span> BLAYCE · ${t(lang, "NEXUS is in development. This is a website preview, not a public release.", "NEXUSは開発中です。これはウェブサイトのプレビューであり、正式リリースではありません。")}</span>
-        <span>${t(lang, "Website preview", "ウェブサイトプレビュー")} · NEXUS ${VERSION}</span>
+        <span>© <span data-year>2026</span> BLAYCE · ${t(lang, "NEXUS 1.0.0 is available for Windows x64. This is the official product site.", "NEXUS 1.0.0はWindows x64向けに公開中です。これは公式製品サイトです。")}</span>
+        <span>${t(lang, "Official site", "公式サイト")} · NEXUS ${VERSION}</span>
       </div>
     </div>
   </footer>
@@ -252,18 +252,18 @@ function hero(lang) {
       ${t(lang, "NEXUS is a local AI platform built around an independent inference runtime.", "NEXUSは、独自推論ランタイムを中心に構築されたローカルAIプラットフォームです。")}</p>
       <div class="hero-actions">
         <a class="btn primary" href="${urlFor(lang, "products")}">${t(lang, "Explore NEXUS", "NEXUSを見る")} →</a>
-        <a class="btn" href="${urlFor(lang, "download")}">${t(lang, "Download status", "ダウンロード状況")}</a>
+        <a class="btn" href="${urlFor(lang, "download")}">${t(lang, "Download", "ダウンロード")}</a>
         <a class="btn" href="${urlFor(lang, "docs")}">${t(lang, "View documentation", "ドキュメントを見る")}</a>
       </div>
       <p class="hero-note">${t(lang,
-        "Website Preview / Early Access. NEXUS is in development; no public download or release is available yet.",
-        "ウェブサイトプレビュー / アーリーアクセス。NEXUSは開発中で、公開ダウンロードおよび正式リリースはまだありません。")}</p>
+        "NEXUS 1.0.0 for Windows x64 is available from the official download page.",
+        "Windows x64向けNEXUS 1.0.0を公式ダウンロードページで公開しています。")}</p>
     </div>
     <div class="hero-visual" role="img" aria-label="${t(lang, "NEXUS CLI preview", "NEXUS CLI プレビュー")}">
       <div class="window-bar"><span></span><span></span><span></span><div class="window-title">nexus</div></div>
       <div class="terminal">
         <div><span class="prompt">$</span> nexus --version</div>
-        <div class="dim">nexus 1.0.0-dev · NEXUS Runtime 1.0.0-dev</div>
+        <div class="dim">nexus 1.0.0 · NEXUS Runtime 1.0.0</div>
         <div style="height:12px"></div>
         <div><span class="prompt">$</span> nexus --model model.gguf</div>
         <div><span class="ok">[ok]</span> <span class="accent">NEXUS CPU Backend</span> · state: loaded</div>
@@ -331,12 +331,12 @@ function homePage(lang) {
         <span class="eyebrow">NEXUS</span>
         <h2>${t(lang, "A local AI platform you can inspect.", "中身を確認できるローカルAI基盤。")}</h2>
         <p>${t(lang, "NEXUS combines an independent C++ inference runtime, a interactive terminal CLI, a scriptable CLI, and a local API server. Models and conversations stay on your machine by default.", "NEXUSは、独自C++推論ランタイム、フルスクリーンCLI、スクリプト可能なCLI、ローカルAPIサーバーを統合しています。モデルと会話は既定でお使いのマシン内に保持されます。")}</p>
-        <p class="small"><span class="badge experimental">${t(lang, "Early Access / in development", "アーリーアクセス / 開発中")}</span></p>
+        <p class="small"><span class="badge experimental">${t(lang, "Windows x64 / available", "Windows x64 / 利用可能")}</span></p>
       </div>
     </div>
     <div class="notice reveal" style="margin-top:18px">
       <strong>${t(lang, "Development status", "開発状況")}</strong><br>
-      ${t(lang, "Implemented features are labelled Available. Experimental features are explicitly marked, and planned or unimplemented features are not presented as finished. NEXUS is not a public release yet.", "実装済み機能は「利用可能」と表示します。実験的機能は明示し、予定・未実装機能を完成済みとして表示しません。NEXUSはまだ正式リリースではありません。")}
+      ${t(lang, "Implemented features are labelled Available. Experimental features are explicitly marked, and planned or unimplemented features are not presented as finished. NEXUS 1.0.0 is available for Windows x64.", "実装済み機能は「利用可能」と表示します。実験的機能は明示し、予定・未実装機能を完成済みとして表示しません。NEXUS 1.0.0はWindows x64向けに公開されています。")}
       <div class="hero-actions" style="margin-top:10px">
         <a class="btn" href="${urlFor(lang, "features")}">${t(lang, "Feature status", "機能の状況")}</a>
         <a class="btn" href="${urlFor(lang, "roadmap")}">${t(lang, "Roadmap", "ロードマップ")}</a>
@@ -375,7 +375,7 @@ function homePage(lang) {
 </section>
 <section class="section">
   <div class="container">
-    <div class="section-head reveal"><span class="eyebrow">${t(lang, "PRODUCTS", "製品")}</span><h2>${t(lang, "Runtime, CLI, CLI, and API.", "ひとつの基盤、4つの入口。")}</h2></div>
+    <div class="section-head reveal"><span class="eyebrow">${t(lang, "PRODUCTS", "製品")}</span><h2>${t(lang, "Runtime, interactive CLI, and API.", "Runtime、対話型CLI、API。")}</h2></div>
     ${productGrid(lang)}
   </div>
 </section>
@@ -608,8 +608,8 @@ function explorerPage(lang) {
 function docsPage(lang) {
   const sections = [
     ["getting-started", t(lang, "Getting started", "はじめに"), t(lang,
-      "<p>NEXUS is a local AI platform with an independent C++ inference runtime. The CLI, CLI, and API Server share models, conversations, context policy, and settings.</p><p>This site describes the NEXUS 1.0.0 pre-release development line. There is no public download yet. Build from source with CMake and run the local binaries.</p>",
-      "<p>NEXUSは独自C++推論ランタイムを中心としたローカルAIプラットフォームです。CLI、API Serverはモデル、会話、Contextポリシー、設定を共有します。</p><p>本サイトはNEXUS 1.0.0の正式公開前の開発版を説明します。公開ダウンロードはまだありません。CMakeでソースからビルドし、ローカルで実行します。</p>")],
+      "<p>NEXUS is a local AI platform with an independent C++ inference runtime. The interactive CLI and local API Server share models, conversations, context policy, and settings.</p><p>NEXUS 1.0.0 is available for Windows x64. Build from source with CMake for development or Linux use.</p>",
+      "<p>NEXUSは独自C++推論ランタイムを中心としたローカルAIプラットフォームです。CLI、API Serverはモデル、会話、Contextポリシー、設定を共有します。</p><p>NEXUS 1.0.0はWindows x64向けに公開されています。開発やLinuxではCMakeでソースからビルドできます。</p>")],
     ["quickstart", t(lang, "Quick Start", "クイックスタート"), t(lang,
       "<p>Build, start a local server with a model you already have, then connect a client. No model is downloaded.</p><pre><code>cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_BUILD_SERVER=ON\ncmake --build build -j\nbuild/server/nexus-server --model model.gguf --api-key change-me --context 512 --backend cpu</code></pre><p>Python: <code>NexusClient(\"http://127.0.0.1:8080\", api_key=\"change-me\").chat(...)</code>. TypeScript: <code>new NexusClient({baseUrl, apiKey}).chat(...)</code>. Streaming uses <code>chat_stream</code>/<code>chatStream</code>. Runnable Python/TypeScript basic and streaming examples are in the repository <code>examples/</code> directory and are verified by <code>examples/verify_examples.py</code>.</p>",
       "<p>既存のモデルでローカルServerを起動し、Clientから接続します。モデルのダウンロードは行いません。</p><pre><code>cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_BUILD_SERVER=ON\ncmake --build build -j\nbuild/server/nexus-server --model model.gguf --api-key change-me --context 512 --backend cpu</code></pre><p>Pythonは<code>NexusClient(\"http://127.0.0.1:8080\", api_key=\"change-me\").chat(...)</code>、TypeScriptは<code>new NexusClient({baseUrl, apiKey}).chat(...)</code>です。Streamingは<code>chat_stream</code>/<code>chatStream</code>を使用します。実行可能なPython/TypeScriptのbasic・streamingサンプルはリポジトリの<code>examples/</code>にあり、<code>examples/verify_examples.py</code>で検証できます。</p>")],
@@ -645,8 +645,8 @@ function docsPage(lang) {
       "<p>モデルはローカルGGUFファイルです。検証済みカタログには8件（Mistral、Llama 3.2、Qwen2.5、Qwen2.5-Coder、Gemma 2、Phi-3.5、DeepSeek-R1-Distill-Qwen）を収録しています。ライセンスとRuntime対応状況を明記し、メタデータのみのアーキテクチャを推論可能として表示しません。自動ダウンロードは行いません。</p>")],
     ["hardware", t(lang, "Hardware", "ハードウェア"), t(lang, "<p>The CLI displays measured CPU, RAM, DXGI/Vulkan VRAM, and process memory. <code>/hardware</code> also prints an advisory plan for threads/backend/context/GPU layers. Manual settings are preserved and the plan is not applied automatically.</p>", "<p>CLIはCPU、RAM、DXGI/Vulkan VRAM、プロセスメモリの実測値を表示します。<code>/hardware</code>はThreads/Backend/Context/GPU layersのadvisoryプランも表示します。手動設定は保持され、自動適用はしません。</p>")],
     ["troubleshooting", t(lang, "Troubleshooting", "トラブルシューティング"), t(lang,
-      "<p>If a model fails to load, check the exact readiness reason in Models and <code>docs/LIMITATIONS.md</code>. If Vulkan is unavailable, use <code>--backend cpu</code>. If a message exceeds the context, shorten it or raise <code>--context</code>; the CLI refuses before generation rather than truncating silently. Logs: <code>%TEMP%\\nexus-tui.log</code>.</p>",
-      "<p>モデルがロードできない場合はModelsのreadiness理由と<code>docs/LIMITATIONS.md</code>を確認してください。Vulkanが使えない場合は<code>--backend cpu</code>を使用します。メッセージがContextを超える場合は短くするか<code>--context</code>を増やします。CLIは無言で切り捨てず、生成前に拒否します。ログ: <code>%TEMP%\\nexus-tui.log</code>。</p>")],
+      "<p>If a model fails to load, check the exact readiness reason in Models and <code>docs/LIMITATIONS.md</code>. If Vulkan is unavailable, use <code>--backend cpu</code>. If a message exceeds the context, shorten it or raise <code>--context</code>; the CLI refuses before generation rather than truncating silently. Logs: <code>%TEMP%\\nexus-cli.log</code>.</p>",
+      "<p>モデルがロードできない場合はModelsのreadiness理由と<code>docs/LIMITATIONS.md</code>を確認してください。Vulkanが使えない場合は<code>--backend cpu</code>を使用します。メッセージがContextを超える場合は短くするか<code>--context</code>を増やします。CLIは無言で切り捨てず、生成前に拒否します。ログ: <code>%TEMP%\\nexus-cli.log</code>。</p>")],
     ["faq", t(lang, "FAQ", "FAQ"), t(lang,
       "<h3>Is this a wrapper around Ollama or llama.cpp?</h3><p>No. NEXUS Runtime is an independent C++ implementation. Competitor products are used only for comparison when available.</p><h3>Is it faster than Ollama or LM Studio?</h3><p>No claim is made. They were not installed for the current measurements. Real Mistral-7B and tiny-model measurements are published separately; equal-condition competitor results do not exist.</p><h3>Does it download models?</h3><p>No. You provide local GGUF files.</p><h3>Is there a public release?</h3><p>Not yet. This is a development build.</p>",
       "<h3>Ollamaやllama.cppのラッパーですか？</h3><p>いいえ。NEXUS Runtimeは独自C++実装です。競合製品は比較可能な場合の参照用途に限ります。</p><h3>OllamaやLM Studioより高速ですか？</h3><p>主張しません。今回の測定では未導入です。実Mistral-7Bとtiny modelの測定は別々に公開していますが、同一条件の競合結果はありません。</p><h3>モデルを自動ダウンロードしますか？</h3><p>いいえ。ローカルGGUFを利用者が用意します。</p><h3>公開版はありますか？</h3><p>まだありません。開発ビルドです。</p>")],
@@ -701,9 +701,9 @@ ${rows.map(([name, status]) => `<tr><td>${esc(name)}</td><td><span class="badge 
 
 function changelogPage(lang) {
   return `
-<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "CHANGELOG", "変更履歴")}</span><h1>${t(lang, "Development log.", "開発ログ。")}</h1><p class="lead">${t(lang, "No public version has been released. This is the unreleased development line.", "公開バージョンは未リリースです。以下は未リリースの開発ラインです。")}</p></div></section>
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "CHANGELOG", "変更履歴")}</span><h1>${t(lang, "Release history.", "リリース履歴。")}</h1><p class="lead">${t(lang, "NEXUS 1.0.0 release history and current development changes.", "NEXUS 1.0.0のリリース履歴と現在の開発変更です。")}</p></div></section>
 <section class="section" style="padding-top:10px"><div class="container docs-content" style="max-width:820px">
-  <h2>${t(lang, "Development (unreleased)", "開発版（未リリース）")} · 2026-12-05</h2>
+  <h2>${t(lang, "NEXUS 1.0.0", "NEXUS 1.0.0")} · 2026-12-05</h2>
   <h3>${t(lang, "Phase 4 real-model validation", "Phase 4 実モデル検証")}</h3>
   <ul>
     <li>${t(lang, "Real Mistral-7B-Instruct Q4_K_M measured on CPU, Full Vulkan, and Hybrid Vulkan; no model was downloaded.", "実Mistral-7B-Instruct Q4_K_MをCPU、Full Vulkan、Hybrid Vulkanで測定。モデルのダウンロードはなし。")}</li>
@@ -761,8 +761,8 @@ function aboutPage(lang) {
     <p class="small"><strong>${t(lang, "Runtime", "Runtime")}:</strong> independent C++20, CPU + AMD Vulkan (full and hybrid)</p>
     <p class="small"><strong>${t(lang, "SDKs", "SDK")}:</strong> Python, TypeScript/JavaScript, C++ (Windows/Linux)</p>
     <p class="small"><strong>${t(lang, "Developer surface", "開発者向け機能")}:</strong> ${t(lang, "tool calling, persistent sessions, REST model lifecycle, MCP stdio", "Tool Calling、永続セッション、RESTモデルライフサイクル、MCP stdio")}</p>
-    <p class="small"><strong>${t(lang, "Public release", "公開版")}:</strong> ${t(lang, "Not yet. Website preview / early access only.", "未リリース。ウェブサイトプレビュー / アーリーアクセスのみ。")}</p>
-    <p class="small"><strong>${t(lang, "Repository / download URL", "リポジトリ/ダウンロードURL")}:</strong> ${t(lang, "To be announced. No external repository or public download is published yet.", "未定。外部リポジトリ・公開ダウンロードはまだ公開していません。")}</p>
+    <p class="small"><strong>${t(lang, "Public release", "公開版")}:</strong> ${t(lang, "NEXUS 1.0.0 for Windows x64.", "Windows x64向けNEXUS 1.0.0。")}</p>
+    <p class="small"><strong>${t(lang, "Repository / download URL", "リポジトリ/ダウンロードURL")}:</strong> ${t(lang, "https://github.com/heru0729/Blayce/releases", "https://github.com/heru0729/Blayce/releases")}</p>
   </div>
 </div></section>`;
 }
@@ -848,7 +848,7 @@ function featuresPage(lang) {
   <div class="grid cols-3">
     ${group.items.map(([en, ja, enText, jaText]) => `<div class="card reveal"><h3>${esc(t(lang, en, ja))}</h3><p>${esc(t(lang, enText, jaText))}</p></div>`).join("")}
   </div>`).join("")}
-  <div class="notice reveal" style="margin-top:28px"><strong>${t(lang, "No public download", "公開ダウンロードなし")}</strong><br>${t(lang, "Feature availability does not imply a public binary. See the download status page.", "機能の提供状況は公開バイナリを意味しません。ダウンロード状況ページをご確認ください。")}<div class="hero-actions" style="margin-top:10px"><a class="btn" href="${urlFor(lang, "download")}">${t(lang, "Download status", "ダウンロード状況")}</a><a class="btn" href="${urlFor(lang, "roadmap")}">${t(lang, "Roadmap", "ロードマップ")}</a></div></div>
+  <div class="notice reveal" style="margin-top:28px"><strong>${t(lang, "Official download", "公式ダウンロード")}</strong><br>${t(lang, "Use the official download page for the verified Windows x64 package and checksums.", "検証済みのWindows x64パッケージとチェックサムは公式ダウンロードページをご利用ください。")}<div class="hero-actions" style="margin-top:10px"><a class="btn" href="${urlFor(lang, "download")}">${t(lang, "Download", "ダウンロード")}</a><a class="btn" href="${urlFor(lang, "roadmap")}">${t(lang, "Roadmap", "ロードマップ")}</a></div></div>
 </div></section>`;
 }
 
@@ -856,17 +856,17 @@ function downloadPage(lang) {
   return `
 <section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "DOWNLOAD", "ダウンロード")}</span><h1>${t(lang, "Download NEXUS for Windows", "Windows版NEXUSをダウンロード")}</h1><p class="lead">${t(lang, "The stable Windows x64 package is published on GitHub Releases. The page reads the latest stable release; no development build is offered here.", "安定版Windows x64パッケージはGitHub Releasesで公開します。本ページは最新の安定版Releaseを読み取り、開発ビルドは掲載しません。")}</p></div></section>
 <section class="section" style="padding-top:10px"><div class="container">
-  <div id="release-missing" class="notice reveal" hidden><strong>${t(lang, "No stable public release is published yet.", "安定版の公開Releaseはまだありません。")}</strong><br>${t(lang, "The PowerShell URL is served, but it stops safely until an approved stable Release contains the ZIP and checksum files. Do not use development artifacts.", "PowerShell URLは配信済みですが、承認済み安定版ReleaseにZIPとチェックサムが含まれるまで安全に停止します。開発成果物は使用しないでください。")}</div>
+  <div id="release-missing" class="notice reveal" hidden><strong>${t(lang, "No approved unified-CLI package is available yet.", "承認済みの統合CLIパッケージはまだありません。")}</strong><br>${t(lang, "Installation stops safely until the latest stable Release contains a verified unified-CLI ZIP and checksums.txt. The legacy TUI package is blocked.", "最新の安定版Releaseに検証済みの統合CLI ZIPとchecksums.txtが含まれるまで、インストールは安全に停止します。旧TUIパッケージはブロックされます。")}</div>
   <div id="release-available" hidden>
     <div class="panel reveal">
-      <h3>${t(lang, "Latest stable release", "最新安定版")}</h3>
+      <h3>${t(lang, "Verified stable release", "検証済み安定版")}</h3>
       <p>${t(lang, "Version", "バージョン")}: <strong id="release-version">-</strong> · ${t(lang, "Windows 11 x64", "Windows 11 x64")}</p>
       <p class="small muted">${t(lang, "CPU and compatible Vulkan devices. Models are not bundled.", "CPUおよび互換Vulkanデバイス。モデルは同梱しません。")}</p>
       <div class="hero-actions" style="margin-top:10px">
         <a id="release-zip" class="btn primary" href="https://github.com/heru0729/Blayce/releases">${t(lang, "Download NEXUS-windows-x64.zip", "NEXUS-windows-x64.zipをダウンロード")}</a>
         <a id="release-checksums" class="btn" href="https://github.com/heru0729/Blayce/releases">checksums.txt</a>
       </div>
-      <p class="small" style="margin-top:14px">SHA-256: <code id="release-sha">${t(lang, "available in checksums.txt", "checksums.txtを参照")}</code></p>
+      <p class="small" style="margin-top:14px">SHA-256: <code id="release-sha">-</code></p>
       <p>${t(lang, "PowerShell install", "PowerShellインストール")}:</p>
       <pre><code>irm https://blayce.f5.si/install.ps1 | iex</code></pre>
       <p><a id="release-notes" href="https://github.com/heru0729/Blayce/releases">${t(lang, "Release notes", "リリースノート")}</a></p>
@@ -909,23 +909,28 @@ function downloadPage(lang) {
         if (assets[i].name === "RELEASE_NOTES.md") { notes = assets[i]; }
       }
       if (!zip || !sums) { throw new Error("assets missing"); }
-      document.getElementById("release-version").textContent = release.tag_name;
-      document.getElementById("release-zip").href = zip.browser_download_url;
-      document.getElementById("release-checksums").href = sums.browser_download_url;
-      if (notes) {
-        document.getElementById("release-notes").href = notes.browser_download_url;
-      } else {
-        document.getElementById("release-notes").style.display = "none";
-      }
-      if (missing) { missing.hidden = true; }
-      if (available) { available.hidden = false; }
-      return fetch(sums.browser_download_url).then(function (r) { return r.text(); })
-        .then(function (text) {
-          var match = text.match(/^([0-9a-fA-F]{64})\s+NEXUS-windows-x64\.zip$/m);
-          if (match) {
-            document.getElementById("release-sha").textContent = match[1].toLowerCase();
-          }
-        }).catch(function () {});
+      return fetch(sums.browser_download_url).then(function (r) {
+        if (!r.ok) { throw new Error("checksum lookup failed"); }
+        return r.text();
+      }).then(function (text) {
+        if (!/^# NEXUS distribution: unified-cli$/m.test(text) ||
+            !/^# package-format: 2$/m.test(text)) {
+          throw new Error("unapproved package");
+        }
+        var match = text.match(/^([0-9a-fA-F]{64})\\s+NEXUS-windows-x64\\.zip$/m);
+        if (!match) { throw new Error("checksum missing"); }
+        document.getElementById("release-version").textContent = release.tag_name;
+        document.getElementById("release-zip").href = zip.browser_download_url;
+        document.getElementById("release-checksums").href = sums.browser_download_url;
+        document.getElementById("release-sha").textContent = match[1].toLowerCase();
+        if (notes) {
+          document.getElementById("release-notes").href = notes.browser_download_url;
+        } else {
+          document.getElementById("release-notes").style.display = "none";
+        }
+        if (missing) { missing.hidden = true; }
+        if (available) { available.hidden = false; }
+      });
     })
     .catch(showMissing);
 })();
@@ -934,7 +939,7 @@ function downloadPage(lang) {
 
 function privacyPage(lang) {
   return `
-<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "PRIVACY", "プライバシー")}</span><h1>${t(lang, "Privacy Policy", "プライバシーポリシー")}</h1><p class="lead">${t(lang, "This policy covers the BLAYCE website at blayce.f5.si. It does not describe data handling inside the NEXUS application.", "このポリシーは blayce.f5.si のBLAYCEウェブサイトに適用されます。NEXUSアプリケーション内部のデータ処理を説明するものではありません。")}</p><p class="small muted">${t(lang, "Last updated: 2026-12-07", "最終更新: 2026-12-07")}</p></div></section>
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "PRIVACY", "プライバシー")}</span><h1>${t(lang, "Privacy Policy", "プライバシーポリシー")}</h1><p class="lead">${t(lang, "This policy covers the BLAYCE website at blayce.f5.si. It does not describe data handling inside the NEXUS application.", "このポリシーは blayce.f5.si のBLAYCEウェブサイトに適用されます。NEXUSアプリケーション内部のデータ処理を説明するものではありません。")}</p><p class="small muted">${t(lang, "Last updated: 2026-12-08", "最終更新: 2026-12-08")}</p></div></section>
 <section class="section" style="padding-top:10px"><div class="container grid cols-2">
   <div class="panel reveal"><h3>${t(lang, "What this site collects", "本サイトが収集する情報")}</h3><ul class="checklist">
     <li>${t(lang, "No account, login, analytics, advertising, or telemetry is provided by BLAYCE on this site.", "本サイトにはBLAYCEによるアカウント、ログイン、分析、広告、テレメトリはありません。")}</li>
@@ -953,12 +958,12 @@ function privacyPage(lang) {
 
 function termsPage(lang) {
   return `
-<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "TERMS", "利用規約")}</span><h1>${t(lang, "Terms of Service", "利用規約")}</h1><p class="lead">${t(lang, "These terms cover the BLAYCE website preview. They do not replace the MIT license of the NEXUS source code.", "この規約はBLAYCEウェブサイトのプレビューに適用されます。NEXUSソースコードのMITライセンスを置き換えるものではありません。")}</p><p class="small muted">${t(lang, "Last updated: 2026-12-07", "最終更新: 2026-12-07")}</p></div></section>
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "TERMS", "利用規約")}</span><h1>${t(lang, "Terms of Service", "利用規約")}</h1><p class="lead">${t(lang, "These terms cover the BLAYCE website. They do not replace the MIT license of the NEXUS source code.", "この規約はBLAYCEウェブサイトに適用されます。NEXUSソースコードのMITライセンスを置き換えるものではありません。")}</p><p class="small muted">${t(lang, "Last updated: 2026-12-08", "最終更新: 2026-12-08")}</p></div></section>
 <section class="section" style="padding-top:10px"><div class="container grid cols-2">
-  <div class="panel reveal"><h3>${t(lang, "Preview status", "プレビュー状態")}</h3><ul class="checklist">
-    <li>${t(lang, "This site and NEXUS are provided as an early-access preview, not a public release.", "本サイトとNEXUSはアーリーアクセスのプレビューであり、正式リリースではありません。")}</li>
+  <div class="panel reveal"><h3>${t(lang, "Product status", "製品の状態")}</h3><ul class="checklist">
+    <li>${t(lang, "NEXUS 1.0.0 is the current Windows x64 release.", "NEXUS 1.0.0が現在のWindows x64リリースです。")}</li>
     <li>${t(lang, "Features, documentation, and availability may change without notice.", "機能、ドキュメント、提供状況は予告なく変更される場合があります。")}</li>
-    <li>${t(lang, "No installer or binary is distributed on this site.", "本サイトではインストーラーやバイナリを配布していません。")}</li>
+    <li>${t(lang, "Windows packages are distributed through the official GitHub Releases page and verified by SHA-256.", "Windowsパッケージは公式GitHub Releasesで配布され、SHA-256で検証されます。")}</li>
   </ul></div>
   <div class="panel reveal"><h3>${t(lang, "No warranty", "無保証")}</h3><ul class="checklist">
     <li>${t(lang, "The website and any source code are provided \"as is\", without warranties of any kind.", "本サイトおよびソースコードは現状のまま提供され、いかなる保証もありません。")}</li>
@@ -974,7 +979,7 @@ function notFoundPage(lang) {
   return `
 <section class="product-hero" style="min-height:60vh;display:grid;place-items:center;text-align:center"><div class="container">
   <span class="eyebrow">404</span><h1>${t(lang, "This page does not exist.", "このページは存在しません。")}</h1>
-  <p class="lead" style="margin-inline:auto">${t(lang, "The link may be outdated, or the page is not part of this development site.", "リンクが古いか、この開発サイトに存在しないページです。")}</p>
+  <p class="lead" style="margin-inline:auto">${t(lang, "The link may be outdated, or the page is not part of this site.", "リンクが古いか、このサイトに存在しないページです。")}</p>
   <a class="btn primary" href="${urlFor(lang, "")}">${t(lang, "Back to home", "ホームへ戻る")}</a>
 </div></section>`;
 }
@@ -1005,21 +1010,21 @@ function bodyFor(page, lang) {
 function descriptionFor(page, lang) {
   const map = {
     home: t(lang, "BLAYCE is the independent brand behind NEXUS, a local AI platform built around an independent inference runtime with CPU and AMD Vulkan backends.", "BLAYCEは、独自推論ランタイム、CPU、AMD Vulkanを中心としたローカルAIプラットフォームNEXUSを手がける独立系ブランドです。"),
-    products: t(lang, "NEXUS Runtime, CLI, CLI, and local API Server.", "NEXUS Runtime、CLI、CLI、ローカルAPI Server。"),
+    products: t(lang, "NEXUS Runtime, interactive CLI, and local API Server.", "NEXUS Runtime、対話型CLI、ローカルAPI Server。"),
     runtime: t(lang, "Independent C++ inference runtime with CPU and AMD Vulkan backends.", "CPUとAMD Vulkanを備えた独自C++推論ランタイム。"),
     cli: t(lang, "NEXUS interactive terminal CLI with completion, palette, context, and catalog.", "補完、パレット、Context、カタログを備えたNEXUSフルスクリーンCLI。"),
     api: t(lang, "Local API with streaming, tool calling, sessions, model lifecycle, and experimental embeddings.", "ストリーミング、Tool Calling、セッション、モデルライフサイクル、実験的Embeddingsを備えたローカルAPI。"),
     features: t(lang, "NEXUS feature status: available, experimental, and not implemented features, stated explicitly.", "NEXUSの機能状況: 利用可能、実験的、未実装を明示的に表示します。"),
-    download: t(lang, "NEXUS download status. No public installer, binary, checksum, or model file is distributed yet.", "NEXUSのダウンロード状況。公開インストーラー、バイナリ、チェックサム、モデルファイルはまだ配布していません。"),
+    download: t(lang, "NEXUS 1.0.0 download page for the Windows x64 package, SHA-256 checksums, and release notes.", "Windows x64パッケージ、SHA-256チェックサム、リリースノートを掲載したNEXUS 1.0.0ダウンロードページ。"),
     performance: t(lang, "Measured NEXUS prefix-cache performance on CPU, full-GPU, and hybrid Vulkan tiny models, with explicit limits.", "CPU/Full GPU/Hybrid Vulkan tiny modelでのPrefix Cache実測値と明示された制限。"),
     developers: t(lang, "NEXUS API, Python/TypeScript/C++ SDKs, tool calling, sessions, and MCP.", "NEXUS API、Python/TypeScript/C++ SDK、Tool Calling、セッション、MCP。"),
     explorer: t(lang, "Interactive local NEXUS API Explorer driven by the OpenAPI 3.1 specification.", "OpenAPI 3.1仕様に基づくローカルNEXUS API Explorer。"),
-    docs: t(lang, "NEXUS development documentation: installation, CLI, CLI, Runtime, API, models, hardware.", "NEXUS開発ドキュメント: インストール、CLI、CLI、Runtime、API、モデル、ハードウェア。"),
+    docs: t(lang, "NEXUS documentation: installation, CLI, Runtime, API, models, and hardware.", "NEXUSドキュメント: インストール、CLI、Runtime、API、モデル、ハードウェア。"),
     roadmap: t(lang, "NEXUS implementation roadmap with available, experimental, and planned features.", "利用可能・実験的・予定の機能を示すNEXUSロードマップ。"),
-    changelog: t(lang, "Unreleased NEXUS development changelog.", "未リリースのNEXUS開発変更履歴。"),
+    changelog: t(lang, "NEXUS release changelog.", "NEXUSの変更履歴。"),
     about: t(lang, "About BLAYCE and NEXUS: independent local AI, MIT license, project principles.", "BLAYCEとNEXUSについて: 独立系ローカルAI、MITライセンス、開発方針。"),
     privacy: t(lang, "BLAYCE website privacy policy for blayce.f5.si.", "blayce.f5.si のBLAYCEウェブサイトプライバシーポリシー。"),
-    terms: t(lang, "BLAYCE website terms of service for the NEXUS preview.", "NEXUSプレビューに関するBLAYCEウェブサイト利用規約。"),
+    terms: t(lang, "BLAYCE website terms of service for NEXUS.", "NEXUSに関するBLAYCEウェブサイト利用規約。"),
     contact: t(lang, "Contact BLAYCE / NEXUS using the existing Google Form: general questions, support, bugs, feature requests, development, partnership, and other topics.", "既存のGoogleフォームでBLAYCE / NEXUSへお問い合わせ: 一般的な質問、サポート、不具合、機能要望、開発、パートナーシップ、その他。"),
   };
   return map[page.key] || map.home;

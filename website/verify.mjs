@@ -153,6 +153,27 @@ check(fs.existsSync(path.join(dist, "install.ps1")), "install.ps1 missing");
 if (fs.existsSync(path.join(dist, "install.ps1"))) {
   const installer = fs.readFileSync(path.join(dist, "install.ps1"), "utf8");
   check(installer.includes("NEXUS install failed"), "install.ps1 content");
+  check(installer.includes("# NEXUS distribution: unified-cli"),
+        "install.ps1 distribution marker");
+  check(installer.includes(
+          "24fdc1b02e067f121d57193df9c35174d9e0de7a0b9a299b0f6eadccaf05681a"),
+        "install.ps1 legacy hash guard");
+  check(installer.includes("distribution is suspended"),
+        "install.ps1 suspension message");
+}
+for (const lang of ["en", "ja"]) {
+  const download = fileFor(lang, "download");
+  if (!fs.existsSync(download)) continue;
+  const html = fs.readFileSync(download, "utf8");
+  check(!/not a public release|has not been published|No public installer/i.test(html),
+        `${lang}/download: stale unpublished wording`);
+  check(html.includes("NEXUS 1.0.0"), `${lang}/download: release version`);
+  check(html.includes("# NEXUS distribution: unified-cli"),
+        `${lang}/download: distribution marker check`);
+  check(html.includes("\\s+NEXUS-windows-x64"), `${lang}/download: SHA regex`);
+  check(html.includes("\\.zip"), `${lang}/download: escaped ZIP suffix`);
+  check(!html.includes("available in checksums.txt"),
+        `${lang}/download: SHA fallback text`);
 }
 check(fs.existsSync(path.join(dist, "CNAME")), "CNAME missing");
 check(fs.existsSync(path.join(dist, ".nojekyll")), ".nojekyll missing");

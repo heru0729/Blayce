@@ -32,6 +32,9 @@ Check "runtime DLLs" ((Test-Path (Join-Path $bin 'libstdc++-6.dll')) -and
                       (Test-Path (Join-Path $bin 'libgcc_s_seh-1.dll')) -and
                       (Test-Path (Join-Path $bin 'libwinpthread-1.dll')))
 Check "documentation" (Test-Path $docs)
+Check "unified CLI documentation" ((Test-Path (Join-Path $docs 'CLI.md')) -and
+    (-not (Test-Path (Join-Path $docs 'TUI.md'))))
+Check "distribution manifest" (Test-Path (Join-Path $InstallDir 'DISTRIBUTION'))
 Check "README" (Test-Path (Join-Path $InstallDir 'README.md'))
 Check "licenses" ((Test-Path (Join-Path $InstallDir 'LICENSES.md')) -and
                       (Test-Path (Join-Path $InstallDir 'LICENSE')))

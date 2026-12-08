@@ -1,6 +1,6 @@
 # NEXUS 1.0.0 — Release Notes
 
-<small>Status: Draft. NEXUS 1.0.0 has not been published.</small>
+<small>Status: Released for Windows 11 x64.</small>
 
 ## Overview
 
@@ -46,4 +46,4 @@ Local inference does not require a cloud account. The API server should remain o
 
 ## Publication
 
-This document is a release-note draft. The official package, checksums, version tag, and GitHub Release will be published only after the release acceptance checks are complete.
+NEXUS 1.0.0 is distributed as `NEXUS-windows-x64.zip` with `checksums.txt` and these release notes. The PowerShell installer verifies the package identity and SHA-256 before installation, then starts the CLI.

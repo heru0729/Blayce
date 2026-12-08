@@ -103,16 +103,25 @@ Copy-Item -LiteralPath (Join-Path $root "scripts\install.ps1") -Destination $pac
 Copy-Item -LiteralPath (Join-Path $root "scripts\verify-offline.ps1") -Destination $packageRoot
 Set-Content -LiteralPath (Join-Path $packageRoot "VERSION") -Value $version `
     -Encoding ASCII
+Set-Content -LiteralPath (Join-Path $packageRoot "DISTRIBUTION") -Value @(
+    "format=2",
+    "interface=unified-cli",
+    "channel=stable"
+) -Encoding ASCII
 
 $gui = Get-ChildItem -LiteralPath $packageRoot -Recurse -File |
     Where-Object { $_.Name -ieq "NEXUSHub.exe" -or $_.Name -ieq "NEXUSHub.pdb" }
 if ($gui) {
     throw "GUI files must not be packaged: $($gui[0].FullName)"
 }
+if (Test-Path -LiteralPath (Join-Path $docs "TUI.md")) {
+    throw "Legacy TUI documentation must not be packaged"
+}
 foreach ($required in @("bin\nexus.exe", "bin\nexus-server.exe", "bin\libstdc++-6.dll",
                         "bin\libgcc_s_seh-1.dll", "bin\libwinpthread-1.dll",
-                        "VERSION", "update.ps1", "uninstall.ps1",
-                        "install.ps1", "verify-offline.ps1", "docs\INSTALL.md")) {
+                        "VERSION", "DISTRIBUTION", "update.ps1", "uninstall.ps1",
+                        "install.ps1", "verify-offline.ps1", "docs\CLI.md",
+                        "docs\INSTALL.md")) {
     Require (Join-Path $packageRoot $required)
 }
 
@@ -144,8 +153,12 @@ try {
 }
 
 $hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
-$line = "$hash  NEXUS-windows-x64.zip"
-Set-Content -LiteralPath $checksumsPath -Value $line -Encoding ASCII
+$checksumLines = @(
+    "# NEXUS distribution: unified-cli",
+    "# package-format: 2",
+    "$hash  NEXUS-windows-x64.zip"
+)
+Set-Content -LiteralPath $checksumsPath -Value $checksumLines -Encoding ASCII
 
 if (-not $SkipPortableTest) {
     $testRoot = Join-Path $env:TEMP ("nexus-portable-" + [guid]::NewGuid().ToString("N"))
@@ -166,6 +179,18 @@ if (-not $SkipPortableTest) {
         if ($LASTEXITCODE -ne 0) { throw "Portable nexus doctor failed" }
         & $portableCli --plain --help | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "Portable CLI help failed" }
+        $helpText = (& $portableCli --plain --help 2>&1 | Out-String)
+        if ($helpText -notmatch "/copy") {
+            throw "Portable package is not the unified CLI build (missing /copy)"
+        }
+        if ($helpText -match "(?m)^\s*tui \[options\]") {
+            throw "Portable package still exposes the legacy tui command"
+        }
+        $distribution = Get-Content -LiteralPath (Join-Path $portable "DISTRIBUTION") -Raw
+        if ($distribution -notmatch "(?m)^format=2\s*$" -or
+            $distribution -notmatch "(?m)^interface=unified-cli\s*$") {
+            throw "Portable package distribution manifest is invalid"
+        }
         & $portableCli runtime selftest --threads 2 | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "Portable runtime selftest failed" }
         if (Test-Path (Join-Path $portable "bin\NEXUSHub.exe")) {

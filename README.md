@@ -9,9 +9,7 @@ NEXUS is a local AI runtime and tooling platform built around an independent C++
 
 ## Release status
 
-**NEXUS 1.0.0 is not publicly released yet.** The repository is in pre-release development. There is currently no public v1.0.0 GitHub Release or downloadable v1.0.0 package.
-
-The installer endpoint is available, but it intentionally stops with a clear message until an approved GitHub Release contains the required package and checksum files:
+**NEXUS 1.0.0 is published on GitHub Releases.** The current public installer accepts only an approved unified-CLI package. Until the release assets contain that package, installation stops with a clear suspension message instead of installing a legacy TUI build:
 
 ```powershell
 irm https://blayce.f5.si/install.ps1 | iex

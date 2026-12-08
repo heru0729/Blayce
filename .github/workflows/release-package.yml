@@ -80,6 +80,9 @@ jobs:
             }
             $names | Sort-Object | Out-Host
             if ($names -match "NEXUSHub") { throw "GUI executable in package" }
+            if ($names -contains "NEXUS/docs/TUI.md") {
+              throw "legacy TUI documentation in package"
+            }
             foreach ($required in @(
               "NEXUS/bin/nexus.exe",
               "NEXUS/bin/nexus-server.exe",
@@ -90,10 +93,21 @@ jobs:
               "NEXUS/uninstall.ps1",
               "NEXUS/install.ps1",
               "NEXUS/verify-offline.ps1",
-              "NEXUS/VERSION")) {
+              "NEXUS/VERSION",
+              "NEXUS/DISTRIBUTION",
+              "NEXUS/docs/CLI.md")) {
               if (-not ($names -contains $required)) {
                 throw "package missing $required"
               }
+            }
+            $versionEntry = $archive.Entries | Where-Object {
+              $_.FullName.Replace("\", "/") -eq "NEXUS/VERSION"
+            } | Select-Object -First 1
+            $reader = New-Object IO.StreamReader($versionEntry.Open())
+            try { $version = $reader.ReadToEnd().Trim() }
+            finally { $reader.Dispose() }
+            if ($version -ne "1.0.0") {
+              throw "unexpected package version: $version"
             }
           } finally {
             $archive.Dispose()

@@ -5,6 +5,17 @@ Date: 2026-12-08
 NEXUS 1.0.0 product testing covers the Runtime, interactive CLI, non-interactive
 CLI, API Server, SDKs, MCP, PowerShell distribution, and website.
 
+## Release package identity
+
+- Package version: `1.0.0`
+- `NEXUS-windows-x64.zip` SHA-256:
+  `d1f1e2f2d0a16e64604ee4cc9992851e292039500e0787c36056241919d6b316`
+- `checksums.txt` carries `# NEXUS distribution: unified-cli` and
+  `# package-format: 2`.
+- The known legacy `v1.0.0` ZIP
+  (`24fdc1b02e067f121d57193df9c35174d9e0de7a0b9a299b0f6eadccaf05681a`)
+  is rejected by the installer before any files are changed.
+
 ## Windows build and CTest
 
 ```powershell
@@ -26,6 +37,9 @@ The plain mode accepts scripted `/help`, `/model`, `/copy`, `/session`,
 `/lang`, `/catalog`, `/settings`, `/stats`, `/hardware`, and `/exit` commands.
 The interactive mode adds arrow-key selection, command completion, streaming
 cancellation, session switching, and the model picker.
+
+`nexus` with no arguments starts the interactive CLI. The old `nexus tui` and
+`nexus chat` commands are rejected. Version output is `nexus 1.0.0`.
 
 Automated command/rendering/session tests:
 
@@ -82,7 +96,14 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\verify-powershell-distribu
 Covered: fresh install, same-version update, new-version update, SHA-256
 mismatch, corrupt ZIP, traversal ZIP, download failure, rollback, uninstall,
 reinstall, purge confirmation, `--yes`, `--install-dir`, PATH cleanup,
-user-data preservation, and CLI uninstall.
+user-data preservation, and CLI uninstall. The suite also verifies that
+`checksums.txt` carries the unified-CLI marker, that a package without
+`DISTRIBUTION` is rejected, and that the known legacy v1.0.0 ZIP
+(`24fdc1b0...`) is blocked with an explicit suspension message.
+
+The public installer was checked directly against the legacy release archive:
+it exits nonzero before changing files and reports `NEXUS distribution is
+suspended`.
 
 ## Website
 
@@ -92,5 +113,7 @@ node website/verify.mjs
 node website/verify-http.mjs
 ```
 
-The current build has 36 pages. Download buttons appear only when a stable
-GitHub Release with the expected assets exists.
+The current build has 36 pages. Download buttons appear only when the latest
+stable GitHub Release has the expected assets and its `checksums.txt` carries
+the approved unified-CLI marker. Both English and Japanese download pages show
+the actual ZIP SHA-256 from `checksums.txt`.

@@ -9,17 +9,22 @@ install command is:
 irm https://blayce.f5.si/install.ps1 | iex
 ```
 
-The URL is served by GitHub Pages. Installation becomes usable only after an
-approved GitHub Release publishes `NEXUS-windows-x64.zip` and `checksums.txt`.
-Until then the script exits with a clear "no public release" message; it does
-not pretend to install.
+The URL is served by GitHub Pages. The installer accepts only an approved
+unified-CLI package. It rejects legacy TUI archives, including the original
+`v1.0.0` ZIP with SHA-256
+`24fdc1b02e067f121d57193df9c35174d9e0de7a0b9a299b0f6eadccaf05681a`.
+Until an approved package is published, installation stops with an explicit
+"NEXUS distribution is suspended" message and changes no files.
 
 The installer:
 
 - checks Windows 11 x64 and PowerShell 5.1 or newer;
 - does not require administrator rights;
 - downloads only over HTTPS;
+- requires `checksums.txt` to declare the approved unified-CLI distribution;
 - verifies SHA-256 against `checksums.txt`;
+- rejects the known legacy TUI package by SHA-256;
+- requires a `DISTRIBUTION` manifest and checks the CLI has `/copy`;
 - rejects absolute and `..` paths inside the ZIP;
 - stages the package in a temporary directory;
 - backs up an existing installation and restores it on failure;
@@ -55,6 +60,7 @@ NEXUS/
 ├── LICENSES.md
 ├── README.md
 ├── VERSION
+├── DISTRIBUTION
 ├── install.ps1
 ├── update.ps1
 ├── uninstall.ps1

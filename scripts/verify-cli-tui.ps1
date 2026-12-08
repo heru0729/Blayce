@@ -72,6 +72,18 @@ Check "CLI help exit 0" ($result.ExitCode -eq 0)
 Check "CLI help describes commands" `
     ($result.Output -match "/help" -and $result.Output -match "/sessions")
 
+$result = Invoke-Nexus @("version") (Join-Path $WorkDirectory "version.txt")
+Check "CLI version is 1.0.0" ($result.Output -match "nexus 1\.0\.0")
+
+$result = Invoke-Nexus @("tui", "--help") `
+    (Join-Path $WorkDirectory "removed-tui.txt")
+Check "tui command removed" (($result.ExitCode -ne 0) -and
+    ($result.Output -match "Unknown or incomplete command"))
+$result = Invoke-Nexus @("chat", "--help") `
+    (Join-Path $WorkDirectory "removed-chat.txt")
+Check "chat command removed" (($result.ExitCode -ne 0) -and
+    ($result.Output -match "Unknown or incomplete command"))
+
 $result = Invoke-Tui @("/help", "/exit") $baseArgs `
     (Join-Path $WorkDirectory "plain-help.txt")
 Check "CLI plain startup exit 0" ($result.ExitCode -eq 0)

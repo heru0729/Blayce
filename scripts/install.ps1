@@ -19,6 +19,16 @@ $script:WorkRoot = $null
 $script:Backup = $null
 $script:BinaryName = "NEXUS-windows-x64.zip"
 $script:ChecksumName = "checksums.txt"
+$script:DistributionMarker = "# NEXUS distribution: unified-cli"
+$script:DistributionFormat = "# package-format: 2"
+$script:DistributionSuspended = (
+    "NEXUS distribution is suspended: the public package is a legacy TUI " +
+    "build and cannot be installed. No files were changed. Wait for an " +
+    "approved unified-CLI release.")
+$script:LegacyHashes = @{
+    "24fdc1b02e067f121d57193df9c35174d9e0de7a0b9a299b0f6eadccaf05681a" = (
+        "legacy v1.0.0 TUI package")
+}
 
 function Write-Step([string]$Text) {
     Write-Host ""
@@ -105,13 +115,26 @@ function Save-HttpsFile([string]$Url, [string]$Path) {
     }
 }
 
+function Assert-DistributionChecksums([string]$ChecksumsFile) {
+    if (-not (Test-Path -LiteralPath $ChecksumsFile)) {
+        Fail "Checksum file not found: $ChecksumsFile"
+    }
+    $lines = @(Get-Content -LiteralPath $ChecksumsFile |
+        ForEach-Object { $_.Trim() })
+    if ($lines -notcontains $script:DistributionMarker -or
+        $lines -notcontains $script:DistributionFormat) {
+        Fail ($script:DistributionSuspended + " The checksum file is not " +
+              "marked as an approved unified-CLI package.")
+    }
+}
+
 function Get-ExpectedHash([string]$ChecksumsFile, [string]$AssetName) {
     if (-not (Test-Path $ChecksumsFile)) {
         Fail "Checksum file not found: $ChecksumsFile"
     }
     foreach ($line in Get-Content -LiteralPath $ChecksumsFile) {
         $trimmed = $line.Trim()
-        if (-not $trimmed) { continue }
+        if (-not $trimmed -or $trimmed.StartsWith("#")) { continue }
         $parts = $trimmed -split "\s+", 2
         if ($parts.Count -ne 2) { continue }
         $name = $parts[1].Trim()
@@ -211,6 +234,41 @@ function Test-PackageTree([string]$Root) {
         if (-not (Test-Path (Join-Path $Root $relative))) {
             Fail "Package is missing $relative"
         }
+    }
+    $manifest = Join-Path $Root "DISTRIBUTION"
+    if (-not (Test-Path -LiteralPath $manifest)) {
+        Fail ($script:DistributionSuspended + " The package has no " +
+              "DISTRIBUTION manifest.")
+    }
+    $values = @{}
+    foreach ($line in Get-Content -LiteralPath $manifest) {
+        $trimmed = $line.Trim()
+        if (-not $trimmed -or $trimmed.StartsWith("#")) { continue }
+        $parts = $trimmed -split "=", 2
+        if ($parts.Count -eq 2) {
+            $values[$parts[0].Trim()] = $parts[1].Trim()
+        }
+    }
+    if ($values["format"] -ne "2" -or
+        $values["interface"] -ne "unified-cli") {
+        Fail ($script:DistributionSuspended + " The package manifest is not " +
+              "an approved unified-CLI manifest.")
+    }
+    if (Test-Path -LiteralPath (Join-Path $Root "docs\TUI.md")) {
+        Fail ($script:DistributionSuspended + " The package contains legacy " +
+              "TUI documentation.")
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $Root "docs\CLI.md"))) {
+        Fail ($script:DistributionSuspended + " The package does not contain " +
+              "the unified CLI documentation.")
+    }
+    $nexus = Join-Path $Root "bin\nexus.exe"
+    $help = (& $nexus --plain --help 2>&1 | Out-String)
+    $helpExit = $LASTEXITCODE
+    if ($helpExit -ne 0 -or $help -notmatch "/copy" -or
+        $help -match "(?m)^\s*tui \[options\]") {
+        Fail ($script:DistributionSuspended + " The packaged executable is " +
+              "not the unified CLI build.")
     }
     $gui = Get-ChildItem -LiteralPath $Root -Recurse -File -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -ieq "NEXUSHub.exe" }
@@ -364,9 +422,16 @@ function Invoke-Install {
     if (-not (Test-Path -LiteralPath $archive)) { Fail "Archive not found: $archive" }
     if (-not (Test-Path -LiteralPath $checksums)) { Fail "Checksums not found: $checksums" }
 
+    Write-Step "Verifying distribution identity"
+    Assert-DistributionChecksums $checksums
     Write-Step "Verifying SHA-256"
     $expected = Get-ExpectedHash $checksums $script:BinaryName
     Assert-Hash $archive $expected
+    $archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($script:LegacyHashes.ContainsKey($archiveHash)) {
+        Fail ($script:DistributionSuspended + " Matched " +
+              $script:LegacyHashes[$archiveHash] + " SHA-256 " + $archiveHash + ".")
+    }
 
     $script:WorkRoot = Join-Path $env:TEMP ("nexus-install-" + [guid]::NewGuid().ToString("N"))
     $extract = Join-Path $script:WorkRoot "extract"

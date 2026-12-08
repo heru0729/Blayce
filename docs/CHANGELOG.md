@@ -23,6 +23,10 @@ This file records user-facing changes. Internal phase reports, release-candidate
   installer, tests, and documentation. The asset icon moved to `assets/`.
 - The legacy NSIS installer and GUI-only test scripts were removed. PowerShell
   portable ZIP installation is the only distribution path.
+- The public installer and updater now require a unified-CLI distribution
+  marker, reject the legacy `24fdc1...` TUI ZIP by SHA-256, and stop with an
+  explicit suspension message instead of installing an old package.
+- The version string is now `1.0.0` for release packages.
 
 ### Verification
 - Windows CTest: **310/310 PASS**.
@@ -31,7 +35,7 @@ This file records user-facing changes. Internal phase reports, release-candidate
 - `/copy`: real clipboard copy verified on Windows.
 - Real Qwen2.5-1.5B CPU/Vulkan inference remains PASS.
 
-## Unreleased — NEXUS 1.0.0
+## NEXUS 1.0.0
 
 ### Added
 - Independent C++20 local inference runtime with CPU and Vulkan backends.

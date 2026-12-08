@@ -38,8 +38,12 @@ if (($files.Name -join ",") -ne ($expected -join ",")) {
     throw "Unexpected release assets: $($files.Name -join ', ')"
 }
 
-$expectedHash = (Get-Content -LiteralPath (Join-Path $assets "checksums.txt") -Raw).Trim()
-if ($expectedHash -notmatch "^([0-9a-fA-F]{64})\s+NEXUS-windows-x64\.zip$") {
+$checksumsText = Get-Content -LiteralPath (Join-Path $assets "checksums.txt") -Raw
+if ($checksumsText -notmatch "(?m)^# NEXUS distribution: unified-cli\s*$" -or
+    $checksumsText -notmatch "(?m)^# package-format: 2\s*$") {
+    throw "checksums.txt is not marked as an approved unified-CLI package"
+}
+if ($checksumsText -notmatch "(?m)^([0-9a-fA-F]{64})\s+NEXUS-windows-x64\.zip\s*$") {
     throw "Malformed checksums.txt"
 }
 $expectedHash = $Matches[1].ToLowerInvariant()

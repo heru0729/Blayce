@@ -1,7 +1,7 @@
 # NEXUS 1.0.0 Release Candidate Notes
 
-Status: **pre-release acceptance candidate**. This is not a public final release.
-The package uses the repository version string `1.0.0-dev`.
+Status: **release candidate acceptance package**. The package uses the
+repository version string `1.0.0`.
 
 ## Included
 

@@ -30,18 +30,30 @@ function Invoke-ShellScript([string]$Script, [string[]]$Arguments,
     return @{ ExitCode = $LASTEXITCODE; Output = $output; Log = $log }
 }
 
+function New-ChecksumsFile([string]$Path, [string]$Hash) {
+    $lines = @(
+        "# NEXUS distribution: unified-cli",
+        "# package-format: 2",
+        "$Hash  NEXUS-windows-x64.zip"
+    )
+    Set-Content -LiteralPath $Path -Value $lines -Encoding ASCII
+}
+
 function New-TestPackage([string]$SourcePackage, [string]$Destination,
-                         [string]$Version) {
+                         [string]$Version, [switch]$OmitDistribution) {
     $stage = Join-Path $script:Work ("stage-" + [guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Force -Path $stage | Out-Null
     Copy-Item -LiteralPath $SourcePackage -Destination (Join-Path $stage "NEXUS") -Recurse
     Set-Content -LiteralPath (Join-Path $stage "NEXUS\VERSION") -Value $Version -Encoding ASCII
+    if ($OmitDistribution) {
+        Remove-Item -LiteralPath (Join-Path $stage "NEXUS\DISTRIBUTION") -Force
+    }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory(
         $stage, $Destination, [IO.Compression.CompressionLevel]::Optimal, $false)
     $hash = (Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash.ToLowerInvariant()
     $checksums = [IO.Path]::ChangeExtension($Destination, ".txt")
-    Set-Content -LiteralPath $checksums -Value "$hash  NEXUS-windows-x64.zip" -Encoding ASCII
+    New-ChecksumsFile $checksums $hash
     Remove-Item -LiteralPath $stage -Recurse -Force
     return $checksums
 }
@@ -147,7 +159,7 @@ try {
     Check "update wrote VERSION" ((Get-Content (Join-Path $install "VERSION") -Raw).Trim() -eq $newVersion)
 
     $badChecksums = Join-Path $script:Work "bad-checksums.txt"
-    Set-Content -LiteralPath $badChecksums -Value (("0" * 64) + "  NEXUS-windows-x64.zip") -Encoding ASCII
+    New-ChecksumsFile $badChecksums ("0" * 64)
     $result = Invoke-ShellScript $updater @(
         "-InstallDir", $install, "-ArchivePath", $newZip,
         "-ChecksumsPath", $badChecksums, "-NoPath", "-NoShortcut",
@@ -157,11 +169,46 @@ try {
     Check "SHA mismatch preserved install" (Test-Path (Join-Path $install "bin\nexus.exe"))
     Check "SHA mismatch preserved VERSION" ((Get-Content (Join-Path $install "VERSION") -Raw).Trim() -eq $newVersion)
 
+    $noMarkerChecksums = Join-Path $script:Work "no-marker-checksums.txt"
+    $noMarkerHash = (Get-FileHash -LiteralPath $newZip -Algorithm SHA256).Hash.ToLowerInvariant()
+    Set-Content -LiteralPath $noMarkerChecksums `
+        -Value "$noMarkerHash  NEXUS-windows-x64.zip" -Encoding ASCII
+    $rejectedInstall = Join-Path $script:Work "no-marker-install"
+    $result = Invoke-ShellScript $installer @(
+        "-InstallDir", $rejectedInstall, "-ArchivePath", $newZip,
+        "-ChecksumsPath", $noMarkerChecksums, "-NoPath", "-NoShortcut",
+        "-NoRegistry", "-NoDoctor"
+    ) "install-no-marker.log"
+    Check "unapproved checksum marker rejected" ($result.ExitCode -ne 0)
+    Check "suspension message is explicit" ($result.Output -match "distribution is suspended")
+    Check "unapproved package did not install" (-not (Test-Path $rejectedInstall))
+
+    $result = Invoke-ShellScript $updater @(
+        "-InstallDir", $install, "-ArchivePath", $newZip,
+        "-ChecksumsPath", $noMarkerChecksums, "-NoPath", "-NoShortcut",
+        "-NoRegistry", "-NoDoctor", "-Force"
+    ) "update-no-marker.log"
+    Check "update rejects unapproved checksum marker" ($result.ExitCode -ne 0)
+    Check "update suspension message is explicit" ($result.Output -match "update is suspended")
+
+    $noManifestZip = Join-Path $script:Work "NEXUS-windows-x64-no-manifest.zip"
+    $noManifestChecksums = New-TestPackage $packageRoot $noManifestZip `
+        $newVersion -OmitDistribution
+    $manifestInstall = Join-Path $script:Work "no-manifest-install"
+    $result = Invoke-ShellScript $installer @(
+        "-InstallDir", $manifestInstall, "-ArchivePath", $noManifestZip,
+        "-ChecksumsPath", $noManifestChecksums, "-NoPath", "-NoShortcut",
+        "-NoRegistry", "-NoDoctor"
+    ) "install-no-manifest.log"
+    Check "missing distribution manifest rejected" ($result.ExitCode -ne 0)
+    Check "manifest rejection is explicit" ($result.Output -match "DISTRIBUTION manifest")
+    Check "unmanifested package did not install" (-not (Test-Path $manifestInstall))
+
     $corrupt = Join-Path $script:Work "corrupt.zip"
     Set-Content -LiteralPath $corrupt -Value "not a zip"
     $corruptHash = (Get-FileHash -LiteralPath $corrupt -Algorithm SHA256).Hash.ToLowerInvariant()
     $corruptChecksums = Join-Path $script:Work "corrupt-checksums.txt"
-    Set-Content -LiteralPath $corruptChecksums -Value "$corruptHash  NEXUS-windows-x64.zip" -Encoding ASCII
+    New-ChecksumsFile $corruptChecksums $corruptHash
     $corruptInstall = Join-Path $script:Work "corrupt-install"
     $result = Invoke-ShellScript $installer @(
         "-InstallDir", $corruptInstall, "-ArchivePath", $corrupt,
@@ -184,7 +231,7 @@ try {
     $stream.Dispose()
     $badHash = (Get-FileHash -LiteralPath $badZip -Algorithm SHA256).Hash.ToLowerInvariant()
     $badChecksums = Join-Path $script:Work "traversal-checksums.txt"
-    Set-Content -LiteralPath $badChecksums -Value "$badHash  NEXUS-windows-x64.zip" -Encoding ASCII
+    New-ChecksumsFile $badChecksums $badHash
     $badInstall = Join-Path $script:Work "traversal-install"
     $result = Invoke-ShellScript $installer @(
         "-InstallDir", $badInstall, "-ArchivePath", $badZip,
