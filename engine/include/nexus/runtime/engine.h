@@ -195,7 +195,7 @@ struct EmbeddingResult {
     std::string method;
 };
 
-// High-level, Hub-callable inference API. Loading validates the model graph and
+// High-level, CLI-callable inference API. Loading validates the model graph and
 // weights; generation is synchronous on the calling thread and streams tokens
 // through the callback. Concurrent generate() calls on one Engine are
 // serialized. Cancellation is checked between tokens.

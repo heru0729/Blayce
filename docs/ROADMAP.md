@@ -14,7 +14,6 @@ criteria pass and the result is recorded with real measurements.
 - CLI foundation
 
 Acceptance: clean Release build with warnings as errors; CTest runs; library
-usable without Hub or a server.
 
 ## Phase 2 — Runtime foundation: COMPLETE
 
@@ -82,7 +81,6 @@ llama.cpp, top-8 logprob max abs error 0.0019568, measured TTFT/RAM/KV/CPU.
 Not included: GPU quantized storage/kernels, batched prefill, GPU sampling,
 7B+ validation. See `docs/PHASE_4_REPORT.md`.
 
-## Phase 5 — NEXUS Hub GUI and Chat: COMPLETE
 
 - native Win32 desktop application directly linking Runtime (no localhost
   inference server)
@@ -104,7 +102,6 @@ Vulkan selection, and no UI freeze during load/generation.
 - explicit error states and disk-space checks
 
 Acceptance: a real model can be downloaded or imported, verified, selected and
-loaded through Hub without touching the CLI.
 
 ## Phase 7 — Hardware Monitor and Benchmark Center: COMPLETE
 
@@ -127,7 +124,6 @@ Acceptance: benchmark results survive restart and match the Runtime API values.
 ## Phase 9 — Installer and first-run setup: COMPLETE
 
 - Windows installer and uninstaller
-- install Runtime/Hub/CLI, Start Menu entry, optional model directory
 - first-run setup: hardware check, Vulkan availability, models directory,
   backend default
 - offline install/verification path
@@ -160,7 +156,6 @@ Acceptance: benchmark results survive restart and match the Runtime API values.
 ## Phase 13 — Tokenizer and chat templates: PARTIAL
 
 - Template detection/formatting: Mistral, ChatML, Llama 3, Gemma, Raw.
-- Hub System Prompt and Template selector.
 - Mistral chat formatting validated against llama.cpp.
 - GPT-2 BPE/tiktoken tokenizer and Qwen2 graph not implemented.
 
@@ -185,7 +180,6 @@ Acceptance: benchmark results survive restart and match the Runtime API values.
 
 ## Phase 16 — Optimization/stability: PARTIAL
 
-- 7B 256-token GPU run, memory/VRAM measurements, Hub model unload before
   benchmark.
 - Post-RC.4 update: Windows Clang64 ASAN/UBSAN, Linux ASAN/UBSAN/Valgrind, a
   2-hour model-switch soak, paged/trimmed Vulkan KV, process-wide GPU
@@ -201,7 +195,6 @@ Acceptance: benchmark results survive restart and match the Runtime API values.
 
 ## Phase 18 — 1.0.0 productization: RELEASE CANDIDATE
 
-- 1.0.0-rc.4 Hub/Runtime/CLI/installer/docs.
 - Official 1.0.0 withheld until NVIDIA/Intel/ARM/Multi-GPU and remaining
   tokenizer/optimization gaps are validated.
 
@@ -213,10 +206,9 @@ Acceptance: benchmark results survive restart and match the Runtime API values.
 | 16 Performance/Memory | PARTIAL | paged/trimmed Vulkan KV, process-wide reservation, VRAM/RAM budgets, DXGI shared display; 2-hour soak passed, several-hour/fragmentation stress open |
 | 17 Cross-platform/Model | PARTIAL | Windows x64 GPU/CPU + Linux CPU; no GPT-2/Qwen/Gemma/ARM/Linux GPU |
 | 18 Security/QA | PARTIAL | ASAN/UBSAN (Windows Clang64 + Linux), Valgrind (Linux), virtual-LAN/TLS (27 checks), Cppcheck, fuzz, CI graph validation; hosted CI and MSVC-ABI sanitizers missing |
-| 19 Hub UI/UX | PARTIAL | dark theme/sidebar, copy/regenerate, History/export, Markdown, 8 HubUiTest tests, UIA/tab-order probes; physical DPI/Narrator manual |
 | 20 Distributed | PARTIAL (1.x) | local API server + SSE + rate limit; P2P is 1.x |
 | 21 Integration | PARTIAL | RC.9 Setup/SDK built/tested; final 1.0.0 gated by manual queue |
-| 22 CLI TUI | PARTIAL | `nexus tui` full-screen/plain, streaming, models, sessions, JSON/stdin; real terminal/IME/Narrator acceptance open |
+| 22 CLI CLI | PARTIAL | `nexus` full-screen/plain, streaming, models, sessions, JSON/stdin; real terminal/IME/Narrator acceptance open |
 
 ## Cross-cutting constraints
 

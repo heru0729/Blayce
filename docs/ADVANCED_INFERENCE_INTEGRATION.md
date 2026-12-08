@@ -12,11 +12,10 @@ current Runtime.
 | Batched Vulkan prefill | Existing | `gpu_llama.cpp` / `engine.cpp` | GPU tests when available |
 | Paged CPU KV cache | Existing | `kv_cache.cpp` | KV tests |
 | Paged Vulkan KV | Existing | `gpu_llama.cpp` | GPU tests when available |
-| Prefix-cache reuse (CPU) | New | `engine.cpp` | Engine prefix test, TUI measurement |
+| Prefix-cache reuse (CPU) | New | `engine.cpp` | Engine prefix test, CLI measurement |
 | Prefill cancellation | New | `engine.cpp` | Engine cancellation tests |
 | Exact cache/TTFT stats | New fields | `GenerationStats` | Engine + benchmark |
-| Context planning/compression | New | `shared/context.*` | 4 shared tests + ConPTY + Hub test |
-| Hub multi-turn context | New | `hub/src/main.cpp` | Hub UI test with model |
+| Context planning/compression | New | `shared/context.*` | 4 shared tests |
 
 ## Design choices
 

@@ -97,8 +97,6 @@ def main() -> int:
     check("windows-asan configures ASAN/UBSAN",
           "-fsanitize=address,undefined" in asan_text)
     check("windows-asan runs runtime tests", "nexus_runtime_tests" in asan_text)
-    check("windows-asan runs Hub core tests", "nexus_hub_tests" in asan_text)
-    check("windows-asan runs Hub UI tests", "nexus_hub_ui_tests" in asan_text)
     check("windows-asan runs CLI TUI tests",
           "nexus_cli_tui_tests" in asan_text)
     check("windows-asan sets ASAN_OPTIONS", "ASAN_OPTIONS" in asan_text)

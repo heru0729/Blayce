@@ -57,6 +57,7 @@ New-Item -ItemType Directory -Force -Path $script:Work | Out-Null
 $script:Shell = (Get-Process -Id $PID).Path
 $oldLocalAppData = $env:LOCALAPPDATA
 $oldPath = [Environment]::GetEnvironmentVariable("Path", "User")
+$env:NEXUS_INSTALL_NO_LAUNCH = "1"
 $profile = Join-Path $script:Work "profile"
 $data = Join-Path $profile "NEXUS"
 $install = Join-Path $script:Work "install"
@@ -111,8 +112,8 @@ try {
     Check "CLI status" ($LASTEXITCODE -eq 0)
     & $cli doctor | Out-Host
     Check "CLI doctor" ($LASTEXITCODE -eq 0)
-    & $cli tui --help | Out-Host
-    Check "TUI help" ($LASTEXITCODE -eq 0)
+    & $cli --plain --help | Out-Host
+    Check "CLI help" ($LASTEXITCODE -eq 0)
     $uninstallHelp = (& $cli uninstall --help 2>&1 | Out-String)
     Check "uninstall --help" (($LASTEXITCODE -eq 0) -and
         ($uninstallHelp -match "Usage: nexus uninstall"))
@@ -320,6 +321,7 @@ try {
     Check "work log retained" (Test-Path $script:Work)
 } finally {
     $env:LOCALAPPDATA = $oldLocalAppData
+    Remove-Item Env:\NEXUS_INSTALL_NO_LAUNCH -ErrorAction SilentlyContinue
     [Environment]::SetEnvironmentVariable("Path", $oldPath, "User")
     if (-not $KeepWork -and (Test-Path -LiteralPath $script:Work)) {
         Remove-Item -LiteralPath $script:Work -Recurse -Force -ErrorAction SilentlyContinue

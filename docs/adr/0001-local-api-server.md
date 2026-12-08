@@ -5,7 +5,7 @@ Status: Accepted (development branch)
 ## Context
 
 Phase 20/21 require a local API without a central server. The Runtime is a
-static library and Hub links it directly; a separate process is needed for
+static library and the CLI links it directly; a separate process is needed for
 external clients and future peer communication.
 
 ## Decision

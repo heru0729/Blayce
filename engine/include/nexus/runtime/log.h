@@ -19,7 +19,7 @@ enum class LogLevel {
 std::string_view to_string(LogLevel level) noexcept;
 
 // Process-wide logger. Console output goes to stderr; an optional file sink can
-// be enabled by the Hub or CLI. Logging never contacts the network.
+// be enabled by the CLI. Logging never contacts the network.
 class Logger {
 public:
     static Logger& instance();

@@ -9,7 +9,6 @@ claimed complete merely because it appears here.
 - Prompt-based tool calling with strict JSON Schema validation, multi-turn tool
   result messages, bounded call counts, and no automatic execution.
 - Real Mistral-7B-Instruct Q4_K_M tool-quality measurement (17/17 prompt-based
-  after policy/schema fixes) and a real-model Hub approve/deny/parallel E2E
   test.
 - `POST /v1/embeddings` with explicit `--embeddings pooled` opt-in. It is a
   real mean-token-embedding computation, but not a dedicated embedding model.

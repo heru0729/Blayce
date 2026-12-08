@@ -33,17 +33,17 @@ nexus benchmark <model.gguf> --backend cpu --max-new-tokens 64
 nexus benchmark <model.gguf> --backend vulkan --max-new-tokens 64
 ```
 
-TUI multi-turn prefix test:
+CLI multi-turn prefix test:
 
 ```powershell
-nexus tui --model <model.gguf> --context 2048
+nexus --model <model.gguf> --context 2048
 # send N turns, then /stats
 ```
 
 Disable prefix reuse for a control run:
 
 ```powershell
-nexus tui --model <model.gguf> --context 2048 --no-prefix-cache
+nexus --model <model.gguf> --context 2048 --no-prefix-cache
 ```
 
 ## Separation rules

@@ -33,10 +33,6 @@ nexus-server --model .\model.gguf --api-key-file "$env:LOCALAPPDATA\NEXUS\api-ke
 `--api-key TOKEN` is supported but appears in process listings and shell
 history. The server does not log the key or the Authorization header. Use a
 long random value. Rotate it if it is copied into logs, screenshots, or chat.
-Hub's API Server page passes its generated key through the `NEXUS_API_KEY`
-environment variable for the child process instead of the command line. A
-local UI run confirmed the key was absent from the child command line while
-`/v1/models` still required it.
 
 ```powershell
 $headers = @{ Authorization = "Bearer $env:NEXUS_API_KEY" }

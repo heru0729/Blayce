@@ -1,5 +1,5 @@
 # NEXUS PowerShell installer.
-# Installs the TUI/CLI build into %LOCALAPPDATA%\Programs\NEXUS without admin rights.
+# Installs the CLI build into %LOCALAPPDATA%\Programs\NEXUS without admin rights.
 [CmdletBinding()]
 param(
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA "Programs\NEXUS"),
@@ -10,6 +10,7 @@ param(
     [switch]$NoDoctor,
     [switch]$NoShortcut,
     [switch]$NoRegistry,
+    [switch]$NoLaunch,
     [switch]$AllowUnsupported
 )
 
@@ -288,11 +289,11 @@ function Create-StartMenuShortcut([string]$Root) {
     $programs = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\NEXUS"
     New-Item -ItemType Directory -Force -Path $programs | Out-Null
     $shell = New-Object -ComObject WScript.Shell
-    $link = $shell.CreateShortcut((Join-Path $programs "NEXUS TUI.lnk"))
+    $link = $shell.CreateShortcut((Join-Path $programs "NEXUS CLI.lnk"))
     $link.TargetPath = Join-Path $Root "bin\nexus.exe"
-    $link.Arguments = "tui"
+    $link.Arguments = ""
     $link.WorkingDirectory = $Root
-    $link.Description = "NEXUS TUI"
+    $link.Description = "NEXUS CLI"
     $link.Save()
 }
 
@@ -415,10 +416,19 @@ function Invoke-Install {
     Write-Host "NEXUS $newVersion installed successfully." -ForegroundColor Green
     Write-Host "  Install: $root"
     Write-Host "  Run:     nexus"
-    Write-Host "  TUI:     nexus tui"
     Write-Host "  Doctor:  nexus doctor"
     if ($NoPath) { Write-Host "  PATH was not changed (-NoPath)." }
     Write-Host "  User data under $env:LOCALAPPDATA\NEXUS was not modified."
+
+    $suppressLaunch = $NoLaunch -or $env:NEXUS_INSTALL_NO_LAUNCH -eq "1"
+    if (-not $suppressLaunch -and [Environment]::UserInteractive) {
+        Write-Host ""
+        Write-Host "Starting NEXUS..." -ForegroundColor Green
+        & $installed
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warning "NEXUS exited with code $LASTEXITCODE. Run 'nexus' to retry."
+        }
+    }
 }
 
 try {

@@ -20,7 +20,7 @@ Open a new PowerShell window after installation.
 
 ```powershell
 nexus
-nexus tui
+nexus
 nexus status
 nexus doctor
 ```

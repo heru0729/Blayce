@@ -56,7 +56,7 @@ def main() -> None:
     )
     ico_frames = [PNG / f"nexus-mark-{size}.png"
                   for size in (16, 20, 24, 32, 40, 48, 64, 128, 256)]
-    write_ico(ico_frames, ROOT / "hub" / "nexus.ico")
+    write_ico(ico_frames, ROOT / "assets" / "nexus.ico")
     write_ico(ico_frames, ROOT / "website" / "assets" / "nexus.ico")
     (ROOT / "website" / "assets" / "nexus-mark.png").write_bytes(
         (PNG / "nexus-mark-256.png").read_bytes())

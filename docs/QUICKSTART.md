@@ -17,25 +17,23 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-Binaries (Hub is OFF by default):
 
-- `build/cli/nexus.exe` (TUI + CLI)
+- `build/cli/nexus.exe` (CLI + CLI)
 - `build/server/nexus-server.exe`
 
-To build the legacy GUI explicitly, add `-DNEXUS_BUILD_HUB=ON`; it is not
 required or installed. No model is downloaded by the build or the installer.
 
-## 2. Open the TUI or run a prompt
+## 2. Open the CLI or run a prompt
 
 ```powershell
 .\build\cli\nexus.exe status
 .\build\cli\nexus.exe doctor
-.\build\cli\nexus.exe tui --model .\.cache\models\stories260K.gguf
+.\build\cli\nexus.exe --model .\.cache\models\stories260K.gguf
 .\build\cli\nexus.exe run .\.cache\models\stories260K.gguf `
   --prompt "Once upon a time" --max-new-tokens 32 --backend cpu
 ```
 
-`nexus chat` is an alias for `nexus tui`. On wide terminals the TUI shows a
+`nexus chat` is an alias for `nexus`. On wide terminals the CLI shows a
 sidebar (New Chat, recent sessions, Models, Agents, Settings, Help); press
 `Ctrl+B` to focus it.
 

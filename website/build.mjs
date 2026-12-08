@@ -37,9 +37,8 @@ const navItems = [
 const pages = [
   { key: "home", path: "", nav: "", en: "BLAYCE — NEXUS local AI platform", ja: "BLAYCE — NEXUS ローカルAIプラットフォーム" },
   { key: "products", path: "products", nav: "products", en: "Products — NEXUS", ja: "製品 — NEXUS" },
-  { key: "hub", path: "products/hub", nav: "", en: "NEXUS Hub (legacy)", ja: "NEXUS Hub（レガシー）" },
   { key: "runtime", path: "products/runtime", nav: "products", en: "NEXUS Runtime", ja: "NEXUS Runtime" },
-  { key: "cli", path: "products/cli", nav: "products", en: "NEXUS CLI & TUI", ja: "NEXUS CLI / TUI" },
+  { key: "cli", path: "products/cli", nav: "products", en: "NEXUS CLI", ja: "NEXUS CLI" },
   { key: "api", path: "products/api-server", nav: "products", en: "NEXUS API Server", ja: "NEXUS API Server" },
   { key: "features", path: "features", nav: "features", en: "Features — NEXUS", ja: "機能 — NEXUS" },
   { key: "download", path: "download", nav: "download", en: "Download — NEXUS", ja: "ダウンロード — NEXUS" },
@@ -207,7 +206,7 @@ ${body}
         </div>
         <div>
           <h4>${t(lang, "Products", "製品")}</h4>
-          <a href="${urlFor(lang, "products/cli")}">NEXUS TUI / CLI</a>
+          <a href="${urlFor(lang, "products/cli")}">NEXUS CLI / CLI</a>
           <a href="${urlFor(lang, "products/runtime")}">NEXUS Runtime</a>
           <a href="${urlFor(lang, "products/cli")}">NEXUS CLI</a>
           <a href="${urlFor(lang, "products/api-server")}">API Server</a>
@@ -260,13 +259,13 @@ function hero(lang) {
         "Website Preview / Early Access. NEXUS is in development; no public download or release is available yet.",
         "ウェブサイトプレビュー / アーリーアクセス。NEXUSは開発中で、公開ダウンロードおよび正式リリースはまだありません。")}</p>
     </div>
-    <div class="hero-visual" role="img" aria-label="${t(lang, "NEXUS TUI preview", "NEXUS TUI プレビュー")}">
-      <div class="window-bar"><span></span><span></span><span></span><div class="window-title">nexus tui</div></div>
+    <div class="hero-visual" role="img" aria-label="${t(lang, "NEXUS CLI preview", "NEXUS CLI プレビュー")}">
+      <div class="window-bar"><span></span><span></span><span></span><div class="window-title">nexus</div></div>
       <div class="terminal">
         <div><span class="prompt">$</span> nexus --version</div>
         <div class="dim">nexus 1.0.0-dev · NEXUS Runtime 1.0.0-dev</div>
         <div style="height:12px"></div>
-        <div><span class="prompt">$</span> nexus tui --model model.gguf</div>
+        <div><span class="prompt">$</span> nexus --model model.gguf</div>
         <div><span class="ok">[ok]</span> <span class="accent">NEXUS CPU Backend</span> · state: loaded</div>
         <div class="dim">model: stories260K.gguf · session: unsaved</div>
         <div style="height:12px"></div>
@@ -283,15 +282,12 @@ function hero(lang) {
 }
 
 const productCards = (lang) => [
-  { path: "products/cli", icon: "▣", en: "NEXUS TUI", ja: "NEXUS TUI",
-    enText: "Primary full-screen terminal interface: chat, streaming, models, sessions, and status.",
-    jaText: "主要インターフェースとなるフルスクリーン端末UI。チャット、ストリーミング、モデル、セッション、状態表示。" },
   { path: "products/runtime", icon: "⬡", en: "NEXUS Runtime", ja: "NEXUS Runtime",
     enText: "Independent C++ inference engine with CPU and AMD Vulkan backends.",
     jaText: "CPUとAMD Vulkanバックエンドを備えた独自C++推論エンジン。" },
   { path: "products/cli", icon: "▣", en: "NEXUS CLI", ja: "NEXUS CLI",
-    enText: "Full-screen TUI, completion, command palette, model switching, and exact context stats.",
-    jaText: "フルスクリーンTUI、補完、コマンドパレット、モデル切替、正確なContext表示。" },
+    enText: "Interactive terminal CLI: streaming chat, model selection, sessions, and exact context stats.",
+    jaText: "対話型ターミナルCLI。ストリーミングチャット、モデル選択、セッション、正確なContext表示。" },
   { path: "products/api-server", icon: "⌁", en: "NEXUS API Server", ja: "NEXUS API Server",
     enText: "Local OpenAI-compatible API with streaming, sessions, and optional pooled embeddings.",
     jaText: "ストリーミング、セッション、任意のpooled embeddingsを備えたローカルAPI。" },
@@ -334,7 +330,7 @@ function homePage(lang) {
       <div class="panel reveal">
         <span class="eyebrow">NEXUS</span>
         <h2>${t(lang, "A local AI platform you can inspect.", "中身を確認できるローカルAI基盤。")}</h2>
-        <p>${t(lang, "NEXUS combines an independent C++ inference runtime, a full-screen TUI, a scriptable CLI, and a local API server. Models and conversations stay on your machine by default.", "NEXUSは、独自C++推論ランタイム、フルスクリーンTUI、スクリプト可能なCLI、ローカルAPIサーバーを統合しています。モデルと会話は既定でお使いのマシン内に保持されます。")}</p>
+        <p>${t(lang, "NEXUS combines an independent C++ inference runtime, a interactive terminal CLI, a scriptable CLI, and a local API server. Models and conversations stay on your machine by default.", "NEXUSは、独自C++推論ランタイム、フルスクリーンCLI、スクリプト可能なCLI、ローカルAPIサーバーを統合しています。モデルと会話は既定でお使いのマシン内に保持されます。")}</p>
         <p class="small"><span class="badge experimental">${t(lang, "Early Access / in development", "アーリーアクセス / 開発中")}</span></p>
       </div>
     </div>
@@ -362,8 +358,8 @@ function homePage(lang) {
   <div class="container">
     <div class="section-head reveal"><span class="eyebrow">${t(lang, "ENVIRONMENTS", "対応環境")}</span><h2>${t(lang, "What is validated today.", "現在検証済みの環境。")}</h2><p>${t(lang, "Validated configurations are listed separately from untested targets. Nothing else is claimed as supported.", "検証済み構成と未検証の対象を分けて表示します。それ以外を対応済みとは主張しません。")}</p></div>
     <div class="grid cols-3">
-      <div class="card reveal"><div class="icon" aria-hidden="true">▣</div><h3>${t(lang, "Windows 11", "Windows 11")}</h3><p>${t(lang, "Primary platform. TUI, CLI, API server, CPU and AMD Vulkan inference.", "主要プラットフォーム。TUI、CLI、APIサーバー、CPU/AMD Vulkan推論。")}</p></div>
-      <div class="card reveal"><div class="icon" aria-hidden="true">⌁</div><h3>${t(lang, "Linux (source build)", "Linux (ソースビルド)")}</h3><p>${t(lang, "CPU build and tests are validated. The legacy Windows Hub is not part of the Linux build.", "CPUビルドとテストを検証済み。レガシーWindows HubはLinuxビルドに含まれません。")}</p></div>
+      <div class="card reveal"><div class="icon" aria-hidden="true">▣</div><h3>${t(lang, "Windows 11", "Windows 11")}</h3><p>${t(lang, "Primary platform. CLI, API server, CPU and AMD Vulkan inference.", "主要プラットフォーム。CLI、APIサーバー、CPU/AMD Vulkan推論。")}</p></div>
+      <div class="card reveal"><div class="icon" aria-hidden="true">⌁</div><h3>${t(lang, "Linux (source build)", "Linux (ソースビルド)")}</h3><p>${t(lang, "CPU build and tests are validated. The Windows x64 package is the supported binary distribution.", "CPUビルドとテストを検証済み。Windows x64パッケージがサポート対象のバイナリ配布です。")}</p></div>
       <div class="card reveal"><div class="icon" aria-hidden="true">◈</div><h3>${t(lang, "AMD Vulkan", "AMD Vulkan")}</h3><p>${t(lang, "Validated on AMD Radeon RX 9060 XT. Full-GPU and hybrid placement.", "AMD Radeon RX 9060 XTで検証済み。Full GPUおよびHybrid配置。")}</p></div>
       <div class="card reveal"><div class="icon" aria-hidden="true">⊘</div><h3>${t(lang, "Not validated", "未検証")}</h3><p>${t(lang, "NVIDIA/Intel Vulkan, CUDA, HIP, multi-GPU, macOS, and mobile are not validated.", "NVIDIA/Intel Vulkan、CUDA、HIP、マルチGPU、macOS、モバイルは未検証です。")}</p></div>
     </div>
@@ -371,7 +367,7 @@ function homePage(lang) {
 </section>
 <section class="section" style="padding-top:20px">
   <div class="container">
-    <div class="section-head reveal"><span class="eyebrow">${t(lang, "WHY NEXUS", "NEXUSの特徴")}</span><h2>${t(lang, "A runtime you can reason about.", "中身を理解できるランタイム。")}</h2><p>${t(lang, "Measured performance, explicit limits, and one shared core for the Hub, CLI, and API.", "実測性能、明示された制限、Hub・CLI・APIで共有される単一のコア。")}</p></div>
+    <div class="section-head reveal"><span class="eyebrow">${t(lang, "WHY NEXUS", "NEXUSの特徴")}</span><h2>${t(lang, "A runtime you can reason about.", "中身を理解できるランタイム。")}</h2><p>${t(lang, "Measured performance, explicit limits, and one shared core for the CLI and API.", "実測性能、明示された制限、CLIとAPIで共有される単一のコア。")}</p></div>
     <div class="grid cols-3">
       ${features.map(([icon, en, ja, enText, jaText]) => `<div class="card reveal"><div class="icon" aria-hidden="true">${icon}</div><h3>${esc(t(lang, en, ja))}</h3><p>${esc(t(lang, enText, jaText))}</p></div>`).join("")}
     </div>
@@ -379,13 +375,13 @@ function homePage(lang) {
 </section>
 <section class="section">
   <div class="container">
-    <div class="section-head reveal"><span class="eyebrow">${t(lang, "PRODUCTS", "製品")}</span><h2>${t(lang, "Runtime, TUI, CLI, and API.", "ひとつの基盤、4つの入口。")}</h2></div>
+    <div class="section-head reveal"><span class="eyebrow">${t(lang, "PRODUCTS", "製品")}</span><h2>${t(lang, "Runtime, CLI, CLI, and API.", "ひとつの基盤、4つの入口。")}</h2></div>
     ${productGrid(lang)}
   </div>
 </section>
 <section class="section">
   <div class="container grid cols-2" style="align-items:center">
-    <div class="reveal"><span class="eyebrow">${t(lang, "MEASURED", "実測")}</span><h2>${t(lang, "Prefix cache makes the second turn cheaper.", "Prefix Cacheが2ターン目を軽くします。")}</h2><p>${t(lang, "Real Mistral-7B Q4_K_M reused 89.2% of the CPU prompt and cut TTFT from 12,219.5 ms to 1,353.4 ms. Full GPU reused 89.7% and cut TTFT from 1,516.4 ms to 166.4 ms; hybrid 8/32 reused 90.2% and cut TTFT from 11,536.6 ms to 1,131.6 ms. A tiny-model 1,248-token TUI test reused 79% on CPU.", "実Mistral-7B Q4_K_MはCPUでPromptの89.2%を再利用し、TTFTを12,219.5 msから1,353.4 msへ短縮しました。Full GPUは89.7%を再利用して1,516.4 msから166.4 msへ、Hybrid 8/32は90.2%を再利用して11,536.6 msから1,131.6 msへ短縮しました。tiny modelの1,248-token TUI試験ではCPUで79%を再利用しました。")}</p><a class="btn" href="${urlFor(lang, "performance")}">${t(lang, "Read the measurements", "測定結果を読む")} →</a></div>
+    <div class="reveal"><span class="eyebrow">${t(lang, "MEASURED", "実測")}</span><h2>${t(lang, "Prefix cache makes the second turn cheaper.", "Prefix Cacheが2ターン目を軽くします。")}</h2><p>${t(lang, "Real Mistral-7B Q4_K_M reused 89.2% of the CPU prompt and cut TTFT from 12,219.5 ms to 1,353.4 ms. Full GPU reused 89.7% and cut TTFT from 1,516.4 ms to 166.4 ms; hybrid 8/32 reused 90.2% and cut TTFT from 11,536.6 ms to 1,131.6 ms. A tiny-model 1,248-token CLI test reused 79% on CPU.", "実Mistral-7B Q4_K_MはCPUでPromptの89.2%を再利用し、TTFTを12,219.5 msから1,353.4 msへ短縮しました。Full GPUは89.7%を再利用して1,516.4 msから166.4 msへ、Hybrid 8/32は90.2%を再利用して11,536.6 msから1,131.6 msへ短縮しました。tiny modelの1,248-token CLI試験ではCPUで79%を再利用しました。")}</p><a class="btn" href="${urlFor(lang, "performance")}">${t(lang, "Read the measurements", "測定結果を読む")} →</a></div>
     <div class="notice reveal">${t(lang, "<strong>Real Mistral measurement added.</strong> Mistral-7B-Instruct Q4_K_M was measured on CPU, Full Vulkan, and Hybrid Vulkan. Real prompt-based tool calling passed 17/17 cases after schema and policy fixes. Hybrid 8/32 with a 1,218-token prompt took 436.5 s to prefill. Competitor software was not installed, so no direct comparison is claimed.", "<strong>Mistral実測を追加しました。</strong>Mistral-7B-Instruct Q4_K_MをCPU、Full Vulkan、Hybrid Vulkanで測定しました。実PromptベースTool CallingはSchemaとポリシー修正後に17/17成功しました。Hybrid 8/32の1,218-token PromptはPrefillに436.5秒かかりました。競合ソフトウェアは未導入のため直接比較は主張しません。")}</div>
   </div>
 </section>
@@ -404,16 +400,6 @@ function productsPage(lang) {
 }
 
 const products = {
-  hub: {
-    key: "hub", path: "products/hub", nav: "",
-    en: "NEXUS Hub (legacy)", ja: "NEXUS Hub（レガシー）",
-    taglineEn: "Legacy Win32 GUI. No new development; not built or shipped by default.",
-    taglineJa: "レガシーWin32 GUI。新規開発は終了し、既定ではビルド・配布しません。",
-    availableEn: ["Legacy source remains for reference", "Not part of the default product build", "Use NEXUS TUI and NEXUS CLI instead"],
-    availableJa: ["参照用にレガシーソースを保持", "既定の製品ビルドには含まれない", "NEXUS TUI と NEXUS CLI を使用"],
-    plannedEn: [],
-    plannedJa: [],
-  },
   runtime: {
     key: "runtime", path: "products/runtime", nav: "products",
     en: "NEXUS Runtime", ja: "NEXUS Runtime",
@@ -426,13 +412,13 @@ const products = {
   },
   cli: {
     key: "cli", path: "products/cli", nav: "products",
-    en: "NEXUS CLI & TUI", ja: "NEXUS CLI / TUI",
-    taglineEn: "A terminal-first interface with exact state and fast completion.",
-    taglineJa: "正確な状態表示と高速補完を備えたターミナルUI。",
-    availableEn: ["Full-screen TUI with differential redraw", "Slash commands, descriptions, and argument completion", "Ctrl+P palette, Ctrl+O model picker, Ctrl+R sessions", "Model/session/backend/settings completion", "/lang and /catalog", "Context compression and prefix-cache stats", "Mouse-wheel scroll and IME Enter guard"],
-    availableJa: ["差分描画のフルスクリーンTUI", "スラッシュコマンド、説明、引数補完", "Ctrl+Pパレット、Ctrl+Oモデル選択、Ctrl+Rセッション", "モデル/セッション/Backend/設定の補完", "/lang と /catalog", "Context圧縮とPrefix Cache統計", "マウスホイールとIME Enterガード"],
-    plannedEn: ["Full localized TUI strings", "Application-level text selection"],
-    plannedJa: ["TUI文字列の完全多言語化", "アプリ内テキスト選択"],
+    en: "NEXUS CLI", ja: "NEXUS CLI",
+    taglineEn: "An interactive terminal CLI with exact state and fast completion.",
+    taglineJa: "正確な状態表示と高速補完を備えた対話型ターミナルCLI。",
+    availableEn: ["Interactive terminal CLI with differential redraw", "Slash commands, descriptions, and argument completion", "Ctrl+P palette, Ctrl+O model picker, Ctrl+R sessions", "Model/session/backend/settings completion", "/lang and /catalog", "Context compression and prefix-cache stats", "Mouse-wheel scroll and IME Enter guard"],
+    availableJa: ["差分描画のフルスクリーンCLI", "スラッシュコマンド、説明、引数補完", "Ctrl+Pパレット、Ctrl+Oモデル選択、Ctrl+Rセッション", "モデル/セッション/Backend/設定の補完", "/lang と /catalog", "Context圧縮とPrefix Cache統計", "マウスホイールとIME Enterガード"],
+    plannedEn: ["Full localized CLI strings", "Application-level text selection"],
+    plannedJa: ["CLI文字列の完全多言語化", "アプリ内テキスト選択"],
   },
   api: {
     key: "api", path: "products/api-server", nav: "products",
@@ -571,7 +557,7 @@ curl http://127.0.0.1:8080/v1/chat/completions \\
   </div>
   <div class="grid cols-3" style="margin-top:18px">
     <div class="card reveal"><h3>${t(lang, "Structured output", "Structured Output")}</h3><p>${t(lang, "JSON object and a supported JSON Schema subset are validated after generation. This is not grammar-constrained decoding; invalid output returns 422.", "JSON objectと対応サブセットのJSON Schemaを生成後に検証します。文法制約デコードではなく、不正出力は422を返します。")}</p><span class="tag">${badge("experimental", lang)}</span></div>
-    <div class="card reveal"><h3>${t(lang, "Tool calling", "Tool Calling")}</h3><p>${t(lang, "The model returns JSON tool calls; arguments are schema-validated. The server never executes a tool. The TUI and CLI can display the proposed calls; they do not execute them automatically. Real Mistral passed 17/17 prompt-based cases after prompt-policy and JSON Schema fixes; this is not native tool-token calling.", "モデルはJSON Tool Callを返し、引数をSchema検証します。サーバーはToolを自動実行しません。TUIとCLIは提案された呼び出しを表示できますが、自動実行はしません。実MistralはPromptポリシーとJSON Schema修正後にPromptベースの17件すべてへ成功しました。ネイティブToolトークンではありません。")}</p><span class="tag">${badge("experimental", lang)}</span></div>
+    <div class="card reveal"><h3>${t(lang, "Tool calling", "Tool Calling")}</h3><p>${t(lang, "The model returns JSON tool calls; arguments are schema-validated. The server never executes a tool. The CLI and CLI can display the proposed calls; they do not execute them automatically. Real Mistral passed 17/17 prompt-based cases after prompt-policy and JSON Schema fixes; this is not native tool-token calling.", "モデルはJSON Tool Callを返し、引数をSchema検証します。サーバーはToolを自動実行しません。CLIは提案された呼び出しを表示できますが、自動実行はしません。実MistralはPromptポリシーとJSON Schema修正後にPromptベースの17件すべてへ成功しました。ネイティブToolトークンではありません。")}</p><span class="tag">${badge("experimental", lang)}</span></div>
     <div class="card reveal"><h3>${t(lang, "MCP client / agent", "MCP Client / Agent")}</h3><p>${t(lang, "A dependency-free stdio MCP client performs initialize, tools/list, tools/call, and resources/read. The single-loop agent requires approval for every MCP tool and bounds rounds and timeouts. Nine tests use an independent external MCP peer, including reconnect, timeout, and a 1 MB response.", "依存なしstdio MCPクライアントがinitialize、tools/list、tools/call、resources/readを実行します。単一ループAgentはMCP Toolごとの承認を必須とし、回数とTimeoutを制限します。独立した外部MCP Peerで再接続、Timeout、1MB応答を含む9テストを実施しています。")}</p><span class="tag">${badge("available", lang)}</span></div>
     <div class="card reveal"><h3>${t(lang, "Stateful sessions", "Stateful Sessions")}</h3><p>${t(lang, "Create a session, add messages, and continue with shared Context planning. In-memory by default; optional JSON-file persistence survives restart with backup and corruption recovery.", "セッションを作成し、メッセージを追加し、共有Context計画で継続します。既定はメモリ内。任意のJSONファイル永続化はバックアップと破損復旧付きで再起動後も保持します。")}</p><span class="tag">${badge("available", lang)}</span></div>
     <div class="card reveal"><h3>${t(lang, "Three SDKs", "3つのSDK")}</h3><p>${t(lang, "Dependency-free Python, TypeScript/JavaScript with local package generation, and a C++ client with WinHTTP on Windows or POSIX sockets on Linux, including streaming and async calls.", "依存なしPython、ローカルパッケージ生成対応のTypeScript/JavaScript、WindowsはWinHTTP・LinuxはPOSIX Socketを使うC++クライアント。streaming/async対応。")}</p><span class="tag">${badge("available", lang)}</span></div>
@@ -622,8 +608,8 @@ function explorerPage(lang) {
 function docsPage(lang) {
   const sections = [
     ["getting-started", t(lang, "Getting started", "はじめに"), t(lang,
-      "<p>NEXUS is a local AI platform with an independent C++ inference runtime. The TUI, CLI, and API Server share models, conversations, context policy, and settings.</p><p>This site describes the NEXUS 1.0.0 pre-release development line. There is no public download yet. Build from source with CMake and run the local binaries.</p>",
-      "<p>NEXUSは独自C++推論ランタイムを中心としたローカルAIプラットフォームです。TUI、CLI、API Serverはモデル、会話、Contextポリシー、設定を共有します。</p><p>本サイトはNEXUS 1.0.0の正式公開前の開発版を説明します。公開ダウンロードはまだありません。CMakeでソースからビルドし、ローカルで実行します。</p>")],
+      "<p>NEXUS is a local AI platform with an independent C++ inference runtime. The CLI, CLI, and API Server share models, conversations, context policy, and settings.</p><p>This site describes the NEXUS 1.0.0 pre-release development line. There is no public download yet. Build from source with CMake and run the local binaries.</p>",
+      "<p>NEXUSは独自C++推論ランタイムを中心としたローカルAIプラットフォームです。CLI、API Serverはモデル、会話、Contextポリシー、設定を共有します。</p><p>本サイトはNEXUS 1.0.0の正式公開前の開発版を説明します。公開ダウンロードはまだありません。CMakeでソースからビルドし、ローカルで実行します。</p>")],
     ["quickstart", t(lang, "Quick Start", "クイックスタート"), t(lang,
       "<p>Build, start a local server with a model you already have, then connect a client. No model is downloaded.</p><pre><code>cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_BUILD_SERVER=ON\ncmake --build build -j\nbuild/server/nexus-server --model model.gguf --api-key change-me --context 512 --backend cpu</code></pre><p>Python: <code>NexusClient(\"http://127.0.0.1:8080\", api_key=\"change-me\").chat(...)</code>. TypeScript: <code>new NexusClient({baseUrl, apiKey}).chat(...)</code>. Streaming uses <code>chat_stream</code>/<code>chatStream</code>. Runnable Python/TypeScript basic and streaming examples are in the repository <code>examples/</code> directory and are verified by <code>examples/verify_examples.py</code>.</p>",
       "<p>既存のモデルでローカルServerを起動し、Clientから接続します。モデルのダウンロードは行いません。</p><pre><code>cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_BUILD_SERVER=ON\ncmake --build build -j\nbuild/server/nexus-server --model model.gguf --api-key change-me --context 512 --backend cpu</code></pre><p>Pythonは<code>NexusClient(\"http://127.0.0.1:8080\", api_key=\"change-me\").chat(...)</code>、TypeScriptは<code>new NexusClient({baseUrl, apiKey}).chat(...)</code>です。Streamingは<code>chat_stream</code>/<code>chatStream</code>を使用します。実行可能なPython/TypeScriptのbasic・streamingサンプルはリポジトリの<code>examples/</code>にあり、<code>examples/verify_examples.py</code>で検証できます。</p>")],
@@ -631,14 +617,11 @@ function docsPage(lang) {
       "<p>Errors are JSON <code>{error:{message,type}}</code>. Branch on the status: 400 invalid request, 401 authentication, 404 not found, 409 lifecycle/session conflict, 413 limits, 422 context/tool/structured output, 429 rate limit, 501 not implemented, 503 model not loaded/session lock/generation busy, 507 session limit. Do not retry 400/422 unchanged. Generation admission defaults to one active generation and one waiter; excess requests get <code>503 server_busy</code> with <code>Retry-After</code>. Health, models, node, and session metadata remain outside the generation slot.</p>",
       "<p>エラーはJSON <code>{error:{message,type}}</code>です。Statusで分岐します: 400不正リクエスト、401認証、404未検出、409ライフサイクル/セッション競合、413上限、422 Context/Tool/Structured Output、429 Rate Limit、501未実装、503モデル未ロード/セッションロック/生成混雑、507セッション上限。400/422を同一内容で再試行しないでください。生成Admissionは既定で同時1件＋待機1件で、超過時は<code>503 server_busy</code>と<code>Retry-After</code>を返します。Health、Models、Node、Session metadataは生成スロットの外です。</p>")],
     ["installation", t(lang, "Installation", "インストール"), t(lang,
-      "<p>Requirements: Windows with a C++20 toolchain (MinGW-w64 or MSVC), CMake 3.24+, and a GGUF model you are licensed to use. Linux CPU builds are supported by the source tree.</p><pre><code>cmake -S . -B build -DCMAKE_BUILD_TYPE=Release\ncmake --build build -j\nnexus --version\nnexus tui --model model.gguf</code></pre><p>No model is downloaded automatically. The installer adds the per-user install directory to PATH and removes only its own entry on uninstall.</p>",
-      "<p>要件: C++20ツールチェーン（MinGW-w64またはMSVC）を備えたWindows、CMake 3.24以上、利用ライセンスを持つGGUFモデル。Linux CPUビルドもソースツリーでサポートします。</p><pre><code>cmake -S . -B build -DCMAKE_BUILD_TYPE=Release\ncmake --build build -j\nnexus --version\nnexus tui --model model.gguf</code></pre><p>モデルの自動ダウンロードは行いません。インストーラーはユーザーPATHに追加し、アンインストール時は自身の項目だけを削除します。</p>")],
-    ["hub", t(lang, "NEXUS Hub", "NEXUS Hub"), t(lang,
-      "<p>The legacy Win32 Hub source remains for reference but is no longer developed or shipped by default. Use the NEXUS TUI (<code>nexus tui</code>) or the CLI (<code>nexus run</code>, <code>nexus models</code>) instead.</p>",
-      "<p>レガシーWin32 Hubのソースは参照用に残っていますが、新規開発や既定の配布には含まれません。代わりにNEXUS TUI（<code>nexus tui</code>）またはCLI（<code>nexus run</code>、<code>nexus models</code>）を使用してください。</p>")],
-    ["cli", t(lang, "NEXUS CLI / TUI", "NEXUS CLI / TUI"), t(lang,
-      "<p>Run <code>nexus</code> in an interactive terminal or <code>nexus tui</code>. Supported commands include <code>/help</code>, <code>/model</code>, <code>/session</code>, <code>/lang</code>, <code>/catalog</code>, <code>/stats</code>, <code>/hardware</code>, and <code>/settings</code>. Tab/Shift+Tab navigate candidates; Ctrl+O opens the model picker; Ctrl+R recent sessions; Ctrl+P opens the command palette; Esc closes panels. Use <code>--no-prefix-cache</code> for a controlled comparison.</p>",
-      "<p>対話端末で<code>nexus</code>または<code>nexus tui</code>を実行します。<code>/help</code>、<code>/model</code>、<code>/session</code>、<code>/lang</code>、<code>/catalog</code>、<code>/stats</code>、<code>/hardware</code>、<code>/settings</code>に対応します。Tab/Shift+Tabで候補移動、Ctrl+Pでコマンドパレット、Escで閉じます。比較用に<code>--no-prefix-cache</code>があります。</p>")],
+      "<p>Requirements: Windows with a C++20 toolchain (MinGW-w64 or MSVC), CMake 3.24+, and a GGUF model you are licensed to use. Linux CPU builds are supported by the source tree.</p><pre><code>cmake -S . -B build -DCMAKE_BUILD_TYPE=Release\ncmake --build build -j\nnexus --version\nnexus --model model.gguf</code></pre><p>No model is downloaded automatically. The installer adds the per-user install directory to PATH and removes only its own entry on uninstall.</p>",
+      "<p>要件: C++20ツールチェーン（MinGW-w64またはMSVC）を備えたWindows、CMake 3.24以上、利用ライセンスを持つGGUFモデル。Linux CPUビルドもソースツリーでサポートします。</p><pre><code>cmake -S . -B build -DCMAKE_BUILD_TYPE=Release\ncmake --build build -j\nnexus --version\nnexus --model model.gguf</code></pre><p>モデルの自動ダウンロードは行いません。インストーラーはユーザーPATHに追加し、アンインストール時は自身の項目だけを削除します。</p>")],
+    ["cli", t(lang, "NEXUS CLI", "NEXUS CLI"), t(lang,
+      "<p>Run <code>nexus</code> in an interactive terminal or <code>nexus</code>. Supported commands include <code>/help</code>, <code>/model</code>, <code>/session</code>, <code>/lang</code>, <code>/catalog</code>, <code>/stats</code>, <code>/hardware</code>, and <code>/settings</code>. Tab/Shift+Tab navigate candidates; Ctrl+O opens the model picker; Ctrl+R recent sessions; Ctrl+P opens the command palette; Esc closes panels. Use <code>--no-prefix-cache</code> for a controlled comparison.</p>",
+      "<p>対話端末で<code>nexus</code>または<code>nexus</code>を実行します。<code>/help</code>、<code>/model</code>、<code>/session</code>、<code>/lang</code>、<code>/catalog</code>、<code>/stats</code>、<code>/hardware</code>、<code>/settings</code>に対応します。Tab/Shift+Tabで候補移動、Ctrl+Pでコマンドパレット、Escで閉じます。比較用に<code>--no-prefix-cache</code>があります。</p>")],
     ["runtime", t(lang, "Runtime", "Runtime"), t(lang,
       "<p>The Runtime exposes <code>Engine</code>, <code>Tokenizer</code>, GGUF inspection, chat templates, benchmark, and system metrics. It supports llama-family and Qwen2 GGUF inference with CPU quantization and full-GPU/hybrid Vulkan. CPU, full-GPU, and hybrid placements reuse identical prompt prefixes through the real KV rewind path. Gemma2/Phi-3 inference is not implemented.</p>",
       "<p>Runtimeは<code>Engine</code>、<code>Tokenizer</code>、GGUF検査、Chat Template、Benchmark、システムメトリクスを提供します。llama系とQwen2のGGUF推論にCPU量子化とFull GPU/Hybrid Vulkanで対応します。CPU、Full GPU、Hybridの各配置で実KV rewindによる同一Prompt Prefix再利用を行います。Gemma2/Phi-3のTransformer推論は未実装です。</p>")],
@@ -646,8 +629,8 @@ function docsPage(lang) {
       "<p>Start <code>nexus-server --model model.gguf --api-key secret</code>. Health and model list are documented in <code>docs/API_SERVER.md</code>. The server defaults to loopback. LAN mode requires an API key; internet exposure must use a TLS-terminating reverse proxy. Sessions are in-memory by default and can persist to a user-selected directory with <code>--session-dir</code>; a process lock rejects concurrent writers. Embeddings require <code>--embeddings pooled</code> and are experimental. Generation admission returns 503 <code>server_busy</code> with Retry-After. <code>/metrics</code> exposes Prometheus text. OpenAPI 3.1 is at <code>/openapi.json</code>, and the local API Explorer is at <code>/explorer/</code>; CORS is opt-in with <code>--cors-origin</code>.</p>",
       "<p><code>nexus-server --model model.gguf --api-key secret</code>で起動します。Healthとモデル一覧は<code>docs/API_SERVER.md</code>に記載しています。既定はループバックです。LANではAPIキーが必須で、インターネット公開にはTLS終端リバースプロキシが必要です。セッションは既定でメモリ内、<code>--session-dir</code>でユーザー選択のディレクトリへ永続化でき、プロセスロックが同時書き込みを拒否します。Embeddingsは<code>--embeddings pooled</code>指定時の実験的機能です。Generation Admissionは503 <code>server_busy</code>とRetry-Afterを返します。<code>/metrics</code>はPrometheusテキストを公開します。OpenAPI 3.1は<code>/openapi.json</code>、ローカルAPI Explorerは<code>/explorer/</code>にあり、CORSは<code>--cors-origin</code>でopt-inです。</p>")],
     ["tools", t(lang, "Tool Calling", "Tool Calling"), t(lang,
-      "<p><code>tools</code>, <code>tool_choice</code>, <code>parallel_tool_calls</code>, and <code>max_tool_calls</code> request a prompt-based JSON tool call. Arguments are validated against the supported JSON Schema subset. The server returns <code>tool_calls</code> and <code>auto_executed:false</code>; it never runs a model-requested tool. The Hub adds a per-call approval panel, per-tool permissions defaulting to off, execution history, and bounded rounds. Send the real result back as a <code>tool</code> message after approval. Real Mistral-7B-Instruct Q4_K_M passed 17/17 prompt-based cases on Full Vulkan after prompt-policy and JSON Schema fixes. Tool-call streaming and native tool tokens are not implemented.</p>",
-      "<p><code>tools</code>、<code>tool_choice</code>、<code>parallel_tool_calls</code>、<code>max_tool_calls</code>でPromptベースのJSON Tool Callを要求します。引数は対応JSON Schemaサブセットで検証されます。サーバーは<code>tool_calls</code>と<code>auto_executed:false</code>を返し、モデル要求のToolを実行しません。Hubは呼び出しごとの承認パネル、既定オフのTool別許可、実行履歴、回数制限を追加します。承認後に実際の結果を<code>tool</code>メッセージとして返してください。実Mistral-7B-Instruct Q4_K_MはPromptポリシーとJSON Schema修正後にFull VulkanでPromptベースの17件すべてへ成功しました。Tool CallストリーミングとネイティブToolトークンは未実装です。</p>")],
+      "<p><code>tools</code>, <code>tool_choice</code>, <code>parallel_tool_calls</code>, and <code>max_tool_calls</code> request a prompt-based JSON tool call. Arguments are validated against the supported JSON Schema subset. The server returns <code>tool_calls</code> and <code>auto_executed:false</code>; it never runs a model-requested tool. Send the real result back as a <code>tool</code> message after approval. Real Mistral-7B-Instruct Q4_K_M passed 17/17 prompt-based cases on Full Vulkan after prompt-policy and JSON Schema fixes. Tool-call streaming and native tool tokens are not implemented.</p>",
+      "<p><code>tools</code>、<code>tool_choice</code>、<code>parallel_tool_calls</code>、<code>max_tool_calls</code>でPromptベースのJSON Tool Callを要求します。引数は対応JSON Schemaサブセットで検証されます。サーバーは<code>tool_calls</code>と<code>auto_executed:false</code>を返し、モデル要求のToolを実行しません。承認後に実際の結果を<code>tool</code>メッセージとして返してください。実Mistral-7B-Instruct Q4_K_MはPromptポリシーとJSON Schema修正後にFull VulkanでPromptベースの17件すべてへ成功しました。Tool CallストリーミングとネイティブToolトークンは未実装です。</p>")],
     ["sdk", t(lang, "SDKs", "SDK"), t(lang,
       "<p>Python (<code>sdk/python</code>) is dependency-free. TypeScript/JavaScript (<code>sdk/typescript</code>) provides ESM, typed declarations, streaming, retries for safe methods, and local <code>npm pack</code>. The C++ SDK (<code>sdk/cpp</code>, target <code>NEXUS::CppSdk</code>) uses WinHTTP on Windows and POSIX sockets on Linux, with streaming and async calls. All three expose caller-executed tool calls; Python and TypeScript include approval-gated, timeout-bound tool loops.</p>",
       "<p>Python（<code>sdk/python</code>）は依存なしです。TypeScript/JavaScript（<code>sdk/typescript</code>）はESM、型定義、streaming、安全なメソッドのretry、ローカル<code>npm pack</code>に対応します。C++ SDK（<code>sdk/cpp</code>、ターゲット<code>NEXUS::CppSdk</code>）はWindowsでWinHTTP、LinuxでPOSIX Socketを使用し、streamingとasync呼び出しを提供します。3つとも呼び出し側実行のTool Callに対応し、PythonとTypeScriptは承認必須・Timeout付きのToolループを提供します。</p>")],
@@ -660,10 +643,10 @@ function docsPage(lang) {
     ["models", t(lang, "Models", "モデル"), t(lang,
       "<p>Models are local GGUF files. The verified catalog contains eight references (Mistral, Llama 3.2, Qwen2.5, Qwen2.5-Coder, Gemma 2, Phi-3.5, DeepSeek-R1-Distill-Qwen). Catalog entries state license and runtime status. Metadata-only architectures are not shown as runnable. No automatic download.</p>",
       "<p>モデルはローカルGGUFファイルです。検証済みカタログには8件（Mistral、Llama 3.2、Qwen2.5、Qwen2.5-Coder、Gemma 2、Phi-3.5、DeepSeek-R1-Distill-Qwen）を収録しています。ライセンスとRuntime対応状況を明記し、メタデータのみのアーキテクチャを推論可能として表示しません。自動ダウンロードは行いません。</p>")],
-    ["hardware", t(lang, "Hardware", "ハードウェア"), t(lang, "<p>The TUI and CLI display measured CPU, RAM, DXGI/Vulkan VRAM, and process memory. <code>/hardware</code> also prints an advisory plan for threads/backend/context/GPU layers. Manual settings are preserved and the plan is not applied automatically.</p>", "<p>TUIとCLIはCPU、RAM、DXGI/Vulkan VRAM、プロセスメモリの実測値を表示します。<code>/hardware</code>はThreads/Backend/Context/GPU layersのadvisoryプランも表示します。手動設定は保持され、自動適用はしません。</p>")],
+    ["hardware", t(lang, "Hardware", "ハードウェア"), t(lang, "<p>The CLI displays measured CPU, RAM, DXGI/Vulkan VRAM, and process memory. <code>/hardware</code> also prints an advisory plan for threads/backend/context/GPU layers. Manual settings are preserved and the plan is not applied automatically.</p>", "<p>CLIはCPU、RAM、DXGI/Vulkan VRAM、プロセスメモリの実測値を表示します。<code>/hardware</code>はThreads/Backend/Context/GPU layersのadvisoryプランも表示します。手動設定は保持され、自動適用はしません。</p>")],
     ["troubleshooting", t(lang, "Troubleshooting", "トラブルシューティング"), t(lang,
-      "<p>If a model fails to load, check the exact readiness reason in Models and <code>docs/LIMITATIONS.md</code>. If Vulkan is unavailable, use <code>--backend cpu</code>. If a message exceeds the context, shorten it or raise <code>--context</code>; the TUI refuses before generation rather than truncating silently. Logs: <code>%TEMP%\\nexus-tui.log</code>.</p>",
-      "<p>モデルがロードできない場合はModelsのreadiness理由と<code>docs/LIMITATIONS.md</code>を確認してください。Vulkanが使えない場合は<code>--backend cpu</code>を使用します。メッセージがContextを超える場合は短くするか<code>--context</code>を増やします。TUIは無言で切り捨てず、生成前に拒否します。ログ: <code>%TEMP%\\nexus-tui.log</code>。</p>")],
+      "<p>If a model fails to load, check the exact readiness reason in Models and <code>docs/LIMITATIONS.md</code>. If Vulkan is unavailable, use <code>--backend cpu</code>. If a message exceeds the context, shorten it or raise <code>--context</code>; the CLI refuses before generation rather than truncating silently. Logs: <code>%TEMP%\\nexus-tui.log</code>.</p>",
+      "<p>モデルがロードできない場合はModelsのreadiness理由と<code>docs/LIMITATIONS.md</code>を確認してください。Vulkanが使えない場合は<code>--backend cpu</code>を使用します。メッセージがContextを超える場合は短くするか<code>--context</code>を増やします。CLIは無言で切り捨てず、生成前に拒否します。ログ: <code>%TEMP%\\nexus-tui.log</code>。</p>")],
     ["faq", t(lang, "FAQ", "FAQ"), t(lang,
       "<h3>Is this a wrapper around Ollama or llama.cpp?</h3><p>No. NEXUS Runtime is an independent C++ implementation. Competitor products are used only for comparison when available.</p><h3>Is it faster than Ollama or LM Studio?</h3><p>No claim is made. They were not installed for the current measurements. Real Mistral-7B and tiny-model measurements are published separately; equal-condition competitor results do not exist.</p><h3>Does it download models?</h3><p>No. You provide local GGUF files.</p><h3>Is there a public release?</h3><p>Not yet. This is a development build.</p>",
       "<h3>Ollamaやllama.cppのラッパーですか？</h3><p>いいえ。NEXUS Runtimeは独自C++実装です。競合製品は比較可能な場合の参照用途に限ります。</p><h3>OllamaやLM Studioより高速ですか？</h3><p>主張しません。今回の測定では未導入です。実Mistral-7Bとtiny modelの測定は別々に公開していますが、同一条件の競合結果はありません。</p><h3>モデルを自動ダウンロードしますか？</h3><p>いいえ。ローカルGGUFを利用者が用意します。</p><h3>公開版はありますか？</h3><p>まだありません。開発ビルドです。</p>")],
@@ -689,10 +672,10 @@ function roadmapPage(lang) {
   const rows = [
     ["CPU prefix cache", "available"], ["Full-GPU prefix cache", "available"],
     ["Hybrid Vulkan prefix cache", "available"],
-    ["Context planning/compression", "available"], ["TUI/CLI model status", "available"],
+    ["Context planning/compression", "available"], ["CLI model status", "available"],
     ["Pooled embeddings API", "experimental"], ["Validated structured output", "experimental"],
     ["Stateful sessions", "available"], ["Persistent JSON sessions", "available"],
-    ["Prompt-based tool calling", "experimental"], ["TUI/CLI tool-plan display", "experimental"],
+    ["Prompt-based tool calling", "experimental"], ["CLI tool-plan display", "experimental"],
     ["Real Mistral tool calling (17/17 measured)", "experimental"],
     ["External MCP peer / reconnect / timeout", "available"],
     ["Python SDK", "available"],
@@ -725,7 +708,6 @@ function changelogPage(lang) {
   <ul>
     <li>${t(lang, "Real Mistral-7B-Instruct Q4_K_M measured on CPU, Full Vulkan, and Hybrid Vulkan; no model was downloaded.", "実Mistral-7B-Instruct Q4_K_MをCPU、Full Vulkan、Hybrid Vulkanで測定。モデルのダウンロードはなし。")}</li>
     <li>${t(lang, "Real tool calling: 17/17 prompt-based cases passed after policy and JSON Schema fixes; this is not native tool-token calling.", "実Tool Calling: ポリシーとJSON Schema修正後にPromptベースの17件すべてに成功。ネイティブToolトークンではありません。")}</li>
-    <li>${t(lang, "Legacy Hub E2E (retained source): approve executed only after approval, deny executed nothing, and two tools were presented before one approval.", "実Hub E2E: 承認後のみ実行、拒否時は非実行、2 Toolを一括提示して1回の承認で実行。")}</li>
     <li>${t(lang, "External MCP peer: 9 tests for reconnect, timeout, malformed/1 MB response, schemas, and denial; real Mistral echo/deny agent passed.", "外部MCP Peer: 再接続、Timeout、不正/1MB応答、Schema、拒否の9テスト。実Mistralのecho/拒否Agentも成功。")}</li>
     <li>${t(lang, "Security: 9/9 local checks; unload-then-chat now returns JSON 503 instead of an empty reply.", "セキュリティ: ローカル9/9。unload後chatは空応答ではなくJSON 503を返却。")}</li>
   </ul>
@@ -733,12 +715,10 @@ function changelogPage(lang) {
   <ul>
     <li>${t(lang, "CPU, full-GPU, and hybrid Vulkan prefix-cache reuse with cache statistics.", "CPU/Full GPU/Hybrid Vulkan Prefix Cache再利用と統計。")}</li>
     <li>${t(lang, "Shared Context Manager with generation/current-message reserve, target ratio, and extractive compression.", "生成/現在メッセージ予約、目標比率、extractive圧縮を備えた共有Context Manager。")}</li>
-    <li>${t(lang, "Legacy Hub Dashboard, Logs, About, catalog view, and navigation (retained source).", "Hub Dashboard、Logs、About、カタログ表示、Performance/Developer APIのナビゲーション。")}</li>
     <li>${t(lang, "Experimental pooled token embeddings (explicit opt-in).", "実験的なpooled token embeddings（明示的opt-in）。")}</li>
     <li>${t(lang, "Validated JSON object/schema output (not constrained decoding).", "JSON object/schemaの生成後検証（制約付きデコードではない）。")}</li>
     <li>${t(lang, "Stateful sessions, optional JSON-file persistence, and backup/corruption recovery.", "Stateful Sessions、任意のJSONファイル永続化、バックアップ/破損復旧。")}</li>
     <li>${t(lang, "Validated prompt-based tool calls with multi-turn tool results and bounded SDK loops.", "複数ターンTool結果と回数制限付きSDKループを備えた検証済みPromptベースTool Calling。")}</li>
-    <li>${t(lang, "Legacy Hub tool approval panel, per-tool permissions (default off), execution history, rejection, and bounded rounds (retained source).", "HubのTool承認パネル、Tool別許可（既定オフ）、実行履歴、拒否、回数制限。")}</li>
     <li>${t(lang, "MCP stdio client and approval-gated single-loop agent.", "MCP stdioクライアントと承認必須の単一ループAgent。")}</li>
     <li>${t(lang, "Context-budget errors identify tool-definition overhead and suggest reducing tools/prompt or raising context.", "Context不足エラーがTool定義のオーバーヘッドを示し、Tool/Prompt削減またはContext拡大を案内。")}</li>
     <li>${t(lang, "Persistent-session process lock, concurrent-write test, and oversized-allocation guard.", "永続セッションのプロセスロック、同時書き込みテスト、過大確保ガード。")}</li>
@@ -748,10 +728,9 @@ function changelogPage(lang) {
   </ul>
   <h3>${t(lang, "Fixed", "修正")}</h3>
   <ul>
-    <li>${t(lang, "Legacy Hub page-switch white flash (double buffering and page sequencing).", "Hubページ切替の白化（二重バッファとページ順序）。")}</li>
     <li>${t(lang, "Collapsed sidebar icon font and tooltips.", "折りたたみサイドバーのアイコンフォントとTooltip。")}</li>
-    <li>${t(lang, "TUI idle full-screen redraw; differential redraw is now used.", "TUIアイドル時の全画面再描画を差分描画へ。")}</li>
-    <li>${t(lang, "TUI last-chat save deleting itself.", "TUIのlast-chat保存が自身を削除する問題。")}</li>
+    <li>${t(lang, "CLI idle full-screen redraw; differential redraw is now used.", "CLIアイドル時の全画面再描画を差分描画へ。")}</li>
+    <li>${t(lang, "CLI last-chat save deleting itself.", "CLIのlast-chat保存が自身を削除する問題。")}</li>
   </ul>
   <h3>${t(lang, "Known limitations", "既知の制限")}</h3>
   <ul>
@@ -765,7 +744,7 @@ function changelogPage(lang) {
 
 function aboutPage(lang) {
   return `
-<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "ABOUT BLAYCE", "BLAYCEについて")}</span><h1>${t(lang, "BLAYCE builds NEXUS.", "BLAYCEはNEXUSを開発しています。")}</h1><p class="lead">${t(lang, "BLAYCE is an independent development brand for local-first AI software. NEXUS is its product: an original C++ runtime, a native desktop Hub, a terminal interface, and a local API server.", "BLAYCEは、ローカル優先のAIソフトウェアを手がける独立系開発ブランドです。NEXUSはその製品であり、独自C++ランタイム、ネイティブHub、ターミナルUI、ローカルAPIサーバーを統合しています。")}</p></div></section>
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "ABOUT BLAYCE", "BLAYCEについて")}</span><h1>${t(lang, "BLAYCE builds NEXUS.", "BLAYCEはNEXUSを開発しています。")}</h1><p class="lead">${t(lang, "BLAYCE is an independent development brand for local-first AI software. NEXUS is its product: an original C++ runtime, an interactive terminal interface, and a local API server.", "BLAYCEは、ローカル優先のAIソフトウェアを手がける独立系開発ブランドです。NEXUSはその製品であり、独自C++ランタイム、対話型ターミナルUI、ローカルAPIサーバーを統合しています。")}</p></div></section>
 <section class="section" style="padding-top:10px"><div class="container grid cols-2">
   <div class="panel reveal"><h3>${t(lang, "Principles", "開発方針")}</h3><ul class="checklist">
     <li>${t(lang, "Keep inference independent; do not wrap another runtime.", "推論は独自実装を維持し、他Runtimeをラップしない。")}</li>
@@ -832,7 +811,7 @@ function featuresPage(lang) {
       items: [
         ["Local GGUF inference", "ローカルGGUF推論", "Llama/Mistral and Qwen2 on CPU, with measured Qwen2 CPU and Vulkan paths.", "Llama/MistralとQwen2のCPU推論。Qwen2はCPU/Vulkanとも実測済み。"],
         ["AMD Vulkan", "AMD Vulkan", "Full-GPU and hybrid placement, including Qwen2 attention bias and NeoX RoPE.", "Qwen2のAttention BiasとNeoX RoPEを含むFull GPU/Hybrid配置。"],
-        ["TUI, CLI, API", "TUI、CLI、API", "Full-screen TUI, scriptable CLI, and a local OpenAI-compatible API server.", "フルスクリーンTUI、スクリプト可能なCLI、ローカルOpenAI互換APIサーバー。"],
+        ["CLI, API", "CLI、API", "Interactive terminal CLI, scriptable CLI, and a local OpenAI-compatible API server.", "フルスクリーンCLI、スクリプト可能なCLI、ローカルOpenAI互換APIサーバー。"],
         ["Prefix cache", "Prefix Cache", "CPU, full-GPU, and hybrid prompt-prefix reuse with measured results.", "CPU/Full GPU/HybridでのPrompt Prefix再利用と実測値。"],
         ["Tool calling", "Tool Calling", "Prompt-based JSON tool calling with schema validation and explicit approval.", "Schema検証と明示承認を伴うPromptベースJSON Tool Calling。"],
         ["Sessions and SDKs", "セッションとSDK", "Persistent sessions plus Python, TypeScript/JavaScript, and C++ clients.", "永続セッションとPython/TypeScript/JavaScript/C++クライアント。"],
@@ -855,9 +834,9 @@ function featuresPage(lang) {
         ["KV cache quantization", "KV Cache量子化", "KV remains F32; Q8/Q6/Q4 cache is not implemented.", "KVはF32のまま。Q8/Q6/Q4 Cacheは未実装。"],
         ["Speculative decoding", "投機的Decoding", "No draft model or proposal/verification loop.", "Draft Modelおよび提案/検証Loopはありません。"],
         ["Vision input", "Vision入力", "No image encoder/projector; the API rejects multimodal content arrays.", "Image Encoder/Projectorなし。APIはマルチモーダルContent配列を拒否。"],
-        ["Multi-Agent TUI/CLI UI", "Multi-Agent TUI/CLI UI", "Only the bounded agent CLI exists; the TUI/CLI has no plan/task UI.", "Bounded Agent CLIのみ。TUI/CLIにPlan/Task UIはありません。"],
+        ["Multi-Agent CLI UI", "Multi-Agent CLI UI", "Only the bounded agent CLI exists; the CLI has no plan/task UI.", "Bounded Agent CLIのみ。CLI/CLIにPlan/Task UIはありません。"],
         ["NVIDIA/Intel/CUDA/HIP", "NVIDIA/Intel/CUDA/HIP", "Not built or validated. Multi-GPU is not implemented.", "未ビルド・未検証。マルチGPUも未実装。"],
-        ["Markdown tables / math / syntax highlighting", "Markdown表 / 数式 / シンタックスハイライト", "Not complete in the TUI/Hub chat renderer.", "TUI/Hubのチャットレンダラーでは未完成。"],
+        ["Markdown tables / math / syntax highlighting", "Markdown表 / 数式 / シンタックスハイライト", "Not complete in the CLI chat renderer.", "CLIのチャットレンダラーでは未完成。"],
       ],
     },
   ];
@@ -1004,7 +983,6 @@ function bodyFor(page, lang) {
   switch (page.key) {
     case "home": return homePage(lang);
     case "products": return productsPage(lang);
-    case "hub": return productPage(lang, products.hub);
     case "runtime": return productPage(lang, products.runtime);
     case "cli": return productPage(lang, products.cli);
     case "api": return productPage(lang, products.api);
@@ -1027,17 +1005,16 @@ function bodyFor(page, lang) {
 function descriptionFor(page, lang) {
   const map = {
     home: t(lang, "BLAYCE is the independent brand behind NEXUS, a local AI platform built around an independent inference runtime with CPU and AMD Vulkan backends.", "BLAYCEは、独自推論ランタイム、CPU、AMD Vulkanを中心としたローカルAIプラットフォームNEXUSを手がける独立系ブランドです。"),
-    products: t(lang, "NEXUS Runtime, TUI, CLI, and local API Server.", "NEXUS Runtime、TUI、CLI、ローカルAPI Server。"),
-    hub: t(lang, "Legacy NEXUS Hub (no new development; not shipped).", "レガシーNEXUS Hub（新規開発なし、配布なし）。"),
+    products: t(lang, "NEXUS Runtime, CLI, CLI, and local API Server.", "NEXUS Runtime、CLI、CLI、ローカルAPI Server。"),
     runtime: t(lang, "Independent C++ inference runtime with CPU and AMD Vulkan backends.", "CPUとAMD Vulkanを備えた独自C++推論ランタイム。"),
-    cli: t(lang, "NEXUS full-screen TUI with completion, palette, context, and catalog.", "補完、パレット、Context、カタログを備えたNEXUSフルスクリーンTUI。"),
+    cli: t(lang, "NEXUS interactive terminal CLI with completion, palette, context, and catalog.", "補完、パレット、Context、カタログを備えたNEXUSフルスクリーンCLI。"),
     api: t(lang, "Local API with streaming, tool calling, sessions, model lifecycle, and experimental embeddings.", "ストリーミング、Tool Calling、セッション、モデルライフサイクル、実験的Embeddingsを備えたローカルAPI。"),
     features: t(lang, "NEXUS feature status: available, experimental, and not implemented features, stated explicitly.", "NEXUSの機能状況: 利用可能、実験的、未実装を明示的に表示します。"),
     download: t(lang, "NEXUS download status. No public installer, binary, checksum, or model file is distributed yet.", "NEXUSのダウンロード状況。公開インストーラー、バイナリ、チェックサム、モデルファイルはまだ配布していません。"),
     performance: t(lang, "Measured NEXUS prefix-cache performance on CPU, full-GPU, and hybrid Vulkan tiny models, with explicit limits.", "CPU/Full GPU/Hybrid Vulkan tiny modelでのPrefix Cache実測値と明示された制限。"),
     developers: t(lang, "NEXUS API, Python/TypeScript/C++ SDKs, tool calling, sessions, and MCP.", "NEXUS API、Python/TypeScript/C++ SDK、Tool Calling、セッション、MCP。"),
     explorer: t(lang, "Interactive local NEXUS API Explorer driven by the OpenAPI 3.1 specification.", "OpenAPI 3.1仕様に基づくローカルNEXUS API Explorer。"),
-    docs: t(lang, "NEXUS development documentation: installation, TUI, CLI, Runtime, API, models, hardware.", "NEXUS開発ドキュメント: インストール、TUI、CLI、Runtime、API、モデル、ハードウェア。"),
+    docs: t(lang, "NEXUS development documentation: installation, CLI, CLI, Runtime, API, models, hardware.", "NEXUS開発ドキュメント: インストール、CLI、CLI、Runtime、API、モデル、ハードウェア。"),
     roadmap: t(lang, "NEXUS implementation roadmap with available, experimental, and planned features.", "利用可能・実験的・予定の機能を示すNEXUSロードマップ。"),
     changelog: t(lang, "Unreleased NEXUS development changelog.", "未リリースのNEXUS開発変更履歴。"),
     about: t(lang, "About BLAYCE and NEXUS: independent local AI, MIT license, project principles.", "BLAYCEとNEXUSについて: 独立系ローカルAI、MITライセンス、開発方針。"),
@@ -1054,7 +1031,7 @@ function build() {
   fs.cpSync(path.join(root, "assets"), path.join(dist, "assets"), {
     recursive: true,
   });
-  fs.copyFileSync(path.join(root, "..", "hub", "nexus.ico"),
+  fs.copyFileSync(path.join(root, "..", "assets", "nexus.ico"),
                   path.join(dist, "assets", "nexus.ico"));
   fs.copyFileSync(path.join(root, "openapi.json"),
                   path.join(dist, "openapi.json"));

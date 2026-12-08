@@ -178,8 +178,10 @@ try {
     }
     $start = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\NEXUS"
     foreach ($path in @(
+        (Join-Path $start "NEXUS CLI.lnk"),
         (Join-Path $start "NEXUS TUI.lnk"),
         (Join-Path $start "NEXUS Hub.lnk"),
+        (Join-Path ([Environment]::GetFolderPath("Desktop")) "NEXUS CLI.lnk"),
         (Join-Path ([Environment]::GetFolderPath("Desktop")) "NEXUS TUI.lnk"),
         (Join-Path ([Environment]::GetFolderPath("Desktop")) "NEXUS Hub.lnk"))) {
         if (Test-Path -LiteralPath $path) {

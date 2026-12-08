@@ -23,9 +23,9 @@ function Check([string]$Name, [bool]$Condition) {
 
 Write-Host "NEXUS offline verification"
 Write-Host "Install directory: $InstallDir"
-Check "nexus.exe (TUI/CLI)" (Test-Path $cli)
+Check "nexus.exe (CLI)" (Test-Path $cli)
 Check "nexus-server.exe" (Test-Path $server)
-Check "legacy Hub is not installed" `
+Check "legacy GUI is not installed" `
     ((-not (Test-Path (Join-Path $InstallDir 'NEXUSHub.exe'))) -and
      (-not (Test-Path (Join-Path $bin 'NEXUSHub.exe'))))
 Check "runtime DLLs" ((Test-Path (Join-Path $bin 'libstdc++-6.dll')) -and
@@ -42,8 +42,8 @@ if (Test-Path $cli) {
     Check "CLI status" ($LASTEXITCODE -eq 0)
     & $cli doctor | Out-Host
     Check "CLI doctor (warnings allowed)" ($LASTEXITCODE -eq 0)
-    & $cli tui --help | Out-Host
-    Check "TUI help" ($LASTEXITCODE -eq 0)
+    & $cli --plain --help | Out-Host
+    Check "CLI help" ($LASTEXITCODE -eq 0)
     & $cli runtime info | Out-Host
     Check "runtime info" ($LASTEXITCODE -eq 0)
     & $cli runtime selftest --threads 4 | Out-Host

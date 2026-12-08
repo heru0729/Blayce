@@ -31,7 +31,6 @@ GPU split is expected to be slower.
 ## GPU memory is not released after a generation
 
 KV pages are reused and trimmed; the Engine keeps a reservation until it is
-destroyed. Unload/switch the model in Hub or destroy the Engine to release it.
 `gpu_kv_trim_after_generation` compacts unused pages, but driver allocator
 behavior can retain some memory.
 

@@ -81,7 +81,7 @@ Copy-Item -LiteralPath (Join-Path $root "LICENSE") -Destination $packageRoot
 Copy-Item -LiteralPath (Join-Path $root "docs\LICENSES.md") `
     -Destination (Join-Path $packageRoot "LICENSES.md")
 $docFiles = @(
-    "INSTALL.md", "QUICKSTART.md", "TUI.md", "CLI_REFERENCE.md",
+    "INSTALL.md", "QUICKSTART.md", "CLI.md", "CLI_REFERENCE.md",
     "API_SERVER.md", "API_ERRORS.md", "API_SERVER_SECURITY.md",
     "LIMITATIONS.md", "COMPATIBILITY.md", "LICENSES.md", "FAQ.md",
     "SUPPORT_MATRIX.md", "ARCHITECTURE.md", "BUILD.md", "CHANGELOG.md",
@@ -164,8 +164,8 @@ if (-not $SkipPortableTest) {
         if ($LASTEXITCODE -ne 0) { throw "Portable nexus status failed" }
         & $portableCli doctor | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "Portable nexus doctor failed" }
-        & $portableCli tui --help | Out-Host
-        if ($LASTEXITCODE -ne 0) { throw "Portable TUI help failed" }
+        & $portableCli --plain --help | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "Portable CLI help failed" }
         & $portableCli runtime selftest --threads 2 | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "Portable runtime selftest failed" }
         if (Test-Path (Join-Path $portable "bin\NEXUSHub.exe")) {

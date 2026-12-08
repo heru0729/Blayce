@@ -205,16 +205,15 @@ int print_usage()
         << "  backend list                 Show compiled/available inference backends\n"
         << "  backend test [--threads N]    Run CPU and available GPU self-tests\n"
         << "  server [options]              Launch nexus-server with the same options\n"
-        << "  tui [options]                 Interactive terminal UI (nexus with no\n"
-        << "                               arguments on an interactive console)\n"
-        << "  chat [options]                 Alias for tui\n"
+        << "  nexus [options]               Start the interactive CLI (default with no args)\n"
+        << "                               --plain --no-color --model PATH ...\n"
         << "  status                        Show version, directories, backends and GPU budget\n"
         << "  doctor                        Check the local runtime and environment\n"
         << "  update [options]               Start update.ps1 in a new PowerShell window\n"
         << "  uninstall [--purge-user-data] [--yes] [--install-dir PATH]\n"
         << "                               Remove NEXUS; user data is kept by default\n"
         << "  config                       Show local paths and backend defaults\n"
-        << "  sessions                     List saved TUI conversation files\n"
+        << "  sessions                     List saved CLI conversation files\n"
         << "  version                      Show version (also --version)\n"
         << "  --version                    Show version\n"
         << "  --help                       Show this help\n\n"
@@ -225,7 +224,7 @@ int print_usage()
         << "benchmark, Vulkan compute self-test, and full-GPU/hybrid Llama and\n"
         << "Qwen2 inference (attention bias, NeoX RoPE).\n"
         << "API Server is the separate nexus-server executable. Not in the CLI:\n"
-        << "model downloads. The legacy Hub GUI is not part of new development.\n\n"
+        << "model downloads.\n\n"
         << "Models directory: " << default_models_directory().string() << '\n';
     return 0;
 }
@@ -1832,9 +1831,6 @@ int run(int argc, char** argv)
     }
 
     std::string command = argv[1];
-    if (command == "tui" || command == "chat") {
-        return nexus::cli::run_tui(argc - 2, argv + 2);
-    }
     if (command == "--help" || command == "-h" || command == "help") {
         return print_usage();
     }
@@ -1999,6 +1995,18 @@ int run(int argc, char** argv)
     }
     if (command == "server") {
         return server_command(argc - 2, argv + 2);
+    }
+
+    const bool interactive_option =
+        command == "--plain" || command == "--no-color" ||
+        command == "--model" || command == "--models-dir" ||
+        command == "--data-dir" || command == "--backend" ||
+        command == "--threads" || command == "--context" ||
+        command == "--max-tokens" || command == "--width" ||
+        command == "--height" || command == "--cancel-after-first-token" ||
+        command == "--no-prefix-cache";
+    if (interactive_option) {
+        return nexus::cli::run_tui(argc - 1, argv + 1);
     }
 
     std::cerr << "Unknown or incomplete command: " << command << '\n'

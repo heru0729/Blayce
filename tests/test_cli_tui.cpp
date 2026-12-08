@@ -75,7 +75,8 @@ TEST(CliTuiCommandTest, ParsesCommandsAndArguments)
     EXPECT_EQ(parse_tui_command("/help").kind, TuiCommandKind::help);
     EXPECT_EQ(parse_tui_command("/exit").kind, TuiCommandKind::exit);
     EXPECT_EQ(parse_tui_command("/quit").kind, TuiCommandKind::exit);
-    EXPECT_EQ(parse_tui_command("/models").kind, TuiCommandKind::models);
+    EXPECT_EQ(parse_tui_command("/models").kind, TuiCommandKind::unknown);
+    EXPECT_EQ(parse_tui_command("/copy").kind, TuiCommandKind::copy);
     EXPECT_EQ(parse_tui_command("hello").kind, TuiCommandKind::none);
 
     const TuiCommand model = parse_tui_command("/model 2");
@@ -262,7 +263,7 @@ TEST(CliTuiPlainTest, RunsScriptedCommands)
         "/session new\n"
         "/session save scripted\n"
         "/sessions\n"
-        "/models\n"
+        "/model\n"
         "/lang list\n"
         "/catalog list\n"
         "/catalog download 1\n"
@@ -387,7 +388,7 @@ TEST(CliTuiRenderTest, ScreenShowsWelcomeAndCommandSuggestions)
                           "Backend: NEXUS CPU Backend"};
     const std::string screen =
         render_tui_screen(state, {100, 30, true, true});
-    EXPECT_NE(screen.find("Welcome to NEXUS TUI"), std::string::npos);
+    EXPECT_NE(screen.find("Welcome to NEXUS CLI"), std::string::npos);
     EXPECT_NE(screen.find("Commands"), std::string::npos);
     EXPECT_NE(screen.find("/model"), std::string::npos);
     EXPECT_NE(screen.find("Message"), std::string::npos);
@@ -418,7 +419,7 @@ TEST(CliTuiRenderTest, ScreenNoColorAndSmallTerminalStayUsable)
     EXPECT_EQ(screen.find("\x1b[7m"), std::string::npos);
     EXPECT_EQ(screen.find("\x1b[36m"), std::string::npos);
     EXPECT_EQ(screen.find("\x1b[32m"), std::string::npos);
-    EXPECT_NE(screen.find("NEXUS TUI"), std::string::npos);
+    EXPECT_NE(screen.find("NEXUS CLI"), std::string::npos);
     EXPECT_NE(screen.find("No matching commands"), std::string::npos);
     EXPECT_NE(screen.find("Message"), std::string::npos);
     EXPECT_NE(screen.find("Ctrl+P"), std::string::npos);
@@ -450,7 +451,7 @@ TEST(CliTuiRenderTest, ScreenHandlesLongConversationAndManySuggestions)
     const std::string screen =
         render_tui_screen(state, {80, 20, true, true});
     EXPECT_FALSE(screen.empty());
-    EXPECT_NE(screen.find("NEXUS TUI"), std::string::npos);
+    EXPECT_NE(screen.find("NEXUS CLI"), std::string::npos);
     EXPECT_NE(screen.find("question"), std::string::npos);
     EXPECT_NE(screen.find("/command"), std::string::npos);
 }
@@ -492,7 +493,7 @@ TEST(CliTuiRenderTest, NarrowScreenHidesSidebar)
         render_tui_screen(state, {60, 24, false, true});
     EXPECT_EQ(screen.find("New Chat"), std::string::npos);
     EXPECT_EQ(screen.find("RECENT SESSIONS"), std::string::npos);
-    EXPECT_NE(screen.find("NEXUS TUI"), std::string::npos);
+    EXPECT_NE(screen.find("NEXUS CLI"), std::string::npos);
 }
 
 TEST(CliTuiRenderTest, MultilineReplyUsesOnePrefixAndKeepsCodeIndent)

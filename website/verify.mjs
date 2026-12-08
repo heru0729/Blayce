@@ -7,7 +7,6 @@ const dist = path.join(root, "dist");
 const pages = [
   "",
   "products",
-  "products/hub",
   "products/runtime",
   "products/cli",
   "products/api-server",

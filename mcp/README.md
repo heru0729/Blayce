@@ -106,7 +106,7 @@ run; without it the CLI prompts per tool. `--plan` runs the bounded task graph;
 each dependent task receives the text of its prerequisite tasks. `--run-log`
 writes the JSON run log. Ctrl+C requests cancellation between tasks/tools.
 `--continue-on-error` keeps independent tasks running after a failure, and
-`--max-tasks` (1-64) bounds the plan. The Hub has no task-graph UI yet.
+`--max-tasks` (1-64) bounds the plan. The CLI has no task-graph UI yet.
 
 ## Test
 

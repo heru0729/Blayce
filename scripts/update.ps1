@@ -154,6 +154,7 @@ try {
     if ($NoDoctor) { $arguments += "-NoDoctor" }
     if ($NoShortcut) { $arguments += "-NoShortcut" }
     if ($NoRegistry) { $arguments += "-NoRegistry" }
+    $arguments += "-NoLaunch"
 
     Write-Step "Installing NEXUS $latest"
     $shell = (Get-Process -Id $PID).Path

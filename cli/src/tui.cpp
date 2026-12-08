@@ -22,6 +22,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <deque>
 #include <fstream>
 #include <iomanip>
@@ -56,6 +57,57 @@ namespace nexus::cli {
 namespace {
 
 constexpr std::string_view kTuiVersion = "1.0";
+
+bool copy_text_to_clipboard(const std::string& text, std::string& error)
+{
+#if defined(_WIN32)
+    if (text.empty()) {
+        error = "nothing to copy";
+        return false;
+    }
+    const int length = MultiByteToWideChar(
+        CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+    if (length <= 0) {
+        error = "text is not valid UTF-8";
+        return false;
+    }
+    std::wstring wide(static_cast<std::size_t>(length), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, text.data(),
+                        static_cast<int>(text.size()), wide.data(), length);
+    if (!OpenClipboard(nullptr)) {
+        error = "could not open the Windows clipboard";
+        return false;
+    }
+    bool ok = false;
+    if (EmptyClipboard()) {
+        const std::size_t bytes =
+            (wide.size() + 1) * sizeof(wchar_t);
+        HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, bytes);
+        if (memory != nullptr) {
+            void* target = GlobalLock(memory);
+            if (target != nullptr) {
+                std::memcpy(target, wide.c_str(), bytes);
+                GlobalUnlock(memory);
+                if (SetClipboardData(CF_UNICODETEXT, memory) != nullptr) {
+                    ok = true;
+                }
+            }
+            if (!ok) {
+                GlobalFree(memory);
+            }
+        }
+    }
+    CloseClipboard();
+    if (!ok) {
+        error = "could not write to the Windows clipboard";
+    }
+    return ok;
+#else
+    (void)text;
+    error = "clipboard copy is available on Windows builds only";
+    return false;
+#endif
+}
 
 std::string trim(std::string value)
 {
@@ -153,9 +205,13 @@ fs::path environment_path(const char* name)
 
 fs::path default_data_directory()
 {
-    if (const auto custom = environment_path("NEXUS_HUB_DATA_DIR");
+    if (const auto custom = environment_path("NEXUS_DATA_DIR");
         !custom.empty()) {
         return custom;
+    }
+    if (const auto legacy = environment_path("NEXUS_HUB_DATA_DIR");
+        !legacy.empty()) {
+        return legacy;
     }
 #if defined(_WIN32)
     if (const auto local = environment_path("LOCALAPPDATA"); !local.empty()) {
@@ -540,9 +596,9 @@ std::vector<ScreenLine> make_input_lines(const TuiRenderState& state,
     if (state.suggestions_visible &&
         state.suggestions_title == "Command Palette") {
         hint = width < 60
-                   ? tui_tr("Enter select  Up/Down move  Esc close",
+                   ? tui_tr("Enter select  Up/Down/Left/Right move  Esc close",
                             "Enter 選択  ↑↓ 移動  Esc 閉じる")
-                   : tui_tr("Enter select  \xC2\xB7  Up/Down move  "
+                   : tui_tr("Enter select  \xC2\xB7  Up/Down/Left/Right move  "
                             "\xC2\xB7  Esc close",
                             "Enter 選択  \xC2\xB7  ↑↓ 移動  \xC2\xB7  "
                             "Esc 閉じる");
@@ -556,6 +612,20 @@ std::vector<ScreenLine> make_input_lines(const TuiRenderState& state,
                       "\xC2\xB7  Tab 補完  \xC2\xB7  Ctrl+P パレット");
     }
     lines.push_back({truncate_width(hint, content_width), "\x1b[90m"});
+    if (width >= 60) {
+        const std::string model =
+            state.model.empty() ? "no model" : state.model;
+        const std::string backend =
+            state.backend.empty() ? "N/A" : state.backend;
+        std::string footer = "  " + model + "  \xC2\xB7  " + backend;
+        if (display_width(footer) + 6 <= content_width) {
+            footer += std::string(
+                static_cast<std::size_t>(content_width -
+                                         display_width(footer) - 4), ' ');
+            footer += "[\xE2\x86\x91]";
+        }
+        lines.push_back({truncate_width(footer, content_width), "\x1b[90m"});
+    }
     return lines;
 }
 
@@ -625,7 +695,7 @@ std::vector<ScreenLine> make_suggestion_lines(const TuiRenderState& state,
                              ? tui_tr("Tab/Enter select  Esc close",
                                       "Tab/Enter 選択  Esc 閉じる")
                              : tui_tr("Tab/Enter select  \xC2\xB7  "
-                                      "Up/Down move  \xC2\xB7  Esc close",
+                                      "Up/Down/Left/Right move  \xC2\xB7  Esc close",
                                       "Tab/Enter 選択  \xC2\xB7  ↑↓ 移動  "
                                       "\xC2\xB7  Esc 閉じる"),
                          width),
@@ -682,8 +752,8 @@ std::vector<ScreenLine> make_empty_lines(const TuiRenderState& state,
     const std::string backend =
         state.backend.empty() ? "N/A" : state.backend;
     if (state.welcome) {
-        lines.push_back({tui_tr("Welcome to NEXUS TUI",
-                                "NEXUS TUIへようこそ"),
+        lines.push_back({tui_tr("Welcome to NEXUS CLI",
+                                "NEXUS CLIへようこそ"),
                          "\x1b[1;36m"});
         lines.push_back({tui_tr("What can I help with?",
                                 "何をお手伝いしましょうか？"),
@@ -753,7 +823,7 @@ std::string render_plain_state(const TuiRenderState& state,
                                const TuiRenderOptions& options)
 {
     std::ostringstream output;
-    output << "NEXUS " << state.version << " TUI\n";
+    output << "NEXUS " << state.version << " CLI\n";
     output << "model: " << (state.model.empty() ? "none" : state.model) << '\n';
     output << "backend: " << (state.backend.empty() ? "N/A" : state.backend)
            << '\n';
@@ -867,8 +937,8 @@ std::string render_screen_state(const TuiRenderState& state,
 
     std::vector<ScreenLine> header;
     header.push_back(
-        {tui_tr("NEXUS TUI  \xC2\xB7  local runtime",
-                "NEXUS TUI  \xC2\xB7  ローカルランタイム"),
+        {tui_tr("NEXUS CLI  \xC2\xB7  local runtime",
+                "NEXUS CLI  \xC2\xB7  ローカルランタイム"),
          "\x1b[1;36m"});
     if (height >= 18) {
         header.push_back(
@@ -1285,7 +1355,7 @@ bool TuiSessionStore::save(TuiSession& session, const std::string& name,
     }
     const fs::path file = resolve(chosen);
     std::ostringstream output;
-    output << "# NEXUS TUI session\n"
+    output << "# NEXUS CLI session\n"
            << "# name: " << sanitize_name(chosen) << "\n"
            << "# created: " << now_display() << "\n";
     for (const TuiMessage& message : session.messages) {
@@ -1430,14 +1500,14 @@ TuiCommand parse_tui_command(std::string_view line)
         command.kind = TuiCommandKind::exit;
     } else if (name == "/model") {
         command.kind = TuiCommandKind::model;
-    } else if (name == "/models") {
-        command.kind = TuiCommandKind::models;
     } else if (name == "/session") {
         command.kind = TuiCommandKind::session;
     } else if (name == "/sessions") {
         command.kind = TuiCommandKind::sessions;
     } else if (name == "/clear") {
         command.kind = TuiCommandKind::clear;
+    } else if (name == "/copy") {
+        command.kind = TuiCommandKind::copy;
     } else if (name == "/history") {
         command.kind = TuiCommandKind::history;
     } else if (name == "/stats") {
@@ -2054,9 +2124,10 @@ std::vector<TuiSuggestion> slash_command_suggestions()
     return {
         {"/help", "Show categorized help and key bindings",
          "/help", "/help"},
-        {"/model", "Load or change the active model",
-         "/model <name|index|path>", "/model "},
-        {"/models", "List available GGUF models", "/models", "/models"},
+        {"/model", "Select or change the active model",
+         "/model [name|index|path]", "/model "},
+        {"/copy", "Copy the last NEXUS reply to the clipboard", "/copy",
+         "/copy"},
         {"/session", "Manage saved sessions",
          "/session <list|new|save|open|rename|delete>", "/session "},
         {"/sessions", "List saved sessions", "/sessions", "/sessions"},
@@ -2136,12 +2207,15 @@ public:
         }
         width_ = options_.width;
         height_ = options_.height;
-        if (const auto custom = environment_path("NEXUS_TUI_LOG");
+        if (const auto custom = environment_path("NEXUS_CLI_LOG");
             !custom.empty()) {
             log_path_ = custom;
+        } else if (const auto legacy = environment_path("NEXUS_TUI_LOG");
+                   !legacy.empty()) {
+            log_path_ = legacy;
         } else {
             std::error_code ec;
-            log_path_ = fs::temp_directory_path(ec) / "nexus-tui.log";
+            log_path_ = fs::temp_directory_path(ec) / "nexus-cli.log";
         }
     }
 
@@ -2161,7 +2235,7 @@ public:
             " models=" + path_to_utf8(models_directory_));
         if (!options_.model.empty()) {
             if (!load_model(path_from_utf8(options_.model))) {
-                startup_error_ = "Model load failed; use /models and /model.";
+                startup_error_ = "Model load failed; use /model to select a model.";
                 log("startup model load failed");
                 refresh_models();
                 auto_select_model();
@@ -2203,7 +2277,11 @@ private:
 
     void load_settings()
     {
-        const fs::path tui_file = data_directory_ / "tui-settings.ini";
+        fs::path tui_file = data_directory_ / "cli-settings.ini";
+        std::error_code settings_error;
+        if (!fs::exists(tui_file, settings_error)) {
+            tui_file = data_directory_ / "tui-settings.ini";
+        }
         std::ifstream input(tui_file, std::ios::binary);
         std::string line;
         while (std::getline(input, line)) {
@@ -2236,11 +2314,11 @@ private:
                 welcome_shown_ = value == "1";
             }
         }
-        // Hub settings are read-only here so a TUI session does not rewrite
-        // the GUI's full settings file.
-        const fs::path hub_file = data_directory_ / "settings.ini";
-        std::ifstream hub(hub_file, std::ios::binary);
-        while (std::getline(hub, line)) {
+        // Legacy settings are read-only here so the CLI does not rewrite the
+        // previous GUI settings file.
+        const fs::path legacy_file = data_directory_ / "settings.ini";
+        std::ifstream legacy(legacy_file, std::ios::binary);
+        while (std::getline(legacy, line)) {
             line = trim(line);
             const std::size_t separator = line.find('=');
             if (separator == std::string::npos) {
@@ -2265,7 +2343,7 @@ private:
     {
         std::error_code ec;
         fs::create_directories(data_directory_, ec);
-        const fs::path file = data_directory_ / "tui-settings.ini";
+        const fs::path file = data_directory_ / "cli-settings.ini";
         fs::path temporary = file; temporary += ".tmp";
         std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
         if (!output) {
@@ -2386,7 +2464,7 @@ private:
                 return;
             }
         }
-        add_error("No local model could be loaded. Run /models for details.");
+        add_error("No local model could be loaded. Run /model for details.");
     }
 
     bool load_model(const fs::path& path)
@@ -3312,7 +3390,7 @@ private:
                     {"max-tokens", "Generation limit"},
                     {"backend", "Backend preference"},
                     {"welcome", "Re-enable the first-run guide"},
-                    {"save", "Write tui-settings.ini"},
+                    {"save", "Write cli-settings.ini"},
                 };
                 for (const auto& item : settings) {
                     const std::string name = item.name;
@@ -3558,7 +3636,7 @@ private:
     void generate_plain(const std::string& prompt, std::ostream& output)
     {
         if (!engine_) {
-            emit_error(&output, "No model loaded. Use /models and /model <n>.");
+            emit_error(&output, "No model loaded. Use /model to select a model.");
             return;
         }
         PreparedPrompt prepared = prepare_prompt(prompt);
@@ -3638,9 +3716,9 @@ private:
         switch (command.kind) {
         case TuiCommandKind::help:
             if (tui_japanese()) {
-                emit_info(output, "NEXUS TUI ヘルプ");
+                emit_info(output, "NEXUS CLI ヘルプ");
                 emit_info(output,
-                          "コマンド: /help /model /models /session /sessions "
+                          "コマンド: /help /model /copy /session /sessions "
                           "/clear /history /stats /hardware /backend /lang "
                           "/catalog /settings /benchmark /cancel /exit");
                 emit_info(output,
@@ -3650,7 +3728,7 @@ private:
                           "キー: ↑/↓ 履歴/候補 · Ctrl+C 停止 · Ctrl+D 終了 · "
                           "Ctrl+L 再描画 · Ctrl+P コマンドパレット");
                 emit_info(output,
-                          "モデル: /models 一覧 · /model <名前|番号> 読み込み · "
+                          "モデル: /model で選択 · /model <名前|番号> 読み込み · "
                           "/backend [auto|cpu|vulkan]");
                 emit_info(output,
                           "セッション: /sessions 一覧 · /session "
@@ -3660,9 +3738,9 @@ private:
                           "/settings · /lang <code>");
                 break;
             }
-            emit_info(output, "NEXUS TUI help");
+            emit_info(output, "NEXUS CLI help");
             emit_info(output,
-                      "Commands: /help /model /models /session /sessions "
+                      "Commands: /help /model /copy /session /sessions "
                       "/clear /history /stats /hardware /backend /lang "
                       "/catalog /settings /benchmark /cancel /exit");
             emit_info(output,
@@ -3672,7 +3750,7 @@ private:
                       "Input: Enter send | Shift+Enter newline | Tab complete | "
                       "Shift+Tab previous candidate | Esc close panel");
             emit_info(output,
-                      "Keys: Up/Down history or candidate | Ctrl+C stop | "
+                      "Keys: Up/Down/Left/Right candidate or history | Ctrl+C stop | "
                       "Ctrl+D exit | Ctrl+L redraw | Ctrl+B sidebar");
             emit_info(output,
                       "Shortcuts: Ctrl+O model picker | Ctrl+R recent sessions | "
@@ -3681,8 +3759,8 @@ private:
                       "Sidebar: New Chat, Models, Agents, Settings, Help, and "
                       "recent sessions (wide terminals; Ctrl+B to focus)");
             emit_info(output,
-                      "Models: /models list | /model <name|index> load | "
-                      "/backend [auto|cpu|vulkan]");
+                      "Models: /model opens the selector; /model <name|index> "
+                      "loads directly | /backend [auto|cpu|vulkan]");
             emit_info(output,
                       "Sessions: /sessions list | /session new|save|open|"
                       "rename|delete");
@@ -3693,20 +3771,29 @@ private:
             emit_info(output,
                       "Catalog: /catalog [list|search|recommend|info|download] "
                       "(verified references; no automatic download)");
-            emit_info(output, "Other: /clear | /history | /cancel | /exit");
+            emit_info(output, "Other: /copy | /clear | /history | /cancel | /exit");
             break;
         case TuiCommandKind::exit:
             exit_requested_ = true;
             break;
         case TuiCommandKind::model:
             if (command.arguments.empty()) {
-                list_models(output);
+                if (plain_mode()) {
+                    list_models(output);
+                } else {
+                    input_ = "/model ";
+                    suggestions_dismissed_ = false;
+                    suggestion_index_ = 0;
+                    refresh_suggestions();
+                    emit_info(output,
+                              "Select a model with Up/Down/Left/Right and Enter; Esc cancels.");
+                }
             } else {
                 select_model(command.arguments[0], output);
             }
             break;
-        case TuiCommandKind::models:
-            list_models(output);
+        case TuiCommandKind::copy:
+            copy_last_reply(output);
             break;
         case TuiCommandKind::session:
             handle_session(command, output);
@@ -3867,14 +3954,14 @@ private:
             return;
         }
         if (selected.empty()) {
-            emit_error(output, "Model not found. Run /models.");
+            emit_error(output, "Model not found. Run /model.");
             return;
         }
         emit_info(output, "Loading " + path_to_utf8(selected.filename()) + "...");
         if (load_model(selected)) {
             emit_info(output, "Model ready.");
         } else {
-            emit_error(output, "Model load failed. Run /models for local "
+            emit_error(output, "Model load failed. Run /model for local "
                                "files and /catalog info <n> for setup.");
         }
     }
@@ -4026,6 +4113,26 @@ private:
             return;
         }
         emit_error(output, "Unknown /session subcommand; use /help.");
+    }
+
+    void copy_last_reply(std::ostream* output)
+    {
+        for (auto it = session_.messages.rbegin();
+             it != session_.messages.rend(); ++it) {
+            if (it->role != TuiMessage::Role::assistant) {
+                continue;
+            }
+            std::string error;
+            if (!copy_text_to_clipboard(it->text, error)) {
+                emit_error(output, "Copy failed: " + error);
+                return;
+            }
+            emit_info(output, "Copied the last NEXUS reply to the clipboard (" +
+                                  std::to_string(it->text.size()) +
+                                  " bytes).");
+            return;
+        }
+        emit_error(output, "No NEXUS reply to copy yet.");
     }
 
     void list_history(std::ostream* output)
@@ -4223,7 +4330,7 @@ private:
             emit_info(output, "Languages: auto, ja, en, ko, zh, fr, de, es");
             emit_info(output,
                       "Use /lang <code> to change; /lang list for details. "
-                      "The same preference is shared with NEXUS Hub.");
+                      "The preference is stored in preferences.ini.");
             return;
         }
         const std::string value = lower_ascii(command.arguments[0]);
@@ -4292,7 +4399,7 @@ private:
         emit_info(output,
                   "Preferred answer language: " +
                       std::string(shared::english_name(selected)) +
-                      ". Saved for NEXUS CLI and Hub.");
+                      ". Saved for NEXUS CLI.");
         if (selected == shared::ResponseLanguage::automatic) {
             emit_info(output,
                       "Auto follows the language of each message unless the "
@@ -4460,7 +4567,7 @@ private:
             emit_info(output,
                       "Setup: download the GGUF from Source, then run "
                       "'nexus models import <file.gguf>' and reload with "
-                      "/models. NEXUS does not download it automatically.");
+                      "/model. NEXUS does not download it automatically.");
             return;
         }
         if (sub == "download" || sub == "setup") {
@@ -4608,7 +4715,7 @@ private:
     {
         if (!engine_ || worker_running_) {
             if (!engine_) {
-                add_error("No model loaded. Use /models and /model <n>.");
+                add_error("No model loaded. Use /model to select a model.");
             }
             return;
         }
@@ -4837,7 +4944,7 @@ private:
             }
         }
         const std::vector<std::string> commands = {
-            "/help", "/exit", "/quit", "/model", "/models", "/session",
+            "/help", "/exit", "/quit", "/model", "/model", "/session",
             "/sessions", "/clear", "/history", "/stats", "/hardware",
             "/backend", "/lang", "/catalog", "/settings", "/benchmark",
             "/cancel"};
@@ -5126,9 +5233,17 @@ private:
                 break;
             case KeyEvent::Type::resize:
                 break;
-            case KeyEvent::Type::delete_key:
             case KeyEvent::Type::left:
+                if (suggestions_visible_ && !suggestions_.empty()) {
+                    move_suggestion(-1);
+                }
+                break;
             case KeyEvent::Type::right:
+                if (suggestions_visible_ && !suggestions_.empty()) {
+                    move_suggestion(1);
+                }
+                break;
+            case KeyEvent::Type::delete_key:
             case KeyEvent::Type::home:
             case KeyEvent::Type::end:
             case KeyEvent::Type::none:
@@ -5224,8 +5339,8 @@ private:
 
 std::string tui_help()
 {    return
-        "NEXUS Interactive TUI\n\n"
-        "Usage: nexus tui [options]\n\n"
+        "NEXUS Interactive CLI\n\n"
+        "Usage: nexus [options]\n\n"
         "Options:\n"
         "  --model PATH       load a GGUF model at startup\n"
         "  --models-dir DIR   override the model directory\n"
@@ -5240,12 +5355,12 @@ std::string tui_help()
         "  --width N --height N\n"
         "  --help\n\n"
         "Commands:\n"
-        "  /help /exit /quit /model /models /session /sessions /clear\n"
+        "  /help /exit /quit /model /copy /session /sessions /clear\n"
         "  /history /stats /hardware /backend /lang /catalog /settings\n"
         "  /benchmark /cancel\n\n"
         "Keys:\n"
         "  Enter send/select; Shift+Enter newline (Ctrl+J fallback);\n"
-        "  Tab complete; Shift+Tab previous candidate; Up/Down history/candidate;\n"
+        "  Tab complete; Shift+Tab previous candidate; Up/Down/Left/Right history/candidate;\n"
         "  Ctrl+P command palette; Ctrl+O model picker; Ctrl+R recent sessions;\n"
         "  Ctrl+B sidebar focus; Ctrl+C stop; Ctrl+D exit; Ctrl+L clear; Esc close.\n";
 }
@@ -5275,8 +5390,8 @@ int run_tui(int argc, char** argv)
     }
     std::string error;
     if (!parse_tui_options(arguments, options, error)) {
-        std::cerr << "tui: " << error << '\n'
-                  << "Run 'nexus tui --help' for options.\n";
+        std::cerr << "cli: " << error << '\n'
+                  << "Run 'nexus --plain --help' for options.\n";
         return 2;
     }
     if (options.help) {
@@ -5288,7 +5403,7 @@ int run_tui(int argc, char** argv)
         return app.run();
     } catch (const std::exception& exception) {
         std::error_code ec;
-        const fs::path log = fs::temp_directory_path(ec) / "nexus-tui.log";
+        const fs::path log = fs::temp_directory_path(ec) / "nexus-cli.log";
         std::ofstream output(log, std::ios::binary | std::ios::app);
         if (output) {
             output << now_display() << " fatal: " << exception.what() << "\n";

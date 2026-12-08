@@ -2,11 +2,40 @@
 
 This file records user-facing changes. Internal phase reports, release-candidate logs, and temporary build artifacts are not part of the public changelog.
 
+## CLI unification and installer auto-launch (development branch)
+
+### Changed
+- NEXUS now starts the interactive CLI directly with `nexus`; the separate
+  `nexus tui` and `nexus chat` modes were removed. Automation can use
+  `nexus --plain ...`.
+- `/models` was removed. `/model` opens an arrow-key model selector; `/model
+  <name|index|path>` still loads directly.
+- Added `/copy` to copy the last NEXUS reply to the Windows clipboard, including
+  Markdown and code blocks. Non-Windows builds return a clear error.
+- Left/Right keys now navigate suggestion/model/session panels in addition to
+  Up/Down; arrow keys are not inserted as text.
+- The installer now starts NEXUS immediately after a successful install. The
+  installed executable is invoked directly, so PATH propagation is not required
+  for the first launch.
+- Settings moved to `cli-settings.ini` with automatic migration from the old
+  `tui-settings.ini`; logs use `nexus-cli.log`.
+- The legacy Hub GUI was removed from source, build options, CI, website,
+  installer, tests, and documentation. The asset icon moved to `assets/`.
+- The legacy NSIS installer and GUI-only test scripts were removed. PowerShell
+  portable ZIP installation is the only distribution path.
+
+### Verification
+- Windows CTest: **310/310 PASS**.
+- PowerShell 5.1 / 7.7 distribution verifiers: PASS.
+- Installer auto-launch: verified with the installed executable.
+- `/copy`: real clipboard copy verified on Windows.
+- Real Qwen2.5-1.5B CPU/Vulkan inference remains PASS.
+
 ## Unreleased — NEXUS 1.0.0
 
 ### Added
 - Independent C++20 local inference runtime with CPU and Vulkan backends.
-- Keyboard-driven TUI and scriptable CLI as the primary interfaces.
+- Interactive CLI and scriptable non-interactive commands as the primary interfaces.
 - Local HTTP API server with OpenAI-compatible chat/completions endpoints.
 - Python, TypeScript, and C++ SDKs.
 - MCP server/client integration.
@@ -21,11 +50,11 @@ This file records user-facing changes. Internal phase reports, release-candidate
 - Uninstaller refuses drive roots, the user-data directory, and directories that
   do not contain NEXUS markers; a missing install exits without changing PATH or
   registry.
-- `nexus sessions` lists saved TUI conversation files; `nexus models` aliases
+- `nexus sessions` lists saved CLI conversation files; `nexus models` aliases
   `models list`.
 
 ### Improved
-- TUI session persistence, streaming output, cancellation, model selection, and narrow-terminal handling.
+- CLI session persistence, streaming output, cancellation, model selection, and narrow-terminal handling.
 - CLI status, model discovery, diagnostics, and non-interactive generation workflows.
 - API generation admission control and bounded queue behavior.
 - Windows and Linux automated build/test coverage.
@@ -40,7 +69,7 @@ This file records user-facing changes. Internal phase reports, release-candidate
 - PowerShell 5.1 and PowerShell 7.7 distribution verifiers: PASS.
 - Purge confirmation/cancel, `--yes`, `--install-dir`, CLI help/invalid option,
   and argument mapping: PASS.
-- Portable ZIP: version/status/doctor/TUI help/runtime selftest PASS.
+- Portable ZIP: version/status/doctor/CLI help/runtime selftest PASS.
 
 ### Known limitations
 - Model weights are not bundled and are not automatically downloaded.

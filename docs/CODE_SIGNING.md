@@ -12,7 +12,6 @@ The release artifacts are **not Authenticode signed**:
 | `nexus.exe` | NotSigned |
 | `nexus-server.exe` | NotSigned |
 
-The legacy `NEXUSHub.exe` is no longer shipped and is not part of the signing
 set.
 
 `Get-AuthenticodeSignature` reports no signer certificate for each file.

@@ -1,26 +1,24 @@
 # NEXUS CLI Reference
 
 `nexus.exe` is the command-line interface to the NEXUS Runtime. It does not
-bundle models. Use `nexus-server.exe` for the HTTP API. The legacy
-`NEXUSHub.exe` is not built or shipped by default.
+bundle models. Use `nexus-server.exe` for the HTTP API.
 
-## Interactive TUI
+## Interactive CLI
 
 ```powershell
-nexus                         # TUI on an interactive console
-nexus tui --model model.gguf
-nexus chat                    # alias for tui
-nexus tui --plain             # line-oriented mode for pipes/dumb terminals
-nexus tui --help
+nexus                         # CLI on an interactive console
+nexus --model model.gguf
+nexus --plain             # line-oriented mode for pipes/dumb terminals
+nexus --help
 ```
 
-The TUI provides a sidebar (New Chat, recent sessions, Models, Agents,
+The CLI provides a sidebar (New Chat, recent sessions, Models, Agents,
 Settings, Help) on wide terminals, a header, chat viewport, multi-line input,
 streaming output, status bar, model picker commands, and sessions. `/model` and
 `Ctrl+O` show local GGUF files separately from runtime-supported catalog
-candidates; catalog entries are marked not downloaded. On startup the TUI
+candidates; catalog entries are marked not downloaded. On startup the CLI
 restores the last used model or selects a recommended local model. See
-[`TUI.md`](TUI.md) for keys, commands, sessions, and manual boundaries.
+[`CLI.md`](CLI.md) for keys, commands, sessions, and manual boundaries.
 
 ## Global
 
@@ -58,7 +56,7 @@ prints measured GFLOP/s; it is not a model benchmark.
 ```powershell
 nexus models list [directory]
 nexus models                 # alias for models list
-nexus sessions               # list saved TUI conversation files
+nexus sessions               # list saved CLI conversation files
 nexus models import <file.gguf> [directory]
 nexus models info <file.gguf> [--tensors]
 nexus models inspect <file.gguf>    # alias for info
@@ -169,7 +167,7 @@ powershell -ExecutionPolicy Bypass -File scripts\verify-cli.ps1 `
 ## Paths and environment
 
 - Models default to `%LOCALAPPDATA%\NEXUS\models` on Windows and
-  `$XDG_DATA_HOME/nexus/models` or `~/.local/share/nexus/models` elsewhere.
+  `$XDG_DATA_HOME/nexus/model` or `~/.local/share/nexus/model` elsewhere.
 - Set `NEXUS_TEST_MODEL`, `NEXUS_TEST_TINYLLAMA_DIR`, and
   `NEXUS_TEST_QUANT_DIR` only for tests. They are not runtime settings.
 - The CLI does not log model contents or API keys.

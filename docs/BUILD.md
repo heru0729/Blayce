@@ -28,9 +28,6 @@ Optional Vulkan backend:
 Tests: GoogleTest. CMake uses `third_party/googletest` when present, otherwise
 fetches v1.15.2 with `FetchContent`. That fetch is build-time only.
 
-Installer (optional): NSIS 3.11 (`C:\msys64\mingw64\bin\makensis.exe`).
-NSIS is build-time only and is not distributed with NEXUS.
-
 ## Configure and build
 
 From a shell with CMake, Ninja and MinGW on `PATH`:
@@ -156,7 +153,6 @@ fail with a confusing built-in parse error.
 | `NEXUS_BUILD_CLI` | `ON` | build `nexus.exe` |
 | `NEXUS_WARNINGS_AS_ERRORS` | `ON` | `-Werror` / `/WX` for project code |
 | `NEXUS_ENABLE_VULKAN` | `ON` | build Vulkan backend when headers + volk exist |
-| `NEXUS_BUILD_HUB` | `OFF` | build the legacy Win32 NEXUS Hub GUI on Windows |
 
 ## Runtime DLLs
 
@@ -164,13 +160,13 @@ MinGW builds link dynamically to libstdc++/libgcc/winpthread. Run from a shell
 where `C:\msys64\mingw64\bin` is on `PATH`, or copy the required DLLs next to
 `nexus.exe`. `vulkan-1.dll` comes from the GPU driver and is not bundled.
 
-Self-contained installer packaging is implemented in Phase 9:
+Build the portable package and checksums with:
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
-```
+`powershell
+powershell -ExecutionPolicy Bypass -File scripts\package-release.ps1 -BuildDirectory build
+`
 
-Output: `dist\NEXUS-1.0.0-rc.9-Setup.exe`. See `docs/INSTALL.md`.
+Output: dist\NEXUS-windows-x64.zip and dist\checksums.txt. See docs/INSTALL.md.
 
 ## Fuzzers and sanitizers (Clang/Linux)
 
@@ -187,16 +183,6 @@ cmake --build build-fuzz
 The harnesses link `-fsanitize=fuzzer,address,undefined` and are validated on
 Linux. The default Windows mingw64 GCC toolchain has no sanitizer runtime;
 Windows ASAN/UBSAN uses the MSYS2 Clang64 toolchain described below.
-
-## Legacy Hub
-
-> The Hub is legacy and not part of new development. It is OFF by default and is
-> not shipped by the installer.
-
-`build\hub\NEXUSHub.exe` is built only with `-DNEXUS_BUILD_HUB=ON` on Windows.
-It links `nexus_hub_core` and `nexus_runtime` directly and does not need a local
-server. Hub tests are registered in CTest (`HubSettingsTest.*`,
-`HubModelStoreTest.*`) only when that option is enabled.
 
 ## Clean rebuild
 
@@ -249,7 +235,7 @@ Windows ASAN+UBSAN is supported with the MSYS2 Clang64 toolchain:
 $env:PATH = "C:\msys64\clang64\bin;C:\msys64\mingw64\bin;C:\msys64\usr\bin;$env:PATH"
 cmake -S . -B build-asan -G Ninja `
   -DCMAKE_BUILD_TYPE=RelWithDebInfo `
-  -DNEXUS_ENABLE_VULKAN=ON -DNEXUS_BUILD_HUB=ON -DNEXUS_BUILD_SERVER=ON `
+  -DNEXUS_ENABLE_VULKAN=ON -DNEXUS_BUILD_SERVER=ON `
   -DNEXUS_BUILD_TESTS=ON -DNEXUS_BUILD_CLI=ON `
   -DCMAKE_C_COMPILER=C:/msys64/clang64/bin/clang.exe `
   -DCMAKE_CXX_COMPILER=C:/msys64/clang64/bin/clang++.exe `
@@ -259,12 +245,7 @@ cmake --build build-asan
 $env:ASAN_OPTIONS = "detect_leaks=0:allocator_may_return_null=1"
 $env:UBSAN_OPTIONS = "halt_on_error=1:print_stacktrace=1"
 .\build-asan\tests\nexus_runtime_tests.exe --gtest_brief=1
-.\build-asan\hub\nexus_hub_tests.exe --gtest_brief=1
-.\build-asan\hub\nexus_hub_ui_tests.exe --gtest_brief=1
 ```
 
-Verified Phase 1 result: 213/213 runtime tests including Vulkan, Hub core 5/5,
-Hub UI 9/9, CLI TUI 8/8; no ASAN/UBSAN report. Windows LeakSanitizer is
-unsupported, so Linux ASAN/Valgrind remain the leak-detection evidence. This is
-the LLVM MinGW-w64 Clang64 ABI, not MSVC/clang-cl; an MSVC-ABI run is still a
-separate gap.
+CLI tests are also part of the ASAN/UBSAN CI job. Windows LeakSanitizer is
+unsupported, so Linux ASAN/Valgrind remain the leak-detection evidence.

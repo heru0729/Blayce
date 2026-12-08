@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 
 project(NEXUS
     VERSION 1.0.0
-    DESCRIPTION "NEXUS local LLM platform: TUI/CLI + independent Runtime"
+    DESCRIPTION "NEXUS local LLM platform: CLI + independent Runtime"
     LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -12,7 +12,6 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(NEXUS_BUILD_TESTS "Build NEXUS Runtime unit tests" ON)
 option(NEXUS_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 option(NEXUS_BUILD_CLI "Build the nexus command line tool" ON)
-option(NEXUS_BUILD_HUB "Build the legacy NEXUS Hub GUI (Windows only; not part of new development)" OFF)
 option(NEXUS_BUILD_SERVER "Build the local HTTP API server (Windows only)" ON)
 option(NEXUS_ENABLE_VULKAN "Build the Vulkan backend when headers and volk are available" ON)
 option(NEXUS_BUILD_FUZZERS "Build Clang/libFuzzer harnesses" OFF)
@@ -68,10 +67,6 @@ if(NEXUS_BUILD_TESTS)
         FetchContent_MakeAvailable(googletest)
     endif()
     add_subdirectory(tests)
-endif()
-
-if(NEXUS_BUILD_HUB AND WIN32)
-    add_subdirectory(hub)
 endif()
 
 if(NEXUS_BUILD_CPP_SDK)

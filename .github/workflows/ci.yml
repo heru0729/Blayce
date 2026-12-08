@@ -35,7 +35,6 @@ jobs:
           cmake -S . -B build-ci-cpu -G Ninja
           -DCMAKE_BUILD_TYPE=Release
           -DNEXUS_ENABLE_VULKAN=OFF
-          -DNEXUS_BUILD_HUB=OFF
           -DNEXUS_BUILD_SERVER=ON
       - name: Build CPU-only
         shell: msys2 {0}
@@ -71,55 +70,6 @@ jobs:
             cli-tui.txt
             cli-tui.xml
 
-  # Legacy GUI regression only. The Hub is no longer part of new development
-  # or the default/product build; its existing tests remain runnable here.
-  windows-hub-legacy:
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW64
-          update: true
-          install: >-
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-ninja
-      - name: Configure legacy Hub
-        shell: msys2 {0}
-        run: >
-          cmake -S . -B build-ci-hub-legacy -G Ninja
-          -DCMAKE_BUILD_TYPE=Release
-          -DNEXUS_ENABLE_VULKAN=OFF
-          -DNEXUS_BUILD_HUB=ON
-          -DNEXUS_BUILD_SERVER=ON
-      - name: Build legacy Hub
-        shell: msys2 {0}
-        run: cmake --build build-ci-hub-legacy
-      - name: Test legacy Hub core
-        shell: msys2 {0}
-        run: >
-          set -o pipefail;
-          ./build-ci-hub-legacy/hub/nexus_hub_tests.exe --gtest_brief=1
-          --gtest_output=xml:hub-legacy-core.xml | tee hub-legacy-core.txt
-      - name: Test legacy Hub UI (skips without an interactive desktop)
-        shell: msys2 {0}
-        run: >
-          set -o pipefail;
-          ./build-ci-hub-legacy/hub/nexus_hub_ui_tests.exe --gtest_brief=1
-          --gtest_output=xml:hub-legacy-ui.xml | tee hub-legacy-ui.txt
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: windows-hub-legacy-results
-          if-no-files-found: warn
-          path: |
-            hub-legacy-core.txt
-            hub-legacy-core.xml
-            hub-legacy-ui.txt
-            hub-legacy-ui.xml
-
   windows-vulkan:
     runs-on: windows-latest
     timeout-minutes: 40
@@ -141,7 +91,6 @@ jobs:
           cmake -S . -B build-ci-vulkan -G Ninja
           -DCMAKE_BUILD_TYPE=Release
           -DNEXUS_ENABLE_VULKAN=ON
-          -DNEXUS_BUILD_HUB=OFF
           -DNEXUS_BUILD_SERVER=ON
       - name: Build Vulkan
         shell: msys2 {0}
@@ -152,18 +101,6 @@ jobs:
           set -o pipefail;
           ./build-ci-vulkan/tests/nexus_runtime_tests.exe --gtest_brief=1
           --gtest_output=xml:gtest-vulkan.xml | tee gtest-vulkan.txt
-      - name: Build installer
-        shell: msys2 {0}
-        run: |
-          set +e
-          powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1 -BuildDirectory build-ci-vulkan 2>&1 | tee installer-build.log
-          status=${PIPESTATUS[0]}
-          if [ "$status" -ne 0 ]; then
-            tail -n 40 installer-build.log | while IFS= read -r line; do
-              echo "::error title=Installer build::$line"
-            done
-          fi
-          exit "$status"
       - name: Build SDK
         shell: msys2 {0}
         run: >
@@ -187,8 +124,6 @@ jobs:
           path: |
             gtest-vulkan.txt
             gtest-vulkan.xml
-            installer-build.log
-            dist/NEXUS-*-Setup.exe
             dist-sdk/NEXUS-*-SDK.zip
 
   windows-asan:
@@ -211,7 +146,6 @@ jobs:
           cmake -S . -B build-ci-asan-clang64 -G Ninja
           -DCMAKE_BUILD_TYPE=RelWithDebInfo
           -DNEXUS_ENABLE_VULKAN=ON
-          -DNEXUS_BUILD_HUB=OFF
           -DNEXUS_BUILD_SERVER=ON
           -DNEXUS_BUILD_TESTS=ON
           -DNEXUS_BUILD_CLI=ON
@@ -273,7 +207,6 @@ jobs:
           cmake -S . -B build-ci-linux -G Ninja
           -DCMAKE_BUILD_TYPE=Release
           -DNEXUS_ENABLE_VULKAN=OFF
-          -DNEXUS_BUILD_HUB=OFF
           -DNEXUS_BUILD_SERVER=OFF
       - name: Build
         run: cmake --build build-ci-linux
@@ -292,7 +225,7 @@ jobs:
           ./build-ci-linux/cli/nexus --version
           ./build-ci-linux/cli/nexus status
           ./build-ci-linux/cli/nexus doctor
-          ./build-ci-linux/cli/nexus tui --help
+          ./build-ci-linux/cli/nexus --plain --help
           ./build-ci-linux/cli/nexus runtime selftest --threads 4
       - name: C++ SDK tests (Linux transport)
         run: >
@@ -330,7 +263,6 @@ jobs:
           cmake -S . -B build-ci-asan -G Ninja
           -DCMAKE_BUILD_TYPE=RelWithDebInfo
           -DNEXUS_ENABLE_VULKAN=OFF
-          -DNEXUS_BUILD_HUB=OFF
           -DNEXUS_BUILD_SERVER=OFF
           -DCMAKE_C_COMPILER=clang
           -DCMAKE_CXX_COMPILER=clang++
@@ -377,7 +309,6 @@ jobs:
           cmake -S . -B build-ci-coverage -G Ninja
           -DCMAKE_BUILD_TYPE=Debug
           -DNEXUS_ENABLE_VULKAN=OFF
-          -DNEXUS_BUILD_HUB=OFF
           -DNEXUS_BUILD_SERVER=OFF
           -DCMAKE_CXX_FLAGS="--coverage -O0"
           -DCMAKE_EXE_LINKER_FLAGS="--coverage"
@@ -419,7 +350,6 @@ jobs:
           cmake -S . -B build-ci-fuzz -G Ninja
           -DCMAKE_BUILD_TYPE=RelWithDebInfo
           -DNEXUS_ENABLE_VULKAN=OFF
-          -DNEXUS_BUILD_HUB=OFF
           -DNEXUS_BUILD_SERVER=OFF
           -DNEXUS_BUILD_CLI=OFF
           -DNEXUS_BUILD_TESTS=OFF

@@ -32,9 +32,9 @@ Mark each item PASS / FAIL / SKIP. Add notes and error text.
 | 2 | `nexus --version` | | |
 | 3 | `nexus --help` | | |
 | 4 | `nexus status` / `nexus doctor` | | |
-| 5 | TUI starts | | |
-| 6 | TUI English conversation | | |
-| 7 | TUI Japanese input | | |
+| 5 | CLI starts | | |
+| 6 | CLI English conversation | | |
+| 7 | CLI Japanese input | | |
 | 8 | Japanese streaming output readable | | |
 | 9 | `Ctrl+C` cancels generation | | |
 | 10 | Model import and discovery | | |
@@ -65,7 +65,7 @@ Paste exact commands and key output below.
 
 ```
 
-### TUI / inference
+### CLI / inference
 
 ```text
 

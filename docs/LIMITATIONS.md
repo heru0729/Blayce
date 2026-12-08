@@ -34,7 +34,6 @@ working in UI, CLI output, documentation, or release notes.
   real model. Native tool-token calling is not implemented; prompt-based JSON
   tool calling is implemented and tested separately.
 - `generate` is raw completion by default. `--chat`, `--system` and
-  `--chat-template` apply a formatted prompt; Hub uses its Template selector.
 - Mixed F32/quantized per-tensor graphs are accepted. The common F32 norms +
   quantized projection layout is tested; arbitrary mixtures are handled by the
   loader but not all combinations are individually benchmarked.
@@ -70,13 +69,11 @@ working in UI, CLI output, documentation, or release notes.
 - Speculative decoding: no draft model, verification pass, or acceptance
   sampling exists. No speedup is claimed.
 - Vision: there is no image encoder, multimodal projector (`mmproj`) loader,
-  image-token insertion, or image-capable model path. Hub rejects image
   selection. The API returns HTTP 400 for multimodal content arrays instead of
   treating them as text. No vision GGUF/mmproj is present locally.
 - Qwen2 GPU coverage is validated on the AMD RX 9060 XT (Vulkan 1.4). Other
   Vulkan devices, including NVIDIA and Intel, are not validated.
 - Multi-agent: the bounded orchestrator and the `nexus_mcp_client --plan` CLI
-  exist and are tested. The Hub has no task-graph UI, and there is no automatic
   task planner or parallel model execution (the Runtime serializes generation).
 
 ## Model loading / memory
@@ -95,7 +92,6 @@ working in UI, CLI output, documentation, or release notes.
   still not tracked.
 - `--ram-budget-mib` enforces an estimate of weights + CPU KV + workspaces. It
   does not shrink the workspace or account for shared GPU memory.
-- Windows `nexus gpu info` and Hub Hardware display the DXGI local VRAM budget
   and non-local shared GPU budget (process usage). These are OS budgets, not
   Vulkan allocations, and `shared_gpu_bytes` remains informational.
 - There is no model sharding, paging, dynamic weight streaming or Multi-GPU.
@@ -145,25 +141,9 @@ working in UI, CLI output, documentation, or release notes.
 - Prefix reuse is implemented for CPU and GPU; reused tokens require an
   identical leading prompt and are reported in Runtime stats. There is no
   persistent conversation-state store beyond that prefix cache.
-- Generation is synchronous on the calling thread; Hub must run it on a worker.
 - Only one context length/KV capacity per Engine.
 - Cancellation is checked between tokens, not inside a long kernel.
 
-## Hub / UI
-
-- NEXUS Hub is a native Win32 application and links Runtime directly.
-- Chat has a System Prompt field and Template selector. Mistral and Qwen2 ChatML
-  are validated on real models (Qwen2 in English and Japanese); Llama 3 and
-  Gemma formatters are unit-tested but not real-model validated.
-- One active conversation in the UI; the History tab lists and opens saved
-  transcripts, but there are no simultaneous chat tabs.
-- Download manager handles direct URLs only, not a model catalog or search.
-- Pause/resume requires server Range support; otherwise the partial download is
-  restarted or must be deleted.
-- Dark/light themes are available; localization, auto-update, and per-monitor
-  visual acceptance remain manual.
-- First-run setup is a TaskDialog plus the Settings tab, not a multi-page wizard.
-- The installer is per-user and does not install a Windows service or driver.
 
 ## CLI / benchmark
 
@@ -171,7 +151,6 @@ working in UI, CLI output, documentation, or release notes.
   suite.
 - `nexus gpu benchmark` measures only the reference matmul shader, not token
   generation.
-- No benchmark persistence or comparison in the CLI; Hub keeps a persistent
   history in `benchmarks.tsv`.
 - No automatic upload of telemetry; nothing is sent to a network service.
 
@@ -201,9 +180,9 @@ working in UI, CLI output, documentation, or release notes.
 - Host-only virtual-LAN/TLS tests pass (27 checks), including 429/503 delivery,
   SSE, disconnect/reconnect, and certificate rejection. A real second host,
   public CA, and production proxy deployment remain untested.
-- CLI TUI plain mode is automated; full-screen physical terminal behavior,
+- CLI CLI plain mode is automated; full-screen physical terminal behavior,
   Shift+Enter differences, resize, Japanese IME, Narrator, and SSH terminals
-  remain manual. See `docs/TUI.md` and MVQ-10 in the manual queue.
+  remain manual. See `docs/CLI.md` and MVQ-10 in the manual queue.
 - Vulkan KV is flat and fully preallocated; CPU KV is paged. GPU context 8192
   was validated; CPU long context works.
 - CPU temperature is not reported; no supported sensor API is wired.
@@ -232,9 +211,7 @@ working in UI, CLI output, documentation, or release notes.
 - Benchmark coverage now includes a synthetic tiny-model run; the real-model
   benchmark still requires `NEXUS_TEST_MODEL`.
 - No fuzzing of GGUF metadata or shader inputs.
-- Hub settings/model-store tests and eight UI automation tests exist, including
   minimum-size bounds, onboarding, tab-chain structure, and real model
-  inference. Installer tests cover install, Hub launch/resize, installed API
   generation, offline verification, uninstall, isolated-profile data paths,
   interrupted install/uninstall, corrupted-file repair, invalid paths, and
   ACL-denied targets. Physical per-monitor DPI, Narrator, Japanese IME, and a

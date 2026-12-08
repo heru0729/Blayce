@@ -71,8 +71,9 @@ Expected:
 - `nexus doctor` runs
 - no administrator prompt
 - install path is `%LOCALAPPDATA%\Programs\NEXUS`
+- NEXUS CLI starts automatically; use `/exit` to leave it
 
-Open a **new** PowerShell window after installation so the updated user PATH is
+After exiting, open a **new** PowerShell window so the updated user PATH is
 visible.
 
 ## 2. Version and help
@@ -86,10 +87,10 @@ nexus doctor
 
 Record the reported version and whether `doctor` says PASS.
 
-## 3. TUI
+## 3. CLI
 
 ```powershell
-nexus tui
+nexus
 ```
 
 Try:
@@ -102,7 +103,7 @@ Try:
 If full-screen rendering is not visible in your terminal, also try:
 
 ```powershell
-nexus tui --plain
+nexus --plain
 ```
 
 Record any garbled text, duplicated `NEXUS>` lines, or broken code blocks.
@@ -125,10 +126,10 @@ nexus models
 nexus models inspect "C:\path\to\qwen2.5-1.5b-instruct-q4_k_m.gguf"
 ```
 
-Then in the TUI use `/model` or `Ctrl+O` to select it.
+Then in the CLI use `/model` or `Ctrl+O` to select it.
 
 If you cannot obtain a model, mark the inference tests SKIP and complete the
-install, CLI, TUI help, update, uninstall, and data-preservation tests.
+install, CLI, CLI help, update, uninstall, and data-preservation tests.
 
 ## 5. CPU inference
 
@@ -137,7 +138,7 @@ nexus run "C:\path\to\qwen2.5-1.5b-instruct-q4_k_m.gguf" `
   --prompt "HelloWorld" --max-new-tokens 16 --threads 8 --backend cpu
 ```
 
-or use the TUI. Expected: a short answer or a valid completion, no crash.
+or use the CLI. Expected: a short answer or a valid completion, no crash.
 Record generation tokens/second if printed.
 
 ## 6. Vulkan inference (optional)

@@ -6,7 +6,7 @@ The package uses the repository version string `1.0.0-dev`.
 ## Included
 
 - Independent C++20 runtime with CPU and Vulkan backends.
-- Keyboard-driven TUI and scriptable CLI.
+- Keyboard-driven CLI and scriptable CLI.
 - Local API server.
 - Python, TypeScript, and C++ SDKs.
 - MCP integration.

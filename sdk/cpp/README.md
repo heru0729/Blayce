@@ -7,7 +7,7 @@ required.
 
 ## Build
 
-The SDK is built by the repository CMake build when tests/hub/server are
+The SDK is built by the repository CMake build when tests/server are
 enabled:
 
 ```powershell
@@ -27,7 +27,7 @@ Linux:
 
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DNEXUS_ENABLE_VULKAN=OFF -DNEXUS_BUILD_HUB=OFF -DNEXUS_BUILD_SERVER=OFF
+  -DNEXUS_ENABLE_VULKAN=OFF -DNEXUS_BUILD_SERVER=OFF
 cmake --build build --target nexus_sdk_cpp nexus_sdk_cpp_tests
 ./build/sdk/cpp/nexus_sdk_cpp_tests
 ```

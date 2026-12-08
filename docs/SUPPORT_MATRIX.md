@@ -151,47 +151,15 @@ Implemented:
 - `nexus backend list`, `backend test`
 - `nexus models list`, `models import`, `models info`, `models verify`
 - `nexus generate <model> --prompt ... [--backend auto|cpu|vulkan] [--gpu-layers N] [--chat] [--system TEXT] [--chat-template NAME] [--json] [--prompt -|--stdin]`
-- `nexus tui` interactive terminal UI (full-screen or `--plain`); model/session selection, streaming, commands, status/metrics
+- `nexus` interactive terminal UI (full-screen or `--plain`); model/session selection, streaming, commands, status/metrics
 - `nexus benchmark <model>` (single-run measured values; same backend options)
 - `nexus hardware` (CPU/RAM/Vulkan device)
 - `nexus gpu info|selftest|benchmark`
 
 Not implemented in the CLI:
 
-- `models remove/unload` commands (Hub/TUI provides session load/delete; Hub provides model delete)
-- download manager (Hub provides direct-URL downloads)
-- Benchmark Center persistence/comparison (Hub provides it)
 - Engine Manager diagnostics beyond info
 
-## NEXUS Hub (separate GUI)
-
-Implemented in 1.0.0-rc.9:
-
-- native Win32 app linking Runtime directly, no localhost server
-- Chat: model/backend/GPU-layer/thread/context/sampling controls, async
-  streaming, stop/cancel, copy/regenerate/edit-last/code-copy, basic Markdown
-  styling, transcript save
-- History: saved conversation list, open, delete, new chat
-- Models: list, readiness details, import, delete, use in Chat, open folder
-- Downloads: direct HTTP(S) URL, progress, pause/resume via Range, cancel,
-  optional SHA-256, license notice
-- Hardware: CPU/RAM/process, Vulkan device/VRAM, loaded model/GPU placement,
-  unavailable temperature shown honestly
-- Benchmarks: Runtime benchmark API, per-run/mean results, persistent history
-- Settings: atomic INI persistence, dark/light appearance, TaskDialog onboarding
-- API Server: start/stop installed server, model/bind/port/backend, key
-  generation/copy, endpoint reference, LAN/TLS warning
-- UI: seven pages, responsive Chat inspector, custom dark/light controls,
-  minimum 1100x720 layout, History/Models theming
-
-Hub limitations:
-
-- basic RichEdit Markdown only; no HTML renderer or virtualized long-chat
-  transcript. Physical per-monitor visual/Narrator acceptance remains manual.
-- direct-URL downloads only; no model catalog/search
-- no localization or auto-update
-- Hub does not expose batched-prefill tuning or GPU sampler diagnostics
-- Hub exposes no KV-page or GPU-transfer statistics controls
 
 ## Tested models
 

@@ -62,50 +62,50 @@ $data = Join-Path $WorkDirectory "data"
 New-Item -ItemType Directory -Force $models, $data | Out-Null
 $modelCopy = Join-Path $models "テスト モデル.gguf"
 Copy-Item -Path $ModelPath -Destination $modelCopy
-$baseArgs = @("tui", "--plain", "--no-color", "--data-dir", $data,
+$baseArgs = @("--plain", "--no-color", "--data-dir", $data,
               "--models-dir", $models, "--model", $modelCopy,
               "--max-tokens", "2", "--backend", "cpu")
 $helpOut = Join-Path $WorkDirectory "help.txt"
 
-$result = Invoke-Nexus @("tui", "--help") $helpOut
-Check "TUI help exit 0" ($result.ExitCode -eq 0)
-Check "TUI help describes commands" `
+$result = Invoke-Nexus @("--plain", "--help") $helpOut
+Check "CLI help exit 0" ($result.ExitCode -eq 0)
+Check "CLI help describes commands" `
     ($result.Output -match "/help" -and $result.Output -match "/sessions")
 
 $result = Invoke-Tui @("/help", "/exit") $baseArgs `
     (Join-Path $WorkDirectory "plain-help.txt")
-Check "TUI plain startup exit 0" ($result.ExitCode -eq 0)
-Check "TUI plain header" ($result.Output -match "NEXUS .* TUI")
-Check "TUI plain help" ($result.Output -match "/model /models /session")
-Check "TUI plain ANSI-free with no-color" `
+Check "CLI plain startup exit 0" ($result.ExitCode -eq 0)
+Check "CLI plain header" ($result.Output -match "NEXUS .* CLI")
+Check "CLI plain help" ($result.Output -match "/model /copy /session")
+Check "CLI plain ANSI-free with no-color" `
     (-not $result.Output.Contains([char]27))
 
 $result = Invoke-Tui @("/not-a-command", "/exit") $baseArgs `
     (Join-Path $WorkDirectory "bad-command.txt")
-Check "unknown TUI command is reported" `
+Check "unknown CLI command is reported" `
     ($result.Output -match "unknown command")
 
-$result = Invoke-Tui @("/models", "/model 1", "/stats", "/exit") `
+$result = Invoke-Tui @("/model", "/model 1", "/stats", "/exit") `
     $baseArgs (Join-Path $WorkDirectory "models.txt")
-Check "TUI lists Japanese model" `
+Check "CLI lists Japanese model" `
     ($result.Output.Contains("テスト モデル.gguf"))
-Check "TUI loads model by index" ($result.Output -match "Model ready")
-Check "TUI reports backend after load" `
+Check "CLI loads model by index" ($result.Output -match "Model ready")
+Check "CLI reports backend after load" `
     ($result.Output -match "Backend: NEXUS")
 
 $result = Invoke-Tui @("Once upon a time", "/stats", "/session save demo",
                        "/exit") $baseArgs `
     (Join-Path $WorkDirectory "generation.txt")
-Check "TUI generation streams completion" `
+Check "CLI generation streams completion" `
     ($result.Output -match "NEXUS>" -and $result.Output -match "\[finish\]")
-Check "TUI session saved" ($result.Output -match "Saved demo.txt")
-Check "TUI session file exists" `
+Check "CLI session saved" ($result.Output -match "Saved demo.txt")
+Check "CLI session file exists" `
     (Test-Path (Join-Path $data "conversations\demo.txt"))
 
 $result = Invoke-Tui @("/session open demo", "/history", "/exit") `
     $baseArgs (Join-Path $WorkDirectory "session-open.txt")
-Check "TUI session open" ($result.Output -match "Opened demo")
-Check "TUI session history contains prompt" `
+Check "CLI session open" ($result.Output -match "Opened demo")
+Check "CLI session history contains prompt" `
     ($result.Output -match "You: Once upon a time")
 
 $result = Invoke-Tui @("/session open demo", "/session rename renamed",
@@ -113,30 +113,30 @@ $result = Invoke-Tui @("/session open demo", "/session rename renamed",
                        "/clear", "/history", "/backend", "/settings",
                        "/hardware", "/benchmark", "/quit") $baseArgs `
     (Join-Path $WorkDirectory "commands.txt")
-Check "TUI session rename" ($result.Output -match "Renamed to renamed")
-Check "TUI session delete" ($result.Output -match "Deleted renamed")
-Check "TUI session list" ($result.Output -match "Saved sessions:")
-Check "TUI clear/history" `
+Check "CLI session rename" ($result.Output -match "Renamed to renamed")
+Check "CLI session delete" ($result.Output -match "Deleted renamed")
+Check "CLI session list" ($result.Output -match "Saved sessions:")
+Check "CLI clear/history" `
     ($result.Output -match "Conversation cleared" -and
      $result.Output -match "No conversation history")
-Check "TUI backend command" ($result.Output -match "Current backend:")
-Check "TUI settings command" ($result.Output -match "data: " -and
+Check "CLI backend command" ($result.Output -match "Current backend:")
+Check "CLI settings command" ($result.Output -match "data: " -and
     $result.Output -match "max_tokens:")
-Check "TUI hardware command" ($result.Output -match "CPU: " -and
+Check "CLI hardware command" ($result.Output -match "CPU: " -and
     $result.Output -match "RAM: ")
-Check "TUI benchmark command" ($result.Output -match "TTFT ")
+Check "CLI benchmark command" ($result.Output -match "TTFT ")
 
 $result = Invoke-Tui @("こんにちは", "/stats", "/exit") $baseArgs `
     (Join-Path $WorkDirectory "japanese.txt")
-Check "TUI Japanese prompt is accepted" `
+Check "CLI Japanese prompt is accepted" `
     ($result.Output.Contains("You> こんにちは"))
-Check "TUI Japanese output has no replacement char" `
+Check "CLI Japanese output has no replacement char" `
     (-not $result.Output.Contains([char]0xfffd))
 
 $result = Invoke-Tui @("Once upon a time", "/exit") `
     ($baseArgs + @("--cancel-after-first-token")) `
     (Join-Path $WorkDirectory "cancel.txt")
-Check "TUI cancellation path" ($result.Output -match "cancelled")
+Check "CLI cancellation path" ($result.Output -match "cancelled")
 
 $jsonOut = Join-Path $WorkDirectory "json.txt"
 $jsonError = Join-Path $WorkDirectory "json.err"
@@ -190,8 +190,8 @@ Check "bare nexus keeps non-interactive usage" `
     ($result.ExitCode -eq 0 -and $result.Output -match "Usage: nexus")
 
 if ($failures -ne 0) {
-    Write-Host "CLI TUI VERIFICATION FAILED ($failures)"
+    Write-Host "CLI VERIFICATION FAILED ($failures)"
     exit 1
 }
-Write-Host "CLI TUI VERIFICATION PASSED"
+Write-Host "CLI VERIFICATION PASSED"
 exit 0

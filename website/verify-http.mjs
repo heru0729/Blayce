@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const root = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.join(root, "dist");
 const pages = [
-  "", "products", "products/hub", "products/runtime", "products/cli",
+  "", "products", "products/runtime", "products/cli",
   "products/api-server", "features", "download", "performance", "developers",
   "explorer", "docs", "roadmap", "changelog", "about", "privacy", "terms",
   "contact",

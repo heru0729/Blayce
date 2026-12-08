@@ -4,19 +4,22 @@
 
 ## Overview
 
-NEXUS 1.0.0 establishes the independent local inference runtime and the TUI/CLI-first product experience. The release target is a dependable local workflow: install NEXUS, provide a compatible model file, start a conversation, and optionally use the local API.
+NEXUS 1.0.0 establishes the independent local inference runtime and the CLI-first product experience. The release target is a dependable local workflow: install NEXUS, provide a compatible model file, start a conversation, and optionally use the local API.
 
 ## Included
 
 - Independent C++20 inference runtime.
 - CPU backend and Vulkan backend on compatible hardware and drivers.
-- Terminal UI for interactive chat, streaming generation, cancellation, and session history.
+- Interactive CLI launched by `nexus`, with streaming generation, cancellation,
+  model selection, and session history.
 - CLI for model inspection, diagnostics, non-interactive generation, and server operation.
 - Local HTTP API server.
 - Python, TypeScript, and C++ SDKs.
 - MCP integration.
 - Windows x64 PowerShell installation and portable ZIP distribution.
+- Installer starts NEXUS automatically after a successful install.
 - `nexus uninstall` with user-data preservation and explicit purge options.
+- `/model` arrow-key selector and `/copy` clipboard command.
 - Automated build, test, packaging, and checksum verification workflows.
 
 ## Model setup

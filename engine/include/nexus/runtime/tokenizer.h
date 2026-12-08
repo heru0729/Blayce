@@ -104,7 +104,7 @@ public:
 // Error(unsupported_tokenizer) for tokenizer models not implemented here.
 std::unique_ptr<Tokenizer> create_tokenizer(const GgufModel& model);
 
-// Factory for pre-loaded/validated metadata (also used by tests and Hub).
+// Factory for pre-loaded/validated metadata (also used by tests and SDK).
 std::unique_ptr<Tokenizer> create_tokenizer(TokenizerSpec spec);
 
 } // namespace nexus::runtime

@@ -21,9 +21,8 @@ Status: development site, not published.
 |---|---|---|
 | Home | `/` | `/ja/` |
 | Products | `/products/` | `/ja/products/` |
-| Hub | `/products/hub/` | `/ja/products/hub/` |
 | Runtime | `/products/runtime/` | `/ja/products/runtime/` |
-| CLI/TUI | `/products/cli/` | `/ja/products/cli/` |
+| CLI/CLI | `/products/cli/` | `/ja/products/cli/` |
 | API Server | `/products/api-server/` | `/ja/products/api-server/` |
 | Performance | `/performance/` | `/ja/performance/` |
 | Developers | `/developers/` | `/ja/developers/` |
@@ -45,7 +44,6 @@ Status: development site, not published.
 
 ## Verification
 
-- Brand: one node-N mark across favicon, header/footer, OG image, Hub, and
   installer; the website uses the same aurora palette as the desktop app.
 - `verify.mjs`: 30 pages, Contact/Explorer checks, internal links/assets,
   canonical/OGP/Twitter, hreflang alternates, sitemap/robots, 404 navigation
@@ -68,7 +66,6 @@ Status: development site, not published.
 - Implemented features -> Available.
 - Experimental pooled embeddings, validated structured output, and
   prompt-based tool calling -> Experimental.
-- Hub tool approval/permissions, sessions, REST model lifecycle, SDKs, MCP
   server/client/agent, and Linux CPU build -> Available with their stated
   limits.
 - KV quantization, speculative decoding, native tool tokens, tool-call

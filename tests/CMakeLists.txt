@@ -62,10 +62,11 @@ if(TARGET nexus)
         PASS_REGULAR_EXPRESSION "backend cpu")
     add_test(NAME CliHelpAliases COMMAND $<TARGET_FILE:nexus> help)
     set_tests_properties(CliHelpAliases PROPERTIES TIMEOUT 30
-        PASS_REGULAR_EXPRESSION "chat[^\n]*Alias for tui")
-    add_test(NAME CliTuiHelpAlias COMMAND $<TARGET_FILE:nexus> tui --help)
-    set_tests_properties(CliTuiHelpAlias PROPERTIES TIMEOUT 30
-        PASS_REGULAR_EXPRESSION "NEXUS Interactive TUI")
+        PASS_REGULAR_EXPRESSION "Remove NEXUS")
+    add_test(NAME CliInteractiveHelp COMMAND $<TARGET_FILE:nexus>
+        --plain --help)
+    set_tests_properties(CliInteractiveHelp PROPERTIES TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "NEXUS Interactive CLI")
     add_test(NAME CliRuntimeInfo COMMAND $<TARGET_FILE:nexus> runtime info)
     set_tests_properties(CliRuntimeInfo PROPERTIES TIMEOUT 60
         PASS_REGULAR_EXPRESSION "NEXUS Runtime")

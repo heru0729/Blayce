@@ -8,7 +8,7 @@
 
 namespace nexus::shared {
 
-// Preferred answer language. This is intentionally separate from the Hub UI
+// Preferred answer language. This is intentionally separate from the CLI UI
 // language: a user can run the English UI and still prefer Japanese answers.
 enum class ResponseLanguage {
     automatic = 0,
@@ -38,8 +38,8 @@ struct Preferences {
     ResponseLanguage response_language = ResponseLanguage::automatic;
 };
 
-// Shared across CLI/TUI and Hub. Stored next to settings.ini so both products
-// read exactly one value instead of keeping separate copies.
+// Shared across the interactive and non-interactive CLI so both read exactly
+// one value instead of keeping separate copies.
 std::filesystem::path preferences_file_path();
 Preferences load_preferences();
 Preferences load_preferences_from(const std::filesystem::path& file);

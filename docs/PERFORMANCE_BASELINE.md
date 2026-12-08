@@ -31,7 +31,7 @@ nexus benchmark .cache\models\stories260K.gguf --backend cpu --max-new-tokens 16
 Vulkan wall time is dominated by first-use initialization, not steady-state
 decode. Do not present it as a steady-state decode comparison.
 
-## Prefix cache: TUI, 5 turns, context 2048
+## Prefix cache: CLI, 5 turns, context 2048
 
 Prompt: `"The quick brown fox jumps over the lazy dog. " * 8`, repeated for 5
 turns, `max_new_tokens=2`, CPU, greedy. Final prompt: 1,248 tokens.
@@ -54,7 +54,7 @@ prompt 760 tokens:
 | Prefix reuse | 506 / 254 (66%) | 33.5 ms | 316.4 tok/s |
 | `--no-prefix-cache` | 0 / 760 (0%) | 54.7 ms | 498.0 tok/s |
 
-GPU initialization is excluded from per-turn TUI TTFT. The test compares token
+GPU initialization is excluded from per-turn CLI TTFT. The test compares token
 outputs against a second engine with prefix cache disabled.
 
 ## Repeated prefix-cache trials (Phase 3)

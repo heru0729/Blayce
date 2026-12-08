@@ -1,3 +1,0 @@
-#define IDI_ICON1 1
-IDI_ICON1 ICON "nexus.ico"
-1 24 "hub.manifest"

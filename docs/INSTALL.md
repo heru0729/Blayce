@@ -25,14 +25,13 @@ The installer:
 - backs up an existing installation and restores it on failure;
 - installs to `%LOCALAPPDATA%\Programs\NEXUS`;
 - adds only `%LOCALAPPDATA%\Programs\NEXUS\bin` to the user PATH;
-- removes legacy `NEXUSHub.exe` files and GUI shortcuts;
 - runs `nexus doctor` after installation.
 
-After installation:
+After a successful install, the installer starts NEXUS automatically. Exit the
+CLI with `/exit`, then use:
 
 ```powershell
 nexus
-nexus tui
 nexus status
 nexus doctor
 ```
@@ -132,7 +131,7 @@ The package includes `verify-offline.ps1`:
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\NEXUS\verify-offline.ps1"
 ```
 
-It checks installed files, DLLs, CLI status/doctor, TUI help, runtime info,
+It checks installed files, DLLs, CLI status/doctor, CLI help, runtime info,
 runtime selftest, and the API server version. It needs no network or model file.
 CPU-only operation is valid.
 
@@ -140,7 +139,7 @@ CPU-only operation is valid.
 
 ```powershell
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
-  -DNEXUS_ENABLE_VULKAN=ON -DNEXUS_BUILD_HUB=OFF `
+  -DNEXUS_ENABLE_VULKAN=ON `
   -DNEXUS_BUILD_SERVER=ON -DNEXUS_BUILD_CLI=ON
 cmake --build build -j
 powershell -ExecutionPolicy Bypass -File scripts\package-release.ps1 -BuildDirectory build
@@ -153,8 +152,8 @@ dist\NEXUS-windows-x64.zip
 dist\checksums.txt
 ```
 
-The packaging script rejects `NEXUSHub.exe`, verifies the ZIP layout, and runs a
-portable extract test (`version`, `status`, `doctor`, TUI help, runtime
+The packaging script rejects GUI binaries, verifies the ZIP layout, and runs a
+portable extract test (`version`, `status`, `doctor`, CLI help, runtime
 selftest).
 
 ## Verify install/update/uninstall locally
@@ -168,13 +167,6 @@ The verifier covers fresh install, same-version update, new-version update,
 SHA-256 mismatch, corrupt ZIP, traversal ZIP, download failure, rollback,
 uninstall, reinstall, purge, PATH deduplication/removal, and user-data
 preservation.
-
-## Legacy NSIS installer
-
-The old NSIS installer is no longer the recommended or release-packaged path.
-It is retained only for historical compatibility testing. It must not be used
-to publish a new GUI-based build; the Hub is legacy and is not included in the
-PowerShell package.
 
 ## Requirements
 

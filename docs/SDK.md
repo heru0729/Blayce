@@ -61,7 +61,6 @@ int main(int argc, char** argv)
 
 `path_from_utf8` is required on Windows when a path comes from UTF-8 text
 (configuration, CLI, network). `std::filesystem::path` already holds wide paths
-when constructed by the Hub.
 
 ## Cancellation
 

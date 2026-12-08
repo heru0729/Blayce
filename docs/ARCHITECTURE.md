@@ -8,7 +8,7 @@ and Vulkan full-GPU/hybrid Llama inference.
 NEXUS is split into two products with a strict dependency direction:
 
 ```text
-NEXUS TUI / CLI (primary interfaces)               [1.0 product]
+NEXUS CLI (primary interfaces)               [1.0 product]
         |  direct C++ calls
 NEXUS SDK / nexus-server (local HTTP API)
         |
@@ -23,15 +23,12 @@ Tokenizer / Engine / Llama Transformer / Sampler / KV Cache
 Tensor Engine / CPU Backend / GGUF / Vulkan
 ```
 
-The legacy Win32 Hub (`hub/`) remains in the repository for reference, but it is
 outside the default product build and installer.
 
 Rules:
 
-1. Runtime is an independent static library. It does not depend on Hub, a GUI
    toolkit, or a daemon.
 2. Inference never requires a network connection or a cloud service.
-3. TUI, CLI, and the legacy Hub call the same Runtime API. Functionality is not
    duplicated.
 4. Unsupported models, dtypes, architectures, tokenizers, and backends fail
    with explicit typed errors.
@@ -62,7 +59,6 @@ NEXUS/
 └─ tools/                          local build tools (not committed)
 ```
 
-Implemented additions: TUI/CLI interfaces, retained legacy `hub/`, Vulkan
 quantum storage, chat templates, downloads and benchmark/conversation storage.
 
 ## 3. Public API surface
@@ -87,7 +83,7 @@ quantum storage, chat templates, downloads and benchmark/conversation storage.
 | `tokenizer.h` | tokenizer interface + SentencePiece/GPT-2 BPE factories |
 | `sampling.h` | sampling params and sampler |
 | `kv_cache.h` | layer-wise KV cache |
-| `engine.h` | generation/streaming API for TUI, CLI, and SDKs |
+| `engine.h` | generation/streaming API for CLI, CLI, and SDKs |
 
 No header exposes Windows, Vulkan, or UI types.
 
@@ -121,7 +117,7 @@ Engine::generate
   -> stats
 ```
 
-`Engine::generate` is synchronous on the calling thread. The TUI and CLI run it
+`Engine::generate` is synchronous on the calling thread. The CLI and CLI run it
 on a worker thread (or directly for non-interactive runs); the callback streams
 tokens as they arrive.
 
@@ -355,53 +351,6 @@ Selection:
 GPU constraints: context <= 4096, `head_dim <= 128`, bias-free Llama graph,
 single-token prefill, CPU sampling. See `docs/VULKAN_BACKEND.md`.
 
-## 13. Legacy Hub
-
-> The Hub is legacy. It is not built or shipped by default
-> (`NEXUS_BUILD_HUB=OFF`) and does not receive new development. This section
-> documents the retained source for reference.
-
-Hub is a native Win32 desktop application linking the Runtime directly:
-
-```text
-Hub UI (Chat/Models/Hardware/Benchmarks/Settings)
-        |
-        v
-nexus_hub_core: settings / model store / download manager
-        |
-        v
-Runtime Engine / benchmark / GGUF / system / Vulkan APIs
-        |
-        v
-local files, %LOCALAPPDATA%\NEXUS, no localhost inference server
-```
-
-- `hub/src/main.cpp`: Win32 UI, message loop, worker ownership, chat/benchmark
-  orchestration.
-- `hub/src/hub_settings.cpp`: atomic INI settings and data-directory logic.
-- `hub/src/model_store.cpp`: GGUF inspection, import, scan, delete.
-- `hub/src/download_manager.cpp`: WinHTTP direct-URL download with progress,
-  pause/resume via Range, cancel and optional SHA-256.
-- `nexus_hub_core` is also linked by Hub tests.
-
-Threading:
-
-- Engine load and generation run on a worker thread.
-- Worker-to-UI communication uses posted `WM_APP` messages with owned string
-  payloads; the UI thread only updates controls.
-- Stop/cancel sets an atomic checked by `Engine::generate` between tokens.
-- Closing the window cancels and joins workers before destroying the window.
-
-Persistence:
-
-- settings: `%LOCALAPPDATA%\NEXUS\settings.ini` (atomic temp+rename)
-- benchmark history: `benchmarks.tsv`
-- chats: `conversations\last-chat.txt` plus timestamped files
-- `NEXUS_HUB_DATA_DIR` overrides the data directory for portable/testing use
-
-Installer: NSIS 3.11 per-user installer/uninstaller, built by
-`scripts/build-installer.ps1`; see `docs/INSTALL.md`.
-
 ## 14. Testing strategy
 
 Current automated tests:
@@ -427,7 +376,6 @@ Current automated tests:
 - benchmark API aggregation and validation
 - process/system metrics
 
-Not yet tested: 7B+ models, GPU quantized kernels, batched prefill, Hub,
 installer, ASAN/Valgrind.
 
 ## 15. Recorded design decisions
@@ -436,7 +384,6 @@ installer, ASAN/Valgrind.
 |---|---|
 | Static Runtime library | no daemon/port, direct embedding |
 | Memory mapping for GGUF | avoid model-size copies |
-| Typed errors | actionable failures across Hub/CLI |
 | Explicit model readiness | prevent unverified formats being shown as runnable |
 | F32 reference first | correctness baseline before quantized kernels |
 | Block-wise quantized compute | no full F32 expansion; 8GB/32GB constraint |
@@ -449,4 +396,3 @@ installer, ASAN/Valgrind.
 | GPU weights F32 for v1 | use existing quantized decode, avoid unfinished GPU quantized kernels |
 | Full GPU or first-N hybrid | simple layer boundary, one hidden-state transfer per boundary |
 | Per-token GPU dispatch | correctness before batched prefill |
-| Win32 native Hub | no external GUI toolkit/runtime dependency |

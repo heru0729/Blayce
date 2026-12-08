@@ -7,8 +7,7 @@ Run gcov in the coverage build directory first so that *.gcov files exist:
     python3 ../scripts/check-coverage.py .
 
 The gate covers repository sources only (third-party and system headers are
-excluded). Test code is excluded from the total. Server and Hub are Windows-only
-targets and are not part of the Linux gcov build.
+excluded). Test code is excluded from the total. The API Server is a Windows-only target and is not part of the Linux gcov build.
 """
 
 from __future__ import annotations

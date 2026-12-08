@@ -86,16 +86,6 @@ Before distributing any model with NEXUS, verify its own license and terms.
   GCC runtime exception terms; bundled in the installer so the app runs
   without MSYS2
 
-## Hub GUI
-
-NEXUS Hub is a native Win32 application. The NEXUS icon
-(`hub/nexus.ico`) was generated for this project. It will link the Runtime
-directly and will not require Qt, Dear ImGui, a browser runtime, or a separate
-local inference server. Windows system DLLs are provided by the OS.
-
-If a future Hub component uses an external library, it must be recorded here
-with license, version, distribution impact, and whether it is build-time or
-runtime.
 
 ## Project license
 

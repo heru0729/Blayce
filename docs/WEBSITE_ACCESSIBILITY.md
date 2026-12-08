@@ -16,7 +16,6 @@ visible focus outline. The focused table can be scrolled from the keyboard.
 Audited pages (all 30, including EN and JA):
 
 - `/`, `/ja/`
-- `/products/`, `/products/hub/`, `/products/runtime/`, `/products/cli/`,
   `/products/api-server/` and their `/ja/` counterparts
 - `/performance/`, `/developers/`, `/explorer/`, `/docs/`, `/roadmap/`,
   `/changelog/`, `/about/`, `/contact/` and their `/ja/` counterparts
@@ -26,7 +25,7 @@ Result: **0 WCAG 2.0/2.1 A/AA violations** on every page. Pass counts were
 19-25 rules per page. `color-contrast` remains **incomplete** for elements on
 gradient backgrounds (the tool cannot determine the effective background); this
 requires visual/manual confirmation. The code-comment contrast violation found
-on `/developers/` was fixed (`#8fa0b8`), the decorative TUI preview now has
+on `/developers/` was fixed (`#8fa0b8`), the decorative CLI preview now has
 `role="img"`, and the scrollable performance/API tables now have keyboard
 access. The Contact page was checked for the Google Form embed URL, iframe
 title, direct external link, and fallback text.

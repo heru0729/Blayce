@@ -1,11 +1,11 @@
 # NEXUS
 
-NEXUS is a local AI runtime and tooling platform built around an independent C++20 inference engine. Its primary interfaces are a terminal UI (TUI) and command-line interface (CLI), with an optional local API server, SDKs, and MCP integration.
+NEXUS is a local AI runtime and tooling platform built around an independent C++20 inference engine. Its primary interface is an interactive terminal CLI, with an optional local API server, SDKs, and MCP integration.
 
 - **Local-first:** models and conversations run on the user's own computer.
 - **Independent runtime:** NEXUS does not embed or wrap Ollama or llama.cpp.
 - **Backends:** CPU and Vulkan.
-- **Primary interface:** keyboard-driven TUI and scriptable CLI. The former Windows GUI is legacy and is not built or shipped by default.
+- **Primary interface:** interactive keyboard-driven CLI, also usable non-interactively.
 
 ## Release status
 
@@ -26,7 +26,7 @@ Do not treat development builds or historical release-candidate artifacts as sta
 | Runtime | Independent C++20 inference runtime |
 | CPU backend | Supported |
 | Vulkan backend | Supported where the device and driver are compatible |
-| TUI / CLI | Primary user interface |
+| CLI | Primary user interface |
 | Local API server | Included |
 | Python / TypeScript / C++ SDKs | Included |
 | MCP integration | Included |
@@ -50,7 +50,6 @@ Then use:
 
 ```powershell
 nexus
-nexus tui
 nexus status
 nexus doctor
 nexus models
@@ -83,13 +82,13 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-The default build does not build the legacy Hub GUI. Its source remains only for compatibility and regression reference.
+
 
 ## Main commands
 
 ```powershell
 nexus
-nexus tui
+nexus
 nexus status
 nexus doctor
 nexus models
@@ -138,7 +137,7 @@ The API server does not automatically execute model-requested tools. Tool execut
 
 - [Quick Start](docs/QUICKSTART.md)
 - [Installation](docs/INSTALL.md)
-- [TUI Guide](docs/TUI.md)
+- [CLI Guide](docs/CLI.md)
 - [CLI Reference](docs/CLI_REFERENCE.md)
 - [Build Guide](docs/BUILD.md)
 - [Architecture](docs/ARCHITECTURE.md)

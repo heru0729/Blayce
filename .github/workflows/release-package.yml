@@ -31,7 +31,6 @@ jobs:
           cmake -S . -B build-release -G Ninja
           -DCMAKE_BUILD_TYPE=Release
           -DNEXUS_ENABLE_VULKAN=ON
-          -DNEXUS_BUILD_HUB=OFF
           -DNEXUS_BUILD_SERVER=ON
           -DNEXUS_BUILD_CLI=ON
           -DNEXUS_BUILD_TESTS=ON
