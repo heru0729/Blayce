@@ -1,0 +1,14 @@
+OpenCode
+Copyright (c) 2025 opencode
+
+OpenCode is licensed under the MIT License. The full license text is in the
+LICENSE file in this directory.
+
+NEXUS contains no OpenCode source code in its build or distribution according
+to the audit recorded in MANIFEST.json. OpenCode was used as a design reference
+for the interactive terminal UX. NEXUS Runtime, CPU and Vulkan backends,
+inference, model management, API, SDKs, MCP integration, installer, and data
+handling are original NEXUS work.
+
+The reference snapshot at D:\NEXUS\opencode is a local, untracked checkout used
+for comparison. It is not compiled, packaged, or redistributed by NEXUS.

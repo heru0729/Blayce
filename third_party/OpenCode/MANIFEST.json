@@ -1,0 +1,152 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-09",
+  "upstream": {
+    "name": "OpenCode",
+    "repository": "https://github.com/anomalyco/opencode",
+    "package_version": "2.4.6",
+    "changelog_head": "v2.4.6 - 2026-12-08",
+    "license": "MIT",
+    "copyright": "Copyright (c) 2025 opencode",
+    "exact_commit": null,
+    "exact_commit_note": "The local snapshot has no .git metadata, so the exact upstream commit cannot be verified."
+  },
+  "local_reference": {
+    "path": "opencode",
+    "path_note": "The task refers to D:\\NEXUS\\OpenCode; Windows paths are case-insensitive and the checkout is at D:\\NEXUS\\opencode.",
+    "tracked_by_nexus_git": false,
+    "file_count": 16067,
+    "has_node_modules": false,
+    "build_or_ship_usage": "none"
+  },
+  "provenance_summary": {
+    "open_code_source_copied_into_nexus": false,
+    "open_code_source_modified_into_nexus": false,
+    "design_reference_only": true,
+    "design_reference_areas": [
+      "four-region terminal layout",
+      "session tabs",
+      "fuzzy command palette",
+      "Plan/Build agent terminology"
+    ],
+    "nexus_original_components": [
+      "Runtime and inference engine",
+      "CPU and Vulkan backends",
+      "GGUF/model management, tokenizer, sampling, context planning",
+      "API server, SDKs, MCP integration",
+      "Installer, PowerShell distribution, packaging",
+      "CLI implementation in C++20"
+    ],
+    "verification": [
+      "git grep -i opencode over tracked NEXUS files (excluding the untracked snapshot and website/dist) found only three documentation mentions",
+      "No OpenCode references in CMake, CI, scripts, installer, engine, shared, server, SDK, MCP, or tests",
+      "The NEXUS CLI is C++20 while the OpenCode snapshot is TypeScript/Go/Rust application code; no file-level copy was found",
+      "opencode/ is untracked, ignored by no build target, and absent from release packaging"
+    ]
+  },
+  "files": [
+    {
+      "path": "opencode/LICENSE",
+      "origin": "OpenCode",
+      "role": "upstream-license",
+      "usage": "reference-license",
+      "sha256": "625f0f619133f89bbbb2abe37369613dfa1885eba1e50d02170deb62bb42cb6b"
+    },
+    {
+      "path": "opencode/package.json",
+      "origin": "OpenCode",
+      "role": "upstream-metadata",
+      "usage": "reference-version-and-repository",
+      "sha256": "ca52661d31f30db4ca211c1953b914cf4cb60e699af73be76587e1f42e991d2f"
+    },
+    {
+      "path": "opencode/CHANGELOG.md",
+      "origin": "OpenCode",
+      "role": "upstream-metadata",
+      "usage": "reference-version-date",
+      "sha256": "9b4ff64555de4a28b4f304c05e723436e9af65b0765df34270a225a5a54855aa"
+    },
+    {
+      "path": "cli/src/tui.cpp",
+      "origin": "NEXUS",
+      "role": "nexus-cli-implementation",
+      "usage": "design-inspiration-only-no-code-copied",
+      "sha256": "4538fb0c9fa9e71603bee2e768603e0823c4857104abd66fe9e08157ba3a15df"
+    },
+    {
+      "path": "cli/src/tui.h",
+      "origin": "NEXUS",
+      "role": "nexus-cli-implementation",
+      "usage": "design-inspiration-only-no-code-copied",
+      "sha256": "cad4b07fe42e3fd339ed20914151e17dcc0be02cd08b0637aa74ea34f3b7e8bf"
+    },
+    {
+      "path": "docs/CLI.md",
+      "origin": "NEXUS",
+      "role": "nexus-documentation",
+      "usage": "open-code-style-terminology-mention",
+      "sha256": "fb3dab1e823652dc936ac6a6b9ecfcb2fe7452d2844e4d92efe0faf6b56b95c9"
+    },
+    {
+      "path": "docs/CLI_REFERENCE.md",
+      "origin": "NEXUS",
+      "role": "nexus-documentation",
+      "usage": "open-code-style-terminology-mention",
+      "sha256": "41f5c5bc142d4969a4d1fb9c0b1c36f33fffe0b0f74c3132c5f49f341d5ca06f"
+    },
+    {
+      "path": "docs/TESTING.md",
+      "origin": "NEXUS",
+      "role": "nexus-documentation",
+      "usage": "open-code-style-terminology-mention",
+      "sha256": "565bc0fae1d860c104f7b66f9c09457a802b40c9a3bdac46a5c99822b8a41585"
+    },
+    {
+      "path": "third_party/OpenCode/LICENSE",
+      "origin": "OpenCode",
+      "role": "attribution-license-copy",
+      "usage": "preserved-license-text",
+      "sha256": "625f0f619133f89bbbb2abe37369613dfa1885eba1e50d02170deb62bb42cb6b"
+    },
+    {
+      "path": "third_party/OpenCode/NOTICE",
+      "origin": "NEXUS",
+      "role": "attribution-notice",
+      "usage": "copyright-and-usage-notice",
+      "sha256": "8d1ef972ced416dc2ff34883a84a10187f6bf7ad3faf5df303f74dd1ce92211a"
+    },
+    {
+      "path": "third_party/OpenCode/README.md",
+      "origin": "NEXUS",
+      "role": "attribution-readme",
+      "usage": "scope-and-maintenance-policy",
+      "sha256": "02476c1c202d45a2c240e5e7ada65c6b208dc2a5f0d4d8bf5456093a2e441b94"
+    },
+    {
+      "path": "third_party/OpenCode/SOURCES.md",
+      "origin": "NEXUS",
+      "role": "attribution-sources",
+      "usage": "source-version-and-revision-status",
+      "sha256": "2994be166ebd113c1bba2226e41895ff8db22cbe322f3ac42815d7e6d25b665a"
+    },
+    {
+      "path": "third_party/OpenCode/ATTRIBUTIONS.md",
+      "origin": "NEXUS",
+      "role": "attribution-notice",
+      "usage": "copyright-license-and-design-acknowledgment",
+      "sha256": "cbc7f48c23b68aa0db2017576d778a355b61af28f1818e9f96e2739a4b98feea"
+    },
+    {
+      "path": "third_party/OpenCode/COMPONENTS.md",
+      "origin": "NEXUS",
+      "role": "attribution-components",
+      "usage": "component-to-origin-mapping",
+      "sha256": "a932ee07cedbc8fd38da73bfc4d857d7ef7b21e8e2081a6c2befb005af19f27b"
+    }
+  ],
+  "attribution_directory": {
+    "git_path": "third_party/OpenCode",
+    "requested_path": "THIRD_PARTY/OpenCode",
+    "note": "The repository already uses third_party/ for other dependencies. Windows path resolution makes THIRD_PARTY/OpenCode refer to the same directory; Git records the existing lowercase name to avoid moving unrelated dependencies."
+  }
+}
