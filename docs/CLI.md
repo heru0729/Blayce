@@ -37,26 +37,21 @@ Useful options:
 
 ## Layout
 
-The full-screen view has four independent regions, OpenCode-style:
-
-- Menu/sidebar (wide terminals, 90+ columns): New Session, Sessions, Models,
-  Agents, Commands, Settings, Help, and recent sessions. `Ctrl+X B` toggles it;
-  `Ctrl+B` focuses it (Up/Down move, Enter activates, Esc returns). Narrow
-  terminals hide the sidebar; the same actions stay available through `/` and
-  `Ctrl+X` chords.
-- Conversation: session tabs on top (`[name]` marks the active tab), then the
-  scrollable transcript. User turns and NEXUS replies use distinct role
-  prefixes; fenced code blocks keep their indentation with a subtle `│`
-  marker; streaming output updates in place. Only this region scrolls.
-- Input: a separate composer at the bottom labelled `Message NEXUS...`.
-  Multi-line editing, Enter to send, Shift+Enter for a newline, Tab completion,
-  the model/backend/agent footer, and the command palette. The buffer survives
-  transcript and streaming updates.
-- Status: a separate two-line bar under the input with state, model, backend,
-  agent mode, exact context usage from the Runtime tokenizer, RAM,
-  process-local VRAM, CPU, and tokens/sec. On very wide terminals it also
-  shows the session, working directory, and MCP note. Values the platform
-  cannot report are shown as `N/A`; nothing is estimated into these fields.
+The full-screen view follows OpenCode's session layout. The docked sidebar is
+42 columns wide (36-72 range), uses a raised dark surface with 2-column
+horizontal padding, a session title, a flat menu, and a recent-sessions list;
+it appears at 120+ columns and can be toggled (`Ctrl+X B`) or focused
+(`Ctrl+B`). The conversation uses a session header (`NEXUS CLI · # title` with
+right-aligned context), tabs, and a scrollable transcript. User prompts are
+raised blocks with a heavy left rule and padding; assistant replies are plain
+Markdown with a 3-column indent. The prompt is a separate left-ruled surface
+with a metadata row (`Build · model · backend`) and an interrupt/shortcut
+footer. Colors follow OpenCode's dark "opencode" theme (`#080808` base,
+`#141414` raised, `#ffffff` text, `#808080` muted, `#7699fe` accent, green
+success, red error, amber warning) mapped to the xterm-256 palette for
+compatibility. The status bar under the input keeps measured Runtime values.
+`Ctrl+X B` toggles the sidebar; narrow terminals hide it and keep every action
+available through `/` and `Ctrl+X` chords.
 
 Session tabs keep independent conversations. `Ctrl+N` (or `/new`) opens a new
 tab, `Ctrl+X L` opens the session picker, and the tab row truncates with a

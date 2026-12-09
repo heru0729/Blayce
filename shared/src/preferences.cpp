@@ -358,7 +358,8 @@ std::string format_count(std::uint64_t value)
     result.reserve(digits.size() + digits.size() / 3);
     const std::size_t first = digits.size() % 3;
     for (std::size_t index = 0; index < digits.size(); ++index) {
-        if (index != 0 && (index - first) % 3 == 0) {
+        if (index != 0 && index >= first &&
+            (index - first) % 3 == 0) {
             result.push_back(',');
         }
         result.push_back(digits[index]);

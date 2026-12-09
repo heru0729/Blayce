@@ -30,9 +30,11 @@ code.
 2. No OpenCode source file has been copied into the NEXUS build or distribution
    according to the audit recorded in `MANIFEST.json`.
 3. The interactive CLI (`cli/src/tui.*`) is an independent C++20 implementation.
-   OpenCode informed product-level UX ideas (four-region layout, session tabs,
-   command palette, Plan/Build wording); the implementation, text, and data
-   structures are NEXUS work.
+   OpenCode informed product-level UX ideas and visual measurements: 42-column
+   sidebar (36-72 range), 2-column session padding, heavy-left-rule user blocks,
+   3-column assistant indent, prompt metadata/footer composition, fuzzy command
+   palette, and the dark `opencode` palette. No OpenCode source file was copied;
+   the implementation, text, and data structures are NEXUS work.
 4. If OpenCode code is copied or adapted in the future, the copied files must be
    listed in `MANIFEST.json` and `ATTRIBUTIONS.md`, and the MIT copyright and
    permission notice must be preserved.

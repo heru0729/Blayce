@@ -13,6 +13,9 @@ NEXUS 1.0.0 establishes the independent local inference runtime and the CLI-firs
 - Interactive CLI launched by `nexus`, with streaming generation, cancellation,
   model selection, session tabs, a fuzzy command palette, Plan/Build agent
   modes, `/undo` `/redo`, file attachments, and session history.
+- OpenCode-informed terminal layout and dark palette: raised 42-column sidebar,
+  session header with context usage, block-style user messages, left-ruled
+  composer, and shortcut footer.
 - CLI for model inspection, diagnostics, non-interactive generation, and server operation.
 - Local HTTP API server.
 - Python, TypeScript, and C++ SDKs.
@@ -20,6 +23,8 @@ NEXUS 1.0.0 establishes the independent local inference runtime and the CLI-firs
 - Windows x64 PowerShell installation and portable ZIP distribution.
 - Installer starts NEXUS automatically after a successful install.
 - Standard / All / Portable install modes with hardware detection.
+- Byte-accurate install and model-download progress bars (phase, percentage,
+  transferred/total size, speed, ETA, resume, SHA-256 state).
 - Install-time model selection from a verified catalog with exact-size and
   SHA-256 checks, resume, and safe retry; models are never bundled.
 - `nexus uninstall` with user-data preservation and explicit purge options.

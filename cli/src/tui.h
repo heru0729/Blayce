@@ -151,6 +151,7 @@ struct TuiRenderState {
     bool sidebar_focus = false;
     bool sidebar_visible = true;
     std::string agent_mode = "Build";
+    std::string spinner;
     std::vector<std::string> session_tabs;
     std::size_t active_tab = 0;
     std::vector<std::string> attached_files;

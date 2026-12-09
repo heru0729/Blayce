@@ -521,7 +521,21 @@ std::vector<std::string> render_message_lines(const TuiMessage& message,
 struct ScreenLine {
     std::string text;
     const char* color = nullptr;
+    const char* background = nullptr;
 };
+
+// OpenCode "opencode" dark theme, mapped to the xterm-256 palette so the
+// terminal UI works in Windows Terminal, conhost, and POSIX terminals.
+constexpr const char* kColorText = "\x1b[38;5;255m";
+constexpr const char* kColorMuted = "\x1b[38;5;244m";
+constexpr const char* kColorFaint = "\x1b[38;5;238m";
+constexpr const char* kColorAccent = "\x1b[38;5;111m";
+constexpr const char* kColorSuccess = "\x1b[38;5;156m";
+constexpr const char* kColorError = "\x1b[38;5;203m";
+constexpr const char* kColorWarning = "\x1b[38;5;215m";
+constexpr const char* kBgBase = "\x1b[48;5;232m";
+constexpr const char* kBgRaised = "\x1b[48;5;234m";
+constexpr const char* kBgPrompt = "\x1b[48;5;233m";
 
 std::string split_input_line(const std::string& input, std::size_t index)
 {
@@ -555,25 +569,25 @@ std::vector<ScreenLine> make_input_lines(const TuiRenderState& state,
                          state.suggestions_title == "Command Palette";
     const int content_width = std::max(8, width);
     const int max_content_lines = std::min<int>(
-        3, std::max<int>(1, static_cast<int>(input_line_count(state.input))));
-    // A single, quiet input surface. No filled panel and no frame corners.
+        6, std::max<int>(1, static_cast<int>(input_line_count(state.input))));
+    // OpenCode's prompt: a narrow surface with a coloured left rule, a
+    // metadata row (agent · model · provider), and a shortcut footer.
     const std::string label =
-        tui_tr("Message", "\u30E1\u30C3\u30BB\u30FC\u30B8");
-    const std::string stroke = fancy ? "\xE2\x94\x80" : "-";
-    std::string top_rule = label + "  ";
-    while (display_width(top_rule) + display_width(stroke) <=
-           content_width) {
-        top_rule += stroke;
-    }
-    lines.push_back({truncate_width(top_rule, content_width),
-                     "\x1b[90m"});
+        tui_tr("Message", "メッセージ");
+    lines.push_back({"  " + label, kColorMuted, kBgBase});
+    lines.push_back({"", nullptr, kBgPrompt});
+    const std::string rule = fancy ? "┃" : "|";
+    const std::string pad = fancy ? "┃ > " : "| > ";
     if (state.input.empty()) {
         const std::string placeholder =
-            palette ? tui_tr("Filter commands...", "コマンドを絞り込む...")
-                    : tui_tr("Message NEXUS...", "NEXUSへメッセージ...");
-        lines.push_back(
-            {"> " + truncate_width(placeholder, content_width - 3),
-             "\x1b[90m"});
+            palette ? tui_tr("Filter commands...",
+                             "コマンドを絞り"
+                             "込む...")
+                    : tui_tr("Message NEXUS...",
+                             "NEXUSへメッセージ...");
+        lines.push_back({truncate_width("  " + pad + placeholder,
+                                        content_width),
+                         kColorMuted, kBgPrompt});
     } else {
         const std::size_t count = input_line_count(state.input);
         for (std::size_t index = 0;
@@ -582,73 +596,78 @@ std::vector<ScreenLine> make_input_lines(const TuiRenderState& state,
              ++index) {
             std::string text = split_input_line(state.input, index);
             if (index + 1 == count && text.size() < 8192) {
-                text += fancy ? "\xE2\x96\x8C" : "|";
+                text += fancy ? "▌" : "|";
             }
-            lines.push_back(
-                {(index == 0 ? "> " : "  ") + text,
-                 index == 0 ? "\x1b[1;37m" : nullptr});
+            lines.push_back({truncate_width("  " + pad + text,
+                                            content_width),
+                             index == 0 ? kColorText : kColorMuted,
+                             kBgPrompt});
         }
         if (count > static_cast<std::size_t>(max_content_lines)) {
-            lines.push_back({"  ...", "\x1b[90m"});
+            lines.push_back({"  " + rule + " ...", kColorFaint, kBgPrompt});
         }
     }
+    const std::string agent =
+        state.agent_mode.empty() ? std::string("Build") : state.agent_mode;
+    const std::string model = state.model.empty() ? "no model" : state.model;
+    const std::string backend = state.backend.empty() ? "N/A" : state.backend;
+    lines.push_back({truncate_width("  " + agent + " · " + model +
+                                        " · " + backend,
+                                    content_width),
+                     kColorMuted, kBgPrompt});
     std::string hint;
     if (state.suggestions_visible &&
         state.suggestions_title == "Command Palette") {
         hint = width < 60
-                   ? tui_tr("Enter select  Up/Down/Left/Right move  Esc close",
-                            "Enter 選択  ↑↓ 移動  Esc 閉じる")
-                   : tui_tr("Enter select  \xC2\xB7  Up/Down/Left/Right move  "
-                            "\xC2\xB7  Esc close",
-                            "Enter 選択  \xC2\xB7  ↑↓ 移動  \xC2\xB7  "
-                            "Esc 閉じる");
+                   ? tui_tr("enter select  arrows move  esc close",
+                            "Enter 選択  ↑↓ 移動  "
+                            "Esc 閉じる")
+                   : tui_tr("enter select  ·  arrows move  ·  "
+                            "esc close",
+                            "Enter 選択  ·  ↑↓ 移"
+                            "動  ·  Esc 閉じる");
     } else if (width < 60) {
-        hint = tui_tr("Enter send  / commands  Ctrl+P palette",
-                      "Enter 送信  / コマンド  Ctrl+P パレット");
+        hint = tui_tr("enter send  ·  Ctrl+P palette",
+                      "Enter 送信  ·  Ctrl+P パレッ"
+                      "ト");
     } else {
-        hint = tui_tr("Enter send  \xC2\xB7  Shift+Enter newline  "
-                      "\xC2\xB7  Tab complete  \xC2\xB7  Ctrl+P palette",
-                      "Enter 送信  \xC2\xB7  Shift+Enter 改行  "
-                      "\xC2\xB7  Tab 補完  \xC2\xB7  Ctrl+P パレット");
+        hint = tui_tr("esc interrupt  ·  enter send  ·  shift+enter newline  "
+                      "·  Ctrl+P palette",
+                      "Esc 中断  ·  Enter 送信  ·  "
+                      "Shift+Enter 改行  ·  Tab 補完  "
+                      "·  Ctrl+P パレット");
     }
-    lines.push_back({truncate_width(hint, content_width), "\x1b[90m"});
+    lines.push_back({truncate_width("  " + hint, content_width),
+                     kColorFaint, kBgBase});
     if (state.leader_active) {
         lines.push_back(
             {truncate_width(
-                 tui_tr("Ctrl+X chords: B sidebar \xC2\xB7 M model \xC2\xB7 "
-                        "L sessions \xC2\xB7 A agent \xC2\xB7 T terminal "
-                        "status \xC2\xB7 Esc cancel",
-                        "Ctrl+X: B \u30b5\u30a4\u30c9\u30d0\u30fc \xC2\xB7 "
-                        "M \u30e2\u30c7\u30eb \xC2\xB7 L \u30bb\u30c3\u30b7"
-                        "\u30e7\u30f3 \xC2\xB7 A \u30a8\u30fc\u30b8\u30a7"
-                        "\u30f3\u30c8 \xC2\xB7 T \u7aef\u672b\u72b6\u614b "
-                        "\xC2\xB7 Esc \u30ad\u30e3\u30f3\u30bb\u30eb"),
+                 tui_tr("Ctrl+X: B sidebar · M model · L sessions "
+                        "· A agent · T terminal status · esc "
+                        "cancel",
+                        "Ctrl+X: B サイドバー · M "
+                        "モデル · L セッシ"
+                        "ョン · A エージェ"
+                        "ント · T 端末状態 "
+                        "· Esc キャンセル"),
                  content_width),
-             "\x1b[33m"});
+             kColorWarning, kBgBase});
     }
-    if (width >= 60) {
-        const std::string model =
-            state.model.empty() ? "no model" : state.model;
-        const std::string backend =
-            state.backend.empty() ? "N/A" : state.backend;
-        std::string footer = "  " + state.agent_mode + "  \xC2\xB7  " +
-                             model + "  \xC2\xB7  " + backend;
+    if (!state.attached_files.empty() || state.queued_count != 0) {
+        std::string footer = "  ";
         if (!state.attached_files.empty()) {
-            footer += "  \xC2\xB7  " +
-                      std::to_string(state.attached_files.size()) +
-                      tui_tr(" attached", " \u6dfb\u4ed8");
+            footer += std::to_string(state.attached_files.size()) +
+                      tui_tr(" attached", " 添付");
         }
         if (state.queued_count != 0) {
-            footer += "  \xC2\xB7  " + std::to_string(state.queued_count) +
-                      tui_tr(" queued", " \u4fdd\u7559");
+            if (footer.size() > 2) {
+                footer += "  ·  ";
+            }
+            footer += std::to_string(state.queued_count) +
+                      tui_tr(" queued", " 保留");
         }
-        if (display_width(footer) + 6 <= content_width) {
-            footer += std::string(
-                static_cast<std::size_t>(content_width -
-                                         display_width(footer) - 4), ' ');
-            footer += "[\xE2\x86\x91]";
-        }
-        lines.push_back({truncate_width(footer, content_width), "\x1b[90m"});
+        lines.push_back({truncate_width(footer, content_width),
+                         kColorFaint, kBgBase});
     }
     return lines;
 }
@@ -751,11 +770,11 @@ std::vector<ScreenLine> make_status_lines(const TuiRenderState& state,
                             "  \xC2\xB7  " + backend,
                         width),
          state.status == "Ready"
-             ? "\x1b[32m"
+             ? kColorSuccess
              : (state.status.find("failed") != std::string::npos ||
                 state.status == "Error")
-                   ? "\x1b[31m"
-                   : "\x1b[33m"});
+                   ? kColorError
+                   : kColorWarning});
     std::string runtime_line =
         item("RAM:") + "  \xC2\xB7  " + context;
     if (width >= 88 && width < 110) {
@@ -852,7 +871,7 @@ std::vector<ScreenLine> make_empty_lines(const TuiRenderState& state,
         lines.push_back({tui_tr("Ready for a local conversation.",
                                 "ローカル会話の準備ができました。"),
                          "\x1b[37m"});
-        if (state.sidebar_visible && width >= 90) {
+        if (state.sidebar_visible && width >= 70) {
             lines.push_back(
                 {tui_tr("New Chat (Ctrl+N) opens a fresh session in a new tab.",
                         "New Chat (Ctrl+N) で新しいタブのセッションを開始します。"),
@@ -906,6 +925,50 @@ std::string render_plain_state(const TuiRenderState& state,
     return output.str();
 }
 
+std::vector<ScreenLine> render_screen_message_lines(
+    const TuiMessage& message, int width)
+{
+    std::vector<ScreenLine> lines;
+    if (message.role == TuiMessage::Role::user) {
+        // OpenCode user prompt: raised block, heavy left rule, padding 2.
+        lines.push_back({"", nullptr, kBgRaised});
+        const auto wrapped = wrap_line(message.text.empty()
+                                           ? std::string(" ")
+                                           : message.text,
+                                       std::max(8, width - 4));
+        for (const std::string& text : wrapped) {
+            lines.push_back({"\xE2\x94\x83  " + text, kColorText, kBgRaised});
+        }
+        lines.push_back({"", nullptr, kBgRaised});
+        lines.push_back({"", nullptr, nullptr});
+        return lines;
+    }
+    if (message.role == TuiMessage::Role::assistant) {
+        const auto rendered =
+            render_message_lines(message, std::max(8, width - 3));
+        for (std::size_t i = 0; i < rendered.size(); ++i) {
+            std::string text = rendered[i];
+            if (i == 0 && text.rfind("NEXUS> ", 0) == 0) {
+                text.erase(0, 7);
+            } else if (i != 0 && text.size() >= 7 &&
+                       text.rfind("       ", 0) == 0) {
+                text.erase(0, 7);
+            }
+            lines.push_back({"   " + text, kColorText});
+        }
+        lines.push_back({"", nullptr, nullptr});
+        return lines;
+    }
+    const bool error = message.role == TuiMessage::Role::error;
+    const std::string prefix = error ? "\xE2\x9C\x96 " : "\xC2\xB7 ";
+    const auto wrapped = wrap_line(prefix + message.text,
+                                   std::max(8, width));
+    for (const std::string& text : wrapped) {
+        lines.push_back({text, error ? kColorError : kColorMuted});
+    }
+    return lines;
+}
+
 std::vector<ScreenLine> make_tabs_lines(const TuiRenderState& state,
                                         int width)
 {
@@ -939,35 +1002,47 @@ std::vector<ScreenLine> make_tabs_lines(const TuiRenderState& state,
 }
 
 std::vector<ScreenLine> make_sidebar_lines(const TuiRenderState& state,
-                                          int height)
+                                           int height)
 {
+    // OpenCode's docked sidebar: 42 columns by default, horizontal padding 2,
+    // vertical padding 1, raised background, no frame, title at the top.
+    const int width = 42;
     std::vector<ScreenLine> lines;
-    const int width = 24;
-    const auto add = [&](std::string text, const char* color = nullptr) {
-        lines.push_back({truncate_width(text, width), color});
+    const auto add = [&](std::string text, const char* color = nullptr,
+                         const char* background = kBgRaised) {
+        lines.push_back({truncate_width(text, width), color, background});
     };
-    add("NEXUS", "\x1b[1;36m");
-    add(tui_tr("local runtime", "ローカルランタイム"), "\x1b[90m");
+    const std::string title =
+        (state.session.empty() || state.session == "unsaved")
+            ? tui_tr("New session", "新規セッション")
+            : state.session;
     add("");
-    const char* items[] = {
-        tui_tr("New Session", "新しいセッション"),
-        tui_tr("Sessions", "セッション"),
-        tui_tr("Models", "モデル"),
-        tui_tr("Agents", "エージェント"),
-        tui_tr("Commands", "コマンド"),
-        tui_tr("Settings", "設定"),
-        tui_tr("Help", "ヘルプ"),
+    add("  " + title, kColorText);
+    add("");
+    struct Item {
+        const char* en;
+        const char* ja;
+    };
+    const Item items[] = {
+        {"New Session", "新規セッション"},
+        {"Sessions", "セッション"},
+        {"Models", "モデル"},
+        {"Agents", "エージェント"},
+        {"Commands", "コマンド"},
+        {"Settings", "設定"},
+        {"Help", "ヘルプ"},
     };
     for (std::size_t index = 0; index < 7; ++index) {
         const bool selected = index == state.sidebar_selected;
-        std::string text = std::string(selected ? "> " : "  ") + items[index];
-        const char* color = selected ? (state.sidebar_focus ? "\x1b[7m"
-                                                            : "\x1b[1;36m")
-                                     : nullptr;
-        add(text, color);
+        std::string text = std::string(selected ? "▌ " : "  ") +
+                           tui_tr(items[index].en, items[index].ja);
+        add("  " + text,
+            selected ? (state.sidebar_focus ? "\x1b[7m" : kColorText)
+                     : kColorMuted);
     }
     add("");
-    add(tui_tr("RECENT SESSIONS", "最近のセッション"), "\x1b[90m");
+    add("  " + std::string(tui_tr("RECENT SESSIONS", "最近のセッション")),
+        kColorFaint);
     const std::size_t base = 7;
     const std::size_t max_recent = static_cast<std::size_t>(
         std::max(0, height - static_cast<int>(lines.size()) - 3));
@@ -978,26 +1053,29 @@ std::vector<ScreenLine> make_sidebar_lines(const TuiRenderState& state,
         }
         const std::size_t index = base + shown;
         const bool selected = index == state.sidebar_selected;
-        std::string text = std::string(selected ? "> " : "  ") + name;
+        std::string text = std::string(selected ? "▌ " : "  ") + name;
         if (!state.session.empty() && name == state.session) {
-            text += " *";
+            text += " ·";
         }
-        const char* color = selected ? (state.sidebar_focus ? "\x1b[7m"
-                                                            : "\x1b[1;36m")
-                                     : "\x1b[37m";
-        add(text, color);
+        add("  " + text, selected ? kColorAccent : kColorMuted);
         ++shown;
     }
     if (shown == 0) {
-        add(tui_tr("  (none yet)", "  (まだありません)"), "\x1b[90m");
+        add("  " + std::string(tui_tr("(none yet)",
+                                      "（まだありま"
+                                      "せん）")),
+            kColorFaint);
     }
-    if (static_cast<int>(lines.size()) < height) {
-        lines.insert(lines.end(),
-                     static_cast<std::size_t>(height - lines.size()),
-                     ScreenLine{"", nullptr});
-        lines.back().text = tui_tr("Ctrl+B focus sidebar",
-                                   "Ctrl+B サイドバー");
-        lines.back().color = "\x1b[90m";
+    while (static_cast<int>(lines.size()) < height) {
+        add("");
+    }
+    if (!lines.empty()) {
+        lines.back() = {truncate_width(
+                            "  " + std::string(tui_tr(
+                                      "ctrl+b focus",
+                                      "ctrl+b フォーカス")),
+                            width),
+                        kColorFaint, kBgRaised};
     }
     if (static_cast<int>(lines.size()) > height) {
         lines.resize(static_cast<std::size_t>(height));
@@ -1014,46 +1092,70 @@ std::string render_screen_state(const TuiRenderState& state,
     const int width = std::max(20, options.width);
     const int height = std::max(8, options.height);
     const bool fancy = options.color;
-    const bool show_sidebar = state.sidebar_visible && width >= 90 &&
+    const bool show_sidebar = state.sidebar_visible && width >= 120 &&
                               height >= 16;
-    const int sidebar_width = show_sidebar ? 24 : 0;
+    const int sidebar_width = show_sidebar ? 42 : 0;
     const int main_width = width - sidebar_width;
-    const int content_width = std::max(20, std::min(main_width - 4, 112));
-    const int left = show_sidebar ? 1 : std::max(0, (width - content_width) / 2);
+    const int content_width = std::max(24, std::min(main_width - 4, 112));
+    const int left = 2;
     const std::string model = state.model.empty() ? "none" : state.model;
     const std::string backend =
         state.backend.empty() ? "N/A" : state.backend;
     const std::string prefix(static_cast<std::size_t>(left), ' ');
 
     std::vector<ScreenLine> header;
+    const std::string title = state.session.empty()
+                                  ? std::string(tui_tr("New session",
+                                                       "\u65b0\u898f"
+                                                       "\u30bb\u30c3"
+                                                       "\u30b7\u30e7"
+                                                       "\u30f3"))
+                                  : state.session;
+    std::string context_label;
+    for (const auto& item : state.status_items) {
+        if (item.rfind("Context:", 0) == 0) {
+            context_label = item;
+            break;
+        }
+    }
+    std::string first_line = "NEXUS CLI  \xC2\xB7  # " + title;
+    if (!context_label.empty() &&
+        display_width(first_line) + display_width(context_label) + 2 <=
+            content_width) {
+        first_line += std::string(
+            static_cast<std::size_t>(content_width -
+                                     display_width(first_line) -
+                                     display_width(context_label)), ' ');
+        first_line += context_label;
+    }
     header.push_back(
-        {tui_tr("NEXUS CLI  \xC2\xB7  local runtime",
-                "NEXUS CLI  \xC2\xB7  ローカルランタイム"),
-         "\x1b[1;36m"});
+        {truncate_width(first_line, content_width), kColorText});
     if (height >= 18) {
         header.push_back(
             {truncate_width(
-                 std::string(tui_tr("model: ", "モデル: ")) + model +
-                     "  \xC2\xB7  " +
-                     tui_tr("session: ", "セッション: ") + state.session +
-                     "  \xC2\xB7  " +
-                     tui_tr("backend: ", "バックエンド: ") + backend +
-                     "  \xC2\xB7  " +
-                     tui_tr("models: ", "モデル数: ") +
+                 std::string(tui_tr("model: ", "\u30e2\u30c7\u30eb: ")) +
+                     model + "  \xC2\xB7  " +
+                     tui_tr("session: ", "\u30bb\u30c3\u30b7\u30e7\u30f3: ") +
+                     state.session + "  \xC2\xB7  " +
+                     tui_tr("backend: ", "\u30d0\u30c3\u30af\u30a8\u30f3"
+                                         "\u30c9: ") +
+                     backend + "  \xC2\xB7  " +
+                     tui_tr("models: ", "\u30e2\u30c7\u30eb\u6570: ") +
                      std::to_string(state.model_count),
                  content_width),
-             "\x1b[90m"});
+             kColorMuted});
         std::string rule;
         for (int i = 0; i < content_width; ++i) {
             rule += "\xE2\x94\x80";
         }
-        header.push_back({rule, "\x1b[90m"});
+        header.push_back({rule, kColorFaint});
     } else {
         header.push_back(
-            {truncate_width(std::string(tui_tr("model: ", "モデル: ")) +
+            {truncate_width(std::string(tui_tr("model: ", "\u30e2\u30c7"
+                                                        "\u30eb: ")) +
                                 model + "  \xC2\xB7  " + state.session,
                             content_width),
-             "\x1b[90m"});
+             kColorMuted});
     }
 
     if (height >= 18 && content_width < 108) {
@@ -1099,7 +1201,7 @@ std::string render_screen_state(const TuiRenderState& state,
                                      state.suggestions.size()) + 2));
             int limit = available;
             if (height >= 16) {
-                limit = std::max(3, available - 4);
+                limit = std::max(3, available - 5);
             }
             suggestion_height = std::min(suggestion_height, limit);
             suggestion_height = std::min(suggestion_height, available);
@@ -1123,21 +1225,8 @@ std::string render_screen_state(const TuiRenderState& state,
     if (has_conversation) {
         for (const auto& message : state.messages) {
             const auto lines =
-                render_message_lines(message, content_width);
-            for (const auto& line : lines) {
-                const char* color_code = nullptr;
-                if (line.rfind("You> ", 0) == 0) {
-                    color_code = "\x1b[36m";
-                } else if (line.rfind("NEXUS> ", 0) == 0) {
-                    color_code = "\x1b[32m";
-                } else if (line.rfind("[error]", 0) == 0) {
-                    color_code = "\x1b[31m";
-                } else if (line.rfind("[i]", 0) == 0) {
-                    color_code = "\x1b[90m";
-                }
-                body.push_back({line, color_code});
-            }
-            body.push_back({"", nullptr});
+                render_screen_message_lines(message, content_width);
+            body.insert(body.end(), lines.begin(), lines.end());
         }
     } else {
         body = make_empty_lines(state, content_width);
@@ -1203,22 +1292,30 @@ std::string render_screen_state(const TuiRenderState& state,
     for (std::size_t index = 0; index < rows.size(); ++index) {
         if (show_sidebar) {
             const ScreenLine& side = sidebar[index];
+            if (options.color && side.background != nullptr) {
+                output << side.background;
+            }
             if (options.color && side.color != nullptr) {
                 output << side.color;
             }
             output << pad_to_width(side.text, sidebar_width);
-            if (options.color && side.color != nullptr) {
+            if (options.color &&
+                (side.color != nullptr || side.background != nullptr)) {
                 output << "\x1b[0m";
             }
         }
         const ScreenLine& line = rows[index];
+        if (options.color && line.background != nullptr) {
+            output << line.background;
+        }
         if (options.color && line.color != nullptr) {
             output << line.color;
         }
         const std::string content =
             line.text.empty() ? std::string{} : prefix + line.text;
         output << truncate_width(content, main_width);
-        if (options.color && line.color != nullptr) {
+        if (options.color &&
+            (line.color != nullptr || line.background != nullptr)) {
             output << "\x1b[0m";
         }
         output << "\x1b[K\r\n";
@@ -3735,6 +3832,20 @@ private:
         state.model = model_label();
         state.backend = backend_label();
         state.status = status_;
+        if (worker_running_) {
+            static const char* frames[] = {
+                "\xE2\xA0\x8B", "\xE2\xA0\x99", "\xE2\xA0\xB9",
+                "\xE2\xA0\xB8", "\xE2\xA0\xBC", "\xE2\xA0\xB4",
+                "\xE2\xA0\xA6", "\xE2\xA0\xA7", "\xE2\xA0\x87",
+                "\xE2\xA0\x8F"};
+            const auto now = std::chrono::steady_clock::now()
+                                 .time_since_epoch();
+            const auto step = std::chrono::duration_cast<
+                std::chrono::milliseconds>(now).count() / 100;
+            state.spinner = frames[static_cast<std::size_t>(step %
+                                                            std::size(frames))];
+            state.status = state.spinner + " " + status_;
+        }
         state.session = session_display_name(session_);
         state.model_state = engine_ != nullptr
                                 ? "loaded"

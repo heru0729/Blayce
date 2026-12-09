@@ -76,6 +76,29 @@ cleanly; an incomplete or mismatching file is never registered as a model.
 Existing files are never overwritten: a matching file is skipped, a
 mismatching one aborts the install with a clear message.
 
+### Progress display
+
+The installer prints a live progress bar with real byte counts:
+
+- overall progress across extraction and model downloads
+  (`Installing NEXUS ... [#---] 60.2% 4.77 MiB / 7.93 MiB`);
+- the current phase (`Verifying package identity`, `Extracting runtime files`,
+  `Installing runtime files`, `downloading`, `verifying SHA-256`);
+- per-model download progress for every selected model, including the model
+  name, downloaded/total bytes, transfer speed, and ETA, plus an `overall N%`
+  suffix so multiple models stay distinguishable;
+- explicit `error` states for network failures, size mismatches, and SHA-256
+  failures, with the `.part` file retained for a safe retry;
+- `verified and installed` only after the hash matched, so download completion
+  and verification completion are separate states.
+
+Percentages come from actual bytes: ZIP entry sizes for extraction, the
+download offset plus `Content-Length` for transfers, and the verified catalog
+size where the server does not report a length. If no size can be determined
+the bar switches to an indeterminate `[----------...----------]` state instead
+of inventing a percentage. Non-interactive logs print milestone lines instead
+of carriage-return updates, so the download is never blocked by the display.
+
 ### Hardware detection
 
 Before installing, the installer reports the CPU model and cores, RAM, GPUs

@@ -24,8 +24,10 @@
     "open_code_source_modified_into_nexus": false,
     "design_reference_only": true,
     "design_reference_areas": [
-      "four-region terminal layout",
-      "session tabs",
+      "four-region terminal layout and 42-column sidebar (36-72 range)",
+      "session header, tabs, user block, and assistant indent",
+      "prompt left rule, metadata row, and shortcut footer",
+      "dark opencode palette mapped to xterm-256",
       "fuzzy command palette",
       "Plan/Build agent terminology"
     ],
@@ -71,21 +73,21 @@
       "origin": "NEXUS",
       "role": "nexus-cli-implementation",
       "usage": "design-inspiration-only-no-code-copied",
-      "sha256": "4538fb0c9fa9e71603bee2e768603e0823c4857104abd66fe9e08157ba3a15df"
+      "sha256": "3aede30f829ed1938fc36c913ff1fd6f9132afb33540495247197608225c7306"
     },
     {
       "path": "cli/src/tui.h",
       "origin": "NEXUS",
       "role": "nexus-cli-implementation",
       "usage": "design-inspiration-only-no-code-copied",
-      "sha256": "cad4b07fe42e3fd339ed20914151e17dcc0be02cd08b0637aa74ea34f3b7e8bf"
+      "sha256": "7a5c7722407f41f145b20d2edd66ef5da86e306e598089b4532b9a017cba942e"
     },
     {
       "path": "docs/CLI.md",
       "origin": "NEXUS",
       "role": "nexus-documentation",
       "usage": "open-code-style-terminology-mention",
-      "sha256": "fb3dab1e823652dc936ac6a6b9ecfcb2fe7452d2844e4d92efe0faf6b56b95c9"
+      "sha256": "08316d13513768a627baffdae30e94bdb6a33b9e12f048497647280ce806a3da"
     },
     {
       "path": "docs/CLI_REFERENCE.md",
@@ -99,7 +101,7 @@
       "origin": "NEXUS",
       "role": "nexus-documentation",
       "usage": "open-code-style-terminology-mention",
-      "sha256": "565bc0fae1d860c104f7b66f9c09457a802b40c9a3bdac46a5c99822b8a41585"
+      "sha256": "bd9614ca1198d8ca7ec852e55781e7640605998d1044c91c7308cf99cfa51261"
     },
     {
       "path": "third_party/OpenCode/LICENSE",
@@ -120,14 +122,14 @@
       "origin": "NEXUS",
       "role": "attribution-readme",
       "usage": "scope-and-maintenance-policy",
-      "sha256": "02476c1c202d45a2c240e5e7ada65c6b208dc2a5f0d4d8bf5456093a2e441b94"
+      "sha256": "2bf20fafe1bd317150e8082f51e0ace9816319c74f58fb4bd41e30a44e35073e"
     },
     {
       "path": "third_party/OpenCode/SOURCES.md",
       "origin": "NEXUS",
       "role": "attribution-sources",
       "usage": "source-version-and-revision-status",
-      "sha256": "2994be166ebd113c1bba2226e41895ff8db22cbe322f3ac42815d7e6d25b665a"
+      "sha256": "96781fc4ce3843ef6c1dadc9b5cf41887fbc12da4da909e2ee808956430387dc"
     },
     {
       "path": "third_party/OpenCode/ATTRIBUTIONS.md",
@@ -141,7 +143,79 @@
       "origin": "NEXUS",
       "role": "attribution-components",
       "usage": "component-to-origin-mapping",
-      "sha256": "a932ee07cedbc8fd38da73bfc4d857d7ef7b21e8e2081a6c2befb005af19f27b"
+      "sha256": "f34a572a3ba2fa57a26b3c451399a8e7dddc98b315709da563bcffda6d37b86e"
+    },
+    {
+      "path": "opencode/packages/cli-rs/crates/tui/src/frame/layout.rs",
+      "origin": "OpenCode",
+      "role": "upstream-ui-reference",
+      "usage": "design-reference-values-only-no-code-copied",
+      "sha256": "cc8082dd6733a6c2b91553d8f57848955ea18004776248671f7858dd08ba2347",
+      "note": "session/sidebar width and breakpoint constants"
+    },
+    {
+      "path": "opencode/packages/cli-rs/crates/tui/src/routes/session/mod.rs",
+      "origin": "OpenCode",
+      "role": "upstream-ui-reference",
+      "usage": "design-reference-values-only-no-code-copied",
+      "sha256": "7a43e85f43b1bd11651c8a0d577f99a8d230860a484c7f1d616788f8aa781916",
+      "note": "session column padding and region composition"
+    },
+    {
+      "path": "opencode/packages/cli-rs/crates/tui/src/routes/session/sidebar.rs",
+      "origin": "OpenCode",
+      "role": "upstream-ui-reference",
+      "usage": "design-reference-values-only-no-code-copied",
+      "sha256": "c4e938dffb2e227c843cbed1687afe9a4d0232a8b1ba57e0d6a85660d6c4ae83",
+      "note": "sidebar surface, padding, title, footer"
+    },
+    {
+      "path": "opencode/packages/cli-rs/crates/tui/src/routes/session/messages/user.rs",
+      "origin": "OpenCode",
+      "role": "upstream-ui-reference",
+      "usage": "design-reference-values-only-no-code-copied",
+      "sha256": "eab9d47f7fe96fcc72c050f0f0cf95abd57dc27c38c57ba67a7bc10f93b8b006",
+      "note": "raised user block, heavy left rule, padding"
+    },
+    {
+      "path": "opencode/packages/cli-rs/crates/tui/src/routes/session/messages/assistant.rs",
+      "origin": "OpenCode",
+      "role": "upstream-ui-reference",
+      "usage": "design-reference-values-only-no-code-copied",
+      "sha256": "4cd202cea7ce5070a6c77bc03bb59c536c1e8f75d802ab53fc20ae7c82b998bc",
+      "note": "assistant left indent and Markdown"
+    },
+    {
+      "path": "opencode/packages/cli-rs/crates/tui/src/prompt/editor.rs",
+      "origin": "OpenCode",
+      "role": "upstream-ui-reference",
+      "usage": "design-reference-values-only-no-code-copied",
+      "sha256": "849468f9cdde046f3d83b993281cea49a32075b5a9a2f57b5f4b2ca9b00c3c09",
+      "note": "prompt surface, left rule, metadata/footer placement"
+    },
+    {
+      "path": "opencode/packages/cli-rs/crates/tui/src/prompt/metadata.rs",
+      "origin": "OpenCode",
+      "role": "upstream-ui-reference",
+      "usage": "design-reference-values-only-no-code-copied",
+      "sha256": "7849d53314ceaa9a03fad37b35268f3eda59fe8f239eb25493feb592a8095b01",
+      "note": "agent/model/provider metadata row"
+    },
+    {
+      "path": "opencode/packages/cli-rs/crates/ui/src/theme/generated/themes.json",
+      "origin": "OpenCode",
+      "role": "upstream-ui-reference",
+      "usage": "design-reference-values-only-no-code-copied",
+      "sha256": "198be8a92f6c982d8109cdb931add7619fe355115882a113438b3d4355f926dd",
+      "note": "dark opencode palette"
+    },
+    {
+      "path": "opencode/packages/cli-rs/crates/ui/src/palette.rs",
+      "origin": "OpenCode",
+      "role": "upstream-ui-reference",
+      "usage": "design-reference-values-only-no-code-copied",
+      "sha256": "a67fa22a68347459e5e7975794250f0a3bcfaaec3e0d43d7da47764455be2871",
+      "note": "command palette search behavior"
     }
   ],
   "attribution_directory": {
@@ -149,5 +223,6 @@
     "requested_path": "THIRD_PARTY/OpenCode",
     "note": "The repository already uses third_party/ for other dependencies. Windows path resolution makes THIRD_PARTY/OpenCode refer to the same directory; Git records the existing lowercase name to avoid moving unrelated dependencies."
   },
-  "hash_note": "SHA-256 values were computed from the audited files on 2026-12-09. Git line-ending conversion (LF/CRLF) can change working-tree hashes on another checkout; re-run the audit if byte-level equality matters."
+  "hash_note": "SHA-256 values were computed from the audited files on 2026-12-09. Git line-ending conversion (LF/CRLF) can change working-tree hashes on another checkout; re-run the audit if byte-level equality matters.",
+  "file_count": 23
 }

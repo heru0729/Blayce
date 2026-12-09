@@ -139,12 +139,17 @@ TEST(SharedPreferencesTest, FormatsMeasuredContextAndWarnsNearLimit)
     EXPECT_EQ(format_count(0), "0");
     EXPECT_EQ(format_count(1024), "1,024");
     EXPECT_EQ(format_count(1234567), "1,234,567");
+    EXPECT_EQ(format_count(32768), "32,768");
+    EXPECT_EQ(format_count(131072), "131,072");
+    EXPECT_EQ(format_count(2048), "2,048");
 
     EXPECT_EQ(format_context_compact(1024, 4096),
               "Context: 1,024/4,096 (25%)");
     EXPECT_EQ(format_context_meter(1024, 4096),
               "Context 1,024 / 4,096 tokens (25%) | 3,072 left");
     EXPECT_EQ(format_context_compact(0, 0), "Context: N/A");
+    EXPECT_EQ(format_context_compact(112, 32768),
+              "Context: 112/32,768 (0%)");
     EXPECT_EQ(format_context_meter(0, 0), "Context N/A");
     EXPECT_FALSE(context_near_limit(3686, 4096));
     EXPECT_TRUE(context_near_limit(3687, 4096));

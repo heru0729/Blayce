@@ -12,6 +12,17 @@ This file records user-facing changes. Internal phase reports, release-candidate
   (New Session, Sessions, Models, Agents, Commands, Settings, Help, recent
   sessions), session tabs, an independently scrolling conversation, a
   composer labelled `Message NEXUS...`, and a status bar under the input.
+- The visual structure follows OpenCode's terminal session closely: a
+  42-column raised sidebar (36-72 range), session header with right-aligned
+  context usage, heavy-left-rule user blocks on a raised surface, 3-column
+  assistant Markdown, a left-ruled composer with agent/model/backend metadata,
+  an interrupt/shortcut footer, and the dark `opencode` palette mapped to the
+  xterm-256 palette. The implementation remains NEXUS C++20; see
+  `third_party/OpenCode/`.
+- Installer and model downloads show real progress bars: overall installation
+  percentage from ZIP bytes and model bytes, current phase, per-model bytes,
+  speed, ETA, resume offset, and separate download/verify/complete states.
+  Unknown sizes use an indeterminate bar rather than a fake percentage.
 - `Ctrl+P` opens a fuzzy command palette; `Ctrl+X` chords toggle the sidebar
   (`B`), model picker (`M`), session picker (`L`), agent picker (`A`), and the
   terminal-status note (`T`). `Ctrl+N` opens a new session tab; `Ctrl+O` opens
@@ -49,7 +60,8 @@ This file records user-facing changes. Internal phase reports, release-candidate
 - Linux CPU CTest: **255/255 PASS**; ASAN/UBSAN **255/255 PASS**.
 - Coverage: **64.68%** total, gate PASSED.
 - PowerShell 5.1 / 7.7 distribution verifiers: PASS, including Standard/All/
-  Portable modes and loopback model-download/resume/hash-mismatch checks.
+  Portable modes, loopback model-download/resume/hash-mismatch checks, and
+  progress bar/phase/percentage assertions.
 - Installer auto-launch: verified with the installed executable.
 - `/copy`: real clipboard copy verified on Windows.
 - Interactive UX (tmux): tabs, sidebar toggle, fuzzy palette, model picker,

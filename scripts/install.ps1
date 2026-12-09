@@ -320,7 +320,8 @@ function Get-SafeRelativePath([string]$EntryName) {
     return $relative
 }
 
-function Expand-ZipSafely([string]$ZipPath, [string]$Destination) {
+function Expand-ZipSafely([string]$ZipPath, [string]$Destination,
+                          [scriptblock]$Progress = $null) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     try {
         $zip = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
@@ -333,6 +334,11 @@ function Expand-ZipSafely([string]$ZipPath, [string]$Destination) {
         if (-not $root.EndsWith([IO.Path]::DirectorySeparatorChar)) {
             $root += [IO.Path]::DirectorySeparatorChar
         }
+        $totalBytes = [uint64]0
+        foreach ($entry in $zip.Entries) {
+            $totalBytes += [uint64]$entry.Length
+        }
+        $doneBytes = [uint64]0
         foreach ($entry in $zip.Entries) {
             $relative = Get-SafeRelativePath $entry.FullName
             if ($relative.EndsWith("/")) {
@@ -356,6 +362,10 @@ function Expand-ZipSafely([string]$ZipPath, [string]$Destination) {
                 try { $input.CopyTo($output) } finally { $output.Dispose() }
             } finally {
                 $input.Dispose()
+            }
+            $doneBytes += [uint64]$entry.Length
+            if ($null -ne $Progress) {
+                & $Progress $doneBytes $totalBytes
             }
         }
     } finally {
@@ -552,6 +562,108 @@ function Format-Bytes([double]$Bytes) {
     return ("{0} B" -f $Bytes)
 }
 
+function Format-Rate([double]$BytesPerSecond) {
+    if ($BytesPerSecond -le 0) { return "0 B/s" }
+    return ((Format-Bytes $BytesPerSecond) + "/s")
+}
+
+function Format-Eta([double]$Seconds) {
+    if ($Seconds -lt 0 -or [double]::IsNaN($Seconds) -or
+        [double]::IsInfinity($Seconds)) {
+        return "ETA --:--"
+    }
+    $total = [int][Math]::Ceiling($Seconds)
+    $hours = [int]($total / 3600)
+    $minutes = [int](($total % 3600) / 60)
+    $secs = $total % 60
+    if ($hours -gt 0) {
+        return ("ETA {0:00}:{1:00}:{2:00}" -f $hours, $minutes, $secs)
+    }
+    return ("ETA {0:00}:{1:00}" -f $minutes, $secs)
+}
+
+function Format-ProgressBar([double]$Percent, [int]$Width = 24) {
+    $filled = [int][Math]::Round(($Percent / 100.0) * $Width)
+    if ($filled -lt 0) { $filled = 0 }
+    if ($filled -gt $Width) { $filled = $Width }
+    return ("[" + ("#" * $filled) + ("-" * ($Width - $filled)) + "]")
+}
+
+$script:ProgressLast = @{}
+$script:OverallDone = [uint64]0
+$script:OverallTotal = [uint64]0
+
+function Show-Progress([string]$Label, [uint64]$Done, [uint64]$Total,
+                       [string]$State, [double]$Speed = 0,
+                       [double]$EtaSeconds = -1,
+                       [switch]$Indeterminate) {
+    $interactive = -not [Console]::IsOutputRedirected
+    $percent = -1.0
+    $percentText = "  ?  "
+    $bar = "[----------...----------]"
+    if (-not $Indeterminate -and $Total -gt 0) {
+        $percent = [Math]::Min(100.0,
+            ([double]$Done / [double]$Total) * 100.0)
+        $percentText = ("{0,5:N1}%" -f $percent)
+        $bar = Format-ProgressBar $percent
+    } elseif (-not $Indeterminate -and $Total -eq 0) {
+        $bar = "[----------...----------]"
+        $percentText = "  ?  "
+    }
+    $bytes = if ($Total -gt 0) {
+        ("{0} / {1}" -f (Format-Bytes $Done), (Format-Bytes $Total))
+    } else {
+        (Format-Bytes $Done)
+    }
+    $line = ("{0} {1} {2}  {3}" -f $bar, $percentText, $bytes, $State)
+    if ($Speed -gt 0) { $line += ("  " + (Format-Rate $Speed)) }
+    if ($EtaSeconds -ge 0) { $line += ("  " + (Format-Eta $EtaSeconds)) }
+    if ($Label) { $line = "$Label  $line" }
+
+    $now = Get-Date
+    if ($interactive) {
+        Write-Host -NoNewline ("`r" + $line.PadRight(150))
+        if ($State -eq "Complete" -or $State -eq "Verified" -or
+            $State -like "error*") {
+            Write-Host ""
+        }
+        return
+    }
+    $last = $script:ProgressLast[$Label]
+    $decile = if ($Total -gt 0) {
+        [int][Math]::Floor(([double]$Done / [double]$Total) * 10)
+    } else { -1 }
+    $changed = $last -eq $null -or
+               $last.State -ne $State -or
+               $last.Decile -ne $decile -or
+               (($now - $last.At).TotalSeconds -ge 2)
+    if ($changed) {
+        Write-Host $line
+        $script:ProgressLast[$Label] = @{
+            State = $State
+            Decile = $decile
+            At = $now
+        }
+    }
+}
+
+function Show-OverallProgress([string]$State, [switch]$Indeterminate) {
+    $interactive = -not [Console]::IsOutputRedirected
+    if ($interactive) { Write-Host "" }
+    Show-Progress "Installing NEXUS" $script:OverallDone $script:OverallTotal `
+        $State 0 -1 -Indeterminate:$Indeterminate
+    if ($interactive) { Write-Host "" }
+}
+
+function Add-OverallProgress([uint64]$Bytes) {
+    $script:OverallDone += $Bytes
+}
+
+function Show-OverallProgress([string]$State, [switch]$Indeterminate) {
+    Show-Progress "Installing NEXUS" $script:OverallDone $script:OverallTotal `
+        $State 0 -1 -Indeterminate:$Indeterminate
+}
+
 function Get-ModelById([string]$Id) {
     foreach ($model in $script:ModelCatalog) {
         if ($model.id -ieq $Id) { return $model }
@@ -598,14 +710,16 @@ function Get-HardwareSummary([string]$PackageRoot) {
         $drive = New-Object IO.DriveInfo($root)
         $summary.disk_free_bytes = [uint64]$drive.AvailableFreeSpace
     } catch {}
-    $probe = Join-Path $PackageRoot "bin\nexus.exe"
-    if (Test-Path -LiteralPath $probe) {
-        $output = (& $probe gpu info 2>&1 | Out-String)
-        $summary.vulkan = "no"
-        $summary.vulkan_detail = $output.Trim()
-        if ($output -match "Vulkan: (.+)") {
-            $summary.vulkan = "yes"
-            $summary.vulkan_detail = $Matches[1].Trim()
+    if ($PackageRoot) {
+        $probe = Join-Path $PackageRoot "bin\nexus.exe"
+        if (Test-Path -LiteralPath $probe) {
+            $output = (& $probe gpu info 2>&1 | Out-String)
+            $summary.vulkan = "no"
+            $summary.vulkan_detail = $output.Trim()
+            if ($output -match "Vulkan: (.+)") {
+                $summary.vulkan = "yes"
+                $summary.vulkan_detail = $Matches[1].Trim()
+            }
         }
     }
     return $summary
@@ -713,20 +827,23 @@ function Select-Models($Hardware) {
 function Download-NexusModel($ModelId, [string]$Destination, [string]$TestSha) {
     $model = Get-ModelById $ModelId
     $url = $null
-    $expectedSize = 0
+    $expectedSize = [uint64]0
     $expectedSha = ""
+    $label = $ModelId
     if ($null -ne $model) {
         $url = $model.url
         $expectedSize = [uint64]$model.size
         $expectedSha = $model.sha256
+        $label = $model.name
     } elseif ($ModelId -like "http://127.0.0.1*") {
         if (-not $TestSha) {
             Fail "Loopback test download requires NEXUS_TEST_MODEL_SHA256."
         }
         $url = $ModelId
         $expectedSha = $TestSha
+        $label = "test model"
     } else {
-        Fail ("Unknown model id '{0}'." -f $ModelId)
+        Fail (("Unknown model id '{0}'." -f $ModelId))
     }
     $uri = $null
     if (-not [Uri]::TryCreate($url, [UriKind]::Absolute, [ref]$uri)) {
@@ -736,7 +853,7 @@ function Download-NexusModel($ModelId, [string]$Destination, [string]$TestSha) {
         -not ($uri.Scheme -eq "http" -and
               ($uri.Host -eq "127.0.0.1" -or $uri.Host -eq "localhost"))) {
         Fail (("Model downloads require HTTPS (got {0}). Loopback HTTP is " +
-              "allowed only for the local test harness.") -f $uri.Scheme)
+               "allowed only for the local test harness.") -f $uri.Scheme)
     }
     $file = Split-Path -Path $uri.AbsolutePath -Leaf
     if (-not $file -or $file -notmatch '\.gguf$') {
@@ -744,95 +861,166 @@ function Download-NexusModel($ModelId, [string]$Destination, [string]$TestSha) {
     }
     $target = Join-Path $Destination $file
     $part = "$target.part"
+    $progressLabel = "Downloading $label"
     if (Test-Path -LiteralPath $target) {
         $existing = (Get-FileHash -LiteralPath $target -Algorithm SHA256).
             Hash.ToLowerInvariant()
         if ($existing -eq $expectedSha.ToLowerInvariant()) {
+            Show-Progress $progressLabel 1 1 "already present and verified"
             Write-Host ("  {0}: already present and verified." -f $file)
             return
         }
         Fail (("{0} exists but its SHA-256 does not match the verified " +
-              "catalog entry. Remove or rename it, then retry.") -f $file)
+               "catalog entry. Remove or rename it, then retry.") -f $file)
     }
     New-Item -ItemType Directory -Force -Path $Destination | Out-Null
-    $startFrom = 0
+    $partBytes = [uint64]0
     if (Test-Path -LiteralPath $part) {
-        $partInfo = Get-Item -LiteralPath $part
-        $startFrom = $partInfo.Length
-        if ($expectedSize -gt 0 -and $startFrom -ge $expectedSize) {
-            Remove-Item -LiteralPath $part -Force
-            $startFrom = 0
-        }
+        $partBytes = [uint64](Get-Item -LiteralPath $part).Length
     }
-    $resumed = $false
-    try {
-        if ($startFrom -gt 0) {
-            $request = [Net.HttpWebRequest]::Create($url)
-            $request.UserAgent = "NEXUS-PowerShell-Installer"
-            $request.AddRange([int64]$startFrom)
+    if ($expectedSize -gt 0 -and $partBytes -ge $expectedSize) {
+        Remove-Item -LiteralPath $part -Force
+        $partBytes = [uint64]0
+    }
+
+    $buffer = New-Object byte[] (64 * 1024)
+    $totalAdjusted = $false
+    $attempt = 0
+    while ($true) {
+        $attempt += 1
+        $request = [Net.HttpWebRequest]::Create($url)
+        $request.UserAgent = "NEXUS-PowerShell-Installer"
+        if ($partBytes -gt 0) {
+            $request.AddRange([int64]$partBytes)
+        }
+        try {
             $response = $request.GetResponse()
-            try {
-                if ([int]$response.StatusCode -eq 206) {
-                    $output = [IO.File]::Open($part, [IO.FileMode]::Append)
-                    try {
-                        $response.GetResponseStream().CopyTo($output)
-                    } finally {
-                        $output.Dispose()
-                    }
-                    $resumed = $true
-                    Write-Host ("  Resumed {0} from {1}." -f $file,
-                        (Format-Bytes $startFrom))
-                } else {
-                    Remove-Item -LiteralPath $part -Force `
-                        -ErrorAction SilentlyContinue
-                    $startFrom = 0
-                }
-            } finally {
-                $response.Close()
-            }
+        } catch {
+            Show-Progress $progressLabel $partBytes $expectedSize `
+                "error: network failure" 0 -1
+            Fail (("Download failed for {0}. The partial file was kept for " +
+                   "a safe retry: {1}. Details: {2}") -f
+                  $file, $part, $_.Exception.Message)
         }
-        if ($startFrom -eq 0) {
+        $status = [int]$response.StatusCode
+        if ($partBytes -gt 0 -and $status -ne 206) {
+            $response.Close()
+            Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue
+            $partBytes = [uint64]0
+            continue
+        }
+        $contentLength = [uint64]0
+        if ($response.ContentLength -gt 0) {
+            $contentLength = [uint64]$response.ContentLength
+        }
+        $total = $expectedSize
+        if ($total -eq 0 -and $contentLength -gt 0) {
+            $total = $partBytes + $contentLength
+        }
+        if ($partBytes -gt 0 -and $status -eq 206) {
+            Add-OverallProgress $partBytes
+        }
+        if ($expectedSize -eq 0 -and $total -gt 0 -and
+            -not $totalAdjusted) {
+            $script:OverallTotal += $total
+            $totalAdjusted = $true
+        }
+        if ($partBytes -gt 0) {
+            Write-Host ("  Resuming {0} from {1}." -f $file,
+                (Format-Bytes $partBytes))
+        } else {
             Write-Host ("  Downloading {0} ({1})..." -f $file,
-                $(if ($expectedSize -gt 0) {
-                    Format-Bytes $expectedSize } else { "unknown size" }))
-            $before = Get-Date
-            Invoke-WebRequest -Uri $url `
-                -Headers @{ "User-Agent" = "NEXUS-PowerShell-Installer" } `
-                -OutFile $part -UseBasicParsing -MaximumRedirection 10
-            $elapsed = ((Get-Date) - $before).TotalSeconds
-            if (Test-Path -LiteralPath $part) {
-                $got = (Get-Item -LiteralPath $part).Length
-                Write-Host ("  Downloaded {0} in {1:N1}s" -f
-                    (Format-Bytes $got), $elapsed)
-            }
+                $(if ($total -gt 0) { Format-Bytes $total }
+                  else { "size unknown" }))
         }
-    } catch {
-        Write-Warning ("Download failed; keeping the partial file for a safe " +
-                       "retry: {0}" -f $part)
-        Write-Warning ("Details: {0}" -f $_.Exception.Message)
-        throw
+        $stream = $response.GetResponseStream()
+        $fileStream = [IO.File]::Open(
+            $part,
+            $(if ($partBytes -gt 0) { [IO.FileMode]::Append }
+              else { [IO.FileMode]::Create }),
+            [IO.FileAccess]::Write, [IO.FileShare]::None)
+        $done = $partBytes
+        $startTime = Get-Date
+        $lastTime = $startTime
+        $lastDone = $done
+        $speed = 0.0
+        try {
+            while (($read = $stream.Read($buffer, 0, $buffer.Length)) -gt 0) {
+                $fileStream.Write($buffer, 0, $read)
+                $done += [uint64]$read
+                Add-OverallProgress ([uint64]$read)
+                $now = Get-Date
+                $elapsed = ($now - $lastTime).TotalSeconds
+                if ($elapsed -ge 0.2) {
+                    $speed = ($done - $lastDone) / $elapsed
+                    $eta = -1.0
+                    if ($total -gt 0 -and $speed -gt 0) {
+                        $eta = ($total - $done) / $speed
+                    }
+                    $overall = ""
+                    if ($script:OverallTotal -gt 0) {
+                        $overall = (" | overall {0:N0}%" -f
+                            ([Math]::Min(100.0,
+                                ([double]$script:OverallDone /
+                                 [double]$script:OverallTotal) * 100.0)))
+                    }
+                    Show-Progress $progressLabel $done $total `
+                        ("downloading" + $overall) $speed $eta
+                    $lastTime = $now
+                    $lastDone = $done
+                }
+            }
+        } catch {
+            Show-Progress $progressLabel $done $total "error: interrupted"
+            Fail (("Download interrupted for {0}. The partial file was kept " +
+                   "for a safe retry: {1}. Details: {2}") -f
+                  $file, $part, $_.Exception.Message)
+        } finally {
+            $fileStream.Dispose()
+            $stream.Dispose()
+            $response.Close()
+        }
+        $overall = ""
+        if ($script:OverallTotal -gt 0) {
+            $overall = (" | overall {0:N0}%" -f
+                ([Math]::Min(100.0,
+                    ([double]$script:OverallDone /
+                     [double]$script:OverallTotal) * 100.0)))
+        }
+        $elapsedTotal = ((Get-Date) - $startTime).TotalSeconds
+        $averageSpeed = 0.0
+        if ($elapsedTotal -gt 0) {
+            $averageSpeed = ($done - $partBytes) / $elapsedTotal
+        }
+        Show-Progress $progressLabel $done $total `
+            ("downloaded, verifying SHA-256" + $overall) $averageSpeed 0
+        break
     }
     if (-not (Test-Path -LiteralPath $part)) {
         Fail ("Download did not create {0}" -f $part)
     }
-    if ($expectedSize -gt 0) {
-        $got = (Get-Item -LiteralPath $part).Length
-        if ($got -ne $expectedSize) {
-            Fail ("{0} size mismatch: expected {1}, got {2}. The partial " +
-                  "file is kept for retry." -f $file,
-                  (Format-Bytes $expectedSize), (Format-Bytes $got))
-        }
+    $done = [uint64](Get-Item -LiteralPath $part).Length
+    if ($expectedSize -gt 0 -and $done -ne $expectedSize) {
+        Show-Progress $progressLabel $done $expectedSize "error: size mismatch"
+        Fail (("{0} size mismatch: expected {1}, got {2}. The partial file " +
+               "is kept for retry.") -f $file,
+              (Format-Bytes $expectedSize), (Format-Bytes $done))
     }
+    Show-Progress $progressLabel $done $total "verifying SHA-256"
     $actual = (Get-FileHash -LiteralPath $part -Algorithm SHA256).
         Hash.ToLowerInvariant()
     if ($actual -ne $expectedSha.ToLowerInvariant()) {
-        Fail ("{0} SHA-256 verification failed. Expected {1}, got {2}. " +
-              "The partial file is kept for a clean retry; it is never " +
-              "registered as a model." -f $file,
+        Show-Progress $progressLabel $done $expectedSize `
+            "error: SHA-256 mismatch"
+        Fail (("{0} SHA-256 verification failed. Expected {1}, got {2}. " +
+               "The partial file is kept for a clean retry; it is never " +
+               "registered as a model.") -f $file,
               $expectedSha.ToLowerInvariant(), $actual)
     }
     Move-Item -LiteralPath $part -Destination $target -Force
+    Show-Progress $progressLabel $done $total "verified and installed"
     Write-Host ("  Verified {0}: SHA-256 {1}" -f $file, $actual)
+    Show-OverallProgress "Downloaded and verified $label"
 }
 
 function Invoke-Install {
@@ -897,13 +1085,49 @@ function Invoke-Install {
     $script:WorkRoot = Join-Path $env:TEMP ("nexus-install-" + [guid]::NewGuid().ToString("N"))
     $extract = Join-Path $script:WorkRoot "extract"
     New-Item -ItemType Directory -Force -Path $extract | Out-Null
+
+    # Resolve model choice before extraction so the overall progress total is
+    # known from real bytes: ZIP entry sizes + selected model sizes.
+    $hardware = Get-HardwareSummary ""
+    $chosen = Select-Models $hardware
+    $modelsRoot = $ModelsDir
+    if (-not $modelsRoot) {
+        if ($modeName -ieq "Portable") {
+            $modelsRoot = Join-Path $root "models"
+        } else {
+            $modelsRoot = Join-Path $env:LOCALAPPDATA "NEXUS\models"
+        }
+    }
+    $modelTotal = [uint64]0
+    foreach ($id in $chosen) {
+        $model = Get-ModelById $id
+        if ($null -ne $model) { $modelTotal += [uint64]$model.size }
+    }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $extractTotal = [uint64]0
+    $zipInfo = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $archive).Path)
+    try {
+        foreach ($entry in $zipInfo.Entries) {
+            $extractTotal += [uint64]$entry.Length
+        }
+    } finally {
+        $zipInfo.Dispose()
+    }
+    $script:OverallDone = [uint64]0
+    $script:OverallTotal = $extractTotal + $modelTotal
+    Show-OverallProgress "Verifying package identity" -Indeterminate
     Write-Step "Extracting package safely"
-    Expand-ZipSafely $archive $extract
+    Expand-ZipSafely $archive $extract {
+        param($Done, $Total)
+        $script:OverallDone = [uint64]$Done
+        Show-OverallProgress "Extracting runtime files"
+    }
     $package = Join-Path $extract "NEXUS"
     Test-PackageTree $package
     $newVersion = (Get-Content -LiteralPath (Join-Path $package "VERSION") -Raw).Trim()
     $hardware = Get-HardwareSummary $package
     Show-HardwareSummary $hardware
+    Show-OverallProgress "Package extracted and verified"
 
     $backup = $null
     if (Test-Path -LiteralPath $root) {
@@ -913,6 +1137,7 @@ function Invoke-Install {
     }
     try {
         Write-Step "Installing NEXUS $newVersion"
+        Show-OverallProgress "Installing runtime files"
         Move-Item -LiteralPath $package -Destination $root
         Remove-LegacyGuiArtifacts $root
         if ($modeName -ieq "All") {
@@ -945,6 +1170,7 @@ function Invoke-Install {
         if (-not $NoRegistry) { Register-UninstallEntry $root }
         if (-not $NoPath) { Set-UserPath $root }
         if (-not $NoDoctor) { Invoke-Doctor $root }
+        Show-OverallProgress "Application installed"
         if ($backup) {
             Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue
             $backup = $null
@@ -977,27 +1203,14 @@ function Invoke-Install {
     }
     Write-Host "  User data under $env:LOCALAPPDATA\NEXUS was not modified."
 
-    $modelsRoot = $ModelsDir
-    if (-not $modelsRoot) {
-        if ($modeName -ieq "Portable") {
-            $modelsRoot = Join-Path $root "models"
-        } else {
-            $modelsRoot = Join-Path $env:LOCALAPPDATA "NEXUS\models"
-        }
-    }
-    $chosen = Select-Models $hardware
     if ($chosen.Count -gt 0) {
         Write-Step "Downloading selected models"
         Write-Host ("  Destination: {0}" -f $modelsRoot)
         $disk = $hardware.disk_free_bytes
-        $total = 0
-        foreach ($id in $chosen) {
-            $model = Get-ModelById $id
-            if ($null -ne $model) { $total += $model.size }
-        }
-        if ($disk -gt 0 -and $total -gt $disk) {
+        if ($disk -gt 0 -and $modelTotal -gt $disk) {
             Fail ("Not enough free disk space: models need {0}, only {1} " +
-                  "is free." -f (Format-Bytes $total), (Format-Bytes $disk))
+                  "is free." -f (Format-Bytes $modelTotal),
+                  (Format-Bytes $disk))
         }
         foreach ($id in $chosen) {
             if ($id -like "http://127.0.0.1*") {
@@ -1017,6 +1230,7 @@ function Invoke-Install {
         Write-Host "  or import one with 'nexus models import <file.gguf>'."
     }
 
+    Show-OverallProgress "Complete"
     $suppressLaunch = $NoLaunch -or $env:NEXUS_INSTALL_NO_LAUNCH -eq "1"
     if (-not $suppressLaunch -and [Environment]::UserInteractive) {
         Write-Host ""
@@ -1035,5 +1249,8 @@ try {
     Write-Host ""
     Write-Host "NEXUS INSTALL FAILED" -ForegroundColor Red
     Write-Host $_.Exception.Message -ForegroundColor Red
+    if ($_.ScriptStackTrace) {
+        Write-Host $_.ScriptStackTrace -ForegroundColor DarkGray
+    }
     exit 1
 }

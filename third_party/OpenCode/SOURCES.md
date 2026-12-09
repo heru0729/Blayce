@@ -43,3 +43,28 @@
   references or imports.
 - The NEXUS CLI sources are C++20; the OpenCode snapshot is TypeScript/Go/Rust
   application code. No file-level copy was found.
+
+## UI files consulted for the visual reproduction
+
+These OpenCode files were read to reproduce the terminal layout and palette.
+No source file was copied into NEXUS; NEXUS implements the same visual
+structure in C++20.
+
+- `opencode/packages/cli-rs/crates/tui/src/frame/layout.rs`
+  (session/sidebar widths and breakpoints)
+- `opencode/packages/cli-rs/crates/tui/src/routes/session/mod.rs`
+  (session column padding)
+- `opencode/packages/cli-rs/crates/tui/src/routes/session/sidebar.rs`
+  (sidebar surface, padding, title, footer)
+- `opencode/packages/cli-rs/crates/tui/src/routes/session/messages/user.rs`
+  (raised user block, heavy left rule, padding)
+- `opencode/packages/cli-rs/crates/tui/src/routes/session/messages/assistant.rs`
+  (assistant left indent and Markdown)
+- `opencode/packages/cli-rs/crates/tui/src/prompt/editor.rs`
+  (prompt surface, left rule, metadata/footer placement)
+- `opencode/packages/cli-rs/crates/tui/src/prompt/metadata.rs`
+  (agent/model/provider labels)
+- `opencode/packages/cli-rs/crates/ui/src/theme/generated/themes.json`
+  (dark `opencode` palette)
+- `opencode/packages/cli-rs/crates/ui/src/palette.rs`
+  (command palette search behavior)

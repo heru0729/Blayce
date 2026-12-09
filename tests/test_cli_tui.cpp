@@ -653,3 +653,32 @@ TEST(CliTuiRenderTest, LeaderHintShowsChords)
     EXPECT_NE(screen.find("Ctrl+X"), std::string::npos);
     EXPECT_NE(screen.find("B sidebar"), std::string::npos);
 }
+
+
+TEST(CliTuiRenderTest, ScreenUsesOpenCodeLayoutCues)
+{
+    TuiRenderState state;
+    state.version = "1.0.0-test";
+    state.model = "tiny.gguf";
+    state.backend = "CPU";
+    state.status = "Ready";
+    state.session = "alpha";
+    state.session_tabs = {"alpha"};
+    state.agent_mode = "Build";
+    state.sidebar_visible = true;
+    state.messages = {
+        {TuiMessage::Role::user, "find the homepage button"},
+        {TuiMessage::Role::assistant, "I will search the codebase."},
+    };
+    state.status_items = {"Context: 32/4,096 (0%)"};
+    const std::string screen =
+        render_tui_screen(state, {120, 32, true, true});
+    EXPECT_NE(screen.find("NEXUS CLI  \xC2\xB7  # alpha"),
+              std::string::npos);
+    EXPECT_NE(screen.find("\xE2\x94\x83"), std::string::npos);
+    EXPECT_NE(screen.find("find the homepage button"), std::string::npos);
+    EXPECT_NE(screen.find("Message"), std::string::npos);
+    EXPECT_NE(screen.find("Build \xC2\xB7 tiny.gguf \xC2\xB7 CPU"),
+              std::string::npos);
+    EXPECT_NE(screen.find("Context: 32/4,096"), std::string::npos);
+}

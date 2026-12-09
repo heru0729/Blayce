@@ -9,7 +9,7 @@ CLI, API Server, SDKs, MCP, PowerShell distribution, and website.
 
 - Package version: `1.0.0`
 - `NEXUS-windows-x64.zip` SHA-256:
-  `ff677cb6e04b4d5c97fdaf9d838db99f1f6c92d35592a898eb1f384e281d2bdd`
+  `67c3921bf88299706e64a8f6653da22db12a4cfaf25fa3e9cb4b13228c6de71f`
 - `checksums.txt` carries `# NEXUS distribution: unified-cli` and
   `# package-format: 2`.
 - The ZIP bundles the SDK/MCP sources under `NEXUS/dev/` for the All install
@@ -46,6 +46,11 @@ generation, and the model picker.
 `nexus` with no arguments starts the interactive CLI. The old `nexus tui` and
 `nexus chat` commands are rejected; `/models` is not a command. Version output
 is `nexus 1.0.0`.
+
+Renderer tests pin the OpenCode-style visual cues: the `NEXUS CLI · # title`
+session header, the 42-column sidebar, the heavy-left-rule user block, the
+`Message` composer with a left rule and `Build · model · backend` metadata row,
+context usage in the header, tabs, and measured status values.
 
 Automated command/rendering/session tests:
 
@@ -119,6 +124,14 @@ downloads against a loopback HTTP fixture: full download with SHA-256
 verification, interrupted download resumed via HTTP 206, and a hash mismatch
 that keeps only the `.part` file and registers no model. The fixture runs
 without a network connection; the real catalog URLs stay HTTPS-only.
+
+Progress display is verified from the real installer logs: the overall bar and
+percentage, the `Verifying package identity` / `Extracting runtime files` /
+`Installing runtime files` phases, per-model download bars with bytes and speed,
+the `verifying SHA-256` state, `verified and installed`, `overall` progress for
+multiple models, and `Resuming ... from ...` on a resumed download. Percentages
+come from ZIP entry sizes and `Content-Length`/catalog sizes; unknown sizes use
+the indeterminate bar.
 
 ## Website
 

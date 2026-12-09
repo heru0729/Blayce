@@ -373,6 +373,12 @@ try {
     $standardLog = Get-Content -LiteralPath $result.Log -Raw
     Check "hardware detection summary shown" `
         ($standardLog -match "Hardware detection" -and $standardLog -match "CPU:")
+    Check "install progress bar shown" ($standardLog -match "\[#+")
+    Check "install progress percentage shown" ($standardLog -match "\d+(\.\d+)?%")
+    Check "install phases shown" `
+        (($standardLog -match "Verifying package identity") -and
+         ($standardLog -match "Extracting runtime files") -and
+         ($standardLog -match "Installing runtime files"))
 
     # --- All install mode ---
     $allInstall = Join-Path $script:Work "all-install"
@@ -474,6 +480,19 @@ try {
     Check "model download SHA-256 verified" ($downloadedHash -eq $fixtureHash)
     Check "model download reports verified hash" `
         ($result.Output -match "SHA-256")
+    Check "model download progress bar shown" `
+        ($result.Output -match "Downloading test model" -and
+         $result.Output -match "\[#+")
+    Check "model download percentage shown" `
+        ($result.Output -match "downloading" -and
+         $result.Output -match "\d+(\.\d+)?%")
+    Check "model download speed shown" `
+        ($result.Output -match "MiB/s|KiB/s|B/s")
+    Check "model download verification state shown" `
+        (($result.Output -match "verifying SHA-256") -and
+         ($result.Output -match "verified and installed"))
+    Check "model download distinguishes overall progress" `
+        ($result.Output -match "overall")
 
     # --- Interrupted download is resumed or safely restarted ---
     $resumeDest = Join-Path $script:Work "model-resume"
@@ -488,6 +507,10 @@ try {
         "-Models", $modelUrl, "-ModelsDir", $resumeDest
     ) "install-model-resume.log"
     Check "resumed download exit 0" ($result.ExitCode -eq 0)
+    Check "resume reports existing bytes" `
+        ($result.Output -match "Resuming fixture\.gguf from")
+    Check "resume progress starts above zero" `
+        ($result.Output -match "Downloading test model")
     $resumeHash = (Get-FileHash -LiteralPath `
         (Join-Path $resumeDest "fixture.gguf") -Algorithm SHA256).Hash.ToLowerInvariant()
     Check "resumed download verifies" ($resumeHash -eq $fixtureHash)
