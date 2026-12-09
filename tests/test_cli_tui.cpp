@@ -10,6 +10,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #if defined(_WIN32)
@@ -681,4 +682,255 @@ TEST(CliTuiRenderTest, ScreenUsesOpenCodeLayoutCues)
     EXPECT_NE(screen.find("Build \xC2\xB7 tiny.gguf \xC2\xB7 CPU"),
               std::string::npos);
     EXPECT_NE(screen.find("Context: 32/4,096"), std::string::npos);
+}
+
+
+namespace {
+
+int audit_width(std::string_view text)
+{
+    int width = 0;
+    for (std::size_t i = 0; i < text.size();) {
+        const unsigned char first = static_cast<unsigned char>(text[i]);
+        if (first == 0x1b) {
+            ++i;
+            if (i < text.size() && text[i] == '[') {
+                ++i;
+                while (i < text.size()) {
+                    const unsigned char code =
+                        static_cast<unsigned char>(text[i]);
+                    ++i;
+                    if (code >= 0x40 && code <= 0x7e) {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        std::uint32_t code = first;
+        std::size_t length = 1;
+        if ((first & 0xe0) == 0xc0) {
+            code = first & 0x1f;
+            length = 2;
+        } else if ((first & 0xf0) == 0xe0) {
+            code = first & 0x0f;
+            length = 3;
+        } else if ((first & 0xf8) == 0xf0) {
+            code = first & 0x07;
+            length = 4;
+        }
+        for (std::size_t j = 1; j < length && i + j < text.size(); ++j) {
+            code = (code << 6) |
+                   (static_cast<unsigned char>(text[i + j]) & 0x3f);
+        }
+        i += length;
+        const bool wide =
+            (code >= 0x1100 &&
+             (code <= 0x115f || code == 0x2329 || code == 0x232a ||
+              (code >= 0x2e80 && code <= 0xa4cf) ||
+              (code >= 0xac00 && code <= 0xd7a3) ||
+              (code >= 0xf900 && code <= 0xfaff) ||
+              (code >= 0xff00 && code <= 0xff60) ||
+              (code >= 0xffe0 && code <= 0xffe6) ||
+              (code >= 0x1f300 && code <= 0x1faff)));
+        width += wide ? 2 : 1;
+    }
+    return width;
+}
+
+std::vector<std::string> audit_lines(const std::string& screen)
+{
+    std::vector<std::string> lines;
+    std::size_t start = 0;
+    while (start <= screen.size()) {
+        const std::size_t end = screen.find("\r\n", start);
+        if (end == std::string::npos) {
+            lines.push_back(screen.substr(start));
+            break;
+        }
+        lines.push_back(screen.substr(start, end - start));
+        start = end + 2;
+    }
+    return lines;
+}
+
+TuiRenderState audit_state()
+{
+    TuiRenderState state;
+    state.version = "1.0.0-test";
+    state.model = "qwen2.5-1.5b-instruct-q4_k_m.gguf";
+    state.backend = "NEXUS CPU Backend";
+    state.status = "Ready";
+    state.session = "alpha";
+    state.session_tabs = {"alpha", "beta"};
+    state.active_tab = 0;
+    state.agent_mode = "Build";
+    state.messages = {
+        {TuiMessage::Role::user, "Hello World"},
+        {TuiMessage::Role::assistant,
+         "# Heading\n\n- item one\n- item two\n\n> quote\n\n"
+         "**bold** and `code`\n\n```cpp\nint x = 1;\n```\n\nAfter."},
+    };
+    state.status_items = {"RAM: 1/2 GiB", "Context: 32/4,096 (0%)",
+                          "Tok/s: 1.0"};
+    state.working_directory = "D:\\work";
+    state.notices = {{TuiMessage::Role::info, "Loaded tiny.gguf"}};
+    return state;
+}
+
+} // namespace
+
+TEST(CliTuiRenderTest, ScreenFitsCommonTerminalSizes)
+{
+    const int widths[] = {40, 50, 60, 70, 80, 100, 120, 140, 160, 200};
+    const int heights[] = {12, 25, 40};
+    for (const int width : widths) {
+        for (const int height : heights) {
+            TuiRenderState state = audit_state();
+            const std::string screen = render_tui_screen(
+                state, {width, height, false, true});
+            const auto lines = audit_lines(screen);
+            EXPECT_LE(static_cast<int>(lines.size()), height)
+                << width << "x" << height;
+            for (const std::string& line : lines) {
+                EXPECT_LE(audit_width(line), width)
+                    << width << "x" << height << ": " << line;
+            }
+            EXPECT_NE(screen.find("Message"), std::string::npos)
+                << width << "x" << height;
+            EXPECT_NE(screen.find("After."), std::string::npos)
+                << width << "x" << height;
+        }
+    }
+}
+
+TEST(CliTuiRenderTest, LongWordsAndUrlsWrapWithoutLoss)
+{
+    TuiRenderState state = audit_state();
+    state.messages.clear();
+    state.messages.push_back(
+        {TuiMessage::Role::user, "https://example.test/very/long/url"});
+    state.messages.push_back(
+        {TuiMessage::Role::assistant,
+         "prefix " + std::string(240, 'A') + " TAIL"});
+    const std::string screen =
+        render_tui_screen(state, {60, 24, false, true});
+    for (const std::string& line : audit_lines(screen)) {
+        EXPECT_LE(audit_width(line), 60);
+    }
+    EXPECT_NE(screen.find("TAIL"), std::string::npos);
+    EXPECT_NE(screen.find("example.test"), std::string::npos);
+}
+
+TEST(CliTuiRenderTest, JapaneseAndEmojiWrapAtDisplayWidth)
+{
+    TuiRenderState state = audit_state();
+    state.messages.clear();
+    state.messages.push_back(
+        {TuiMessage::Role::assistant,
+         [] {
+             std::string text = "日本語の長い回答です。";
+             for (int i = 0; i < 30; ++i) {
+                 text += "日";
+             }
+             text += "終端 😀";
+             return text;
+         }()});
+    const std::string screen =
+        render_tui_screen(state, {60, 24, false, true});
+    EXPECT_EQ(screen.find("\xEF\xBF\xBD"), std::string::npos);
+    EXPECT_NE(screen.find("終端"), std::string::npos);
+    EXPECT_NE(screen.find("😀"), std::string::npos);
+    for (const std::string& line : audit_lines(screen)) {
+        EXPECT_LE(audit_width(line), 60);
+    }
+}
+
+TEST(CliTuiRenderTest, MarkdownBlocksRenderWithoutMarkers)
+{
+    TuiRenderState state = audit_state();
+    state.sidebar_visible = false;
+    const std::string screen =
+        render_tui_screen(state, {100, 34, false, true});
+    EXPECT_NE(screen.find("Heading"), std::string::npos);
+    EXPECT_EQ(screen.find("# Heading"), std::string::npos);
+    EXPECT_NE(screen.find("• item one"), std::string::npos);
+    EXPECT_NE(screen.find("│ quote"), std::string::npos);
+    EXPECT_NE(screen.find("bold"), std::string::npos);
+    EXPECT_NE(screen.find("code"), std::string::npos);
+    EXPECT_NE(screen.find("int x = 1;"), std::string::npos);
+    EXPECT_NE(screen.find("After."), std::string::npos);
+}
+
+TEST(CliTuiRenderTest, ControlSequencesAreNotRendered)
+{
+    TuiRenderState state = audit_state();
+    state.messages = {
+        {TuiMessage::Role::assistant,
+         "safe \x1b[31mred\x1b[0m text\x07 end"},
+    };
+    const std::string screen =
+        render_tui_screen(state, {80, 24, false, true});
+    EXPECT_EQ(screen.find("\x1b[31m"), std::string::npos);
+    EXPECT_EQ(screen.find("\x07"), std::string::npos);
+    EXPECT_NE(screen.find("safe red text end"), std::string::npos);
+}
+
+TEST(CliTuiRenderTest, ResizeLargerAndSmallerKeepsContent)
+{
+    TuiRenderState state = audit_state();
+    for (const auto& size : {std::pair<int, int>{120, 30},
+                             std::pair<int, int>{80, 25},
+                             std::pair<int, int>{50, 20},
+                             std::pair<int, int>{120, 30}}) {
+        const std::string screen = render_tui_screen(
+            state, {size.first, size.second, false, true});
+        for (const std::string& line : audit_lines(screen)) {
+            EXPECT_LE(audit_width(line), size.first);
+        }
+        EXPECT_NE(screen.find("Message"), std::string::npos);
+        EXPECT_NE(screen.find("After."), std::string::npos);
+    }
+}
+
+TEST(CliTuiRenderTest, ScrollingChangesTheVisibleWindow)
+{
+    TuiRenderState state = audit_state();
+    state.messages.clear();
+    for (int i = 0; i < 40; ++i) {
+        state.messages.push_back(
+            {TuiMessage::Role::user, "question " + std::to_string(i)});
+        state.messages.push_back(
+            {TuiMessage::Role::assistant, "answer " + std::to_string(i)});
+    }
+    state.sidebar_visible = false;
+    state.scroll = 0;
+    const std::string bottom =
+        render_tui_screen(state, {80, 20, false, true});
+    state.scroll = 60;
+    const std::string older =
+        render_tui_screen(state, {80, 20, false, true});
+    EXPECT_NE(bottom, older);
+    EXPECT_NE(bottom.find("answer 39"), std::string::npos);
+    for (const std::string& line : audit_lines(older)) {
+        EXPECT_LE(audit_width(line), 80);
+    }
+}
+
+
+TEST(CliTuiRenderTest, RuntimeStatusStaysOutOfTheAnswerBody)
+{
+    TuiRenderState state = audit_state();
+    state.messages = {
+        {TuiMessage::Role::user, "Hello World"},
+        {TuiMessage::Role::assistant, "Hello, World!"},
+    };
+    state.notices = {{TuiMessage::Role::info, "Loaded tiny.gguf"},
+                     {TuiMessage::Role::error, "example error"}};
+    const std::string screen =
+        render_tui_screen(state, {80, 25, false, true});
+    EXPECT_EQ(screen.find("finish:"), std::string::npos);
+    EXPECT_NE(screen.find("Loaded tiny.gguf"), std::string::npos);
+    EXPECT_NE(screen.find("example error"), std::string::npos);
+    EXPECT_NE(screen.find("Hello, World!"), std::string::npos);
 }

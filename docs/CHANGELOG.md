@@ -55,6 +55,20 @@ This file records user-facing changes. Internal phase reports, release-candidate
   explicit suspension message instead of installing an old package.
 - The version string is now `1.0.0` for release packages.
 
+### Fixed
+- Interactive answers no longer include `finish: eos` or token/s metadata;
+  generation details stay in the log/status. Runtime notices (load, catalog,
+  errors) render in a notice band above the composer, not inside the answer.
+- Long lines, URLs, code blocks, Japanese text, and emoji wrap by display width
+  from 40 to 200 columns; headers/status ellipsize only when the terminal is
+  genuinely too narrow, and the status switches to a compact `RAM · Ctx` form
+  under 60 columns.
+- Headings, bullet lists, quotes, rules, inline emphasis/backticks, and fenced
+  code blocks render without leaking Markdown markers; model ANSI/control
+  bytes are stripped before display.
+- Fixed thousands grouping for 5- and 6-digit counts (`32,768` was rendered as
+  `3,2,768`), which also corrupted context usage in the header/status.
+
 ### Verification
 - Windows CTest: **311/311 PASS**.
 - Linux CPU CTest: **255/255 PASS**; ASAN/UBSAN **255/255 PASS**.

@@ -9,7 +9,7 @@ CLI, API Server, SDKs, MCP, PowerShell distribution, and website.
 
 - Package version: `1.0.0`
 - `NEXUS-windows-x64.zip` SHA-256:
-  `67c3921bf88299706e64a8f6653da22db12a4cfaf25fa3e9cb4b13228c6de71f`
+  `c337a0bcf364c101b96785571acfa2734b109a4908cd14aae5776ac6e99a4273`
 - `checksums.txt` carries `# NEXUS distribution: unified-cli` and
   `# package-format: 2`.
 - The ZIP bundles the SDK/MCP sources under `NEXUS/dev/` for the All install
@@ -50,7 +50,11 @@ is `nexus 1.0.0`.
 Renderer tests pin the OpenCode-style visual cues: the `NEXUS CLI · # title`
 session header, the 42-column sidebar, the heavy-left-rule user block, the
 `Message` composer with a left rule and `Build · model · backend` metadata row,
-context usage in the header, tabs, and measured status values.
+context usage in the header, tabs, and measured status values. Additional
+renderer tests cover 40/50/60/70/80/100/120/140/160/200 columns at 12/25/40
+rows, repeated resize up/down, long words and URLs, Japanese/emoji display
+width, scrolling, Markdown headings/bullets/quotes/rules, code fences,
+ANSI/control-byte stripping, and the absence of `finish:` in the answer body.
 
 Automated command/rendering/session tests:
 

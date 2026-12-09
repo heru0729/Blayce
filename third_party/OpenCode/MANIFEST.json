@@ -73,21 +73,21 @@
       "origin": "NEXUS",
       "role": "nexus-cli-implementation",
       "usage": "design-inspiration-only-no-code-copied",
-      "sha256": "3aede30f829ed1938fc36c913ff1fd6f9132afb33540495247197608225c7306"
+      "sha256": "c2c24ce5466ff3cd51f9e2e7d755a1807209447524d0dda3539e09c7f4ce8819"
     },
     {
       "path": "cli/src/tui.h",
       "origin": "NEXUS",
       "role": "nexus-cli-implementation",
       "usage": "design-inspiration-only-no-code-copied",
-      "sha256": "7a5c7722407f41f145b20d2edd66ef5da86e306e598089b4532b9a017cba942e"
+      "sha256": "723c07798ef456186f125abd5bdf8ddf0fff28c351f340fac4d9bfcafebfb0d7"
     },
     {
       "path": "docs/CLI.md",
       "origin": "NEXUS",
       "role": "nexus-documentation",
       "usage": "open-code-style-terminology-mention",
-      "sha256": "08316d13513768a627baffdae30e94bdb6a33b9e12f048497647280ce806a3da"
+      "sha256": "87ae034d986d7e41dd6fb66decdf2c19cc7a1e520b40d23d4f414a33df6f97d9"
     },
     {
       "path": "docs/CLI_REFERENCE.md",
@@ -101,7 +101,7 @@
       "origin": "NEXUS",
       "role": "nexus-documentation",
       "usage": "open-code-style-terminology-mention",
-      "sha256": "bd9614ca1198d8ca7ec852e55781e7640605998d1044c91c7308cf99cfa51261"
+      "sha256": "d464262abb28e4b2c4af91e20f514bf73a9f20d466ec1b1b1b778160d6f31fa0"
     },
     {
       "path": "third_party/OpenCode/LICENSE",

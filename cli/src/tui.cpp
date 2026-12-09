@@ -365,6 +365,10 @@ std::string truncate_width(std::string_view text, int max_width)
     if (max_width <= 0) {
         return {};
     }
+    if (display_width(text) <= max_width) {
+        return std::string(text);
+    }
+    const int limit = max_width > 1 ? max_width - 1 : max_width;
     std::string result;
     int width = 0;
     for (std::size_t i = 0; i < text.size();) {
@@ -379,12 +383,15 @@ std::string truncate_width(std::string_view text, int max_width)
         }
         const std::string_view unit = text.substr(i, length);
         const int unit_width = display_width(unit);
-        if (width + unit_width > max_width) {
+        if (width + unit_width > limit) {
             break;
         }
         result.append(unit);
         width += unit_width;
         i += length;
+    }
+    if (max_width > 1) {
+        result += "\xE2\x80\xA6";
     }
     return result;
 }
@@ -440,6 +447,41 @@ std::vector<std::string> wrap_line(std::string_view text, int width)
     return lines;
 }
 
+std::string sanitize_message_text(std::string_view input)
+{
+    std::string result;
+    result.reserve(input.size());
+    for (std::size_t i = 0; i < input.size();) {
+        const unsigned char byte = static_cast<unsigned char>(input[i]);
+        if (byte == 0x1b) {
+            ++i;
+            if (i < input.size() && input[i] == '[') {
+                ++i;
+                while (i < input.size()) {
+                    const unsigned char code =
+                        static_cast<unsigned char>(input[i]);
+                    ++i;
+                    if (code >= 0x40 && code <= 0x7e) {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        if (byte < 0x20 && byte != '\n' && byte != '\t') {
+            ++i;
+            continue;
+        }
+        if (byte == 0x7f) {
+            ++i;
+            continue;
+        }
+        result.push_back(input[i]);
+        ++i;
+    }
+    return result;
+}
+
 std::string strip_inline_markdown(std::string line)
 {
     std::string result;
@@ -450,6 +492,10 @@ std::string strip_inline_markdown(std::string line)
         }
         if (line.compare(i, 2, "__") == 0) {
             i += 2;
+            continue;
+        }
+        if (line[i] == '`') {
+            ++i;
             continue;
         }
         result.push_back(line[i]);
@@ -472,7 +518,7 @@ std::vector<std::string> render_message_lines(const TuiMessage& message,
     const std::string indentation(display_width(prefix), ' ');
     std::vector<std::string> output;
     bool code_block = false;
-    std::istringstream input(message.text);
+    std::istringstream input(sanitize_message_text(message.text));
     std::string line;
     bool first = true;
     while (std::getline(input, line)) {
@@ -499,6 +545,37 @@ std::vector<std::string> render_message_lines(const TuiMessage& message,
             }
             first = false;
             continue;
+        }
+        // Light Markdown block rendering: headings, quotes, bullets, rules.
+        std::size_t marker = 0;
+        while (marker < line.size() && line[marker] == ' ') {
+            ++marker;
+        }
+        const std::string lead = line.substr(0, marker);
+        std::string body = line.substr(marker);
+        if (body.size() > 1 && body[0] == '#') {
+            std::size_t hashes = 0;
+            while (hashes < body.size() && body[hashes] == '#') {
+                ++hashes;
+            }
+            if (hashes <= 6 &&
+                (hashes == body.size() || body[hashes] == ' ')) {
+                body = body.substr(std::min(body.size(), hashes + 1));
+                line = lead + "\xE2\x96\x8C " + body;
+            }
+        } else if (body.rfind("> ", 0) == 0) {
+            line = lead + "\xE2\x94\x82 " + body.substr(2);
+        } else if (body.rfind("- ", 0) == 0 ||
+                   body.rfind("* ", 0) == 0 ||
+                   body.rfind("+ ", 0) == 0) {
+            line = lead + "\xE2\x80\xA2 " + body.substr(2);
+        } else if (body.size() >= 3 &&
+                   body.find_first_not_of('-') == std::string::npos) {
+            const int rule_width = std::max(3, width);
+            line = lead;
+            for (int i = 0; i < rule_width; ++i) {
+                line += "\xE2\x94\x80";
+            }
         }
         const std::string rendered = strip_inline_markdown(line);
         const auto wrapped = wrap_line(
@@ -752,8 +829,6 @@ std::vector<ScreenLine> make_status_lines(const TuiRenderState& state,
     std::vector<ScreenLine> lines;
     const std::string backend =
         state.backend.empty() ? "N/A" : state.backend;
-    const std::string model =
-        state.model.empty() ? "none" : state.model;
     const auto item = [&](std::string_view prefix) -> std::string {
         for (const auto& value : state.status_items) {
             if (value.rfind(prefix, 0) == 0) {
@@ -766,8 +841,7 @@ std::vector<ScreenLine> make_status_lines(const TuiRenderState& state,
     lines.push_back(
         {truncate_width(std::string(tui_tr("State: ", "状態: ")) +
                             state.status + "  \xC2\xB7  " +
-                            tui_tr("model: ", "モデル: ") + model +
-                            "  \xC2\xB7  " + backend,
+                            backend,
                         width),
          state.status == "Ready"
              ? kColorSuccess
@@ -775,12 +849,27 @@ std::vector<ScreenLine> make_status_lines(const TuiRenderState& state,
                 state.status == "Error")
                    ? kColorError
                    : kColorWarning});
-    std::string runtime_line =
-        item("RAM:") + "  \xC2\xB7  " + context;
-    if (width >= 88 && width < 110) {
-        runtime_line += "  \xC2\xB7  " + item("GPU:");
+    std::string runtime_line;
+    if (width < 60) {
+        // Narrow terminals keep the two most useful readings instead of
+        // truncating five fields into an ellipsis.
+        std::string compact_context = context;
+        compact_context.erase(
+            std::remove(compact_context.begin(), compact_context.end(), ','),
+            compact_context.end());
+        const std::string marker = "Context: ";
+        const std::size_t position = compact_context.find(marker);
+        if (position != std::string::npos) {
+            compact_context.replace(position, marker.size(), "Ctx: ");
+        }
+        runtime_line = item("RAM:") + " \xC2\xB7 " + compact_context;
+    } else {
+        runtime_line = item("RAM:") + "  \xC2\xB7  " + context;
+        if (width >= 88 && width < 110) {
+            runtime_line += "  \xC2\xB7  " + item("GPU:");
+        }
+        runtime_line += "  \xC2\xB7  " + item("Tok/s:");
     }
-    runtime_line += "  \xC2\xB7  " + item("Tok/s:");
     if (width >= 110) {
         const std::string session =
             state.session.empty() ? "unsaved" : state.session;
@@ -908,6 +997,12 @@ std::string render_plain_state(const TuiRenderState& state,
             output << line << '\n';
         }
     }
+    for (const TuiMessage& message : state.notices) {
+        for (const std::string& line :
+             render_message_lines(message, std::max(20, options.width))) {
+            output << line << '\n';
+        }
+    }
     if (!state.status_items.empty()) {
         output << '\n';
         for (std::size_t i = 0; i < state.status_items.size(); ++i) {
@@ -932,9 +1027,10 @@ std::vector<ScreenLine> render_screen_message_lines(
     if (message.role == TuiMessage::Role::user) {
         // OpenCode user prompt: raised block, heavy left rule, padding 2.
         lines.push_back({"", nullptr, kBgRaised});
-        const auto wrapped = wrap_line(message.text.empty()
+        const std::string user_text = sanitize_message_text(message.text);
+        const auto wrapped = wrap_line(user_text.empty()
                                            ? std::string(" ")
-                                           : message.text,
+                                           : user_text,
                                        std::max(8, width - 4));
         for (const std::string& text : wrapped) {
             lines.push_back({"\xE2\x94\x83  " + text, kColorText, kBgRaised});
@@ -1096,7 +1192,7 @@ std::string render_screen_state(const TuiRenderState& state,
                               height >= 16;
     const int sidebar_width = show_sidebar ? 42 : 0;
     const int main_width = width - sidebar_width;
-    const int content_width = std::max(24, std::min(main_width - 4, 112));
+    const int content_width = std::max(24, std::min(main_width - 4, 160));
     const int left = 2;
     const std::string model = state.model.empty() ? "none" : state.model;
     const std::string backend =
@@ -1190,8 +1286,32 @@ std::string render_screen_state(const TuiRenderState& state,
         height >= 12 ? make_tabs_lines(state, content_width)
                      : std::vector<ScreenLine>{};
 
+    // Runtime notices (model load, catalog guidance, errors) belong above the
+    // composer, never inside the assistant's answer body.
+    std::vector<ScreenLine> notices;
+    {
+        const int max_rows = height >= 20 ? 3 : (height >= 14 ? 2 : 1);
+        for (const auto& message : state.notices) {
+            if (message.role != TuiMessage::Role::info &&
+                message.role != TuiMessage::Role::error) {
+                continue;
+            }
+            const auto lines =
+                render_screen_message_lines(message, content_width);
+            notices.insert(notices.end(), lines.begin(), lines.end());
+        }
+        if (static_cast<int>(notices.size()) > max_rows) {
+            notices.erase(notices.begin(),
+                          notices.begin() +
+                              static_cast<std::ptrdiff_t>(
+                                  notices.size() - max_rows));
+        }
+    }
+
+
     const int fixed = static_cast<int>(header.size() + tabs.size() +
-                                       input.size() + status.size());
+                                       notices.size() + input.size() +
+                                       status.size());
     int suggestion_height = 0;
     if (state.suggestions_visible) {
         const int available = height - fixed;
@@ -1224,25 +1344,16 @@ std::string render_screen_state(const TuiRenderState& state,
     }
     if (has_conversation) {
         for (const auto& message : state.messages) {
+            if (message.role != TuiMessage::Role::user &&
+                message.role != TuiMessage::Role::assistant) {
+                continue;
+            }
             const auto lines =
                 render_screen_message_lines(message, content_width);
             body.insert(body.end(), lines.begin(), lines.end());
         }
     } else {
         body = make_empty_lines(state, content_width);
-        for (const auto& message : state.messages) {
-            if (message.role != TuiMessage::Role::info &&
-                message.role != TuiMessage::Role::error) {
-                continue;
-            }
-            const auto lines =
-                render_message_lines(message, content_width);
-            for (const auto& line : lines) {
-                body.push_back({line, message.role == TuiMessage::Role::error
-                                         ? "\x1b[31m"
-                                         : "\x1b[90m"});
-            }
-        }
     }
 
     if (static_cast<int>(body.size()) > body_height) {
@@ -1278,11 +1389,13 @@ std::string render_screen_state(const TuiRenderState& state,
     output << "\x1b[H\x1b[2J";
     std::vector<ScreenLine> rows;
     rows.reserve(header.size() + tabs.size() + body.size() +
-                 suggestions.size() + input.size() + status.size());
+                 suggestions.size() + notices.size() + input.size() +
+                 status.size());
     rows.insert(rows.end(), header.begin(), header.end());
     rows.insert(rows.end(), tabs.begin(), tabs.end());
     rows.insert(rows.end(), body.begin(), body.end());
     rows.insert(rows.end(), suggestions.begin(), suggestions.end());
+    rows.insert(rows.end(), notices.begin(), notices.end());
     rows.insert(rows.end(), input.begin(), input.end());
     rows.insert(rows.end(), status.begin(), status.end());
     const std::vector<ScreenLine> sidebar =
@@ -3861,21 +3974,10 @@ private:
             cwd_error ? std::string("?") : path_to_utf8(cwd);
         state.welcome = show_welcome_ && session_.messages.empty() &&
                         input_.empty();
-        state.messages.clear();
-        {
-            std::size_t transient = 0;
-            for (std::size_t index = 0; index <= session_.messages.size();
-                 ++index) {
-                while (transient < transient_.size() &&
-                       transient_[transient].anchor <= index) {
-                    state.messages.push_back(
-                        transient_[transient].message);
-                    ++transient;
-                }
-                if (index < session_.messages.size()) {
-                    state.messages.push_back(session_.messages[index]);
-                }
-            }
+        state.messages = session_.messages;
+        state.notices.clear();
+        for (const TransientMessage& notice : transient_) {
+            state.notices.push_back(notice.message);
         }
         if (worker_running_) {
             std::lock_guard lock(mutex_);
@@ -5576,7 +5678,7 @@ private:
                << " | "
                << format_rate(result.stats.generation_tokens_per_second)
                << " tok/s";
-        add_info(finish.str());
+        log(finish.str());
         continue_queued();
     }
 

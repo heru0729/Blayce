@@ -137,6 +137,7 @@ struct TuiRenderState {
     std::string working_directory;
     bool welcome = false;
     std::vector<TuiMessage> messages;
+    std::vector<TuiMessage> notices;
     std::vector<std::string> status_items;
     std::string input;
     std::size_t scroll = 0;

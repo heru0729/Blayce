@@ -63,10 +63,22 @@ catalog model, working directory, and next steps. The guide disappears as soon
 as the user types or a conversation exists. Its state is stored in
 `cli-settings.ini` as `welcome_shown`.
 
-The layout adapts to small terminals: below 18 rows the header collapses to two
-lines, the input box keeps a single visible line, and suggestion panels are
-capped so the input and status bar remain visible. `--no-color` removes SGR
-sequences while keeping the same structure.
+The layout adapts to small terminals and wide terminals: from 40 to 200
+columns the renderer keeps every row inside the terminal width, wraps long
+words/URLs and CJK text by display width, and hides the sidebar below 120
+columns. Under 60 columns the status line switches to a compact `RAM · Ctx`
+form instead of truncating five fields. Runtime notices (model load, catalog
+guidance, errors) are shown in a small band above the composer, never inside
+the assistant's answer. Below 18 rows the header collapses to two lines, the
+input keeps its single visible line, and suggestion panels are capped so the
+input and status bar remain visible. `--no-color` removes SGR sequences while
+keeping the same structure.
+
+Markdown blocks are rendered explicitly: headings lose their leading `#` and
+use a `▌` marker, `-`/`*`/`+` bullets become `•`, block quotes use `│`, rules
+become horizontal lines, inline emphasis/backticks are removed, and fenced
+code keeps a `│` gutter with its original indentation. Control sequences and
+non-printing bytes in model output are stripped before rendering.
 
 `--plain` uses the same command/generation state but prints lines and avoids
 ANSI/raw mode. It is used for SSH-like terminals, redirection, and automated
