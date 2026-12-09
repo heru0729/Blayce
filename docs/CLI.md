@@ -78,7 +78,10 @@ Markdown blocks are rendered explicitly: headings lose their leading `#` and
 use a `▌` marker, `-`/`*`/`+` bullets become `•`, block quotes use `│`, rules
 become horizontal lines, inline emphasis/backticks are removed, and fenced
 code keeps a `│` gutter with its original indentation. Control sequences and
-non-printing bytes in model output are stripped before rendering.
+non-printing bytes in model output are stripped before rendering. Generation
+completion details (finish reason, token count, tok/s) are written to
+`nexus-cli.log` and the status bar, not appended to the answer; model-load and
+other runtime notices sit in a separate band above the composer.
 
 `--plain` uses the same command/generation state but prints lines and avoids
 ANSI/raw mode. It is used for SSH-like terminals, redirection, and automated

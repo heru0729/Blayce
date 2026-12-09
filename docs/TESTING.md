@@ -9,7 +9,7 @@ CLI, API Server, SDKs, MCP, PowerShell distribution, and website.
 
 - Package version: `1.0.0`
 - `NEXUS-windows-x64.zip` SHA-256:
-  `c337a0bcf364c101b96785571acfa2734b109a4908cd14aae5776ac6e99a4273`
+  `82744f3cbef98e8e0e94335444de0445c249536eab0af61fb7adf98c48d2e740`
 - `checksums.txt` carries `# NEXUS distribution: unified-cli` and
   `# package-format: 2`.
 - The ZIP bundles the SDK/MCP sources under `NEXUS/dev/` for the All install
