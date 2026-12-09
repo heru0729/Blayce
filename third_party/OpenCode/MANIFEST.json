@@ -148,5 +148,6 @@
     "git_path": "third_party/OpenCode",
     "requested_path": "THIRD_PARTY/OpenCode",
     "note": "The repository already uses third_party/ for other dependencies. Windows path resolution makes THIRD_PARTY/OpenCode refer to the same directory; Git records the existing lowercase name to avoid moving unrelated dependencies."
-  }
+  },
+  "hash_note": "SHA-256 values were computed from the audited files on 2026-12-09. Git line-ending conversion (LF/CRLF) can change working-tree hashes on another checkout; re-run the audit if byte-level equality matters."
 }
