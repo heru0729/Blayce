@@ -22,6 +22,18 @@ const pages = [
   "privacy",
   "terms",
   "contact",
+  "works",
+  "tools",
+  "tools/char-counter",
+  "tools/password",
+  "tools/json-formatter",
+  "tools/color-converter",
+  "tools/unit-converter",
+  "tools/pomodoro",
+  "tools/roulette",
+  "tools/encoder",
+  "tools/image-resizer",
+  "tools/metronome",
 ];
 const failures = [];
 const check = (condition, message) => {
