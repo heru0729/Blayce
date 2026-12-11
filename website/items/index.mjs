@@ -1,0 +1,26 @@
+import DoublePendulum from "./double-pendulum.mjs";
+import Pendulum from "./pendulum.mjs";
+import Projectile from "./projectile.mjs";
+import Spring from "./spring.mjs";
+import WaveInterference from "./wave-interference.mjs";
+import Gravity from "./gravity.mjs";
+import Collision from "./collision.mjs";
+import Lens from "./lens.mjs";
+import Circuit from "./circuit.mjs";
+import Buoyancy from "./buoyancy.mjs";
+import InclineFriction from "./incline-friction.mjs";
+import Beats from "./beats.mjs";
+import Snake from "./snake.mjs";
+import Breakout from "./breakout.mjs";
+import Puzzle2048 from "./puzzle-2048.mjs";
+import Minesweeper from "./minesweeper.mjs";
+import Flappy from "./flappy.mjs";
+import Memory from "./memory.mjs";
+import Reaction from "./reaction.mjs";
+import Typing from "./typing.mjs";
+import SlidingPuzzle from "./sliding-puzzle.mjs";
+import LifeGame from "./life-game.mjs";
+import Maze from "./maze.mjs";
+import Clicker from "./clicker.mjs";
+
+export const items = [DoublePendulum, Pendulum, Projectile, Spring, WaveInterference, Gravity, Collision, Lens, Circuit, Buoyancy, InclineFriction, Beats, Snake, Breakout, Puzzle2048, Minesweeper, Flappy, Memory, Reaction, Typing, SlidingPuzzle, LifeGame, Maze, Clicker];
