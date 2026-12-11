@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { items } from "./items/index.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.join(root, "dist");
@@ -32,8 +31,6 @@ const navItems = [
   { key: "docs", path: "docs", en: "Docs", ja: "ドキュメント" },
   { key: "roadmap", path: "roadmap", en: "Roadmap", ja: "ロードマップ" },
   { key: "download", path: "download", en: "Download", ja: "ダウンロード" },
-  { key: "lab", path: "lab", en: "Lab", ja: "実験室" },
-  { key: "games", path: "games", en: "Games", ja: "ゲーム" },
   { key: "contact", path: "contact", en: "Contact", ja: "お問い合わせ" },
 ];
 
@@ -55,15 +52,6 @@ const pages = [
   { key: "privacy", path: "privacy", nav: "", en: "Privacy Policy — BLAYCE", ja: "プライバシーポリシー — BLAYCE" },
   { key: "terms", path: "terms", nav: "", en: "Terms of Service — BLAYCE", ja: "利用規約 — BLAYCE" },
   { key: "contact", path: "contact", nav: "contact", en: "Contact BLAYCE / NEXUS", ja: "BLAYCE / NEXUS お問い合わせ" },
-  { key: "lab", path: "lab", nav: "lab", en: "Physics Lab — BLAYCE", ja: "物理実験室 — BLAYCE" },
-  { key: "games", path: "games", nav: "games", en: "Mini Games — BLAYCE", ja: "ミニゲーム — BLAYCE" },
-  ...items.map((item) => ({
-    key: item.slug,
-    path: `${item.section}/${item.slug}`,
-    nav: item.section,
-    en: item.title.en,
-    ja: item.title.ja,
-  })),
 ];
 
 function urlFor(lang, pagePath) {
@@ -996,34 +984,6 @@ function notFoundPage(lang) {
 </div></section>`;
 }
 
-function itemsIndexPage(lang, section) {
-  const isLab = section === "lab";
-  const list = items.filter((i) => i.section === section);
-  const cards = list.map((item) => `
-        <a class="card" href="${item.slug}/" style="display:block;text-decoration:none">
-          <h3>${esc(item.title[lang].replace(/ — BLAYCE.*$/, ""))}</h3>
-          <p>${esc(item.card[lang])}</p>
-        </a>`).join("");
-  return `
-<section class="section">
-  <div class="container">
-    <div class="section-head">
-      <span class="eyebrow">${isLab ? "BLAYCE LAB" : "BLAYCE GAMES"}</span>
-      <h1>${t(lang, isLab ? "Physics Lab" : "Mini Games", isLab ? "物理実験室" : "ミニゲーム")}</h1>
-      <p class="lead">${t(lang,
-        isLab
-          ? "Interactive physics experiments that run entirely in your browser. Drag, slide, and see how the world works."
-          : "Free mini games that run entirely in your browser. No install, no sign-up — just play.",
-        isLab
-          ? "ブラウザだけで動く、触れる物理実験。ドラッグしたりスライダーを動かしたりして、世界の仕組みを確かめよう。"
-          : "ブラウザだけで遊べる無料ミニゲーム。インストールも登録も不要、そのままプレイ。")}</p>
-    </div>
-    <div class="grid cols-3">${cards}
-    </div>
-  </div>
-</section>`;
-}
-
 function bodyFor(page, lang) {
   switch (page.key) {
     case "home": return homePage(lang);
@@ -1043,12 +1003,7 @@ function bodyFor(page, lang) {
     case "privacy": return privacyPage(lang);
     case "terms": return termsPage(lang);
     case "contact": return contactPage(lang);
-    case "lab": return itemsIndexPage(lang, "lab");
-    case "games": return itemsIndexPage(lang, "games");
-    default: {
-      const item = items.find((i) => i.slug === page.key);
-      return item ? item.body(lang) : "";
-    }
+    default: return "";
   }
 }
 
@@ -1071,13 +1026,8 @@ function descriptionFor(page, lang) {
     privacy: t(lang, "BLAYCE website privacy policy for blayce.f5.si.", "blayce.f5.si のBLAYCEウェブサイトプライバシーポリシー。"),
     terms: t(lang, "BLAYCE website terms of service for NEXUS.", "NEXUSに関するBLAYCEウェブサイト利用規約。"),
     contact: t(lang, "Contact BLAYCE / NEXUS using the existing Google Form: general questions, support, bugs, feature requests, development, partnership, and other topics.", "既存のGoogleフォームでBLAYCE / NEXUSへお問い合わせ: 一般的な質問、サポート、不具合、機能要望、開発、パートナーシップ、その他。"),
-    lab: t(lang, "Interactive physics experiments you can touch in your browser: double pendulum, waves, gravity, circuits and more.", "ブラウザで触れる物理実験: 二重振り子、波の干渉、重力、電気回路など。"),
-    games: t(lang, "Free mini games you can play instantly in your browser: snake, breakout, 2048 puzzle, minesweeper and more.", "ブラウザですぐ遊べる無料ミニゲーム: スネーク、ブロック崩し、2048風パズル、マインスイーパーなど。"),
   };
-  if (map[page.key]) return map[page.key];
-  const item = items.find((i) => i.slug === page.key);
-  if (item) return item.desc[lang];
-  return map.home;
+  return map[page.key] || map.home;
 }
 
 function build() {
@@ -1124,7 +1074,7 @@ function build() {
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${urls.map((url) => `  <url><loc>${url}</loc><lastmod>2026-12-11</lastmod></url>`).join("\n")}
+${urls.map((url) => `  <url><loc>${url}</loc><lastmod>2026-12-07</lastmod></url>`).join("\n")}
 </urlset>
 `;
   fs.writeFileSync(path.join(dist, "sitemap.xml"), sitemap);
