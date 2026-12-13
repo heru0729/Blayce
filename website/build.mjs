@@ -209,7 +209,7 @@ ${body}
           <h4>${t(lang, "Works & Tools", "作品とツール")}</h4>
           <a href="${urlFor(lang, "works")}">${t(lang, "Works", "作品一覧")}</a>
           <a href="${urlFor(lang, "tools")}">${t(lang, "Tools", "ツール集")}</a>
-          <a href="https://textimg.net">TextImg</a>
+          <a href="https://textimg.net">${t(lang, "TextImg — Add text to images", "TextImg — 画像に文字入れ")}</a>
         </div>
         <div>
           <h4>NEXUS</h4>
