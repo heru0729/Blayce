@@ -16,23 +16,23 @@ export default {
 <section class="section"><div class="container">
 <style>
 .sw-wrap{max-width:720px;margin:0 auto}
-.sw-back{color:#56e1e9;text-decoration:none;font-size:14px}
-.sw-panel{background:rgba(17,22,38,.74);border:1px solid rgba(150,160,181,.25);border-radius:16px;padding:28px 20px;text-align:center;margin:18px 0}
-.sw-time{font-size:clamp(44px,11vw,76px);font-weight:700;color:#eef2ff;font-variant-numeric:tabular-nums;letter-spacing:.02em;line-height:1.1}
-.sw-time .sw-cs{color:#56e1e9}
+.sw-back{color:#0284c7;text-decoration:none;font-size:14px}
+.sw-panel{background:#ffffff;border:1px solid #e5e7eb;border-radius:16px;padding:28px 20px;text-align:center;margin:18px 0}
+.sw-time{font-size:clamp(44px,11vw,76px);font-weight:700;color:#1f2937;font-variant-numeric:tabular-nums;letter-spacing:.02em;line-height:1.1}
+.sw-time .sw-cs{color:#0284c7}
 .sw-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:20px}
-.sw-btn{min-height:48px;padding:12px 28px;border-radius:10px;border:1px solid rgba(124,140,255,.6);background:rgba(124,140,255,.15);color:#eef2ff;font-size:16px;cursor:pointer}
-.sw-btn:hover{background:rgba(124,140,255,.3)}
+.sw-btn{min-height:48px;padding:12px 28px;border-radius:10px;border:1px solid #93c5fd;background:#dbeafe;color:#1f2937;font-size:16px;cursor:pointer}
+.sw-btn:hover{background:#bfdbfe}
 .sw-btn:disabled{opacity:.4;cursor:default}
-.sw-btn-main{border-color:rgba(86,225,233,.7);background:rgba(86,225,233,.15)}
-.sw-btn-main:hover{background:rgba(86,225,233,.3)}
+.sw-btn-main{border-color:#7dd3fc;background:#e0f2fe}
+.sw-btn-main:hover{background:#bae6fd}
 .sw-laps{list-style:none;margin:18px 0;padding:0}
-.sw-laps li{display:flex;justify-content:space-between;gap:12px;padding:10px 16px;border:1px solid rgba(150,160,181,.25);border-radius:10px;background:rgba(17,22,38,.74);margin-bottom:8px;color:#dbe2f5;font-variant-numeric:tabular-nums}
-.sw-laps li span:first-child{color:#96a0b5}
-.sw-empty{color:#96a0b5;font-size:14px;text-align:center}
-.sw-note{color:#96a0b5;font-size:14px;line-height:1.8}
-.sw-how{margin-top:36px;line-height:1.9;color:#dbe2f5}
-.sw-how h2{color:#eef2ff}
+.sw-laps li{display:flex;justify-content:space-between;gap:12px;padding:10px 16px;border:1px solid #e5e7eb;border-radius:10px;background:#ffffff;margin-bottom:8px;color:#374151;font-variant-numeric:tabular-nums}
+.sw-laps li span:first-child{color:#6b7280}
+.sw-empty{color:#6b7280;font-size:14px;text-align:center}
+.sw-note{color:#6b7280;font-size:14px;line-height:1.8}
+.sw-how{margin-top:36px;line-height:1.9;color:#374151}
+.sw-how h2{color:#1f2937}
 </style>
 <div class="sw-wrap">
 <a class="sw-back" href="../">${ja ? "← ツール集に戻る" : "← Back to Tools"}</a>

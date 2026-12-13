@@ -21,19 +21,19 @@ export default {
   <style>
     .uc-wrap{display:grid;gap:16px;max-width:720px}
     .uc-cats{display:flex;gap:8px;flex-wrap:wrap}
-    .uc-cat{min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:rgba(17,22,38,.74);color:#96a0b5;font-size:15px;cursor:pointer}
-    .uc-cat.uc-active{border-color:#7c8cff;color:#eef2ff;background:rgba(124,140,255,.2)}
+    .uc-cat{min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid #e5e7eb;background:#ffffff;color:#6b7280;font-size:15px;cursor:pointer}
+    .uc-cat.uc-active{border-color:#2563eb;color:#1f2937;background:#dbeafe}
     .uc-grid{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:end}
     .uc-field{display:grid;gap:6px}
-    .uc-field label{font-size:14px;color:#96a0b5}
-    .uc-input,.uc-select{width:100%;min-height:52px;font-size:18px;padding:10px 12px;background:#0a0d16;color:#eef2ff;border:1px solid rgba(255,255,255,.18);border-radius:10px;box-sizing:border-box}
-    .uc-swap{min-height:52px;min-width:52px;border-radius:10px;border:1px solid rgba(124,140,255,.55);background:rgba(124,140,255,.14);color:#eef2ff;font-size:20px;cursor:pointer}
-    .uc-result{background:rgba(17,22,38,.74);border:1px solid rgba(86,225,233,.35);border-radius:14px;padding:18px;text-align:center;font-size:24px;font-weight:700;word-break:break-all}
-    .uc-result .uc-arrow{color:#56e1e9;margin:0 8px}
+    .uc-field label{font-size:14px;color:#6b7280}
+    .uc-input,.uc-select{width:100%;min-height:52px;font-size:18px;padding:10px 12px;background:#ffffff;color:#1f2937;border:1px solid #e5e7eb;border-radius:10px;box-sizing:border-box}
+    .uc-swap{min-height:52px;min-width:52px;border-radius:10px;border:1px solid #93c5fd;background:#dbeafe;color:#1f2937;font-size:20px;cursor:pointer}
+    .uc-result{background:#ffffff;border:1px solid #bae6fd;border-radius:14px;padding:18px;text-align:center;font-size:24px;font-weight:700;word-break:break-all}
+    .uc-result .uc-arrow{color:#0284c7;margin:0 8px}
     .uc-table{width:100%;border-collapse:collapse;font-size:16px}
-    .uc-table td{padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.09)}
+    .uc-table td{padding:10px 12px;border-bottom:1px solid #e5e7eb}
     .uc-table td:last-child{text-align:right;font-family:ui-monospace,Menlo,Consolas,monospace}
-    .uc-table tr.uc-current td{color:#56e1e9;font-weight:700}
+    .uc-table tr.uc-current td{color:#0284c7;font-weight:700}
     @media (max-width:560px){.uc-grid{grid-template-columns:1fr}.uc-swap{width:100%}}
   </style>
 

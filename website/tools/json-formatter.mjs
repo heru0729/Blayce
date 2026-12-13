@@ -16,24 +16,24 @@ export default {
 <section class="section"><div class="container">
 <style>
 .jf-wrap{max-width:900px;margin:0 auto}
-.jf-back{color:#56e1e9;text-decoration:none;font-size:14px}
-.jf-label{display:block;color:#96a0b5;font-size:13px;margin:18px 0 6px}
-.jf-input,.jf-output{width:100%;box-sizing:border-box;min-height:200px;padding:14px;border-radius:12px;border:1px solid rgba(150,160,181,.35);background:#0a0d16;color:#eef2ff;font-size:16px;line-height:1.6;font-family:ui-monospace,Menlo,Consolas,monospace;resize:vertical}
-.jf-input:focus,.jf-output:focus{outline:2px solid #7c8cff;outline-offset:2px}
-.jf-output{background:rgba(17,22,38,.74)}
+.jf-back{color:#0284c7;text-decoration:none;font-size:14px}
+.jf-label{display:block;color:#6b7280;font-size:13px;margin:18px 0 6px}
+.jf-input,.jf-output{width:100%;box-sizing:border-box;min-height:200px;padding:14px;border-radius:12px;border:1px solid #e5e7eb;background:#ffffff;color:#1f2937;font-size:16px;line-height:1.6;font-family:ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+.jf-input:focus,.jf-output:focus{outline:2px solid #2563eb;outline-offset:2px}
+.jf-output{background:#ffffff}
 .jf-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0}
-.jf-btn{min-height:44px;padding:10px 22px;border-radius:10px;border:1px solid rgba(124,140,255,.6);background:rgba(124,140,255,.15);color:#eef2ff;font-size:15px;cursor:pointer}
-.jf-btn:hover{background:rgba(124,140,255,.3)}
-.jf-btn-main{background:#7c8cff;color:#06070c;font-weight:700;border-color:#7c8cff}
-.jf-btn-main:hover{background:#93a2ff}
-.jf-select{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid rgba(150,160,181,.35);background:#0a0d16;color:#eef2ff;font-size:16px}
-.jf-check{display:flex;align-items:center;gap:8px;min-height:44px;color:#dbe2f5;font-size:15px;cursor:pointer}
-.jf-check input{width:20px;height:20px;accent-color:#7c8cff}
+.jf-btn{min-height:44px;padding:10px 22px;border-radius:10px;border:1px solid #93c5fd;background:#dbeafe;color:#1f2937;font-size:15px;cursor:pointer}
+.jf-btn:hover{background:#bfdbfe}
+.jf-btn-main{background:#2563eb;color:#f3f4f6;font-weight:700;border-color:#2563eb}
+.jf-btn-main:hover{background:#2563eb}
+.jf-select{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid #e5e7eb;background:#ffffff;color:#1f2937;font-size:16px}
+.jf-check{display:flex;align-items:center;gap:8px;min-height:44px;color:#374151;font-size:15px;cursor:pointer}
+.jf-check input{width:20px;height:20px;accent-color:#2563eb}
 .jf-status{font-size:15px;min-height:1.5em;margin:10px 0}
 .jf-ok{color:#34d399}
 .jf-err{color:#fb7185;word-break:break-word}
-.jf-how{margin-top:36px;line-height:1.9;color:#dbe2f5}
-.jf-how h2{color:#eef2ff}
+.jf-how{margin-top:36px;line-height:1.9;color:#374151}
+.jf-how h2{color:#1f2937}
 </style>
 <div class="jf-wrap">
 <a class="jf-back" href="../">${ja ? "← ツール集に戻る" : "← Back to Tools"}</a>

@@ -20,20 +20,20 @@ export default {
 
   <style>
     .pm-wrap{display:grid;gap:18px;max-width:560px;margin:0 auto;text-align:center}
-    .pm-phase{font-size:18px;font-weight:700;letter-spacing:.08em;color:#56e1e9}
-    .pm-phase.pm-break{color:#7c8cff}
-    .pm-time{font-size:clamp(64px,18vw,110px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums;color:#eef2ff}
-    .pm-bar{height:12px;border-radius:999px;background:rgba(255,255,255,.1);overflow:hidden}
-    .pm-fill{height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,#7c8cff,#56e1e9);transition:width .3s linear}
+    .pm-phase{font-size:18px;font-weight:700;letter-spacing:.08em;color:#0284c7}
+    .pm-phase.pm-break{color:#2563eb}
+    .pm-time{font-size:clamp(64px,18vw,110px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums;color:#1f2937}
+    .pm-bar{height:12px;border-radius:999px;background:#e5e7eb;overflow:hidden}
+    .pm-fill{height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,#2563eb,#0284c7);transition:width .3s linear}
     .pm-buttons{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
-    .pm-btn{min-height:52px;padding:10px 28px;border-radius:12px;border:1px solid rgba(124,140,255,.55);background:rgba(124,140,255,.16);color:#eef2ff;font-size:17px;font-weight:700;cursor:pointer}
-    .pm-btn:active{background:rgba(124,140,255,.34)}
-    .pm-btn.pm-sub{background:rgba(17,22,38,.74);border-color:rgba(255,255,255,.2);font-weight:400}
-    .pm-settings{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;color:#96a0b5;font-size:15px}
+    .pm-btn{min-height:52px;padding:10px 28px;border-radius:12px;border:1px solid #93c5fd;background:#dbeafe;color:#1f2937;font-size:17px;font-weight:700;cursor:pointer}
+    .pm-btn:active{background:#bfdbfe}
+    .pm-btn.pm-sub{background:#ffffff;border-color:#e5e7eb;font-weight:400}
+    .pm-settings{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;color:#6b7280;font-size:15px}
     .pm-settings label{display:flex;align-items:center;gap:8px}
-    .pm-num{width:76px;min-height:48px;font-size:17px;padding:8px;background:#0a0d16;color:#eef2ff;border:1px solid rgba(255,255,255,.18);border-radius:10px;box-sizing:border-box;text-align:center}
-    .pm-sessions{color:#96a0b5;font-size:16px}
-    .pm-dots{font-size:20px;letter-spacing:.3em;color:#56e1e9;min-height:28px}
+    .pm-num{width:76px;min-height:48px;font-size:17px;padding:8px;background:#ffffff;color:#1f2937;border:1px solid #e5e7eb;border-radius:10px;box-sizing:border-box;text-align:center}
+    .pm-sessions{color:#6b7280;font-size:16px}
+    .pm-dots{font-size:20px;letter-spacing:.3em;color:#0284c7;min-height:28px}
   </style>
 
   <div class="pm-wrap">

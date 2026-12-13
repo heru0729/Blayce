@@ -16,19 +16,19 @@ export default {
 <section class="section"><div class="container">
 <style>
 .cc-wrap{max-width:860px;margin:0 auto}
-.cc-back{color:#56e1e9;text-decoration:none;font-size:14px}
-.cc-input{width:100%;box-sizing:border-box;min-height:220px;padding:14px;border-radius:12px;border:1px solid rgba(150,160,181,.35);background:#0a0d16;color:#eef2ff;font-size:16px;line-height:1.7;resize:vertical}
-.cc-input:focus{outline:2px solid #7c8cff;outline-offset:2px}
+.cc-back{color:#0284c7;text-decoration:none;font-size:14px}
+.cc-input{width:100%;box-sizing:border-box;min-height:220px;padding:14px;border-radius:12px;border:1px solid #e5e7eb;background:#ffffff;color:#1f2937;font-size:16px;line-height:1.7;resize:vertical}
+.cc-input:focus{outline:2px solid #2563eb;outline-offset:2px}
 .cc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:18px 0}
-.cc-stat{background:rgba(17,22,38,.74);border:1px solid rgba(150,160,181,.25);border-radius:12px;padding:14px}
-.cc-stat b{display:block;font-size:26px;color:#56e1e9;font-variant-numeric:tabular-nums;word-break:break-all}
-.cc-stat span{color:#96a0b5;font-size:13px}
+.cc-stat{background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:14px}
+.cc-stat b{display:block;font-size:26px;color:#0284c7;font-variant-numeric:tabular-nums;word-break:break-all}
+.cc-stat span{color:#6b7280;font-size:13px}
 .cc-actions{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 4px}
-.cc-btn{min-height:44px;padding:10px 20px;border-radius:10px;border:1px solid rgba(124,140,255,.6);background:rgba(124,140,255,.15);color:#eef2ff;font-size:15px;cursor:pointer}
-.cc-btn:hover{background:rgba(124,140,255,.3)}
-.cc-note{color:#96a0b5;font-size:14px;line-height:1.8}
-.cc-how{margin-top:36px;line-height:1.9;color:#dbe2f5}
-.cc-how h2{color:#eef2ff}
+.cc-btn{min-height:44px;padding:10px 20px;border-radius:10px;border:1px solid #93c5fd;background:#dbeafe;color:#1f2937;font-size:15px;cursor:pointer}
+.cc-btn:hover{background:#bfdbfe}
+.cc-note{color:#6b7280;font-size:14px;line-height:1.8}
+.cc-how{margin-top:36px;line-height:1.9;color:#374151}
+.cc-how h2{color:#1f2937}
 </style>
 <div class="cc-wrap">
 <a class="cc-back" href="../">${ja ? "← ツール集に戻る" : "← Back to Tools"}</a>

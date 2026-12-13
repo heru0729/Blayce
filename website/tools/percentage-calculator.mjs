@@ -16,15 +16,15 @@ export default {
 <section class="section"><div class="container">
 <style>
 .pc-wrap{max-width:860px;margin:0 auto}
-.pc-back{color:#56e1e9;text-decoration:none;font-size:14px}
-.pc-panel{background:rgba(17,22,38,.74);border:1px solid rgba(150,160,181,.25);border-radius:12px;padding:18px;margin:18px 0}
-.pc-panel h2{margin:0 0 14px;font-size:19px;color:#eef2ff}
-.pc-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:16px;color:#dbe2f5}
-.pc-input{box-sizing:border-box;width:150px;min-height:44px;padding:10px 14px;border-radius:10px;border:1px solid rgba(150,160,181,.35);background:#0a0d16;color:#eef2ff;font-size:16px;font-variant-numeric:tabular-nums}
-.pc-input:focus{outline:2px solid #7c8cff;outline-offset:2px}
-.pc-result{margin-top:14px;font-size:22px;color:#56e1e9;font-variant-numeric:tabular-nums;min-height:32px;word-break:break-all}
-.pc-how{margin-top:36px;line-height:1.9;color:#dbe2f5}
-.pc-how h2{color:#eef2ff}
+.pc-back{color:#0284c7;text-decoration:none;font-size:14px}
+.pc-panel{background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:18px;margin:18px 0}
+.pc-panel h2{margin:0 0 14px;font-size:19px;color:#1f2937}
+.pc-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:16px;color:#374151}
+.pc-input{box-sizing:border-box;width:150px;min-height:44px;padding:10px 14px;border-radius:10px;border:1px solid #e5e7eb;background:#ffffff;color:#1f2937;font-size:16px;font-variant-numeric:tabular-nums}
+.pc-input:focus{outline:2px solid #2563eb;outline-offset:2px}
+.pc-result{margin-top:14px;font-size:22px;color:#0284c7;font-variant-numeric:tabular-nums;min-height:32px;word-break:break-all}
+.pc-how{margin-top:36px;line-height:1.9;color:#374151}
+.pc-how h2{color:#1f2937}
 </style>
 <div class="pc-wrap">
 <a class="pc-back" href="../">${ja ? "← ツール集に戻る" : "← Back to Tools"}</a>

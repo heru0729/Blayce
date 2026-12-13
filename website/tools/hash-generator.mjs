@@ -16,19 +16,19 @@ export default {
 <section class="section"><div class="container">
 <style>
 .hs-wrap{max-width:860px;margin:0 auto}
-.hs-back{color:#56e1e9;text-decoration:none;font-size:14px}
-.hs-input{width:100%;box-sizing:border-box;min-height:140px;padding:14px;border-radius:12px;border:1px solid rgba(150,160,181,.35);background:#0a0d16;color:#eef2ff;font-size:16px;line-height:1.7;resize:vertical}
-.hs-input:focus{outline:2px solid #7c8cff;outline-offset:2px}
-.hs-row{background:rgba(17,22,38,.74);border:1px solid rgba(150,160,181,.25);border-radius:12px;padding:14px 16px;margin:12px 0}
+.hs-back{color:#0284c7;text-decoration:none;font-size:14px}
+.hs-input{width:100%;box-sizing:border-box;min-height:140px;padding:14px;border-radius:12px;border:1px solid #e5e7eb;background:#ffffff;color:#1f2937;font-size:16px;line-height:1.7;resize:vertical}
+.hs-input:focus{outline:2px solid #2563eb;outline-offset:2px}
+.hs-row{background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:14px 16px;margin:12px 0}
 .hs-row-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.hs-name{color:#56e1e9;font-weight:700;font-size:15px}
-.hs-value{margin-top:8px;color:#eef2ff;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;word-break:break-all;line-height:1.7;min-height:24px}
-.hs-btn{min-height:44px;padding:8px 18px;border-radius:10px;border:1px solid rgba(124,140,255,.6);background:rgba(124,140,255,.15);color:#eef2ff;font-size:14px;cursor:pointer;flex-shrink:0}
-.hs-btn:hover{background:rgba(124,140,255,.3)}
-.hs-error{display:none;margin:14px 0;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,110,110,.55);background:rgba(255,110,110,.12);color:#ffb4b4;font-size:14px;line-height:1.6}
-.hs-note{color:#96a0b5;font-size:14px;line-height:1.8}
-.hs-how{margin-top:36px;line-height:1.9;color:#dbe2f5}
-.hs-how h2{color:#eef2ff}
+.hs-name{color:#0284c7;font-weight:700;font-size:15px}
+.hs-value{margin-top:8px;color:#1f2937;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;word-break:break-all;line-height:1.7;min-height:24px}
+.hs-btn{min-height:44px;padding:8px 18px;border-radius:10px;border:1px solid #93c5fd;background:#dbeafe;color:#1f2937;font-size:14px;cursor:pointer;flex-shrink:0}
+.hs-btn:hover{background:#bfdbfe}
+.hs-error{display:none;margin:14px 0;padding:12px 14px;border-radius:12px;border:1px solid rgba(220,38,38,.55);background:rgba(220,38,38,.12);color:#ffb4b4;font-size:14px;line-height:1.6}
+.hs-note{color:#6b7280;font-size:14px;line-height:1.8}
+.hs-how{margin-top:36px;line-height:1.9;color:#374151}
+.hs-how h2{color:#1f2937}
 </style>
 <div class="hs-wrap">
 <a class="hs-back" href="../">${ja ? "← ツール集に戻る" : "← Back to Tools"}</a>

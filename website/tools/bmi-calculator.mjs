@@ -16,23 +16,23 @@ export default {
 <section class="section"><div class="container">
 <style>
 .bmi-wrap{max-width:860px;margin:0 auto}
-.bmi-back{color:#56e1e9;text-decoration:none;font-size:14px}
-.bmi-panel{background:rgba(17,22,38,.74);border:1px solid rgba(150,160,181,.25);border-radius:12px;padding:18px;margin:18px 0}
+.bmi-back{color:#0284c7;text-decoration:none;font-size:14px}
+.bmi-panel{background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:18px;margin:18px 0}
 .bmi-row{display:flex;gap:12px;flex-wrap:wrap}
 .bmi-field{display:flex;flex-direction:column;gap:6px}
-.bmi-field label{color:#96a0b5;font-size:13px}
-.bmi-input{box-sizing:border-box;width:170px;min-height:44px;padding:10px 14px;border-radius:10px;border:1px solid rgba(150,160,181,.35);background:#0a0d16;color:#eef2ff;font-size:16px;font-variant-numeric:tabular-nums}
-.bmi-input:focus{outline:2px solid #7c8cff;outline-offset:2px}
+.bmi-field label{color:#6b7280;font-size:13px}
+.bmi-input{box-sizing:border-box;width:170px;min-height:44px;padding:10px 14px;border-radius:10px;border:1px solid #e5e7eb;background:#ffffff;color:#1f2937;font-size:16px;font-variant-numeric:tabular-nums}
+.bmi-input:focus{outline:2px solid #2563eb;outline-offset:2px}
 .bmi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:18px 0}
-.bmi-stat{background:rgba(17,22,38,.74);border:1px solid rgba(150,160,181,.25);border-radius:12px;padding:14px}
-.bmi-stat b{display:block;font-size:24px;color:#56e1e9;font-variant-numeric:tabular-nums;word-break:break-all}
-.bmi-stat span{color:#96a0b5;font-size:13px}
-.bmi-bar{position:relative;height:14px;border-radius:7px;margin:26px 0 8px;background:linear-gradient(to right,#56e1e9 0%,#56e1e9 18.5%,#7c8cff 18.5%,#7c8cff 40%,#ffb454 40%,#ffb454 55%,#ff7a7a 55%,#ff7a7a 100%)}
-.bmi-marker{position:absolute;top:-6px;width:4px;height:26px;border-radius:2px;background:#eef2ff;box-shadow:0 0 6px rgba(0,0,0,.6);transform:translateX(-50%);display:none}
-.bmi-scale{display:flex;justify-content:space-between;color:#96a0b5;font-size:12px;font-variant-numeric:tabular-nums}
-.bmi-note{color:#96a0b5;font-size:14px;line-height:1.8}
-.bmi-how{margin-top:36px;line-height:1.9;color:#dbe2f5}
-.bmi-how h2{color:#eef2ff}
+.bmi-stat{background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:14px}
+.bmi-stat b{display:block;font-size:24px;color:#0284c7;font-variant-numeric:tabular-nums;word-break:break-all}
+.bmi-stat span{color:#6b7280;font-size:13px}
+.bmi-bar{position:relative;height:14px;border-radius:7px;margin:26px 0 8px;background:linear-gradient(to right,#0284c7 0%,#0284c7 18.5%,#2563eb 18.5%,#2563eb 40%,#ffb454 40%,#ffb454 55%,#ff7a7a 55%,#ff7a7a 100%)}
+.bmi-marker{position:absolute;top:-6px;width:4px;height:26px;border-radius:2px;background:#1f2937;box-shadow:0 0 6px rgba(0,0,0,.6);transform:translateX(-50%);display:none}
+.bmi-scale{display:flex;justify-content:space-between;color:#6b7280;font-size:12px;font-variant-numeric:tabular-nums}
+.bmi-note{color:#6b7280;font-size:14px;line-height:1.8}
+.bmi-how{margin-top:36px;line-height:1.9;color:#374151}
+.bmi-how h2{color:#1f2937}
 </style>
 <div class="bmi-wrap">
 <a class="bmi-back" href="../">${ja ? "← ツール集に戻る" : "← Back to Tools"}</a>

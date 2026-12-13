@@ -16,18 +16,18 @@ export default {
 <section class="section"><div class="container">
 <style>
 .ag-wrap{max-width:860px;margin:0 auto}
-.ag-back{color:#56e1e9;text-decoration:none;font-size:14px}
-.ag-panel{background:rgba(17,22,38,.74);border:1px solid rgba(150,160,181,.25);border-radius:12px;padding:18px;margin:18px 0}
-.ag-panel label{display:block;color:#96a0b5;font-size:14px;margin-bottom:8px}
-.ag-input{box-sizing:border-box;min-height:44px;padding:10px 14px;border-radius:10px;border:1px solid rgba(150,160,181,.35);background:#0a0d16;color:#eef2ff;font-size:16px;color-scheme:dark}
-.ag-input:focus{outline:2px solid #7c8cff;outline-offset:2px}
+.ag-back{color:#0284c7;text-decoration:none;font-size:14px}
+.ag-panel{background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:18px;margin:18px 0}
+.ag-panel label{display:block;color:#6b7280;font-size:14px;margin-bottom:8px}
+.ag-input{box-sizing:border-box;min-height:44px;padding:10px 14px;border-radius:10px;border:1px solid #e5e7eb;background:#ffffff;color:#1f2937;font-size:16px;color-scheme:dark}
+.ag-input:focus{outline:2px solid #2563eb;outline-offset:2px}
 .ag-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:18px 0}
-.ag-stat{background:rgba(17,22,38,.74);border:1px solid rgba(150,160,181,.25);border-radius:12px;padding:14px}
-.ag-stat b{display:block;font-size:24px;color:#56e1e9;font-variant-numeric:tabular-nums;word-break:break-all}
-.ag-stat span{color:#96a0b5;font-size:13px}
-.ag-note{color:#96a0b5;font-size:14px;line-height:1.8}
-.ag-how{margin-top:36px;line-height:1.9;color:#dbe2f5}
-.ag-how h2{color:#eef2ff}
+.ag-stat{background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:14px}
+.ag-stat b{display:block;font-size:24px;color:#0284c7;font-variant-numeric:tabular-nums;word-break:break-all}
+.ag-stat span{color:#6b7280;font-size:13px}
+.ag-note{color:#6b7280;font-size:14px;line-height:1.8}
+.ag-how{margin-top:36px;line-height:1.9;color:#374151}
+.ag-how h2{color:#1f2937}
 </style>
 <div class="ag-wrap">
 <a class="ag-back" href="../">${ja ? "← ツール集に戻る" : "← Back to Tools"}</a>

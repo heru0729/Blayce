@@ -21,24 +21,24 @@ export default {
 .rl-wrap{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start;margin-top:24px}
 @media(max-width:760px){.rl-wrap{grid-template-columns:1fr}}
 .rl-stage{text-align:center}
-.rl-canvas{max-width:100%;height:auto;background:#0a0d16;border:1px solid rgba(124,140,255,.25);border-radius:16px}
-.rl-result{min-height:56px;margin:16px 0 8px;font-size:28px;font-weight:700;color:#56e1e9;word-break:break-word}
-.rl-result small{display:block;font-size:13px;font-weight:400;color:#96a0b5}
-.rl-panel label{display:block;margin:0 0 8px;font-size:14px;color:#96a0b5}
-.rl-textarea{width:100%;box-sizing:border-box;min-height:180px;padding:12px;font-size:16px;line-height:1.6;color:#eef2ff;background:#0a0d16;border:1px solid rgba(124,140,255,.35);border-radius:12px;resize:vertical}
+.rl-canvas{max-width:100%;height:auto;background:#ffffff;border:1px solid #bfdbfe;border-radius:16px}
+.rl-result{min-height:56px;margin:16px 0 8px;font-size:28px;font-weight:700;color:#0284c7;word-break:break-word}
+.rl-result small{display:block;font-size:13px;font-weight:400;color:#6b7280}
+.rl-panel label{display:block;margin:0 0 8px;font-size:14px;color:#6b7280}
+.rl-textarea{width:100%;box-sizing:border-box;min-height:180px;padding:12px;font-size:16px;line-height:1.6;color:#1f2937;background:#ffffff;border:1px solid #bfdbfe;border-radius:12px;resize:vertical}
 .rl-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
-.rl-btn{min-height:44px;padding:10px 20px;font-size:16px;border-radius:999px;border:1px solid rgba(124,140,255,.5);background:rgba(124,140,255,.15);color:#eef2ff;cursor:pointer}
-.rl-btn:hover{background:rgba(124,140,255,.3)}
+.rl-btn{min-height:44px;padding:10px 20px;font-size:16px;border-radius:999px;border:1px solid #93c5fd;background:#dbeafe;color:#1f2937;cursor:pointer}
+.rl-btn:hover{background:#bfdbfe}
 .rl-btn:disabled{opacity:.45;cursor:default}
-.rl-btn-main{background:#7c8cff;color:#06070c;font-weight:700;border-color:#7c8cff}
-.rl-btn-main:hover{background:#93a2ff}
-.rl-count{margin-top:10px;font-size:14px;color:#96a0b5}
+.rl-btn-main{background:#2563eb;color:#f3f4f6;font-weight:700;border-color:#2563eb}
+.rl-btn-main:hover{background:#2563eb}
+.rl-count{margin-top:10px;font-size:14px;color:#6b7280}
 .rl-history{margin-top:20px}
-.rl-history h3{margin:0 0 8px;font-size:16px;color:#eef2ff}
-.rl-history ol{margin:0;padding-left:22px;color:#96a0b5;line-height:1.9}
-.rl-history li b{color:#eef2ff}
-.rl-how{margin-top:40px;color:#c6cde0;line-height:1.9}
-.rl-how h2{color:#eef2ff}
+.rl-history h3{margin:0 0 8px;font-size:16px;color:#1f2937}
+.rl-history ol{margin:0;padding-left:22px;color:#6b7280;line-height:1.9}
+.rl-history li b{color:#1f2937}
+.rl-how{margin-top:40px;color:#4b5563;line-height:1.9}
+.rl-how h2{color:#1f2937}
 </style>
 <div class="rl-wrap">
   <div class="rl-stage">
@@ -90,7 +90,7 @@ var clearBtn = document.getElementById("rl-clear");
 var resultEl = document.getElementById("rl-result");
 var countEl = document.getElementById("rl-count");
 var historyEl = document.getElementById("rl-history");
-var COLORS = ["#7c8cff","#56e1e9","#a78bfa","#34d399","#fbbf24","#fb7185","#60a5fa","#f472b6","#4ade80","#facc15","#38bdf8","#c084fc"];
+var COLORS = ["#2563eb","#0284c7","#a78bfa","#34d399","#fbbf24","#fb7185","#60a5fa","#f472b6","#4ade80","#facc15","#38bdf8","#c084fc"];
 var rotation = -Math.PI / 2;
 var spinning = false;
 var lastWinner = null;
@@ -105,7 +105,7 @@ function draw(){
   var cx = W / 2, cy = H / 2, r = Math.min(W, H) / 2 - 14;
   ctx.clearRect(0, 0, W, H);
   if (list.length === 0){
-    ctx.fillStyle = "#96a0b5";
+    ctx.fillStyle = "#6b7280";
     ctx.font = "20px sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(JA ? "候補を入力してください" : "Enter some candidates", cx, cy);
@@ -121,13 +121,13 @@ function draw(){
     ctx.closePath();
     ctx.fillStyle = COLORS[i % COLORS.length];
     ctx.fill();
-    ctx.strokeStyle = "#06070c";
+    ctx.strokeStyle = "#f3f4f6";
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(a0 + seg / 2);
-    ctx.fillStyle = "#06070c";
+    ctx.fillStyle = "#f3f4f6";
     ctx.font = "bold " + (list.length > 14 ? 13 : list.length > 8 ? 16 : 19) + "px sans-serif";
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
@@ -138,12 +138,12 @@ function draw(){
   }
   ctx.beginPath();
   ctx.arc(cx, cy, 34, 0, Math.PI * 2);
-  ctx.fillStyle = "#111726";
+  ctx.fillStyle = "#ffffff";
   ctx.fill();
-  ctx.strokeStyle = "rgba(124,140,255,.6)";
+  ctx.strokeStyle = "#93c5fd";
   ctx.lineWidth = 2;
   ctx.stroke();
-  ctx.fillStyle = "#eef2ff";
+  ctx.fillStyle = "#1f2937";
   ctx.font = "bold 15px sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";

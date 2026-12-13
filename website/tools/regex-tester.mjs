@@ -16,23 +16,23 @@ export default {
 <section class="section"><div class="container">
 <style>
 .rx-wrap{max-width:860px;margin:0 auto}
-.rx-back{color:#56e1e9;text-decoration:none;font-size:14px}
-.rx-label{display:block;color:#96a0b5;font-size:13px;margin:16px 0 6px}
-.rx-input{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1px solid rgba(150,160,181,.35);background:#0a0d16;color:#eef2ff;font-size:16px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.rx-input:focus{outline:2px solid #7c8cff;outline-offset:2px}
+.rx-back{color:#0284c7;text-decoration:none;font-size:14px}
+.rx-label{display:block;color:#6b7280;font-size:13px;margin:16px 0 6px}
+.rx-input{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1px solid #e5e7eb;background:#ffffff;color:#1f2937;font-size:16px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.rx-input:focus{outline:2px solid #2563eb;outline-offset:2px}
 .rx-text{min-height:140px;line-height:1.7;resize:vertical}
 .rx-flags{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0 4px}
-.rx-flags label{display:flex;align-items:center;gap:6px;color:#dbe2f5;font-size:15px;min-height:44px;cursor:pointer}
-.rx-flags input{width:20px;height:20px;accent-color:#7c8cff}
-.rx-error{display:none;margin:14px 0;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,110,110,.55);background:rgba(255,110,110,.12);color:#ffb4b4;font-size:14px;line-height:1.6;word-break:break-all}
-.rx-result{background:rgba(17,22,38,.74);border:1px solid rgba(150,160,181,.25);border-radius:12px;padding:16px;margin:16px 0;white-space:pre-wrap;word-break:break-all;line-height:1.8;color:#eef2ff;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:15px;min-height:60px}
-.rx-result mark{background:rgba(86,225,233,.35);color:#eef2ff;border-radius:3px;padding:0 1px}
-.rx-count{color:#56e1e9;font-size:16px;margin:16px 0 0}
-.rx-groups{background:rgba(17,22,38,.74);border:1px solid rgba(150,160,181,.25);border-radius:12px;padding:16px;margin:12px 0;color:#dbe2f5;line-height:1.9;font-size:14px;word-break:break-all}
-.rx-groups code{color:#56e1e9;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.rx-note{color:#96a0b5;font-size:14px;line-height:1.8}
-.rx-how{margin-top:36px;line-height:1.9;color:#dbe2f5}
-.rx-how h2{color:#eef2ff}
+.rx-flags label{display:flex;align-items:center;gap:6px;color:#374151;font-size:15px;min-height:44px;cursor:pointer}
+.rx-flags input{width:20px;height:20px;accent-color:#2563eb}
+.rx-error{display:none;margin:14px 0;padding:12px 14px;border-radius:12px;border:1px solid rgba(220,38,38,.55);background:rgba(220,38,38,.12);color:#ffb4b4;font-size:14px;line-height:1.6;word-break:break-all}
+.rx-result{background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:16px;margin:16px 0;white-space:pre-wrap;word-break:break-all;line-height:1.8;color:#1f2937;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:15px;min-height:60px}
+.rx-result mark{background:#bae6fd;color:#1f2937;border-radius:3px;padding:0 1px}
+.rx-count{color:#0284c7;font-size:16px;margin:16px 0 0}
+.rx-groups{background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:16px;margin:12px 0;color:#374151;line-height:1.9;font-size:14px;word-break:break-all}
+.rx-groups code{color:#0284c7;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.rx-note{color:#6b7280;font-size:14px;line-height:1.8}
+.rx-how{margin-top:36px;line-height:1.9;color:#374151}
+.rx-how h2{color:#1f2937}
 </style>
 <div class="rx-wrap">
 <a class="rx-back" href="../">${ja ? "← ツール集に戻る" : "← Back to Tools"}</a>

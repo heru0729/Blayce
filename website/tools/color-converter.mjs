@@ -20,25 +20,25 @@ export default {
 
   <style>
     .col-wrap{display:grid;gap:16px;max-width:720px}
-    .col-preview{border-radius:14px;min-height:130px;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:700;letter-spacing:.04em;border:1px solid rgba(255,255,255,.14);transition:background .15s,color .15s}
+    .col-preview{border-radius:14px;min-height:130px;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:700;letter-spacing:.04em;border:1px solid #e5e7eb;transition:background .15s,color .15s}
     .col-controls{display:flex;gap:12px;flex-wrap:wrap;align-items:stretch}
-    .col-picker{width:72px;min-height:52px;padding:4px;background:#0a0d16;border:1px solid rgba(255,255,255,.18);border-radius:10px;cursor:pointer}
-    .col-hex{flex:1;min-width:160px;min-height:52px;font-size:18px;padding:10px 14px;background:#0a0d16;color:#eef2ff;border:1px solid rgba(255,255,255,.18);border-radius:10px;box-sizing:border-box}
-    .col-row{display:flex;gap:10px;align-items:center;background:rgba(17,22,38,.74);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:10px 12px}
-    .col-label{width:52px;flex:none;font-weight:700;color:#56e1e9}
+    .col-picker{width:72px;min-height:52px;padding:4px;background:#ffffff;border:1px solid #e5e7eb;border-radius:10px;cursor:pointer}
+    .col-hex{flex:1;min-width:160px;min-height:52px;font-size:18px;padding:10px 14px;background:#ffffff;color:#1f2937;border:1px solid #e5e7eb;border-radius:10px;box-sizing:border-box}
+    .col-row{display:flex;gap:10px;align-items:center;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:10px 12px}
+    .col-label{width:52px;flex:none;font-weight:700;color:#0284c7}
     .col-value{flex:1;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px;word-break:break-all}
-    .col-copy{min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid rgba(124,140,255,.55);background:rgba(124,140,255,.14);color:#eef2ff;font-size:15px;cursor:pointer;flex:none}
-    .col-copy:active{background:rgba(124,140,255,.32)}
+    .col-copy{min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid #93c5fd;background:#dbeafe;color:#1f2937;font-size:15px;cursor:pointer;flex:none}
+    .col-copy:active{background:#bfdbfe}
     .col-palette{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:8px}
-    .col-swatch{min-height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.16);cursor:pointer;padding:0}
-    .col-note{color:#96a0b5;font-size:14px;margin:0}
+    .col-swatch{min-height:44px;border-radius:10px;border:1px solid #e5e7eb;cursor:pointer;padding:0}
+    .col-note{color:#6b7280;font-size:14px;margin:0}
   </style>
 
   <div class="col-wrap">
-    <div class="col-preview" id="col-preview">#7C8CFF</div>
+    <div class="col-preview" id="col-preview">#2563eb</div>
     <div class="col-controls">
-      <input type="color" class="col-picker" id="col-picker" value="#7c8cff" aria-label="${ja ? "カラーピッカー" : "Color picker"}">
-      <input type="text" class="col-hex" id="col-hex" value="#7C8CFF" spellcheck="false" autocomplete="off" aria-label="HEX" placeholder="#RRGGBB">
+      <input type="color" class="col-picker" id="col-picker" value="#2563eb" aria-label="${ja ? "カラーピッカー" : "Color picker"}">
+      <input type="text" class="col-hex" id="col-hex" value="#2563eb" spellcheck="false" autocomplete="off" aria-label="HEX" placeholder="#RRGGBB">
     </div>
     <div class="col-row"><span class="col-label">HEX</span><span class="col-value" id="col-v-hex"></span><button type="button" class="col-copy" data-copy="col-v-hex">${ja ? "コピー" : "Copy"}</button></div>
     <div class="col-row"><span class="col-label">RGB</span><span class="col-value" id="col-v-rgb"></span><button type="button" class="col-copy" data-copy="col-v-rgb">${ja ? "コピー" : "Copy"}</button></div>
@@ -50,9 +50,9 @@ export default {
 
   <h2>${ja ? "使い方" : "How to use"}</h2>
   ${ja
-    ? `<p>カラーピッカーで色を選ぶか、HEXコード（例: #7C8CFF、#F80 のような短縮形も可）を入力すると、HEX・RGB・HSL・HSV の4形式が即座に表示されます。各行の「コピー」ボタンでその形式の文字列をクリップボードにコピーできます。</p>
+    ? `<p>カラーピッカーで色を選ぶか、HEXコード（例: #2563eb、#F80 のような短縮形も可）を入力すると、HEX・RGB・HSL・HSV の4形式が即座に表示されます。各行の「コピー」ボタンでその形式の文字列をクリップボードにコピーできます。</p>
   <p>プレビュー面の文字色は背景の明度に応じて自動で白・黒に切り替わるので、文字を乗せたときの見え方も確認できます。下のパレットはよく使う色の一覧で、タップするとその色に切り替わります。</p>`
-    : `<p>Pick a color with the color picker or type a HEX code (for example #7C8CFF; shorthand like #F80 also works), and the HEX, RGB, HSL and HSV values update instantly. Use the Copy button on each row to copy that format to your clipboard.</p>
+    : `<p>Pick a color with the color picker or type a HEX code (for example #2563eb; shorthand like #F80 also works), and the HEX, RGB, HSL and HSV values update instantly. Use the Copy button on each row to copy that format to your clipboard.</p>
   <p>The text on the preview swatch automatically switches between white and black based on the color's brightness, so you can check legibility at a glance. Tap any color in the palette below to jump to it.</p>`}
 
   <script>
@@ -154,8 +154,8 @@ export default {
     var palette = ["#000000", "#333333", "#666666", "#999999", "#CCCCCC", "#FFFFFF",
       "#EF4444", "#F97316", "#F59E0B", "#EAB308", "#84CC16", "#22C55E",
       "#10B981", "#14B8A6", "#06B6D4", "#0EA5E9", "#3B82F6", "#6366F1",
-      "#7C8CFF", "#8B5CF6", "#A855F7", "#D946EF", "#EC4899", "#F43F5E",
-      "#56E1E9", "#FF6B6B", "#FFD93D", "#6BCB77", "#4D96FF", "#9B5DE5"];
+      "#2563eb", "#8B5CF6", "#A855F7", "#D946EF", "#EC4899", "#F43F5E",
+      "#0284c7", "#FF6B6B", "#FFD93D", "#6BCB77", "#4D96FF", "#9B5DE5"];
     var palBox = document.getElementById("col-palette");
     palette.forEach(function (hex) {
       var b = document.createElement("button");

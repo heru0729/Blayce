@@ -18,29 +18,29 @@ export default {
 <h1>${ja ? "メトロノーム" : "Metronome"}</h1>
 <p class="lead">${ja ? "正確なタイミングで刻む、ブラウザで使えるメトロノーム。" : "A browser metronome with precise, steady timing."}</p>
 <style>
-.mt-stage{margin-top:24px;padding:32px 20px;text-align:center;background:#0a0d16;border:1px solid rgba(124,140,255,.25);border-radius:16px}
-.mt-bpm{font-size:72px;font-weight:800;line-height:1;color:#eef2ff}
-.mt-bpm small{font-size:18px;font-weight:400;color:#96a0b5}
-.mt-tempo-name{margin-top:8px;font-size:15px;color:#56e1e9;min-height:22px}
+.mt-stage{margin-top:24px;padding:32px 20px;text-align:center;background:#ffffff;border:1px solid #bfdbfe;border-radius:16px}
+.mt-bpm{font-size:72px;font-weight:800;line-height:1;color:#1f2937}
+.mt-bpm small{font-size:18px;font-weight:400;color:#6b7280}
+.mt-tempo-name{margin-top:8px;font-size:15px;color:#0284c7;min-height:22px}
 .mt-dots{display:flex;justify-content:center;gap:14px;margin:26px 0 6px;min-height:26px}
-.mt-dot{width:22px;height:22px;border-radius:50%;background:rgba(124,140,255,.18);border:1px solid rgba(124,140,255,.45);transition:background .05s,transform .05s}
+.mt-dot{width:22px;height:22px;border-radius:50%;background:#dbeafe;border:1px solid #93c5fd;transition:background .05s,transform .05s}
 .mt-dot.mt-accent{border-color:#fbbf24}
-.mt-dot.mt-on{background:#56e1e9;transform:scale(1.25)}
+.mt-dot.mt-on{background:#0284c7;transform:scale(1.25)}
 .mt-dot.mt-accent.mt-on{background:#fbbf24}
 .mt-controls{max-width:560px;margin:24px auto 0}
 .mt-field{margin-bottom:18px;text-align:left}
-.mt-field label{display:block;margin:0 0 8px;font-size:14px;color:#96a0b5}
-.mt-range{width:100%;height:36px;accent-color:#7c8cff}
-.mt-select{width:100%;box-sizing:border-box;min-height:44px;padding:10px 12px;font-size:16px;color:#eef2ff;background:#0a0d16;border:1px solid rgba(124,140,255,.35);border-radius:12px}
+.mt-field label{display:block;margin:0 0 8px;font-size:14px;color:#6b7280}
+.mt-range{width:100%;height:36px;accent-color:#2563eb}
+.mt-select{width:100%;box-sizing:border-box;min-height:44px;padding:10px 12px;font-size:16px;color:#1f2937;background:#ffffff;border:1px solid #bfdbfe;border-radius:12px}
 .mt-row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:20px}
-.mt-btn{min-height:48px;padding:12px 26px;font-size:17px;border-radius:999px;border:1px solid rgba(124,140,255,.5);background:rgba(124,140,255,.15);color:#eef2ff;cursor:pointer}
-.mt-btn:hover{background:rgba(124,140,255,.3)}
-.mt-btn-main{background:#7c8cff;color:#06070c;font-weight:700;border-color:#7c8cff;min-width:160px}
-.mt-btn-main:hover{background:#93a2ff}
+.mt-btn{min-height:48px;padding:12px 26px;font-size:17px;border-radius:999px;border:1px solid #93c5fd;background:#dbeafe;color:#1f2937;cursor:pointer}
+.mt-btn:hover{background:#bfdbfe}
+.mt-btn-main{background:#2563eb;color:#f3f4f6;font-weight:700;border-color:#2563eb;min-width:160px}
+.mt-btn-main:hover{background:#2563eb}
 .mt-btn-main.mt-playing{background:#fb7185;border-color:#fb7185}
-.mt-note{margin-top:14px;font-size:13px;color:#96a0b5}
-.mt-how{margin-top:40px;color:#c6cde0;line-height:1.9}
-.mt-how h2{color:#eef2ff}
+.mt-note{margin-top:14px;font-size:13px;color:#6b7280}
+.mt-how{margin-top:40px;color:#4b5563;line-height:1.9}
+.mt-how h2{color:#1f2937}
 </style>
 <div class="mt-stage">
   <div class="mt-bpm"><span id="mt-bpm-val">100</span> <small>BPM</small></div>

@@ -117,7 +117,40 @@ function layout(lang, page, description, body, options = {}) {
         <a href="${switchEn}" hreflang="en"${lang === "en" ? ' aria-current="true"' : ""}>EN</a>
         <a href="${switchJa}" hreflang="ja"${lang === "ja" ? ' aria-current="true"' : ""}>日本語</a>
       </div>`;
-  const structured = page.key === "home" ? `
+  const toolForLd = tools.find((item) => item.slug === page.key);
+  const structured = toolForLd ? `
+  <script type="application/ld+json">${JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    name: toolForLd.title[lang].replace(/ — BLAYCE.*$/, ""),
+    url: canonical,
+    description,
+    applicationCategory: "UtilitiesApplication",
+    operatingSystem: "Any",
+    offers: { "@type": "Offer", price: "0", priceCurrency: "JPY" },
+    inLanguage: lang,
+    isPartOf: { "@type": "WebSite", name: "BLAYCE", url: BASE + "/" },
+  })}</script>
+  <script type="application/ld+json">${JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "BLAYCE", item: BASE + urlFor(lang, "") },
+      { "@type": "ListItem", position: 2, name: t(lang, "Tools", "ツール集"), item: BASE + urlFor(lang, "tools") },
+      { "@type": "ListItem", position: 3, name: toolForLd.title[lang].replace(/ — BLAYCE.*$/, ""), item: canonical },
+    ],
+  })}</script>` : page.key === "tools" ? `
+  <script type="application/ld+json">${JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: t(lang, "BLAYCE Tools", "BLAYCE ツール集"),
+    url: canonical,
+    itemListElement: tools.map((tool, i) => ({
+      "@type": "ListItem", position: i + 1,
+      name: tool.title[lang].replace(/ — BLAYCE.*$/, ""),
+      url: BASE + urlFor(lang, `tools/${tool.slug}`),
+    })),
+  })}</script>` : page.key === "home" ? `
   <script type="application/ld+json">${JSON.stringify({
     "@context": "https://schema.org",
     "@type": "WebSite",
@@ -157,7 +190,7 @@ function layout(lang, page, description, body, options = {}) {
   <meta name="twitter:image" content="${BASE}/assets/og.png">
 ${structured}
 </head>
-<body>
+<body${page.path === "tools" || page.path.startsWith("tools/") ? ' class="tools-light"' : ""}>
   <a class="skip-link" href="#main">${t(lang, "Skip to content", "本文へ移動")}</a>
   <header class="site-header">
     <div class="container header-inner">
@@ -334,13 +367,48 @@ function worksGrid(lang) {
   }).join("")}</div>`;
 }
 
-function toolsGrid(lang) {
-  return `<div class="grid cols-3">${tools.map((tool) => `
+const toolCategories = [
+  { en: "Calculators", ja: "計算ツール", slugs: ["age-calculator", "date-calculator", "percentage-calculator", "bmi-calculator", "unit-converter"] },
+  { en: "Text Tools", ja: "テキストツール", slugs: ["char-counter", "encoder", "json-formatter"] },
+  { en: "Developer Tools", ja: "開発者ツール", slugs: ["regex-tester", "hash-generator", "uuid-generator", "timestamp-converter", "password", "color-converter"] },
+  { en: "Image Tools", ja: "画像ツール", slugs: ["image-resizer"] },
+  { en: "Everyday Tools", ja: "生活・その他", slugs: ["stopwatch", "pomodoro", "dice", "roulette", "metronome"] },
+];
+
+function toolCard(lang, tool) {
+  return `
     <a class="card reveal" href="${urlFor(lang, `tools/${tool.slug}`)}">
       <h3>${esc(tool.title[lang].replace(/ — BLAYCE.*$/, ""))}</h3>
       <p>${esc(tool.card[lang])}</p>
       <span class="tag">${t(lang, "Open →", "開く →")}</span>
-    </a>`).join("")}</div>`;
+    </a>`;
+}
+
+function toolsGrid(lang) {
+  return `<div class="grid cols-3">${tools.map((tool) => toolCard(lang, tool)).join("")}</div>`;
+}
+
+function toolsGrouped(lang) {
+  return toolCategories.map((cat) => {
+    const items = cat.slugs.map((slug) => tools.find((tool) => tool.slug === slug)).filter(Boolean);
+    return `<h2 class="tools-cat">${t(lang, cat.en, cat.ja)}</h2><div class="grid cols-3">${items.map((tool) => toolCard(lang, tool)).join("")}</div>`;
+  }).join("");
+}
+
+function relatedTools(lang, current) {
+  const cat = toolCategories.find((c) => c.slugs.includes(current.slug));
+  const same = cat ? cat.slugs.filter((slug) => slug !== current.slug) : [];
+  const rest = tools.map((tool) => tool.slug).filter((slug) => slug !== current.slug && !same.includes(slug));
+  const picks = [...same, ...rest].slice(0, 4).map((slug) => tools.find((tool) => tool.slug === slug));
+  return `
+<section class="section" style="padding-top:0"><div class="container">
+  <div class="related-tools">
+    <h2>${t(lang, "Related tools", "関連ツール")}</h2>
+    <div class="related-grid">${picks.map((tool) => `
+      <a href="${urlFor(lang, `tools/${tool.slug}`)}"><b>${esc(tool.title[lang].replace(/ — BLAYCE.*$/, ""))}</b><span>${esc(tool.card[lang])}</span></a>`).join("")}
+    </div>
+  </div>
+</div></section>`;
 }
 
 function worksPage(lang) {
@@ -364,7 +432,7 @@ function toolsIndexPage(lang) {
     "Small free tools that run entirely in your browser. Your input never leaves your device.",
     "ブラウザだけで動く無料の小さなツール集。入力したデータが端末の外に出ることはありません。")}</p>
 </div></section>
-<section class="section" style="padding-top:20px"><div class="container">${toolsGrid(lang)}</div></section>`;
+<section class="section" style="padding-top:20px"><div class="container">${toolsGrouped(lang)}</div></section>`;
 }
 
 function homePage(lang) {
@@ -1017,7 +1085,7 @@ function bodyFor(page, lang) {
     case "tools": return toolsIndexPage(lang);
     default: {
       const tool = tools.find((item) => item.slug === page.key);
-      return tool ? tool.body(lang) : "";
+      return tool ? tool.body(lang) + relatedTools(lang, tool) : "";
     }
   }
 }

@@ -16,22 +16,22 @@ export default {
 <section class="section"><div class="container">
 <style>
 .ts-wrap{max-width:860px;margin:0 auto}
-.ts-back{color:#56e1e9;text-decoration:none;font-size:14px}
-.ts-panel{background:rgba(17,22,38,.74);border:1px solid rgba(150,160,181,.25);border-radius:12px;padding:18px;margin:16px 0}
-.ts-panel h2{margin:0 0 12px;font-size:18px;color:#eef2ff}
-.ts-label{display:block;color:#96a0b5;font-size:13px;margin:12px 0 6px}
-.ts-input{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1px solid rgba(150,160,181,.35);background:#0a0d16;color:#eef2ff;font-size:16px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color-scheme:dark}
-.ts-input:focus{outline:2px solid #7c8cff;outline-offset:2px}
-.ts-now{font-size:30px;color:#56e1e9;font-variant-numeric:tabular-nums;word-break:break-all;line-height:1.4}
-.ts-line{color:#dbe2f5;line-height:1.9;font-size:15px;word-break:break-all}
-.ts-line b{color:#96a0b5;font-weight:500;margin-right:8px}
-.ts-line code{color:#56e1e9;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.ts-btn{min-height:44px;padding:10px 20px;border-radius:10px;border:1px solid rgba(124,140,255,.6);background:rgba(124,140,255,.15);color:#eef2ff;font-size:15px;cursor:pointer;margin-top:12px}
-.ts-btn:hover{background:rgba(124,140,255,.3)}
-.ts-error{display:none;margin:12px 0 0;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,110,110,.55);background:rgba(255,110,110,.12);color:#ffb4b4;font-size:14px;line-height:1.6}
-.ts-note{color:#96a0b5;font-size:14px;line-height:1.8}
-.ts-how{margin-top:36px;line-height:1.9;color:#dbe2f5}
-.ts-how h2{color:#eef2ff}
+.ts-back{color:#0284c7;text-decoration:none;font-size:14px}
+.ts-panel{background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:18px;margin:16px 0}
+.ts-panel h2{margin:0 0 12px;font-size:18px;color:#1f2937}
+.ts-label{display:block;color:#6b7280;font-size:13px;margin:12px 0 6px}
+.ts-input{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1px solid #e5e7eb;background:#ffffff;color:#1f2937;font-size:16px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color-scheme:dark}
+.ts-input:focus{outline:2px solid #2563eb;outline-offset:2px}
+.ts-now{font-size:30px;color:#0284c7;font-variant-numeric:tabular-nums;word-break:break-all;line-height:1.4}
+.ts-line{color:#374151;line-height:1.9;font-size:15px;word-break:break-all}
+.ts-line b{color:#6b7280;font-weight:500;margin-right:8px}
+.ts-line code{color:#0284c7;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.ts-btn{min-height:44px;padding:10px 20px;border-radius:10px;border:1px solid #93c5fd;background:#dbeafe;color:#1f2937;font-size:15px;cursor:pointer;margin-top:12px}
+.ts-btn:hover{background:#bfdbfe}
+.ts-error{display:none;margin:12px 0 0;padding:12px 14px;border-radius:12px;border:1px solid rgba(220,38,38,.55);background:rgba(220,38,38,.12);color:#ffb4b4;font-size:14px;line-height:1.6}
+.ts-note{color:#6b7280;font-size:14px;line-height:1.8}
+.ts-how{margin-top:36px;line-height:1.9;color:#374151}
+.ts-how h2{color:#1f2937}
 </style>
 <div class="ts-wrap">
 <a class="ts-back" href="../">${ja ? "← ツール集に戻る" : "← Back to Tools"}</a>

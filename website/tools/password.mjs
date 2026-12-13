@@ -16,27 +16,27 @@ export default {
 <section class="section"><div class="container">
 <style>
 .pw-wrap{max-width:760px;margin:0 auto}
-.pw-back{color:#56e1e9;text-decoration:none;font-size:14px}
-.pw-output{width:100%;box-sizing:border-box;padding:16px;border-radius:12px;border:1px solid rgba(150,160,181,.35);background:#0a0d16;color:#eef2ff;font-size:20px;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;word-break:break-all;min-height:60px}
+.pw-back{color:#0284c7;text-decoration:none;font-size:14px}
+.pw-output{width:100%;box-sizing:border-box;padding:16px;border-radius:12px;border:1px solid #e5e7eb;background:#ffffff;color:#1f2937;font-size:20px;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;word-break:break-all;min-height:60px}
 .pw-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:20px 0}
-.pw-row label{color:#dbe2f5;font-size:15px}
-.pw-len{font-size:22px;color:#56e1e9;font-variant-numeric:tabular-nums;min-width:2ch;text-align:center}
-.pw-slider{flex:1;min-width:180px;height:32px;accent-color:#7c8cff}
+.pw-row label{color:#374151;font-size:15px}
+.pw-len{font-size:22px;color:#0284c7;font-variant-numeric:tabular-nums;min-width:2ch;text-align:center}
+.pw-slider{flex:1;min-width:180px;height:32px;accent-color:#2563eb}
 .pw-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:16px 0}
-.pw-check{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 14px;border:1px solid rgba(150,160,181,.25);border-radius:10px;background:rgba(17,22,38,.74);color:#dbe2f5;font-size:15px;cursor:pointer}
-.pw-check input{width:20px;height:20px;accent-color:#7c8cff;flex:none}
+.pw-check{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 14px;border:1px solid #e5e7eb;border-radius:10px;background:#ffffff;color:#374151;font-size:15px;cursor:pointer}
+.pw-check input{width:20px;height:20px;accent-color:#2563eb;flex:none}
 .pw-actions{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
-.pw-btn{min-height:44px;padding:10px 24px;border-radius:10px;border:1px solid rgba(124,140,255,.6);background:rgba(124,140,255,.15);color:#eef2ff;font-size:15px;cursor:pointer}
-.pw-btn:hover{background:rgba(124,140,255,.3)}
-.pw-btn-main{background:#7c8cff;color:#06070c;font-weight:700;border-color:#7c8cff}
-.pw-btn-main:hover{background:#93a2ff}
-.pw-meter{height:12px;border-radius:6px;background:rgba(150,160,181,.2);overflow:hidden;margin:8px 0}
+.pw-btn{min-height:44px;padding:10px 24px;border-radius:10px;border:1px solid #93c5fd;background:#dbeafe;color:#1f2937;font-size:15px;cursor:pointer}
+.pw-btn:hover{background:#bfdbfe}
+.pw-btn-main{background:#2563eb;color:#f3f4f6;font-weight:700;border-color:#2563eb}
+.pw-btn-main:hover{background:#2563eb}
+.pw-meter{height:12px;border-radius:6px;background:#e5e7eb;overflow:hidden;margin:8px 0}
 .pw-meter-fill{height:100%;width:0;border-radius:6px;transition:width .3s,background .3s}
-.pw-strength{color:#96a0b5;font-size:14px}
-.pw-strength b{color:#eef2ff}
+.pw-strength{color:#6b7280;font-size:14px}
+.pw-strength b{color:#1f2937}
 .pw-warn{color:#fbbf24;font-size:14px;min-height:1.4em}
-.pw-how{margin-top:36px;line-height:1.9;color:#dbe2f5}
-.pw-how h2{color:#eef2ff}
+.pw-how{margin-top:36px;line-height:1.9;color:#374151}
+.pw-how h2{color:#1f2937}
 </style>
 <div class="pw-wrap">
 <a class="pw-back" href="../">${ja ? "← ツール集に戻る" : "← Back to Tools"}</a>
@@ -152,7 +152,7 @@ ${ja ? `
     var label, color;
     if (bits < 40) { label = JA ? "弱い" : "Weak"; color = "#fb7185"; }
     else if (bits < 60) { label = JA ? "ふつう" : "Fair"; color = "#fbbf24"; }
-    else if (bits < 80) { label = JA ? "強い" : "Strong"; color = "#56e1e9"; }
+    else if (bits < 80) { label = JA ? "強い" : "Strong"; color = "#0284c7"; }
     else { label = JA ? "とても強い" : "Very strong"; color = "#34d399"; }
     meter.style.width = pct + "%";
     meter.style.background = color;

@@ -16,25 +16,25 @@ export default {
 <section class="section"><div class="container">
 <style>
 .di-wrap{max-width:720px;margin:0 auto}
-.di-back{color:#56e1e9;text-decoration:none;font-size:14px}
-.di-panel{background:rgba(17,22,38,.74);border:1px solid rgba(150,160,181,.25);border-radius:16px;padding:24px 20px;margin:18px 0}
+.di-back{color:#0284c7;text-decoration:none;font-size:14px}
+.di-panel{background:#ffffff;border:1px solid #e5e7eb;border-radius:16px;padding:24px 20px;margin:18px 0}
 .di-controls{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end}
 .di-field{display:flex;flex-direction:column;gap:6px}
-.di-field label{color:#96a0b5;font-size:13px}
-.di-select{min-height:48px;padding:10px 14px;border-radius:10px;border:1px solid rgba(150,160,181,.35);background:#0a0d16;color:#eef2ff;font-size:16px}
-.di-select:focus{outline:2px solid #7c8cff;outline-offset:2px}
-.di-btn{min-height:48px;padding:12px 32px;border-radius:10px;border:1px solid rgba(86,225,233,.7);background:rgba(86,225,233,.15);color:#eef2ff;font-size:16px;cursor:pointer}
-.di-btn:hover{background:rgba(86,225,233,.3)}
+.di-field label{color:#6b7280;font-size:13px}
+.di-select{min-height:48px;padding:10px 14px;border-radius:10px;border:1px solid #e5e7eb;background:#ffffff;color:#1f2937;font-size:16px}
+.di-select:focus{outline:2px solid #2563eb;outline-offset:2px}
+.di-btn{min-height:48px;padding:12px 32px;border-radius:10px;border:1px solid #7dd3fc;background:#e0f2fe;color:#1f2937;font-size:16px;cursor:pointer}
+.di-btn:hover{background:#bae6fd}
 .di-btn:disabled{opacity:.4;cursor:default}
 .di-dice{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin:26px 0 6px;min-height:76px}
-.di-die{width:72px;height:72px;border-radius:14px;border:1px solid rgba(124,140,255,.6);background:rgba(124,140,255,.12);display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:700;color:#eef2ff;font-variant-numeric:tabular-nums}
+.di-die{width:72px;height:72px;border-radius:14px;border:1px solid #93c5fd;background:#dbeafe;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:700;color:#1f2937;font-variant-numeric:tabular-nums}
 .di-die.di-rolling{animation:di-shake .12s infinite}
 @keyframes di-shake{0%{transform:translate(0,0) rotate(0deg)}25%{transform:translate(2px,-3px) rotate(4deg)}50%{transform:translate(-2px,2px) rotate(-4deg)}75%{transform:translate(3px,1px) rotate(2deg)}100%{transform:translate(0,0) rotate(0deg)}}
-.di-total{text-align:center;font-size:20px;color:#dbe2f5;margin-top:14px}
-.di-total b{color:#56e1e9;font-size:28px;font-variant-numeric:tabular-nums}
-.di-note{color:#96a0b5;font-size:14px;line-height:1.8}
-.di-how{margin-top:36px;line-height:1.9;color:#dbe2f5}
-.di-how h2{color:#eef2ff}
+.di-total{text-align:center;font-size:20px;color:#374151;margin-top:14px}
+.di-total b{color:#0284c7;font-size:28px;font-variant-numeric:tabular-nums}
+.di-note{color:#6b7280;font-size:14px;line-height:1.8}
+.di-how{margin-top:36px;line-height:1.9;color:#374151}
+.di-how h2{color:#1f2937}
 </style>
 <div class="di-wrap">
 <a class="di-back" href="../">${ja ? "← ツール集に戻る" : "← Back to Tools"}</a>

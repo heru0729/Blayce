@@ -18,32 +18,32 @@ export default {
 <h1>${ja ? "画像リサイズ・圧縮" : "Image Resizer"}</h1>
 <p class="lead">${ja ? "画像をブラウザ内でリサイズ・圧縮。サーバーへの送信は一切ありません。" : "Resize and compress images in your browser. Nothing is uploaded to a server."}</p>
 <style>
-.ir-drop{margin-top:24px;padding:36px 20px;text-align:center;border:2px dashed rgba(124,140,255,.45);border-radius:16px;background:#0a0d16;color:#96a0b5;cursor:pointer;font-size:16px;line-height:1.8}
-.ir-drop.ir-over{border-color:#56e1e9;background:rgba(86,225,233,.08);color:#eef2ff}
-.ir-drop b{color:#eef2ff}
+.ir-drop{margin-top:24px;padding:36px 20px;text-align:center;border:2px dashed #93c5fd;border-radius:16px;background:#ffffff;color:#6b7280;cursor:pointer;font-size:16px;line-height:1.8}
+.ir-drop.ir-over{border-color:#0284c7;background:#e0f2fe;color:#1f2937}
+.ir-drop b{color:#1f2937}
 .ir-work{display:none;margin-top:24px}
 .ir-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
 @media(max-width:760px){.ir-grid{grid-template-columns:1fr}}
-.ir-preview{max-width:100%;height:auto;border-radius:12px;border:1px solid rgba(124,140,255,.25);background:#0a0d16}
-.ir-info{margin-top:10px;font-size:14px;color:#96a0b5;line-height:1.8}
-.ir-info b{color:#eef2ff}
+.ir-preview{max-width:100%;height:auto;border-radius:12px;border:1px solid #bfdbfe;background:#ffffff}
+.ir-info{margin-top:10px;font-size:14px;color:#6b7280;line-height:1.8}
+.ir-info b{color:#1f2937}
 .ir-field{margin-bottom:16px}
-.ir-field label{display:block;margin:0 0 8px;font-size:14px;color:#96a0b5}
-.ir-input{width:100%;box-sizing:border-box;min-height:44px;padding:10px 12px;font-size:16px;color:#eef2ff;background:#0a0d16;border:1px solid rgba(124,140,255,.35);border-radius:12px}
+.ir-field label{display:block;margin:0 0 8px;font-size:14px;color:#6b7280}
+.ir-input{width:100%;box-sizing:border-box;min-height:44px;padding:10px 12px;font-size:16px;color:#1f2937;background:#ffffff;border:1px solid #bfdbfe;border-radius:12px}
 .ir-size-row{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:end}
-.ir-size-row span{padding-bottom:12px;color:#96a0b5}
-.ir-check{display:flex;align-items:center;gap:10px;font-size:16px;color:#eef2ff;min-height:44px;cursor:pointer}
-.ir-check input{width:22px;height:22px;accent-color:#7c8cff}
-.ir-range{width:100%;height:32px;accent-color:#7c8cff}
+.ir-size-row span{padding-bottom:12px;color:#6b7280}
+.ir-check{display:flex;align-items:center;gap:10px;font-size:16px;color:#1f2937;min-height:44px;cursor:pointer}
+.ir-check input{width:22px;height:22px;accent-color:#2563eb}
+.ir-range{width:100%;height:32px;accent-color:#2563eb}
 .ir-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
-.ir-btn{min-height:44px;padding:10px 20px;font-size:16px;border-radius:999px;border:1px solid rgba(124,140,255,.5);background:rgba(124,140,255,.15);color:#eef2ff;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
-.ir-btn:hover{background:rgba(124,140,255,.3)}
-.ir-btn-main{background:#7c8cff;color:#06070c;font-weight:700;border-color:#7c8cff}
-.ir-btn-main:hover{background:#93a2ff}
+.ir-btn{min-height:44px;padding:10px 20px;font-size:16px;border-radius:999px;border:1px solid #93c5fd;background:#dbeafe;color:#1f2937;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.ir-btn:hover{background:#bfdbfe}
+.ir-btn-main{background:#2563eb;color:#f3f4f6;font-weight:700;border-color:#2563eb}
+.ir-btn-main:hover{background:#2563eb}
 .ir-btn.ir-disabled{opacity:.45;pointer-events:none}
-.ir-error{display:none;margin-top:14px;padding:12px 16px;border-radius:12px;background:rgba(251,113,133,.12);border:1px solid rgba(251,113,133,.5);color:#fda4af;font-size:15px}
-.ir-how{margin-top:40px;color:#c6cde0;line-height:1.9}
-.ir-how h2{color:#eef2ff}
+.ir-error{display:none;margin-top:14px;padding:12px 16px;border-radius:12px;background:rgba(225,29,72,.12);border:1px solid rgba(225,29,72,.5);color:#fda4af;font-size:15px}
+.ir-how{margin-top:40px;color:#4b5563;line-height:1.9}
+.ir-how h2{color:#1f2937}
 </style>
 <div id="ir-drop" class="ir-drop" role="button" tabindex="0">
   <b>${ja ? "画像をここにドラッグ＆ドロップ" : "Drag and drop an image here"}</b><br>

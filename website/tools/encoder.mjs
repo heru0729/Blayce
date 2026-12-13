@@ -19,21 +19,21 @@ export default {
 <p class="lead">${ja ? "Base64、URLエンコード、HTMLエンティティをブラウザ内で相互変換。" : "Convert between Base64, URL encoding, and HTML entities, right in your browser."}</p>
 <style>
 .enc-tabs{display:flex;flex-wrap:wrap;gap:10px;margin:24px 0 16px}
-.enc-tab{min-height:44px;padding:10px 18px;font-size:16px;border-radius:999px;border:1px solid rgba(124,140,255,.5);background:rgba(124,140,255,.1);color:#eef2ff;cursor:pointer}
-.enc-tab.enc-active{background:#7c8cff;color:#06070c;font-weight:700;border-color:#7c8cff}
+.enc-tab{min-height:44px;padding:10px 18px;font-size:16px;border-radius:999px;border:1px solid #93c5fd;background:#dbeafe;color:#1f2937;cursor:pointer}
+.enc-tab.enc-active{background:#2563eb;color:#f3f4f6;font-weight:700;border-color:#2563eb}
 .enc-panes{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 @media(max-width:760px){.enc-panes{grid-template-columns:1fr}}
-.enc-pane label{display:block;margin:0 0 8px;font-size:14px;color:#96a0b5}
-.enc-area{width:100%;box-sizing:border-box;min-height:180px;padding:12px;font-size:16px;line-height:1.6;font-family:ui-monospace,Menlo,Consolas,monospace;color:#eef2ff;background:#0a0d16;border:1px solid rgba(124,140,255,.35);border-radius:12px;resize:vertical;word-break:break-all}
+.enc-pane label{display:block;margin:0 0 8px;font-size:14px;color:#6b7280}
+.enc-area{width:100%;box-sizing:border-box;min-height:180px;padding:12px;font-size:16px;line-height:1.6;font-family:ui-monospace,Menlo,Consolas,monospace;color:#1f2937;background:#ffffff;border:1px solid #bfdbfe;border-radius:12px;resize:vertical;word-break:break-all}
 .enc-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
-.enc-btn{min-height:44px;padding:10px 20px;font-size:16px;border-radius:999px;border:1px solid rgba(124,140,255,.5);background:rgba(124,140,255,.15);color:#eef2ff;cursor:pointer}
-.enc-btn:hover{background:rgba(124,140,255,.3)}
-.enc-btn-main{background:#7c8cff;color:#06070c;font-weight:700;border-color:#7c8cff}
-.enc-btn-main:hover{background:#93a2ff}
-.enc-error{display:none;margin-top:14px;padding:12px 16px;border-radius:12px;background:rgba(251,113,133,.12);border:1px solid rgba(251,113,133,.5);color:#fda4af;font-size:15px}
-.enc-status{margin-top:12px;font-size:14px;color:#96a0b5;min-height:20px}
-.enc-how{margin-top:40px;color:#c6cde0;line-height:1.9}
-.enc-how h2{color:#eef2ff}
+.enc-btn{min-height:44px;padding:10px 20px;font-size:16px;border-radius:999px;border:1px solid #93c5fd;background:#dbeafe;color:#1f2937;cursor:pointer}
+.enc-btn:hover{background:#bfdbfe}
+.enc-btn-main{background:#2563eb;color:#f3f4f6;font-weight:700;border-color:#2563eb}
+.enc-btn-main:hover{background:#2563eb}
+.enc-error{display:none;margin-top:14px;padding:12px 16px;border-radius:12px;background:rgba(225,29,72,.12);border:1px solid rgba(225,29,72,.5);color:#fda4af;font-size:15px}
+.enc-status{margin-top:12px;font-size:14px;color:#6b7280;min-height:20px}
+.enc-how{margin-top:40px;color:#4b5563;line-height:1.9}
+.enc-how h2{color:#1f2937}
 </style>
 <div class="enc-tabs" role="tablist">
   <button class="enc-tab enc-active" type="button" data-mode="base64">Base64</button>

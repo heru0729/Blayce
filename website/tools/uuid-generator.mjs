@@ -16,27 +16,27 @@ export default {
 <section class="section"><div class="container">
 <style>
 .uu-wrap{max-width:760px;margin:0 auto}
-.uu-back{color:#56e1e9;text-decoration:none;font-size:14px}
-.uu-panel{background:rgba(17,22,38,.74);border:1px solid rgba(150,160,181,.25);border-radius:16px;padding:24px 20px;margin:18px 0}
+.uu-back{color:#0284c7;text-decoration:none;font-size:14px}
+.uu-panel{background:#ffffff;border:1px solid #e5e7eb;border-radius:16px;padding:24px 20px;margin:18px 0}
 .uu-controls{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end}
 .uu-field{display:flex;flex-direction:column;gap:6px}
-.uu-field label{color:#96a0b5;font-size:13px}
-.uu-select{min-height:48px;padding:10px 14px;border-radius:10px;border:1px solid rgba(150,160,181,.35);background:#0a0d16;color:#eef2ff;font-size:16px}
-.uu-select:focus{outline:2px solid #7c8cff;outline-offset:2px}
-.uu-check{display:flex;align-items:center;gap:8px;min-height:48px;color:#dbe2f5;font-size:15px;cursor:pointer}
-.uu-check input{width:20px;height:20px;accent-color:#7c8cff}
-.uu-btn{min-height:48px;padding:12px 26px;border-radius:10px;border:1px solid rgba(86,225,233,.7);background:rgba(86,225,233,.15);color:#eef2ff;font-size:16px;cursor:pointer}
-.uu-btn:hover{background:rgba(86,225,233,.3)}
-.uu-btn-sub{border-color:rgba(124,140,255,.6);background:rgba(124,140,255,.15)}
-.uu-btn-sub:hover{background:rgba(124,140,255,.3)}
+.uu-field label{color:#6b7280;font-size:13px}
+.uu-select{min-height:48px;padding:10px 14px;border-radius:10px;border:1px solid #e5e7eb;background:#ffffff;color:#1f2937;font-size:16px}
+.uu-select:focus{outline:2px solid #2563eb;outline-offset:2px}
+.uu-check{display:flex;align-items:center;gap:8px;min-height:48px;color:#374151;font-size:15px;cursor:pointer}
+.uu-check input{width:20px;height:20px;accent-color:#2563eb}
+.uu-btn{min-height:48px;padding:12px 26px;border-radius:10px;border:1px solid #7dd3fc;background:#e0f2fe;color:#1f2937;font-size:16px;cursor:pointer}
+.uu-btn:hover{background:#bae6fd}
+.uu-btn-sub{border-color:#93c5fd;background:#dbeafe}
+.uu-btn-sub:hover{background:#bfdbfe}
 .uu-list{list-style:none;margin:20px 0 0;padding:0}
-.uu-list li{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(150,160,181,.18)}
-.uu-list code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;color:#eef2ff;font-size:15px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.uu-copy{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid rgba(124,140,255,.6);background:rgba(124,140,255,.15);color:#eef2ff;font-size:14px;cursor:pointer;flex:none}
-.uu-copy:hover{background:rgba(124,140,255,.3)}
-.uu-note{color:#96a0b5;font-size:14px;line-height:1.8}
-.uu-how{margin-top:36px;line-height:1.9;color:#dbe2f5}
-.uu-how h2{color:#eef2ff}
+.uu-list li{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #e5e7eb}
+.uu-list code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;color:#1f2937;font-size:15px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.uu-copy{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid #93c5fd;background:#dbeafe;color:#1f2937;font-size:14px;cursor:pointer;flex:none}
+.uu-copy:hover{background:#bfdbfe}
+.uu-note{color:#6b7280;font-size:14px;line-height:1.8}
+.uu-how{margin-top:36px;line-height:1.9;color:#374151}
+.uu-how h2{color:#1f2937}
 </style>
 <div class="uu-wrap">
 <a class="uu-back" href="../">${ja ? "← ツール集に戻る" : "← Back to Tools"}</a>
