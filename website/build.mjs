@@ -294,8 +294,7 @@ function hero(lang) {
       <div class="window-bar"><span></span><span></span><span></span><div class="window-title">blayce.f5.si</div></div>
       <div class="terminal">
         <div><span class="prompt">$</span> ls works/</div>
-        <div>TextImg&nbsp;&nbsp;NEXUS&nbsp;&nbsp;MaidBot</div>
-        <div>CountryMod&nbsp;&nbsp;MuscatOS</div>
+        <div>TextImg&nbsp;&nbsp;NEXUS</div>
         <div style="height:12px"></div>
         <div><span class="prompt">$</span> ls tools/</div>
         <div>char-counter&nbsp;&nbsp;password&nbsp;&nbsp;json-formatter</div>
@@ -340,18 +339,6 @@ const works = [
     en: "A local AI platform built around an independent C++ inference runtime, with CPU and AMD Vulkan backends.",
     ja: "独自C++推論ランタイムを中心としたローカルAIプラットフォーム。CPUとAMD Vulkanバックエンド搭載。",
     tagEn: "About NEXUS →", tagJa: "NEXUSについて →" },
-  { name: "MaidBot", icon: "⌁",
-    en: "A Discord bot with queue controls, starboard, voting, and role panels, used across 16+ servers.",
-    ja: "キュー操作、スターボード、投票、ロールパネルなどを備えたDiscordボット。16以上のサーバーで稼働実績。",
-    tagEn: "Discord bot", tagJa: "Discordボット" },
-  { name: "CountryMod", icon: "◫",
-    en: "A Minecraft Fabric mod (1.20.4) adding villager AI, building, diplomacy, war, and economy systems.",
-    ja: "Minecraft Fabric MOD（1.20.4）。村人AI、建築、外交、戦争、経済システムを追加。",
-    tagEn: "Minecraft mod", tagJa: "Minecraft MOD" },
-  { name: "MuscatOS", icon: "◎",
-    en: "An Ubuntu-based Linux distribution with no central server, no telemetry, and no app store.",
-    ja: "UbuntuベースのLinuxディストリビューション。中央サーバーなし、テレメトリなし、アプリストアなし。",
-    tagEn: "Linux distribution", tagJa: "Linuxディストリビューション" },
 ];
 
 function worksGrid(lang) {
@@ -417,8 +404,8 @@ function worksPage(lang) {
   <span class="eyebrow">WORKS</span>
   <h1>${t(lang, "Works", "作品")}</h1>
   <p class="lead">${t(lang,
-    "Things Heru has built: web tools, a local AI platform, a Discord bot, a Minecraft mod, and a Linux distribution.",
-    "Heruが作ってきたもの。Webツール、ローカルAIプラットフォーム、Discordボット、Minecraft MOD、Linuxディストリビューション。")}</p>
+    "Things Heru has built: a text-on-image web tool and a local AI platform.",
+    "Heruが作ってきたもの。画像文字入れWebツールと、ローカルAIプラットフォーム。")}</p>
 </div></section>
 <section class="section" style="padding-top:20px"><div class="container">${worksGrid(lang)}</div></section>`;
 }
@@ -1093,7 +1080,7 @@ function bodyFor(page, lang) {
 function descriptionFor(page, lang) {
   const map = {
     home: t(lang, "BLAYCE is Heru's workshop on the web: works like TextImg and NEXUS, plus free browser tools.", "BLAYCEはHeruの作品置き場です。TextImgやNEXUSなどの作品と、無料のブラウザツール集を公開しています。"),
-    works: t(lang, "Works by Heru: TextImg, NEXUS, MaidBot, CountryMod, and MuscatOS.", "Heruの作品一覧: TextImg、NEXUS、MaidBot、CountryMod、MuscatOS。"),
+    works: t(lang, "Works by Heru: TextImg and NEXUS.", "Heruの作品一覧: TextImgとNEXUS。"),
     tools: t(lang, "Free browser tools: character counter, password generator, JSON formatter, and more.", "無料のブラウザツール集: 文字数カウンター、パスワード生成、JSON整形など。"),
     products: t(lang, "NEXUS Runtime, interactive CLI, and local API Server.", "NEXUS Runtime、対話型CLI、ローカルAPI Server。"),
     runtime: t(lang, "Independent C++ inference runtime with CPU and AMD Vulkan backends.", "CPUとAMD Vulkanを備えた独自C++推論ランタイム。"),
