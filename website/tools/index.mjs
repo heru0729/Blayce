@@ -8,5 +8,15 @@ import Roulette from "./roulette.mjs";
 import Encoder from "./encoder.mjs";
 import ImageResizer from "./image-resizer.mjs";
 import Metronome from "./metronome.mjs";
+import AgeCalculator from "./age-calculator.mjs";
+import DateCalculator from "./date-calculator.mjs";
+import PercentageCalculator from "./percentage-calculator.mjs";
+import BmiCalculator from "./bmi-calculator.mjs";
+import Stopwatch from "./stopwatch.mjs";
+import Dice from "./dice.mjs";
+import UuidGenerator from "./uuid-generator.mjs";
+import RegexTester from "./regex-tester.mjs";
+import HashGenerator from "./hash-generator.mjs";
+import TimestampConverter from "./timestamp-converter.mjs";
 
-export const tools = [CharCounter, Password, JsonFormatter, ColorConverter, UnitConverter, Pomodoro, Roulette, Encoder, ImageResizer, Metronome];
+export const tools = [CharCounter, Password, JsonFormatter, ColorConverter, UnitConverter, Pomodoro, Roulette, Encoder, ImageResizer, Metronome, AgeCalculator, DateCalculator, PercentageCalculator, BmiCalculator, Stopwatch, Dice, UuidGenerator, RegexTester, HashGenerator, TimestampConverter];

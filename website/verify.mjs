@@ -34,6 +34,16 @@ const pages = [
   "tools/encoder",
   "tools/image-resizer",
   "tools/metronome",
+  "tools/age-calculator",
+  "tools/date-calculator",
+  "tools/percentage-calculator",
+  "tools/bmi-calculator",
+  "tools/stopwatch",
+  "tools/dice",
+  "tools/uuid-generator",
+  "tools/regex-tester",
+  "tools/hash-generator",
+  "tools/timestamp-converter",
 ];
 const failures = [];
 const check = (condition, message) => {
