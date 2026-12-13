@@ -44,6 +44,16 @@ const pages = [
   "tools/regex-tester",
   "tools/hash-generator",
   "tools/timestamp-converter",
+  "tools/loan-calculator",
+  "tools/aspect-ratio",
+  "tools/countdown",
+  "tools/text-diff",
+  "tools/markdown-table",
+  "tools/case-converter",
+  "tools/random-picker",
+  "tools/world-clock",
+  "tools/era-converter",
+  "tools/tip-calculator",
 ];
 const failures = [];
 const check = (condition, message) => {

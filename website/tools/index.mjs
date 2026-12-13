@@ -18,5 +18,15 @@ import UuidGenerator from "./uuid-generator.mjs";
 import RegexTester from "./regex-tester.mjs";
 import HashGenerator from "./hash-generator.mjs";
 import TimestampConverter from "./timestamp-converter.mjs";
+import LoanCalculator from "./loan-calculator.mjs";
+import AspectRatio from "./aspect-ratio.mjs";
+import Countdown from "./countdown.mjs";
+import TextDiff from "./text-diff.mjs";
+import MarkdownTable from "./markdown-table.mjs";
+import CaseConverter from "./case-converter.mjs";
+import RandomPicker from "./random-picker.mjs";
+import WorldClock from "./world-clock.mjs";
+import EraConverter from "./era-converter.mjs";
+import TipCalculator from "./tip-calculator.mjs";
 
-export const tools = [CharCounter, Password, JsonFormatter, ColorConverter, UnitConverter, Pomodoro, Roulette, Encoder, ImageResizer, Metronome, AgeCalculator, DateCalculator, PercentageCalculator, BmiCalculator, Stopwatch, Dice, UuidGenerator, RegexTester, HashGenerator, TimestampConverter];
+export const tools = [CharCounter, Password, JsonFormatter, ColorConverter, UnitConverter, Pomodoro, Roulette, Encoder, ImageResizer, Metronome, AgeCalculator, DateCalculator, PercentageCalculator, BmiCalculator, Stopwatch, Dice, UuidGenerator, RegexTester, HashGenerator, TimestampConverter, LoanCalculator, AspectRatio, Countdown, TextDiff, MarkdownTable, CaseConverter, RandomPicker, WorldClock, EraConverter, TipCalculator];
