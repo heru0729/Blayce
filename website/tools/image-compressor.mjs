@@ -74,7 +74,7 @@ export default {
 </div>
 <img class="ic-preview" id="ic-preview" alt="${ja ? "圧縮後のプレビュー" : "Compressed preview"}">
 <div class="ic-row">
-<a class="ic-btn disabled" id="ic-download" href="#" download>${ja ? "圧縮画像をダウンロード" : "Download compressed image"}</a>
+<a class="ic-btn disabled" id="ic-download" href="./" download>${ja ? "圧縮画像をダウンロード" : "Download compressed image"}</a>
 </div>
 <p class="ic-note" id="ic-note">${ja ? "PNGは透過が失われるため、透過が必要な画像には向いていません。写真はJPEG、Webサイト用ならWebPがおすすめです。" : "PNG transparency is lost in JPEG/WebP output. Use JPEG for photos, WebP for websites."}</p>
 <div class="ic-how">
