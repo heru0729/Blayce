@@ -54,6 +54,16 @@ const pages = [
   "tools/world-clock",
   "tools/era-converter",
   "tools/tip-calculator",
+  "tools/tax-calculator",
+  "tools/tsubo-calculator",
+  "tools/eto-calculator",
+  "tools/cron-parser",
+  "tools/css-gradient",
+  "tools/color-palette",
+  "tools/image-compressor",
+  "tools/csv-json",
+  "tools/password-strength",
+  "tools/dummy-text",
 ];
 const failures = [];
 const check = (condition, message) => {

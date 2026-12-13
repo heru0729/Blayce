@@ -368,10 +368,10 @@ function worksGrid(lang) {
 }
 
 const toolCategories = [
-  { en: "Calculators", ja: "計算ツール", slugs: ["age-calculator", "date-calculator", "percentage-calculator", "bmi-calculator", "unit-converter", "loan-calculator", "tip-calculator", "aspect-ratio", "era-converter"] },
-  { en: "Text Tools", ja: "テキストツール", slugs: ["char-counter", "encoder", "json-formatter", "text-diff", "case-converter", "markdown-table"] },
-  { en: "Developer Tools", ja: "開発者ツール", slugs: ["regex-tester", "hash-generator", "uuid-generator", "timestamp-converter", "password", "color-converter"] },
-  { en: "Image Tools", ja: "画像ツール", slugs: ["image-resizer"] },
+  { en: "Calculators", ja: "計算ツール", slugs: ["age-calculator", "date-calculator", "percentage-calculator", "bmi-calculator", "unit-converter", "loan-calculator", "tip-calculator", "aspect-ratio", "era-converter", "tax-calculator", "tsubo-calculator", "eto-calculator"] },
+  { en: "Text Tools", ja: "テキストツール", slugs: ["char-counter", "encoder", "json-formatter", "text-diff", "case-converter", "markdown-table", "dummy-text"] },
+  { en: "Developer Tools", ja: "開発者ツール", slugs: ["regex-tester", "hash-generator", "uuid-generator", "timestamp-converter", "password", "color-converter", "cron-parser", "css-gradient", "color-palette", "csv-json", "password-strength"] },
+  { en: "Image Tools", ja: "画像ツール", slugs: ["image-resizer", "image-compressor"] },
   { en: "Everyday Tools", ja: "生活・その他", slugs: ["stopwatch", "pomodoro", "dice", "roulette", "metronome", "countdown", "world-clock", "random-picker"] },
 ];
 

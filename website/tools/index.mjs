@@ -28,5 +28,15 @@ import RandomPicker from "./random-picker.mjs";
 import WorldClock from "./world-clock.mjs";
 import EraConverter from "./era-converter.mjs";
 import TipCalculator from "./tip-calculator.mjs";
+import TaxCalculator from "./tax-calculator.mjs";
+import TsuboCalculator from "./tsubo-calculator.mjs";
+import EtoCalculator from "./eto-calculator.mjs";
+import CronParser from "./cron-parser.mjs";
+import CssGradient from "./css-gradient.mjs";
+import ColorPalette from "./color-palette.mjs";
+import ImageCompressor from "./image-compressor.mjs";
+import CsvJson from "./csv-json.mjs";
+import PasswordStrength from "./password-strength.mjs";
+import DummyText from "./dummy-text.mjs";
 
-export const tools = [CharCounter, Password, JsonFormatter, ColorConverter, UnitConverter, Pomodoro, Roulette, Encoder, ImageResizer, Metronome, AgeCalculator, DateCalculator, PercentageCalculator, BmiCalculator, Stopwatch, Dice, UuidGenerator, RegexTester, HashGenerator, TimestampConverter, LoanCalculator, AspectRatio, Countdown, TextDiff, MarkdownTable, CaseConverter, RandomPicker, WorldClock, EraConverter, TipCalculator];
+export const tools = [CharCounter, Password, JsonFormatter, ColorConverter, UnitConverter, Pomodoro, Roulette, Encoder, ImageResizer, Metronome, AgeCalculator, DateCalculator, PercentageCalculator, BmiCalculator, Stopwatch, Dice, UuidGenerator, RegexTester, HashGenerator, TimestampConverter, LoanCalculator, AspectRatio, Countdown, TextDiff, MarkdownTable, CaseConverter, RandomPicker, WorldClock, EraConverter, TipCalculator, TaxCalculator, TsuboCalculator, EtoCalculator, CronParser, CssGradient, ColorPalette, ImageCompressor, CsvJson, PasswordStrength, DummyText];
