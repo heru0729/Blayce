@@ -7,22 +7,37 @@ is unsupported, even if a future build might enable it.
 
 Enabled CPU inference:
 
-- architecture `llama`
-- tokenizer metadata `tokenizer.ggml.model = llama` (SentencePiece BPE)
+- architectures `llama`, `qwen2`, `gemma2`, `phi3`
+- tokenizer metadata `tokenizer.ggml.model = llama` (SentencePiece BPE,
+  llama/gemma2/phi3) or `gpt2` with `tokenizer.ggml.pre = qwen2`
+  (byte-level BPE, qwen2)
 - F32 **or directly-supported quantized matmul weights**
   - Q8_0, Q4_0, Q4_1, Q5_0, Q5_1
   - Q4_K, Q5_K, Q6_K
 - normalization tensors (`*_norm.weight`) must be F32
-- no bias tensors
+- bias tensors only where the architecture defines them (qwen2 q/k/v
+  attention biases; optional phi3 fused/output biases)
 - no unexpected extra tensors
-- no RoPE scaling, no sliding-window attention
+- sliding-window attention and logit soft-capping for `gemma2`
+  (alternating local/global layers), LongRoPE short/long factors for
+  `phi3`; other RoPE scaling types are rejected
+- tied embeddings (no `output.weight`) for `gemma2`/`phi3`
 - GGUF v2/v3
+
+`gemma2` and `phi3` CPU inference is validated on synthetic GGUF models
+(graph wiring, soft-capping bounds, sliding-window masking, LongRoPE
+factor selection, decode/prefill consistency). The real
+Gemma-2-9B-it and Phi-3.5-mini-instruct GGUF files have **not** been run
+yet, so real-model output quality is unverified.
 
 Mixed models are accepted when each matmul/embedding tensor is F32 or one of
 the supported quantized dtypes. F32 norms + quantized projections is the common
 llama.cpp layout and is tested.
 
-Enabled Vulkan inference adds:
+Enabled Vulkan inference adds (llama/qwen2 graphs only; `gemma2` and
+`phi3` run on CPU — automatic backend selection falls back to CPU with
+the reason recorded, and an explicit Vulkan request fails instead of
+producing wrong GPU results):
 
 - same Llama graph and weight formats
 - quantized tensors are uploaded as packed GGUF blocks and decoded directly by the GPU GEMV shader
@@ -59,27 +74,31 @@ tokenizer/graph combination.
 | Architecture | GGUF inspection | Tensor access | CPU inference | GPU inference |
 |---|---|---|---|---|
 | llama | yes | yes | yes (F32/Q8_0/Q4_0/Q4_1/Q5_0/Q5_1/Q4_K/Q5_K/Q6_K) | yes (same formats, packed quantized GPU storage) |
-| mistral | yes | yes | no | no |
-| qwen2 | yes | yes | no | no |
-| gemma / gemma2 | yes | yes | no | no |
-| phi2 / phi3 | yes | yes | no | no |
+| mistral | yes | yes | no (Mistral GGUF uses architecture `llama`) | no |
+| qwen2 | yes | yes | yes | yes |
+| gemma | yes | yes | no | no |
+| gemma2 | yes | yes | yes (synthetic-validated; real file unverified) | no (CPU fallback) |
+| phi2 | yes | yes | no | no |
+| phi3 | yes | yes | yes (synthetic-validated; real file unverified) | no (CPU fallback) |
 | unknown | generic parser only | if storage supported | no | no |
 
 | Tokenizer metadata | Encode/decode | Inference |
 |---|---|---|
-| `tokenizer.ggml.model=llama` + scores + token_type | yes | yes |
+| `tokenizer.ggml.model=llama` + scores + token_type | yes | yes (llama/gemma2/phi3; honours `tokenizer.ggml.add_space_prefix`) |
 | same, with an extra unused `merges` array | yes (ignored) | yes |
-| `tokenizer.ggml.model=gpt2` / tiktoken-style | no | no (Qwen2 graph also unsupported) |
+| `tokenizer.ggml.model=gpt2` + `pre=qwen2` + merges | yes | yes (qwen2) |
+| `tokenizer.ggml.model=gpt2` with another `pre` value | no | no |
 | missing tokens/scores/token_type | no | no |
 
-Chat templates (formatting supported; only Mistral validated on a real model):
+Chat templates (formatting supported; Mistral and ChatML validated on real models):
 
 | Family | Detection | Formatting | Real-model validation |
 |---|---|---|---|
 | Mistral `[INST]` | yes | yes | yes (Mistral 7B vs llama.cpp) |
-| ChatML | yes | yes | no |
+| ChatML | yes | yes | yes (Qwen2.5) |
 | Llama 3 headers | yes | yes | no |
 | Gemma turns | yes | yes | no |
+| Phi-3 `<|system|>/<|user|>/<|assistant|>` | yes | yes | no |
 | Raw / unknown | Raw fallback | yes | n/a |
 
 ## Quantized CPU compute specifics
@@ -191,5 +210,8 @@ tensor was requantized to Q8_0 for those tests. K variants were produced locally
 from the Q4_0 file with llama-quantize. The reference engine used the same
 derived files. The files are not redistributed.
 
-Only `llama`-architecture, SentencePiece-tokenizer, bias-free models were
-validated. 7B+ models and GPU quantized kernels remain unsupported/unvalidated.
+Real-model validation above covers `llama` and `qwen2` families.
+`gemma2`/`phi3` are validated only on synthetic GGUF models so far; the
+catalog Gemma-2-9B-it and Phi-3.5-mini-instruct files still need a
+real-model run (greedy output sanity, tokenizer round-trip, long-context
+LongRoPE behaviour) before their support is claimed as verified.

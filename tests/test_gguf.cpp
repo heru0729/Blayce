@@ -639,18 +639,25 @@ TEST(GgufModelTest, MissingArchitectureRejectedForLoading)
 TEST(GgufModelTest, UnsupportedArchitectureExplainsBlocker)
 {
     GgufFileInfo info;
-    info.architecture = "gemma2";
+    info.architecture = "gemma";
     const auto status = evaluate_inference_status(info);
     EXPECT_FALSE(status.ready);
-    EXPECT_NE(status.reason.find("soft-capping"), std::string::npos);
+    EXPECT_NE(status.reason.find("Gemma graph"), std::string::npos);
 
-    info.architecture = "phi3";
+    info.architecture = "phi2";
     const auto phi = evaluate_inference_status(info);
     EXPECT_FALSE(phi.ready);
-    EXPECT_NE(phi.reason.find("Phi graph"), std::string::npos);
+    EXPECT_NE(phi.reason.find("Phi-2 graph"), std::string::npos);
 
-    // Qwen2 is implemented in this build; its absence here is not a blocker.
+    // gemma2/phi3/qwen2 are implemented in this build; an empty file is
+    // rejected for missing tokenizer/tensors, not for its architecture.
+    EXPECT_TRUE(architecture_inference_implemented("gemma2"));
+    EXPECT_TRUE(architecture_inference_implemented("phi3"));
     EXPECT_TRUE(architecture_inference_implemented("qwen2"));
+    info.architecture = "gemma2";
+    EXPECT_FALSE(evaluate_inference_status(info).ready);
+    info.architecture = "phi3";
+    EXPECT_FALSE(evaluate_inference_status(info).ready);
 }
 
 TEST(GgufParserTest, AlignmentAboveDefaultIsHonored)

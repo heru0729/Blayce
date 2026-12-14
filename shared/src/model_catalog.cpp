@@ -140,10 +140,12 @@ const std::vector<CatalogModel>& builtin_catalog()
             8192,
             "Gemma Terms of Use",
             "https://huggingface.co/bartowski/gemma-2-9b-it-GGUF",
-            "GGUF architecture gemma2: metadata is inspectable, but NEXUS "
-            "transformer inference is not implemented for gemma2.",
-            "Untested; model cannot run in NEXUS until gemma2 inference exists.",
-            false,
+            "GGUF architecture gemma2; NEXUS CPU Gemma2 inference is "
+            "implemented (soft-capping, sliding window, GeGLU, post norms, "
+            "tied embeddings) and validated on synthetic GGUF models. "
+            "Vulkan falls back to CPU. This exact file was not run here.",
+            "Untested in this environment; answer quality must be measured.",
+            true,
             {},
             {},
             {},
@@ -159,10 +161,12 @@ const std::vector<CatalogModel>& builtin_catalog()
             131072,
             "MIT",
             "https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF",
-            "GGUF architecture phi3: metadata is inspectable, but NEXUS "
-            "transformer inference is not implemented for phi3.",
-            "Untested; model cannot run in NEXUS until phi3 inference exists.",
-            false,
+            "GGUF architecture phi3; NEXUS CPU Phi-3 inference is "
+            "implemented (fused QKV/gate+up, LongRoPE factors) and "
+            "validated on synthetic GGUF models. Vulkan falls back to "
+            "CPU. This exact file was not run here.",
+            "Untested in this environment; answer quality must be measured.",
+            true,
             {},
             {},
             {},
