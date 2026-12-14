@@ -961,7 +961,9 @@ async function sendMessage() {
   scrollToBottom();
 
   const history = [];
-  const systemPrompt = buildSystemPrompt();
+  const systemPrompt = buildSystemPrompt(state.preferences,
+    state.settings.systemPrompt,
+    typeof navigator !== "undefined" ? navigator.language : "");
   if (systemPrompt) {
     history.push({ role: "system", content: systemPrompt });
   }
@@ -1067,13 +1069,23 @@ function setGenerating(generating) {
 }
 
 
-/* 旧CLIと同じ適用方法: ユーザー指定が無ければ既定プロンプトを使い、
-   応答言語が auto 以外なら言語指示を末尾に付ける。
-   旧CLIの「発言中の明示的な言語指定を検出する」処理は未移植。 */
-function buildSystemPrompt() {
-  const prefs = state.preferences;
-  let prompt = state.settings.systemPrompt.trim() ||
-    (prefs && prefs.default_system_prompt) || "";
+/* ユーザー指定が無ければ既定プロンプトを使う。応答言語が auto 以外なら
+   その言語指示を末尾に付ける（明示設定が最優先）。auto でカスタム
+   プロンプトも無い場合は、ブラウザ言語が日本語のときだけ日本語固定の
+   指示を追加する（小さいモデルが挨拶に他言語の訳を添える癖への対策。
+   既定プロンプト自体は言語中立に保ち、海外ユーザーには影響しない）。 */
+const JAPANESE_ONLY_INSTRUCTION =
+  "必ず日本語だけで答えてください。" +
+  "他の言語の翻訳や注釈を括弧で添えないでください。";
+
+function isJapaneseLanguage(language) {
+  return typeof language === "string" &&
+    language.toLowerCase().startsWith("ja");
+}
+
+function buildSystemPrompt(prefs, customPrompt, browserLanguage) {
+  const custom = (customPrompt || "").trim();
+  let prompt = custom || (prefs && prefs.default_system_prompt) || "";
   if (prefs && prefs.response_language &&
       prefs.response_language !== "auto") {
     const language = (prefs.languages || [])
@@ -1082,6 +1094,9 @@ function buildSystemPrompt() {
       prompt = prompt ? prompt + "\n" + language.instruction
                       : language.instruction;
     }
+  } else if (!custom && isJapaneseLanguage(browserLanguage)) {
+    prompt = prompt ? prompt + "\n" + JAPANESE_ONLY_INSTRUCTION
+                    : JAPANESE_ONLY_INSTRUCTION;
   }
   return prompt;
 }
@@ -1400,5 +1415,6 @@ if (typeof document !== "undefined") {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { escapeHtml, renderMarkdown, createSseParser, formatBytes,
     attachmentBlock, sanitizeFilename, buildExportMarkdown, buildExportText,
-    legacyImportConversation, catalogSupportLabel };
+    legacyImportConversation, catalogSupportLabel,
+    buildSystemPrompt, isJapaneseLanguage };
 }

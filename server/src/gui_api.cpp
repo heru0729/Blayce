@@ -19,11 +19,13 @@ namespace fs = std::filesystem;
 constexpr std::uintmax_t kMaxLegacyFileBytes = 8 * 1024 * 1024;
 
 // Based on the removed interactive CLI's default_tui_system_prompt
-// (cli/src/tui.cpp, deleted 2026-12-14), strengthened the same day to
-// Japanese-only replies after a small model answered a Japanese greeting
-// with a Chinese gloss appended. An explicit user request for another
-// language, or a response-language instruction appended after this
-// prompt, still takes precedence.
+// (cli/src/tui.cpp, deleted 2026-12-14), strengthened the same day after
+// a small model answered a Japanese greeting with a Chinese gloss
+// appended: replies stay in the user's language only, with no
+// translations or glosses. The prompt itself stays language-neutral for
+// global users; the GUI appends a Japanese-only instruction when the
+// browser language is Japanese, and an explicit response-language
+// setting takes precedence over both.
 constexpr const char* kDefaultSystemPrompt =
     "You are NEXUS, a local AI assistant. Follow the user's request "
     "exactly and answer concisely. For greetings or very short inputs, "
@@ -31,12 +33,12 @@ constexpr const char* kDefaultSystemPrompt =
     "examples, list multiple programming languages, or explain things "
     "the user did not ask for. When the user asks for code, return one "
     "correct fenced code block in the requested language. Always reply "
-    "in Japanese only, unless the user explicitly asks for another "
+    "in the same language as the user's latest message, and in that "
+    "language only, unless the user explicitly asks for another "
     "language or a later instruction specifies a different response "
     "language. Never add translations or glosses in other languages, "
     "including in parentheses. Never claim to have run code or accessed "
-    "the network. 必ず日本語だけで答えてください。他の言語の翻訳や"
-    "注釈を括弧で添えないでください。";
+    "the network.";
 
 std::string trim_copy(std::string_view text)
 {
