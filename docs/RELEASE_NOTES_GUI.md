@@ -4,25 +4,37 @@
 
 NEXUS v1.0.0 is a GUI-first release. The main interface is a
 **Web GUI** served by the local API server `nexus-server` and opened in
-your browser. The inference
-runtime itself — NEXUS's own C++20 engine with CPU / Vulkan backends and
-GGUF support — is unchanged, and your model files and user data keep
-their existing formats and locations.
+your browser. The inference runtime itself — NEXUS's own C++20 engine
+with CPU / Vulkan backends and GGUF support — is unchanged, and your
+model files and user data keep their existing formats and locations.
 
 ### Highlights
 
-- **Web GUI**: start the server with `nexus server --model <file.gguf>`
-  and open `http://127.0.0.1:8080/`. No extra installation or build step
-  is required; the frontend is dependency-free static files bundled in
-  the package (`bin/gui/`).
+- **One-click startup**: double-click the "NEXUS" shortcut, or run
+  `nexus server --open`, and the server starts and opens the GUI in
+  your browser. No model argument is required: the GUI opens even with
+  no model loaded, and the last model you used is remembered in
+  `preferences.ini` and reloaded automatically on the next start.
+- **Model catalog downloads**: all 10 built-in catalog models can be
+  downloaded from the GUI with one click, with progress display,
+  cancellation, and SHA-256 verification before the file is placed in
+  the model folder. Qwen2.5-7B-Instruct is marked as the recommended
+  model. Downloaded models can be loaded immediately after the
+  download finishes.
+- **Installed models**: GGUF files already in the model folder are
+  listed in the GUI with their size and architecture support, and can
+  be loaded with one click.
+- **Gemma 2 / Phi-3.5 inference**: the runtime now implements the
+  gemma2 and phi3 architectures in addition to llama and qwen2, so
+  every model in the catalog can run. Gemma 2 and Phi-3.5 currently
+  run on the CPU backend; the Vulkan backend covers llama and qwen2,
+  and the server falls back to CPU with a stated reason for the other
+  architectures. Real-file validation of Gemma 2 / Phi-3.5 generation
+  quality is still in progress.
 - **Chat**: conversation history in the sidebar, model selection,
   streaming replies, stop generation, Markdown rendering, copy button,
   token usage and measured tok/s, text-file attachments, and
   Markdown / text export of conversations.
-- **Models**: view the loaded model, load / cancel / unload by GGUF
-  path, and browse the built-in model catalog with search. Inference
-  support is clearly marked: llama and qwen2 family GGUFs can run;
-  mistral / gemma / phi entries are metadata browsing only.
 - **Saved conversations**: conversation files in
   `%LOCALAPPDATA%\NEXUS\conversations\*.txt` are listed in the sidebar
   when present and can be imported into the GUI history, or deleted all
@@ -49,8 +61,8 @@ their existing formats and locations.
   (`%LOCALAPPDATA%\NEXUS\preferences.ini`) are unchanged and are kept on
   uninstall by default.
 - GUI conversations are stored in the browser's localStorage.
-- Model weights are not bundled; bring a compatible GGUF file
-  (llama or qwen2 family).
+- Model weights are not bundled in the package; download them from the
+  GUI catalog or place a compatible GGUF file in the model folder.
 
 ### Requirements
 
@@ -58,13 +70,16 @@ their existing formats and locations.
   or a compatible Vulkan device and driver.
 - A modern browser on the same PC (the server binds to localhost by
   default).
-- A compatible GGUF model file. Linux is covered by CPU builds and CI
-  tests but has no official package in this release. CUDA / HIP /
-  Metal / ARM64 / multi-GPU are out of scope for v1.0.0.
+- Internet access for catalog downloads. Linux is covered by CPU
+  builds and CI tests but has no official package in this release.
+  CUDA / HIP / Metal / ARM64 / multi-GPU are out of scope for v1.0.0.
 
 ### Security and privacy
 
 - Inference runs entirely locally; no cloud account is needed.
+- Catalog downloads come only from the built-in catalog entries, are
+  fetched over HTTPS, and are verified against the catalog SHA-256
+  before use.
 - GUI static files are served without an API key so the page can load;
   API routes keep their existing authentication (`--api-key`).
 - Keep the API server on localhost unless you deliberately configure
@@ -73,9 +88,12 @@ their existing formats and locations.
 
 ### Known limitations
 
-- Catalog downloads are not implemented in the GUI; use the distributor
-  links in the catalog, place the GGUF in the model folder, and load it
-  by path.
+- Gemma 2 and Phi-3.5 run on CPU only in this release, and their
+  generation quality with the catalog files is still being validated
+  on real hardware. For Phi-3.5, starting with a smaller context
+  (for example `--context 4096`) is recommended.
+- Catalog downloads cannot be resumed if interrupted; start the
+  download again.
 - Session rename, in-session backend switching, and MCP / log
   management in the GUI are not yet available.
 - There is no desktop-app wrapper yet; the GUI runs in the browser.
@@ -92,24 +110,35 @@ their existing formats and locations.
 
 NEXUS v1.0.0 は GUI ファーストのリリースです。主インターフェースは
 ローカルAPIサーバー `nexus-server` が配信しブラウザで開く
-**Web GUI** です。推論Runtime自体
-（NEXUS独自のC++20エンジン、CPU / Vulkan バックエンド、GGUF対応）は
-従来通りで、モデルファイルやユーザーデータの形式・保存場所も
-変更ありません。
+**Web GUI** です。推論Runtime自体（NEXUS独自のC++20エンジン、
+CPU / Vulkan バックエンド、GGUF対応）は従来通りで、モデルファイルや
+ユーザーデータの形式・保存場所も変更ありません。
 
 ### 主な内容
 
-- **Web GUI**：`nexus server --model <file.gguf>` でサーバーを起動し、
-  ブラウザで `http://127.0.0.1:8080/` を開くだけで使えます。追加の
-  インストールやビルドは不要です（依存なしの静的フロントエンドを
-  パッケージに同梱、`bin/gui/`）。
-- **チャット**：サイドバーの会話履歴、モデル選択、ストリーミング表示、
-  生成停止、Markdown表示、コピーボタン、トークン使用量と実測 tok/s、
-  テキストファイル添付、会話の Markdown / テキスト書き出し。
-- **モデル**：読み込み中モデルの表示、GGUFパス指定での
-  load / cancel / unload、組み込みカタログの一覧・検索。推論対応は
-  明示され、llama 系と qwen2 系のGGUFが実行可能で、mistral / gemma /
-  phi 系はメタデータ閲覧のみです。
+- **ワンクリック起動**：ショートカット「NEXUS」のダブルクリック、
+  または `nexus server --open` で、サーバー起動とブラウザでのGUI表示
+  まで一気に進みます。モデル引数は不要で、モデル未ロードでもGUIが
+  開きます。前回使ったモデルは `preferences.ini` に記憶され、次回起動
+  時に自動で再開されます。
+- **カタログダウンロード**：組み込みカタログの全10モデルをGUIから
+  ワンクリックでダウンロードできます。進捗表示・キャンセルに対応し、
+  モデルフォルダへ配置する前にSHA-256検証を行います。
+  Qwen2.5-7B-Instruct には「おすすめ」表示があります。ダウンロード
+  完了後はそのまま読み込めます。
+- **インストール済みモデル**：モデルフォルダ内のGGUFファイルが
+  サイズとアーキテクチャ対応付きで一覧表示され、ワンクリックで
+  読み込めます。
+- **Gemma 2 / Phi-3.5 推論対応**：Runtimeに llama / qwen2 に加えて
+  gemma2 / phi3 アーキテクチャを実装し、カタログの全モデルが実行
+  可能になりました。Gemma 2 と Phi-3.5 は現時点でCPUバックエンド
+  実行です。Vulkanバックエンドは llama / qwen2 対応で、他アーキ
+  テクチャでは理由を表示してCPUへフォールバックします。Gemma 2 /
+  Phi-3.5 の実ファイルでの生成品質の検証は継続中です。
+- **チャット**：サイドバーの会話履歴、モデル選択、ストリーミング
+  表示、生成停止、Markdown表示、コピーボタン、トークン使用量と
+  実測 tok/s、テキストファイル添付、会話の Markdown / テキスト
+  書き出し。
 - **保存済み会話**：`%LOCALAPPDATA%\NEXUS\conversations\*.txt` の
   会話ファイルがある場合、サイドバーに一覧表示され、GUIの会話履歴へ
   取り込めます。全削除ボタン（確認あり）で一括削除も可能です。
@@ -132,8 +161,9 @@ NEXUS v1.0.0 は GUI ファーストのリリースです。主インターフ�
   （`%LOCALAPPDATA%\NEXUS\preferences.ini`）は従来通りで、
   アンインストールでも既定では保持されます。
 - GUIの会話履歴はブラウザの localStorage に保存されます。
-- モデル重みは同梱されません。互換GGUFファイル
-  （llama系 / qwen2系）を別途用意してください。
+- モデル重みはパッケージに同梱されません。GUIカタログから
+  ダウンロードするか、互換GGUFファイルをモデルフォルダへ置いて
+  ください。
 
 ### 必要環境
 
@@ -141,25 +171,30 @@ NEXUS v1.0.0 は GUI ファーストのリリースです。主インターフ�
   互換性のあるVulkanデバイスとドライバ。
 - GUI表示用のモダンブラウザ（サーバーと同じPCで開く想定。
   既定では localhost バインド）。
-- 互換GGUFモデルファイル。LinuxはCPUビルドとCIテストの対象ですが、
-  本リリースの公式パッケージ配布はありません。CUDA / HIP / Metal /
-  ARM64 / マルチGPUも v1.0.0 の範囲外です。
+- カタログダウンロードにはインターネット接続が必要です。Linuxは
+  CPUビルドとCIテストの対象ですが、本リリースの公式パッケージ
+  配布はありません。CUDA / HIP / Metal / ARM64 / マルチGPUも
+  v1.0.0 の範囲外です。
 
 ### セキュリティとプライバシー
 
 - 推論はローカルで完結し、クラウドアカウントは不要です。
+- カタログダウンロードは組み込みカタログのエントリのみを対象とし、
+  HTTPSで取得してカタログのSHA-256で検証してから使用します。
 - GUIの静的ファイルはページ表示のためAPIキーなしで配信されますが、
   APIルートの認証は従来通りです（`--api-key` 指定時）。
-- APIサーバーは、認証と安全なネットワーク構成を意図的に設定した場合を
-  除き、localhost のままにしてください。
+- APIサーバーは、認証と安全なネットワーク構成を意図的に設定した場合
+  を除き、localhost のままにしてください。
 - モデルが生成したツール呼び出しをサーバーが自動実行することは
   ありません。
 
 ### 既知の制限
 
-- カタログからのダウンロードはGUI未実装です。カタログの配布元リンク
-  から入手し、GGUFをモデルフォルダへ置いてパス指定で読み込んで
-  ください。
+- Gemma 2 と Phi-3.5 は本リリースではCPU実行のみで、カタログ
+  ファイルでの生成品質は実機検証を継続中です。Phi-3.5 は小さい
+  context（例：`--context 4096`）から始めることを推奨します。
+- カタログダウンロードは中断時のレジュームに未対応です。再度
+  ダウンロードしてください。
 - セッションのリネーム、セッション内バックエンド切替、
   MCP・ログ表示のGUI操作は未実装です。
 - デスクトップアプリ化は未着手で、現行GUIはブラウザで開く形です。
