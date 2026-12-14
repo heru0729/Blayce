@@ -135,3 +135,51 @@ Runtime には直接触らず、既存の OpenAI 互換 API（`/v1/chat/completi
   セッション内バックエンド切替（`/backend`。サーバー起動時指定のみ）
 - ハードウェア/統計表示の一部（`/hardware`、`/stats`。
   ダッシュボードは `/health` + `/v1/node` の範囲のみ）
+
+## パッケージング現状と残課題（Phase 6、2026-12-14）
+
+実施済み（スクリプト整備まで。リリース公開はしていない）:
+- `scripts/package-release.ps1`: `gui/` 一式を `bin/gui/`（nexus-server.exe
+  の隣）に同梱し、必須ファイル検証とポータブルテストに GUI ファイルと
+  `nexus-server --help` の `--gui-dir` 対応確認を追加。SHA-256 生成
+  （checksums.txt）は従来仕組みを維持。
+- `scripts/install.ps1`: パッケージ検証を GUI 前提に更新
+  （`bin/gui/*` 必須、`nexus --help` の Web GUI 案内確認）。完了メッセージと
+  起動案内を `nexus server --model <file.gguf>` → ブラウザで
+  http://127.0.0.1:8080/ に変更。モデル必須のため、インストーラーは
+  サーバーを自動起動しない（案内のみ）。
+- `scripts/verify-offline.ps1` / `verify-powershell-distribution.ps1`:
+  GUI ファイル存在チェック追加、`--plain --help` 参照を `--help` に更新。
+
+インストーラー停止メッセージの実態:
+- 公開中の v1.0.0 パッケージは旧ビルドで、`checksums.txt` の配布マーカー
+  （`# NEXUS distribution: unified-cli` / `# package-format: 2`）と
+  `DISTRIBUTION` マニフェストを持たないため、現行 install.ps1 は
+  「distribution is suspended」で停止する（既知レガシーハッシュも拒否）。
+- つまり停止は「壊れている」のではなく、承認済みパッケージが未公開の
+  ための意図的なゲート。GUI 入りパッケージを上記スクリプトで作って
+  リリース資産として公開すれば、同じ install.ps1 で入る想定。
+
+配布IDの判断（未決定・要ユーザー判断）:
+- 現在は互換性のため配布IDを `format=2` / `interface=unified-cli` のまま
+  維持し、`DISTRIBUTION` に `gui=web` 行だけ追加した。既存インストールの
+  `update.ps1` も同じIDを要求するため、IDを変えると旧バージョンからの
+  アップデートが止まる。
+- `interface=web-gui` / `format=3` へ改名する場合は、install.ps1 /
+  update.ps1 / package-release.ps1 / prepare-release-assets.ps1 /
+  verify-powershell-distribution.ps1 の5か所を同時変更し、旧 updater
+  経由の移行可否を決める必要がある。
+
+実機検証チェックリスト（ユーザー実施）:
+1. Windows でビルド後 `scripts\package-release.ps1` を実行し、ZIP 内に
+   `NEXUS/bin/gui/index.html` 等と `bin/nexus-server.exe` が入ること、
+   ポータブルテストが通ること。
+2. `scripts\verify-powershell-distribution.ps1` で install/update/
+   uninstall 経路が通ること（ユーザーデータ保全含む）。
+3. クリーンな Windows 11 でインストールし、
+   `nexus server --model <file.gguf>` → ブラウザで GUI が開き
+   チャットできること。アンインストールで
+   `%LOCALAPPDATA%\NEXUS`（models/conversations/preferences.ini）が
+   残ること。
+4. リリース公開（資産差し替え・バージョン方針）はユーザー許可制。
+   公開するまで停止メッセージ状態は継続する。

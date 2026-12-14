@@ -27,9 +27,9 @@ $script:ChecksumName = "checksums.txt"
 $script:DistributionMarker = "# NEXUS distribution: unified-cli"
 $script:DistributionFormat = "# package-format: 2"
 $script:DistributionSuspended = (
-    "NEXUS distribution is suspended: the public package is a legacy TUI " +
+    "NEXUS distribution is suspended: the public package is a legacy " +
     "build and cannot be installed. No files were changed. Wait for an " +
-    "approved unified-CLI release.")
+    "approved GUI release package.")
 $script:LegacyHashes = @{
     "24fdc1b02e067f121d57193df9c35174d9e0de7a0b9a299b0f6eadccaf05681a" = (
         "legacy v1.0.0 TUI package")
@@ -273,7 +273,7 @@ function Assert-DistributionChecksums([string]$ChecksumsFile) {
     if ($lines -notcontains $script:DistributionMarker -or
         $lines -notcontains $script:DistributionFormat) {
         Fail ($script:DistributionSuspended + " The checksum file is not " +
-              "marked as an approved unified-CLI package.")
+              "marked as an approved release package.")
     }
 }
 
@@ -411,7 +411,7 @@ function Test-PackageTree([string]$Root) {
     if ($values["format"] -ne "2" -or
         $values["interface"] -ne "unified-cli") {
         Fail ($script:DistributionSuspended + " The package manifest is not " +
-              "an approved unified-CLI manifest.")
+              "an approved release manifest.")
     }
     if (Test-Path -LiteralPath (Join-Path $Root "docs\TUI.md")) {
         Fail ($script:DistributionSuspended + " The package contains legacy " +
@@ -419,15 +419,22 @@ function Test-PackageTree([string]$Root) {
     }
     if (-not (Test-Path -LiteralPath (Join-Path $Root "docs\CLI.md"))) {
         Fail ($script:DistributionSuspended + " The package does not contain " +
-              "the unified CLI documentation.")
+              "the CLI documentation.")
+    }
+    foreach ($guiFile in @("bin\gui\index.html", "bin\gui\app.js",
+                           "bin\gui\styles.css")) {
+        if (-not (Test-Path -LiteralPath (Join-Path $Root $guiFile))) {
+            Fail ($script:DistributionSuspended + " The package is missing " +
+                  "the Web GUI file $guiFile.")
+        }
     }
     $nexus = Join-Path $Root "bin\nexus.exe"
-    $help = (& $nexus --plain --help 2>&1 | Out-String)
+    $help = (& $nexus --help 2>&1 | Out-String)
     $helpExit = $LASTEXITCODE
-    if ($helpExit -ne 0 -or $help -notmatch "/copy" -or
+    if ($helpExit -ne 0 -or $help -notmatch "Web GUI" -or
         $help -match "(?m)^\s*tui \[options\]") {
         Fail ($script:DistributionSuspended + " The packaged executable is " +
-              "not the unified CLI build.")
+              "not the GUI-first build.")
     }
     $gui = Get-ChildItem -LiteralPath $Root -Recurse -File -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -ieq "NEXUSHub.exe" }
@@ -1191,11 +1198,10 @@ function Invoke-Install {
         }
     }
 
-    $installed = Join-Path $root "bin\nexus.exe"
     Write-Host ""
     Write-Host "NEXUS $newVersion installed successfully." -ForegroundColor Green
     Write-Host "  Install: $root"
-    Write-Host "  Run:     nexus"
+    Write-Host "  GUI:     nexus server --model <file.gguf>, then open http://127.0.0.1:8080/"
     Write-Host "  Doctor:  nexus doctor"
     if ($NoPath) { Write-Host "  PATH was not changed (-NoPath)." }
     if ($modeName -ieq "Portable") {
@@ -1224,8 +1230,9 @@ function Invoke-Install {
         Write-Host "  downloaded files are verified before they are moved in."
     } else {
         Write-Host ""
-        Write-Host "  No model was selected. NEXUS will guide you to /model on"
-        Write-Host "  first start; inference cannot run without a GGUF model."
+        Write-Host "  No model was selected; inference cannot run without a"
+        Write-Host "  GGUF model. Import one, then start the Web GUI with"
+        Write-Host "  'nexus server --model <file.gguf>'."
         Write-Host "  Re-run the installer with -Models <id,...> to add models,"
         Write-Host "  or import one with 'nexus models import <file.gguf>'."
     }
@@ -1233,12 +1240,13 @@ function Invoke-Install {
     Show-OverallProgress "Complete"
     $suppressLaunch = $NoLaunch -or $env:NEXUS_INSTALL_NO_LAUNCH -eq "1"
     if (-not $suppressLaunch -and [Environment]::UserInteractive) {
+        # The GUI needs a model argument, so the installer no longer
+        # auto-launches a bare `nexus` (which now prints usage). Point the
+        # user at the exact command instead of blocking on a server here.
         Write-Host ""
-        Write-Host "Starting NEXUS..." -ForegroundColor Green
-        & $installed
-        if ($LASTEXITCODE -ne 0) {
-            Write-Warning "NEXUS exited with code $LASTEXITCODE. Run 'nexus' to retry."
-        }
+        Write-Host "Start the Web GUI with:" -ForegroundColor Green
+        Write-Host "  nexus server --model <file.gguf>"
+        Write-Host "then open http://127.0.0.1:8080/ in your browser."
     }
 }
 
