@@ -97,8 +97,8 @@ def main() -> int:
     check("windows-asan configures ASAN/UBSAN",
           "-fsanitize=address,undefined" in asan_text)
     check("windows-asan runs runtime tests", "nexus_runtime_tests" in asan_text)
-    check("windows-asan runs CLI TUI tests",
-          "nexus_cli_tui_tests" in asan_text)
+    check("windows-asan runs CLI smoke",
+          "nexus.exe" in asan_text)
     check("windows-asan sets ASAN_OPTIONS", "ASAN_OPTIONS" in asan_text)
     check("windows-asan sets UBSAN_OPTIONS", "UBSAN_OPTIONS" in asan_text)
     check("windows-asan uploads artifacts",
@@ -107,13 +107,13 @@ def main() -> int:
     windows_cpu = jobs.get("windows-cpu", {})
     cpu_text = "\n".join(str(step) for step in
                          (windows_cpu.get("steps") or []))
-    check("windows-cpu runs CLI TUI tests",
-          "nexus_cli_tui_tests" in cpu_text)
+    check("windows-cpu runs CLI smoke",
+          "nexus.exe" in cpu_text)
     linux_cpu = jobs.get("linux-cpu", {})
     linux_text = "\n".join(str(step) for step in
                            (linux_cpu.get("steps") or []))
-    check("linux-cpu runs CLI TUI tests",
-          "nexus_cli_tui_tests" in linux_text)
+    check("linux-cpu runs CLI smoke",
+          "cli/nexus" in linux_text)
 
     windows_vulkan = jobs.get("windows-vulkan", {})
     vulkan_text = "\n".join(str(step) for step in

@@ -13,8 +13,6 @@
 #include "nexus/runtime/vulkan.h"
 #include "nexus/runtime/vulkan_compute.h"
 
-#include "tui.h"
-
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -36,10 +34,7 @@
 
 #if defined(_WIN32)
 #include <windows.h>
-#include <io.h>
 #include <shellapi.h>
-#else
-#include <unistd.h>
 #endif
 
 namespace fs = std::filesystem;
@@ -205,8 +200,8 @@ int print_usage()
         << "  backend list                 Show compiled/available inference backends\n"
         << "  backend test [--threads N]    Run CPU and available GPU self-tests\n"
         << "  server [options]              Launch nexus-server with the same options\n"
-        << "  nexus [options]               Start the interactive CLI (default with no args)\n"
-        << "                               --plain --no-color --model PATH ...\n"
+        << "                               (serves the Web GUI at http://127.0.0.1:8080/\n"
+        << "                                when a gui/ directory is present)\n"
         << "  status                        Show version, directories, backends and GPU budget\n"
         << "  doctor                        Check the local runtime and environment\n"
         << "  update [options]               Start update.ps1 in a new PowerShell window\n"
@@ -225,6 +220,12 @@ int print_usage()
         << "Qwen2 inference (attention bias, NeoX RoPE).\n"
         << "API Server is the separate nexus-server executable. Not in the CLI:\n"
         << "model downloads.\n\n"
+        << "The general-user interface is the Web GUI: start it with\n"
+        << "  nexus server --model <file.gguf>\n"
+        << "then open http://127.0.0.1:8080/ in a browser. This CLI keeps\n"
+        << "developer/administrator commands only (diagnostics, models,\n"
+        << "benchmarks, server). The former interactive terminal UI was\n"
+        << "removed in the GUI-first transition.\n\n"
         << "Models directory: " << default_models_directory().string() << '\n';
     return 0;
 }
@@ -1817,16 +1818,6 @@ int uninstall_command(int argc, char** argv)
 int run(int argc, char** argv)
 {
     if (argc <= 1) {
-#if defined(_WIN32)
-        const bool interactive =
-            _isatty(_fileno(stdin)) != 0 && _isatty(_fileno(stdout)) != 0;
-#else
-        const bool interactive =
-            isatty(STDIN_FILENO) != 0 && isatty(STDOUT_FILENO) != 0;
-#endif
-        if (interactive) {
-            return nexus::cli::run_tui(0, nullptr);
-        }
         return print_usage();
     }
 
@@ -1995,18 +1986,6 @@ int run(int argc, char** argv)
     }
     if (command == "server") {
         return server_command(argc - 2, argv + 2);
-    }
-
-    const bool interactive_option =
-        command == "--plain" || command == "--no-color" ||
-        command == "--model" || command == "--models-dir" ||
-        command == "--data-dir" || command == "--backend" ||
-        command == "--threads" || command == "--context" ||
-        command == "--max-tokens" || command == "--width" ||
-        command == "--height" || command == "--cancel-after-first-token" ||
-        command == "--no-prefix-cache";
-    if (interactive_option) {
-        return nexus::cli::run_tui(argc - 1, argv + 1);
     }
 
     std::cerr << "Unknown or incomplete command: " << command << '\n'

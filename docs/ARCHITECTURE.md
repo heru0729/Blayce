@@ -8,7 +8,8 @@ and Vulkan full-GPU/hybrid Llama inference.
 NEXUS is split into two products with a strict dependency direction:
 
 ```text
-NEXUS CLI (primary interfaces)               [1.0 product]
+Web GUI (primary interface) / nexus CLI (developer/admin)
+        |  HTTP/SSE via nexus-server (GUI); direct C++ calls (CLI)
         |  direct C++ calls
 NEXUS SDK / nexus-server (local HTTP API)
         |

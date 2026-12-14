@@ -1,11 +1,11 @@
 # NEXUS
 
-NEXUS is a local AI runtime and tooling platform built around an independent C++20 inference engine. Its primary interface is an interactive terminal CLI, with an optional local API server, SDKs, and MCP integration.
+NEXUS is a local AI runtime and tooling platform built around an independent C++20 inference engine. Its primary interface is a Web GUI served by the local API server, with a developer/administrator CLI, SDKs, and MCP integration. (The former interactive terminal CLI was removed in the GUI-first transition on 2026-12-14; see [CLI Guide](docs/CLI.md) for the historical record.)
 
 - **Local-first:** models and conversations run on the user's own computer.
 - **Independent runtime:** NEXUS does not embed or wrap Ollama or llama.cpp.
 - **Backends:** CPU and Vulkan.
-- **Primary interface:** interactive keyboard-driven CLI, also usable non-interactively.
+- **Primary interface:** Web GUI in the browser, served by `nexus-server`; the `nexus` CLI keeps developer/administrator commands.
 
 ## Release status
 
@@ -24,7 +24,7 @@ Do not treat development builds or historical release-candidate artifacts as sta
 | Runtime | Independent C++20 inference runtime |
 | CPU backend | Supported |
 | Vulkan backend | Supported where the device and driver are compatible |
-| CLI | Primary user interface |
+| Web GUI + CLI | GUI is the primary user interface; CLI keeps developer/administrator commands |
 | Local API server | Included |
 | Python / TypeScript / C++ SDKs | Included |
 | MCP integration | Included |
@@ -49,7 +49,7 @@ irm https://blayce.f5.si/install.ps1 | iex
 Then use:
 
 ```powershell
-nexus
+nexus server --model .\models\model.gguf   # then open http://127.0.0.1:8080/
 nexus status
 nexus doctor
 nexus models
@@ -89,7 +89,7 @@ ctest --test-dir build --output-on-failure
 ## Main commands
 
 ```powershell
-nexus
+nexus server --model .\models\model.gguf   # Web GUI at http://127.0.0.1:8080/
 nexus status
 nexus doctor
 nexus models
@@ -100,9 +100,11 @@ nexus update
 nexus uninstall
 ```
 
-The interactive CLI splits the screen into a toggleable menu, session tabs,
-an independently scrolling conversation, a separate composer, and a status
-bar. See [CLI Guide](docs/CLI.md) for commands, agent modes, and key bindings.
+The Web GUI provides chat with streaming, model load/unload, a model view,
+and a dashboard; see [gui/README.md](gui/README.md). The former interactive
+terminal CLI was removed on 2026-12-14; [CLI Guide](docs/CLI.md) keeps its
+historical description, and GUI-unported features are listed in
+`gui/README.md`.
 
 Run `nexus --help` or `nexus <command> --help` for the current command reference.
 

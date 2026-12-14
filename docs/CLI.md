@@ -1,7 +1,19 @@
-# NEXUS Interactive CLI
+# NEXUS Interactive CLI (historical)
+
+> **Status update (2026-12-14): the interactive terminal UI was removed in
+> the GUI-first transition.** The general-user interface is now the Web GUI
+> served by `nexus-server` (see [`gui/README.md`](../gui/README.md)); start
+> it with `nexus server --model <file.gguf>` and open
+> http://127.0.0.1:8080/. Running `nexus` with no arguments prints usage
+> plus GUI launch guidance. The `nexus` CLI keeps developer/administrator
+> commands only (info/status/doctor/config/runtime/models/generate/
+> benchmark/server/update/uninstall). The rest of this document describes
+> the removed interactive CLI and is kept as historical record; features
+> that have no GUI equivalent yet are listed as unported in
+> `gui/README.md`.
 
 Date: 2026-12-04
-Status: primary interactive interface.
+Status: historical (removed 2026-12-14).
 
 `nexus` is the interactive terminal front end to the NEXUS Runtime and the
 primary NEXUS interface. It uses the same Runtime API as the non-interactive
@@ -325,10 +337,10 @@ initialization, dimensions, model load result, backend, and fatal exceptions.
 ## Testing
 
 - `nexus_shared_tests`: language parsing, context formatting, catalog status.
-- `nexus_cli_tui_tests`: option/command parsing, sessions, rendering, model
-  counts, Unicode, and scripted plain-mode commands.
-- `scripts/verify-cli-tui.ps1`: plain mode, model selection, sessions, Japanese
-  input/output, cancellation, JSON, stdin, and invalid arguments.
+- (Historical, removed 2026-12-14) `nexus_cli_tui_tests` and
+  `scripts/verify-cli-tui.ps1` covered the interactive CLI; both were
+  deleted with `cli/src/tui.cpp`. CLI smoke coverage now lives in CTest
+  (`CliNoArgsHelp`, `CliStatus`, `CliDoctor`, etc.).
 - Windows CPU/Vulkan and Linux builds, ASAN/UBSAN, and coverage.
 
 Manual / hardware-dependent:

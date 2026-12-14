@@ -45,12 +45,6 @@ jobs:
           set -o pipefail;
           ./build-ci-cpu/tests/nexus_runtime_tests.exe --gtest_brief=1
           --gtest_output=xml:gtest-cpu.xml | tee gtest-cpu.txt
-      - name: Test CLI TUI unit suite
-        shell: msys2 {0}
-        run: >
-          set -o pipefail;
-          ./build-ci-cpu/tests/nexus_cli_tui_tests.exe --gtest_brief=1
-          --gtest_output=xml:cli-tui.xml | tee cli-tui.txt
       - name: CLI smoke
         shell: msys2 {0}
         run: |
@@ -58,7 +52,7 @@ jobs:
           ./build-ci-cpu/cli/nexus.exe help
           ./build-ci-cpu/cli/nexus.exe status
           ./build-ci-cpu/cli/nexus.exe doctor
-          ./build-ci-cpu/cli/nexus.exe --plain --help
+          ./build-ci-cpu/cli/nexus.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -67,8 +61,6 @@ jobs:
           path: |
             gtest-cpu.txt
             gtest-cpu.xml
-            cli-tui.txt
-            cli-tui.xml
 
   windows-vulkan:
     runs-on: windows-latest
@@ -165,15 +157,6 @@ jobs:
           set -o pipefail;
           ./build-ci-asan-clang64/tests/nexus_runtime_tests.exe --gtest_brief=1
           --gtest_output=xml:gtest-windows-asan.xml | tee gtest-windows-asan.txt
-      - name: Test CLI TUI under ASAN/UBSAN
-        shell: msys2 {0}
-        env:
-          ASAN_OPTIONS: detect_leaks=0:allocator_may_return_null=1
-          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
-        run: >
-          set -o pipefail;
-          ./build-ci-asan-clang64/tests/nexus_cli_tui_tests.exe --gtest_brief=1
-          --gtest_output=xml:cli-tui-windows-asan.xml | tee cli-tui-windows-asan.txt
       - name: CLI smoke under ASAN/UBSAN
         shell: msys2 {0}
         env:
@@ -183,7 +166,7 @@ jobs:
           ./build-ci-asan-clang64/cli/nexus.exe --version
           ./build-ci-asan-clang64/cli/nexus.exe status
           ./build-ci-asan-clang64/cli/nexus.exe doctor
-          ./build-ci-asan-clang64/cli/nexus.exe --plain --help
+          ./build-ci-asan-clang64/cli/nexus.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -192,8 +175,6 @@ jobs:
           path: |
             gtest-windows-asan.txt
             gtest-windows-asan.xml
-            cli-tui-windows-asan.txt
-            cli-tui-windows-asan.xml
 
   linux-cpu:
     runs-on: ubuntu-latest
@@ -215,17 +196,12 @@ jobs:
           set -o pipefail;
           ./build-ci-linux/tests/nexus_runtime_tests --gtest_brief=1
           --gtest_output=xml:gtest-linux.xml | tee gtest-linux.txt
-      - name: CLI TUI unit suite
-        run: >
-          set -o pipefail;
-          ./build-ci-linux/tests/nexus_cli_tui_tests --gtest_brief=1
-          --gtest_output=xml:cli-tui-linux.xml | tee cli-tui-linux.txt
       - name: CLI smoke
         run: |
           ./build-ci-linux/cli/nexus --version
           ./build-ci-linux/cli/nexus status
           ./build-ci-linux/cli/nexus doctor
-          ./build-ci-linux/cli/nexus --plain --help
+          ./build-ci-linux/cli/nexus
           ./build-ci-linux/cli/nexus runtime selftest --threads 4
       - name: C++ SDK tests (Linux transport)
         run: >
@@ -246,8 +222,6 @@ jobs:
           path: |
             gtest-linux.txt
             gtest-linux.xml
-            cli-tui-linux.txt
-            cli-tui-linux.xml
             sdk-linux.txt
             sdk-linux.xml
 
@@ -278,14 +252,6 @@ jobs:
           set -o pipefail;
           ./build-ci-asan/tests/nexus_runtime_tests --gtest_brief=1
           --gtest_output=xml:gtest-asan.xml | tee gtest-asan.txt
-      - name: CLI TUI with sanitizers
-        env:
-          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1:allocator_may_return_null=1
-          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
-        run: >
-          set -o pipefail;
-          ./build-ci-asan/tests/nexus_cli_tui_tests --gtest_brief=1
-          --gtest_output=xml:cli-tui-asan.xml | tee cli-tui-asan.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -294,8 +260,6 @@ jobs:
           path: |
             gtest-asan.txt
             gtest-asan.xml
-            cli-tui-asan.txt
-            cli-tui-asan.xml
 
   linux-coverage:
     runs-on: ubuntu-latest
