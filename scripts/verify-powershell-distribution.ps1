@@ -183,7 +183,7 @@ try {
         "-NoRegistry", "-NoDoctor"
     ) "install-no-marker.log"
     Check "unapproved checksum marker rejected" ($result.ExitCode -ne 0)
-    Check "suspension message is explicit" ($result.Output -match "distribution is suspended")
+    Check "suspension message is explicit" ($result.Output -match "installation is suspended")
     Check "unapproved package did not install" (-not (Test-Path $rejectedInstall))
 
     $result = Invoke-ShellScript $updater @(

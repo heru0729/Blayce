@@ -14,7 +14,7 @@ approved release package. It rejects unsupported archives, including
 `v1.0.0` ZIP with SHA-256
 `24fdc1b02e067f121d57193df9c35174d9e0de7a0b9a299b0f6eadccaf05681a`.
 Until an approved package is published, installation stops with an explicit
-"NEXUS distribution is suspended" message and changes no files.
+"NEXUS installation is suspended" message and changes no files.
 
 The installer:
 
