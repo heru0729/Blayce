@@ -12,6 +12,7 @@ enum class ChatTemplateKind {
     chatml,
     llama3,
     gemma,
+    phi3,
 };
 
 std::string_view to_string(ChatTemplateKind kind) noexcept;

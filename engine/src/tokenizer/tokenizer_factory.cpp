@@ -46,6 +46,9 @@ std::unique_ptr<Tokenizer> create_tokenizer(const GgufModel& model)
     if (vocabulary->add_eos_specified) {
         spec.add_eos = vocabulary->add_eos;
     }
+    if (vocabulary->add_space_prefix_specified) {
+        spec.add_space_prefix = vocabulary->add_space_prefix;
+    }
     return create_tokenizer(std::move(spec));
 }
 

@@ -31,6 +31,7 @@ std::string_view to_string(ChatTemplateKind kind) noexcept
     case ChatTemplateKind::chatml: return "chatml";
     case ChatTemplateKind::llama3: return "llama3";
     case ChatTemplateKind::gemma: return "gemma";
+    case ChatTemplateKind::phi3: return "phi3";
     }
     return "unknown";
 }
@@ -64,6 +65,12 @@ ChatTemplateInfo detect_chat_template(std::string_view metadata,
         result.detected = true;
         return result;
     }
+    if (contains(metadata, "<|system|>") || contains(metadata, "<|user|>")) {
+        result.kind = ChatTemplateKind::phi3;
+        result.name = "Phi-3";
+        result.detected = true;
+        return result;
+    }
     if (!metadata.empty()) {
         // The model declares a template that this build does not implement.
         result.name = "Custom (raw)";
@@ -80,6 +87,10 @@ ChatTemplateInfo detect_chat_template(std::string_view metadata,
                architecture_lower == "gemma2") {
         result.kind = ChatTemplateKind::gemma;
         result.name = "Gemma (architecture default)";
+        result.detected = true;
+    } else if (architecture_lower == "phi3") {
+        result.kind = ChatTemplateKind::phi3;
+        result.name = "Phi-3 (architecture default)";
         result.detected = true;
     } else if (name_lower.find("llama-3") != std::string::npos ||
                name_lower.find("llama 3") != std::string::npos ||
@@ -139,6 +150,16 @@ std::string format_chat_prompt(ChatTemplateKind kind,
         }
         result.append(user_prompt);
         result += "<end_of_turn>\n<start_of_turn>model\n";
+        return result;
+    case ChatTemplateKind::phi3:
+        if (has_system) {
+            result += "<|system|>\n";
+            result.append(system_prompt);
+            result += "<|end|>\n";
+        }
+        result += "<|user|>\n";
+        result.append(user_prompt);
+        result += "<|end|>\n<|assistant|>\n";
         return result;
     case ChatTemplateKind::none:
         break;
@@ -269,6 +290,25 @@ std::string format_chat_messages(ChatTemplateKind kind,
         }
         break;
     }
+    case ChatTemplateKind::phi3: {
+        if (!system.empty()) {
+            result += "<|system|>\n";
+            result += system;
+            result += "<|end|>\n";
+        }
+        for (const ChatTurn& turn : turns) {
+            if (is_user(turn)) {
+                result += "<|user|>\n";
+                result += turn.content;
+                result += "<|end|>\n";
+            } else if (is_assistant(turn)) {
+                result += "<|assistant|>\n";
+                result += turn.content;
+                result += "<|end|>\n";
+            }
+        }
+        break;
+    }
     case ChatTemplateKind::none: {
         if (!system.empty()) {
             result += system;
@@ -305,6 +345,11 @@ std::string format_chat_messages(ChatTemplateKind kind,
         case ChatTemplateKind::gemma:
             if (last_role != ChatRole::assistant) {
                 result += "<start_of_turn>model\n";
+            }
+            break;
+        case ChatTemplateKind::phi3:
+            if (last_role != ChatRole::assistant) {
+                result += "<|assistant|>\n";
             }
             break;
         case ChatTemplateKind::none:

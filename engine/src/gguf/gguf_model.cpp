@@ -227,41 +227,69 @@ std::size_t GgufModel::token_count() const
 GgufModel::InferenceStatus evaluate_inference_status(const GgufFileInfo& info)
 {
     using Status = GgufModel::InferenceStatus;
-    const bool qwen2 = info.architecture == "qwen2";
-    if (!architecture_inference_implemented(info.architecture)) {
+    const std::string& arch = info.architecture;
+    const bool qwen2 = arch == "qwen2";
+    const bool gemma2 = arch == "gemma2";
+    const bool phi3 = arch == "phi3";
+    if (!architecture_inference_implemented(arch)) {
         std::string detail;
-        if (info.architecture == "qwen2") {
-            detail = " (requires GPT-2 BPE tokenizer and attention bias support; "
-                     "neither is implemented)";
-        } else if (info.architecture == "gemma2") {
-            detail = " (requires Gemma2 attention soft-capping and its graph; "
-                     "not implemented)";
-        } else if (info.architecture == "gemma") {
+        if (arch == "gemma") {
             detail = " (requires the Gemma graph and tokenizer; not implemented)";
-        } else if (info.architecture == "phi2" ||
-                   info.architecture == "phi3") {
-            detail = " (requires the Phi graph and tokenizer; not implemented)";
+        } else if (arch == "phi2") {
+            detail = " (requires the Phi-2 graph; not implemented)";
+        } else if (arch == "mistral") {
+            detail = " (Mistral weights use architecture 'llama' in GGUF)";
         }
         return Status{false, "architecture '" +
-                                 (info.architecture.empty() ? std::string("unknown")
-                                                            : info.architecture) +
+                                 (arch.empty() ? std::string("unknown") : arch) +
                                  "' has no implemented transformer runtime" +
                                  detail};
     }
-    const auto is_attention_bias = [](const std::string& name) {
-        constexpr std::string_view kSuffix = ".bias";
-        if (name.size() < kSuffix.size() ||
-            name.compare(name.size() - kSuffix.size(), kSuffix.size(),
-                         kSuffix) != 0) {
-            return false;
+
+    const auto has_tensor = [&](const std::string& name) {
+        for (const auto& tensor : info.tensors) {
+            if (tensor.name == name) {
+                return true;
+            }
         }
-        const auto dot = name.find(".attn_");
-        if (dot == std::string::npos) {
-            return false;
+        return false;
+    };
+    const auto ends_with = [](const std::string& name, std::string_view suffix) {
+        return name.size() >= suffix.size() &&
+               name.compare(name.size() - suffix.size(), suffix.size(),
+                            suffix) == 0;
+    };
+
+    // Phi-3 layout variants, mirroring the loader's layer-0 detection.
+    const bool fused_qkv = phi3 && has_tensor("blk.0.attn_qkv.weight");
+    const bool fused_gate_up = phi3 && !has_tensor("blk.0.ffn_gate.weight");
+    const std::string post_ffn_norm =
+        gemma2 && !has_tensor("blk.0.post_ffw_norm.weight") &&
+                has_tensor("blk.0.post_ffn_norm.weight")
+            ? "post_ffn_norm.weight"
+            : "post_ffw_norm.weight";
+
+    const auto is_supported_bias = [&](const std::string& name) {
+        if (qwen2) {
+            return ends_with(name, ".attn_q.bias") ||
+                   ends_with(name, ".attn_k.bias") ||
+                   ends_with(name, ".attn_v.bias");
         }
-        const std::string_view rest(name.data() + dot + 6,
-                                    name.size() - dot - 6 - kSuffix.size());
-        return rest == "q" || rest == "k" || rest == "v";
+        if (phi3) {
+            if (name == "output.bias" ||
+                ends_with(name, ".attn_output.bias") ||
+                ends_with(name, ".ffn_up.bias") ||
+                ends_with(name, ".ffn_down.bias")) {
+                return true;
+            }
+            if (fused_qkv) {
+                return ends_with(name, ".attn_qkv.bias");
+            }
+            return ends_with(name, ".attn_q.bias") ||
+                   ends_with(name, ".attn_k.bias") ||
+                   ends_with(name, ".attn_v.bias");
+        }
+        return false;
     };
 
     for (const auto& tensor : info.tensors) {
@@ -269,15 +297,16 @@ GgufModel::InferenceStatus evaluate_inference_status(const GgufFileInfo& info)
             return Status{false, "tensor '" + tensor.name + "' uses unsupported " +
                                      std::string(ggml_type_name(tensor.ggml_type))};
         }
-        constexpr std::string_view kNormSuffix = "_norm.weight";
-        const bool is_norm =
-            tensor.name.size() >= kNormSuffix.size() &&
-            tensor.name.compare(tensor.name.size() - kNormSuffix.size(),
-                                kNormSuffix.size(), kNormSuffix) == 0;
-        if (is_norm) {
+        const bool is_norm = ends_with(tensor.name, "_norm.weight");
+        const bool is_rope_factors =
+            tensor.name == "rope_factors_short.weight" ||
+            tensor.name == "rope_factors_long.weight" ||
+            tensor.name == "rope_factors_short" ||
+            tensor.name == "rope_factors_long";
+        if (is_norm || is_rope_factors) {
             if (*tensor.dtype != DType::f32) {
                 return Status{false,
-                              "normalization tensor '" + tensor.name +
+                              "tensor '" + tensor.name +
                                   "' must be F32, got " +
                                   std::string(to_string(*tensor.dtype))};
             }
@@ -291,18 +320,15 @@ GgufModel::InferenceStatus evaluate_inference_status(const GgufFileInfo& info)
                                   "kernel"};
             }
         }
-        constexpr std::string_view kBiasSuffix = ".bias";
-        if (tensor.name.size() >= kBiasSuffix.size() &&
-            tensor.name.compare(tensor.name.size() - kBiasSuffix.size(),
-                                kBiasSuffix.size(), kBiasSuffix) == 0) {
-            if (!qwen2 || !is_attention_bias(tensor.name)) {
+        if (ends_with(tensor.name, ".bias")) {
+            if (!is_supported_bias(tensor.name)) {
                 return Status{false,
                               "bias tensor '" + tensor.name +
                                   "' is not supported by this inference implementation"};
             }
             if (*tensor.dtype != DType::f32) {
                 return Status{false,
-                              "attention bias tensor '" + tensor.name +
+                              "bias tensor '" + tensor.name +
                                   "' must be F32, got " +
                                   std::string(to_string(*tensor.dtype))};
             }
@@ -310,22 +336,29 @@ GgufModel::InferenceStatus evaluate_inference_status(const GgufFileInfo& info)
     }
 
     if (const GgufValue* scaling =
-            info.find_metadata(info.architecture + ".rope.scaling.type")) {
-        if (!scaling->is_string() ||
-            scaling->as_string("rope.scaling.type") != "none") {
+            info.find_metadata(arch + ".rope.scaling.type")) {
+        if (!scaling->is_string()) {
+            return Status{false, "rope.scaling.type metadata has an invalid type"};
+        }
+        const std::string type = scaling->as_string("rope.scaling.type");
+        const bool phi_longrope =
+            phi3 && (type == "longrope" || type == "su" || type == "linear");
+        if (type != "none" && !phi_longrope) {
             return Status{false,
-                          "RoPE scaling is not implemented by this inference path"};
+                          "RoPE scaling type '" + type +
+                              "' is not implemented by this inference path"};
         }
     }
     if (const auto window =
-            info.metadata_uint(info.architecture + ".attention.sliding_window");
-        window && *window != 0) {
+            info.metadata_uint(arch + ".attention.sliding_window");
+        window && *window != 0 && !gemma2 && !phi3) {
         return Status{false,
-                      "sliding-window attention is not implemented by this "
-                      "inference path"};
+                      "sliding-window attention is not implemented for "
+                      "architecture '" +
+                          arch + "'"};
     }
     if (const GgufValue* causal =
-            info.find_metadata(info.architecture + ".attention.causal")) {
+            info.find_metadata(arch + ".attention.causal")) {
         if (causal->type != GgufValueType::boolean) {
             return Status{false, "attention.causal metadata has an invalid type"};
         }
@@ -363,6 +396,8 @@ GgufModel::InferenceStatus evaluate_inference_status(const GgufFileInfo& info)
                           "Qwen2 byte-level BPE requires tokenizer.ggml.merges"};
         }
     } else {
+        // llama, gemma2 and phi3 GGUF files all carry SentencePiece BPE
+        // vocabularies (tokenizer.ggml.model=llama with scores).
         if (!tokenizer_model || *tokenizer_model != "llama") {
             return Status{false,
                           "SentencePiece tokenizer metadata "
@@ -381,45 +416,52 @@ GgufModel::InferenceStatus evaluate_inference_status(const GgufFileInfo& info)
         const auto value = info.metadata_uint(key);
         return value && *value > 0;
     };
-    if (info.architecture.empty() ||
-        !require_uint(info.architecture + ".context_length") ||
-        !require_uint(info.architecture + ".embedding_length") ||
-        !require_uint(info.architecture + ".block_count") ||
-        !require_uint(info.architecture + ".feed_forward_length") ||
-        !require_uint(info.architecture + ".attention.head_count")) {
+    if (arch.empty() || !require_uint(arch + ".context_length") ||
+        !require_uint(arch + ".embedding_length") ||
+        !require_uint(arch + ".block_count") ||
+        !require_uint(arch + ".feed_forward_length") ||
+        !require_uint(arch + ".attention.head_count")) {
         return Status{false, "required model metadata is missing or not positive"};
     }
-
-    const auto has_tensor = [&](const std::string& name) {
-        for (const auto& tensor : info.tensors) {
-            if (tensor.name == name) {
-                return true;
-            }
-        }
-        return false;
-    };
 
     if (!has_tensor("token_embd.weight") || !has_tensor("output_norm.weight")) {
         return Status{false, "required embedding/output norm tensors are missing"};
     }
-    if (!has_tensor("output.weight")) {
+    const bool tied_output = !has_tensor("output.weight");
+    if (tied_output && !gemma2 && !phi3) {
         return Status{false,
-                      "output.weight is required by this build (unchecked tied-output "
-                      "models are not enabled)"};
+                      "output.weight is required by this build (tied-output "
+                      "models are not enabled for architecture '" +
+                          arch + "')"};
     }
 
-    const auto blocks = info.metadata_uint(info.architecture + ".block_count");
+    const auto blocks = info.metadata_uint(arch + ".block_count");
     if (!blocks) {
         return Status{false, "block_count metadata is missing"};
     }
     for (std::uint64_t layer = 0; layer < *blocks; ++layer) {
         const std::string prefix = "blk." + std::to_string(layer) + ".";
-        const char* suffixes[] = {
-            "attn_q.weight", "attn_k.weight", "attn_v.weight",
-            "attn_output.weight", "attn_norm.weight", "ffn_gate.weight",
-            "ffn_up.weight", "ffn_down.weight", "ffn_norm.weight",
-        };
-        for (const char* suffix : suffixes) {
+        std::vector<std::string> suffixes = {
+            "attn_norm.weight", "attn_output.weight", "ffn_norm.weight",
+            "ffn_down.weight"};
+        if (fused_qkv) {
+            suffixes.push_back("attn_qkv.weight");
+        } else {
+            suffixes.push_back("attn_q.weight");
+            suffixes.push_back("attn_k.weight");
+            suffixes.push_back("attn_v.weight");
+        }
+        if (fused_gate_up) {
+            suffixes.push_back("ffn_up.weight");
+        } else {
+            suffixes.push_back("ffn_gate.weight");
+            suffixes.push_back("ffn_up.weight");
+        }
+        if (gemma2) {
+            suffixes.push_back("post_attention_norm.weight");
+            suffixes.push_back(post_ffn_norm);
+        }
+        for (const auto& suffix : suffixes) {
             if (!has_tensor(prefix + suffix)) {
                 return Status{false, "required tensor '" + prefix + suffix +
                                          "' is missing"};
@@ -440,28 +482,58 @@ GgufModel::InferenceStatus evaluate_inference_status(const GgufFileInfo& info)
     }
 
     std::vector<std::string> expected_names{
-        "token_embd.weight", "output_norm.weight", "output.weight"};
+        "token_embd.weight", "output_norm.weight"};
+    if (!tied_output) {
+        expected_names.push_back("output.weight");
+    }
+    if (phi3) {
+        expected_names.push_back("output.bias");
+        expected_names.push_back("rope_factors_short.weight");
+        expected_names.push_back("rope_factors_long.weight");
+        expected_names.push_back("rope_factors_short");
+        expected_names.push_back("rope_factors_long");
+    }
     for (std::uint64_t layer = 0; layer < *blocks; ++layer) {
         const std::string prefix = "blk." + std::to_string(layer) + ".";
-        const char* names[] = {
-            "attn_norm.weight", "attn_q.weight", "attn_k.weight",
-            "attn_v.weight", "attn_output.weight", "ffn_norm.weight",
-            "ffn_gate.weight", "ffn_up.weight", "ffn_down.weight",
-        };
-        for (const char* name : names) {
-            expected_names.push_back(prefix + name);
+        expected_names.push_back(prefix + "attn_norm.weight");
+        expected_names.push_back(prefix + "attn_output.weight");
+        expected_names.push_back(prefix + "ffn_norm.weight");
+        expected_names.push_back(prefix + "ffn_down.weight");
+        if (fused_qkv) {
+            expected_names.push_back(prefix + "attn_qkv.weight");
+            expected_names.push_back(prefix + "attn_qkv.bias");
+        } else {
+            expected_names.push_back(prefix + "attn_q.weight");
+            expected_names.push_back(prefix + "attn_k.weight");
+            expected_names.push_back(prefix + "attn_v.weight");
+            if (qwen2 || phi3) {
+                expected_names.push_back(prefix + "attn_q.bias");
+                expected_names.push_back(prefix + "attn_k.bias");
+                expected_names.push_back(prefix + "attn_v.bias");
+            }
         }
-        if (qwen2) {
-            expected_names.push_back(prefix + "attn_q.bias");
-            expected_names.push_back(prefix + "attn_k.bias");
-            expected_names.push_back(prefix + "attn_v.bias");
+        if (phi3) {
+            expected_names.push_back(prefix + "attn_output.bias");
+            expected_names.push_back(prefix + "ffn_up.bias");
+            expected_names.push_back(prefix + "ffn_down.bias");
+        }
+        if (fused_gate_up) {
+            expected_names.push_back(prefix + "ffn_up.weight");
+        } else {
+            expected_names.push_back(prefix + "ffn_gate.weight");
+            expected_names.push_back(prefix + "ffn_up.weight");
+        }
+        if (gemma2) {
+            expected_names.push_back(prefix + "post_attention_norm.weight");
+            expected_names.push_back(prefix + post_ffn_norm);
         }
     }
     for (const auto& tensor : info.tensors) {
         if (std::find(expected_names.begin(), expected_names.end(), tensor.name) ==
             expected_names.end()) {
             return Status{false, "unexpected tensor '" + tensor.name +
-                                     "' is not part of the supported Llama graph"};
+                                     "' is not part of the supported " + arch +
+                                     " decoder graph"};
         }
         if (tensor.name == "token_embd.weight") {
             const auto count = tokens->as_array("tokens").size();
@@ -474,9 +546,10 @@ GgufModel::InferenceStatus evaluate_inference_status(const GgufFileInfo& info)
     }
 
     return Status{true,
-                  "F32/direct-quantized transformer graph and tokenizer "
-                  "metadata are structurally ready; Engine::load() validates "
-                  "exact shapes"};
+                  "F32/direct-quantized " + arch +
+                      " decoder graph and tokenizer metadata are "
+                      "structurally ready; Engine::load() validates exact "
+                      "shapes"};
 }
 
 GgufModel::InferenceStatus GgufModel::inference_status() const
@@ -539,6 +612,11 @@ std::optional<GgufModel::Vocabulary> GgufModel::vocabulary() const
             optional_bool(impl_->info, "tokenizer.ggml.add_eos_token")) {
         vocab.add_eos = *add_eos;
         vocab.add_eos_specified = true;
+    }
+    if (const auto add_space_prefix =
+            optional_bool(impl_->info, "tokenizer.ggml.add_space_prefix")) {
+        vocab.add_space_prefix = *add_space_prefix;
+        vocab.add_space_prefix_specified = true;
     }
 
     return vocab;
