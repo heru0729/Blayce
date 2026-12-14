@@ -1,3 +1,4 @@
+#include "gui_api.hpp"
 #include "http_server.hpp"
 #include "json.hpp"
 
@@ -1782,5 +1783,97 @@ TEST(ServerGuiTest, ServesStaticFilesAndRejectsTraversal)
 
     std::error_code error_code;
     std::filesystem::remove_all(dir, error_code);
+}
+TEST(ServerGuiApiTest, ParsesLegacyConversationFormat)
+{
+    const LegacyConversation parsed = parse_legacy_conversation(
+        "# NEXUS CLI session\n# name: test\n# created: 2026-12-01\n"
+        "You: hello\ncontinued\n\\You: not a role line\n"
+        "NEXUS: hi\n\nAssistant: legacy\n\\\\backslash\n",
+        "fallback");
+    EXPECT_EQ(parsed.name, "test");
+    EXPECT_EQ(parsed.created, "2026-12-01");
+    ASSERT_EQ(parsed.messages.size(), 3U);
+    EXPECT_EQ(parsed.messages[0].role, "user");
+    EXPECT_EQ(parsed.messages[0].content,
+              "hello\ncontinued\nYou: not a role line");
+    EXPECT_EQ(parsed.messages[1].content, "hi");
+    EXPECT_EQ(parsed.messages[2].content, "legacy\n\\backslash");
+}
+
+TEST(ServerGuiApiTest, LegacyConversationListReadAndTraversal)
+{
+    const std::filesystem::path dir =
+        std::filesystem::temp_directory_path() /
+        ("nexus-legacy-test-" +
+         std::to_string(std::chrono::steady_clock::now()
+                            .time_since_epoch()
+                            .count()));
+    std::filesystem::create_directories(dir / "conversations");
+    {
+        std::ofstream(dir / "conversations" / "a.txt")
+            << "# NEXUS CLI session\n# name: A\nYou: q\nNEXUS: a\n";
+        std::ofstream(dir / "secret.txt") << "You: secret\n";
+    }
+    const JsonValue list = legacy_conversations_list(dir / "conversations");
+    ASSERT_NE(list.find("data"), nullptr);
+    ASSERT_EQ(list.find("data")->array.size(), 1U);
+    EXPECT_EQ(list.find("data")->array[0].find("message_count")->as_int(), 2);
+
+    JsonValue result;
+    int status = 0;
+    std::string error;
+    EXPECT_TRUE(legacy_conversation_read(dir / "conversations", "a.txt",
+                                         result, status, error));
+    EXPECT_EQ(result.find("messages")->array.size(), 2U);
+    EXPECT_FALSE(legacy_conversation_read(dir / "conversations",
+                                          "../secret.txt", result, status,
+                                          error));
+    EXPECT_FALSE(legacy_conversation_read(dir / "conversations", "a.md",
+                                          result, status, error));
+    EXPECT_EQ(status, 400);
+    std::error_code error_code;
+    std::filesystem::remove_all(dir, error_code);
+}
+
+TEST(ServerGuiApiTest, CatalogAndPreferences)
+{
+    const JsonValue catalog = catalog_list({});
+    ASSERT_NE(catalog.find("data"), nullptr);
+    EXPECT_FALSE(catalog.find("data")->array.empty());
+    EXPECT_FALSE(catalog.find("download_supported")->as_bool(true));
+
+    const std::filesystem::path file =
+        std::filesystem::temp_directory_path() /
+        ("nexus-preferences-test-" +
+         std::to_string(std::chrono::steady_clock::now()
+                            .time_since_epoch()
+                            .count()) +
+         ".ini");
+    {
+        std::ofstream(file) << "# keep\nother=1\nresponse_language=en\n";
+    }
+    EXPECT_EQ(preferences_get(file).find("response_language")->as_string(),
+              "en");
+    std::string parse_error;
+    const JsonValue body =
+        JsonValue::parse(R"({"response_language":"ja"})", parse_error);
+    JsonValue result;
+    int status = 0;
+    std::string error;
+    ASSERT_TRUE(preferences_update(file, body, result, status, error))
+        << error;
+    EXPECT_EQ(result.find("response_language")->as_string(), "ja");
+    std::ifstream input(file);
+    const std::string contents((std::istreambuf_iterator<char>(input)),
+                               std::istreambuf_iterator<char>());
+    EXPECT_NE(contents.find("# keep"), std::string::npos);
+    EXPECT_NE(contents.find("other=1"), std::string::npos);
+    const JsonValue bad =
+        JsonValue::parse(R"({"response_language":"xx"})", parse_error);
+    EXPECT_FALSE(preferences_update(file, bad, result, status, error));
+    EXPECT_EQ(status, 400);
+    std::error_code error_code;
+    std::filesystem::remove(file, error_code);
 }
 #endif

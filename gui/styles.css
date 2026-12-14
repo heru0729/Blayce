@@ -340,3 +340,36 @@ code {
   #composer-wrap { padding: 8px 12px 12px; }
   .field-grid { grid-template-columns: 1fr; }
 }
+
+/* 旧セッション・カタログ・添付 */
+.side-note {
+  font-size: 11px; color: var(--text-muted);
+  padding: 2px 8px 8px; line-height: 1.5;
+}
+.legacy-item { cursor: default; }
+.legacy-import-btn { flex-shrink: 0; font-size: 12px; padding: 4px 8px; }
+.catalog-row {
+  padding: 10px 0; border-bottom: 1px solid var(--border);
+}
+.catalog-row:last-child { border-bottom: none; }
+.catalog-main {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.catalog-links {
+  display: flex; gap: 12px; flex-wrap: wrap; margin-top: 4px;
+  font-size: 12px;
+}
+.catalog-links a { color: var(--accent, #7c9cff); }
+.attachment-chips {
+  display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px;
+}
+.attachment-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; padding: 4px 8px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--bg-hover);
+}
+.attachment-remove {
+  background: none; border: none; color: var(--text-muted);
+  cursor: pointer; padding: 0; font-size: 12px;
+}
+.attach-btn { flex-shrink: 0; align-self: flex-end; }

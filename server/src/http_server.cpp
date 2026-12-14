@@ -1,6 +1,7 @@
 #include "http_server.hpp"
 
 #include "generation_queue.hpp"
+#include "gui_api.hpp"
 #include "json.hpp"
 #include "json_schema.hpp"
 #include "tool_calling.hpp"
@@ -2726,6 +2727,64 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
         response.content_type = "text/plain; version=0.0.4; charset=utf-8";
         response.body = metrics.str();
         return response;
+    }
+    // GUI feature APIs ported from the removed interactive CLI. These do
+    // not need a loaded model, so they sit before the generation gate.
+    if (request.method == "GET" &&
+        request.path == "/v1/legacy-conversations") {
+        const std::filesystem::path directory =
+            settings.conversations_dir.empty()
+                ? gui_data_directory() / "conversations"
+                : nexus::runtime::path_from_utf8(settings.conversations_dir);
+        return json_ok(legacy_conversations_list(directory));
+    }
+    if (request.method == "GET" &&
+        request.path.rfind("/v1/legacy-conversations/", 0) == 0) {
+        const std::string file_name = request.path.substr(25);
+        std::string decoded;
+        if (!percent_decode(file_name, decoded)) {
+            return json_error(400, "malformed legacy conversation path");
+        }
+        const std::filesystem::path directory =
+            settings.conversations_dir.empty()
+                ? gui_data_directory() / "conversations"
+                : nexus::runtime::path_from_utf8(settings.conversations_dir);
+        JsonValue result;
+        int status = 200;
+        std::string error;
+        if (!legacy_conversation_read(directory, decoded, result, status,
+                                      error)) {
+            return json_error(status, error);
+        }
+        return json_ok(std::move(result));
+    }
+    if (request.method == "GET" && request.path == "/v1/catalog") {
+        return json_ok(catalog_list(gui_data_directory() / "models"));
+    }
+    if (request.method == "GET" && request.path == "/v1/preferences") {
+        return json_ok(preferences_get(
+            settings.preferences_file.empty()
+                ? std::filesystem::path{}
+                : nexus::runtime::path_from_utf8(settings.preferences_file)));
+    }
+    if (request.method == "POST" && request.path == "/v1/preferences") {
+        std::string parse_error;
+        const JsonValue body = JsonValue::parse(request.body, parse_error, 64);
+        if (!parse_error.empty()) {
+            return json_error(400, "invalid JSON: " + parse_error);
+        }
+        JsonValue result;
+        int status = 200;
+        std::string error;
+        if (!preferences_update(
+                settings.preferences_file.empty()
+                    ? std::filesystem::path{}
+                    : nexus::runtime::path_from_utf8(
+                          settings.preferences_file),
+                body, result, status, error)) {
+            return json_error(status, error);
+        }
+        return json_ok(std::move(result));
     }
     if (request.method == "POST" && request.path == "/v1/models/load") {
         return handle_model_load(request);

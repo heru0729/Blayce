@@ -25,6 +25,9 @@
     </nav>
     <div class="side-section-label">会話履歴</div>
     <ul id="conversation-list" class="conversation-list"></ul>
+    <div class="side-section-label">旧セッション（CLI時代）</div>
+    <ul id="legacy-list" class="conversation-list"></ul>
+    <p id="legacy-note" class="side-note">サーバー接続時に表示されます。取り込むと会話履歴に追加されます（元のファイルは変更されません）。</p>
     <div class="side-foot">
       <div id="model-status-card" class="status-card">
         <div class="status-card-title">モデル状態</div>
@@ -43,6 +46,8 @@
       </label>
       <span id="connection-badge" class="badge badge-unknown">接続確認中</span>
       <span class="topbar-spacer"></span>
+      <button id="btn-export-md" class="ghost-btn" title="現在の会話をMarkdownで書き出す">⬇ MD</button>
+      <button id="btn-export-txt" class="ghost-btn" title="現在の会話をテキストで書き出す">⬇ TXT</button>
       <button id="btn-refresh" class="ghost-btn" title="サーバー状態を再取得">↻ 更新</button>
     </header>
 
@@ -68,7 +73,11 @@
         </div>
       </div>
       <div id="composer-wrap">
+        <div id="attachment-chips" class="attachment-chips" hidden></div>
         <div id="composer">
+          <button id="btn-attach" class="ghost-btn attach-btn" title="テキストファイルを添付（1ファイル256KiBまで）" aria-label="ファイルを添付">📎</button>
+          <input id="file-input" type="file" multiple hidden
+                 accept=".txt,.md,.json,.csv,.log,.js,.ts,.py,.cpp,.hpp,.h,.c,.rs,.go,.java,.html,.css,.xml,.yaml,.yml,.toml,.ini,text/*">
           <textarea id="composer-input" rows="1" placeholder="メッセージを入力（Enterで送信、Shift+Enterで改行）" aria-label="メッセージ入力"></textarea>
           <button id="btn-send" class="send-btn" aria-label="送信">送信</button>
           <button id="btn-stop" class="stop-btn" aria-label="生成を停止" hidden>■ 停止</button>
@@ -92,6 +101,14 @@
             <button id="btn-model-cancel" class="ghost-btn" hidden>キャンセル</button>
           </div>
           <p id="model-load-status" class="card-note" role="status"></p>
+        </div>
+        <div class="card">
+          <h3>モデルカタログ</h3>
+          <p class="card-note">組み込みカタログの一覧です。<strong>推論対応</strong>は llama / qwen2 系GGUFのみで、それ以外は<strong>閲覧のみ</strong>（推論未実装）です。サーバー経由のダウンロードは未実装のため、入手は各リンク先から行い、GGUFをモデルフォルダへ置いて上のフォームで読み込んでください。</p>
+          <div class="inline-form">
+            <input id="catalog-search" type="search" placeholder="カタログを検索（名前・開発元・量子化など）" aria-label="カタログ検索">
+          </div>
+          <div id="catalog-list"></div>
         </div>
         <div class="card">
           <h3>対応アーキテクチャについて</h3>
@@ -150,10 +167,14 @@
         </label>
       </div>
       <label class="field">
-        <span>システムプロンプト（空欄可）</span>
-        <textarea id="set-system-prompt" rows="3" placeholder="あなたは役立つアシスタントです。"></textarea>
+        <span>システムプロンプト（空欄 = 既定プロンプト）</span>
+        <textarea id="set-system-prompt" rows="3" placeholder="空欄の場合は旧CLIの既定プロンプトが使われます。"></textarea>
       </label>
-      <p class="field-note">設定はこのブラウザのlocalStorageに保存されます。</p>
+      <label class="field">
+        <span>応答言語（preferences.ini に保存、旧CLIと共通）</span>
+        <select id="set-response-language"></select>
+      </label>
+      <p class="field-note" id="settings-language-note">応答言語はサーバーの preferences.ini に保存されます。その他はこのブラウザのlocalStorageに保存されます。</p>
     </div>
     <div class="modal-foot">
       <button id="btn-settings-cancel" class="ghost-btn">キャンセル</button>

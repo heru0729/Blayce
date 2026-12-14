@@ -131,6 +131,69 @@ function newId() {
     Math.random().toString(36).slice(2, 9);
 }
 
+
+/* ================= 添付・書き出し・旧セッション（純粋関数） ================= */
+
+const MAX_ATTACHMENT_BYTES = 256 * 1024;
+const MAX_ATTACHMENT_TOTAL_BYTES = 512 * 1024;
+
+// 添付ファイル群をユーザーメッセージ末尾に付けるブロックにする。
+function attachmentBlock(attachments) {
+  return attachments.map((file) =>
+    "\n\n--- 添付ファイル: " + file.name + " ---\n```\n" +
+    file.content.replace(/```/g, "``\\`") +
+    (file.content.endsWith("\n") ? "" : "\n") + "```").join("");
+}
+
+function sanitizeFilename(name) {
+  const cleaned = String(name || "")
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-")
+    .replace(/[. ]+$/, "")
+    .slice(0, 80);
+  return cleaned || "nexus-conversation";
+}
+
+function buildExportMarkdown(conversation) {
+  const lines = ["# " + (conversation.title || "無題の会話"), ""];
+  if (conversation.model) lines.push("- モデル: " + conversation.model);
+  lines.push("- 書き出し: " + new Date().toISOString(), "");
+  for (const message of conversation.messages) {
+    lines.push("## " + (message.role === "user" ? "あなた" : "NEXUS"), "",
+      message.content, "");
+  }
+  return lines.join("\n");
+}
+
+function buildExportText(conversation) {
+  const lines = [(conversation.title || "無題の会話"), ""];
+  for (const message of conversation.messages) {
+    lines.push((message.role === "user" ? "You: " : "NEXUS: ") +
+      message.content, "");
+  }
+  return lines.join("\n");
+}
+
+// /v1/legacy-conversations/{file} の応答をlocalStorage会話形式へ変換する。
+// infoロールは旧CLIでも保存対象外だったため取り込まない。
+function legacyImportConversation(payload, id, now) {
+  const messages = (payload.messages || [])
+    .filter((m) => m.role === "user" || m.role === "assistant")
+    .map((m) => ({ role: m.role, content: m.content }));
+  return {
+    id,
+    title: payload.name || payload.file || "旧セッション",
+    createdAt: now,
+    updatedAt: now,
+    model: "",
+    messages,
+    importedFrom: payload.file || "",
+  };
+}
+
+function catalogSupportLabel(model) {
+  return model.runtime_supported ? "推論対応" : "閲覧のみ";
+}
+
 /* ================= 状態 ================= */
 
 const SETTINGS_KEY = "nexus.gui.settings.v1";
@@ -178,6 +241,10 @@ const state = {
   generating: false,
   abortController: null,
   loadPollTimer: null,
+  attachments: [],
+  legacySessions: null,
+  catalog: null,
+  preferences: null,
 };
 
 function saveSettings() {
@@ -250,15 +317,37 @@ async function refreshStatus() {
     } catch (_e) {
       state.node = null;
     }
+    try {
+      const legacy = await apiJson("/v1/legacy-conversations");
+      state.legacySessions = Array.isArray(legacy.data) ? legacy.data : [];
+    } catch (_e) {
+      state.legacySessions = null; // 旧サーバー等でAPIが無い場合
+    }
+    try {
+      const catalog = await apiJson("/v1/catalog");
+      state.catalog = Array.isArray(catalog.data) ? catalog.data : [];
+    } catch (_e) {
+      state.catalog = null;
+    }
+    try {
+      state.preferences = await apiJson("/v1/preferences");
+    } catch (_e) {
+      state.preferences = null;
+    }
   } else {
     state.models = [];
     state.node = null;
+    state.legacySessions = null;
+    state.catalog = null;
+    state.preferences = null;
   }
 
   renderConnection(connectionError);
   renderModelSelect();
   renderModelStatusCard();
   renderModelsView();
+  renderCatalog();
+  renderLegacySessions();
   renderDashboard();
   renderEmptyState();
   return state.connected;
@@ -462,6 +551,132 @@ async function unloadModel() {
     await refreshStatus();
   } catch (error) {
     els.modelLoadStatus.textContent = "アンロード失敗: " + error.message;
+  }
+}
+
+
+/* ================= 旧セッション ================= */
+
+function renderLegacySessions() {
+  const list = els.legacyList;
+  if (!list) return;
+  list.innerHTML = "";
+  if (!state.connected || state.legacySessions === null) {
+    els.legacyNote.textContent = state.connected
+      ? "このサーバーは旧セッションAPIに対応していません。"
+      : "サーバー接続時に表示されます。取り込むと会話履歴に追加されます（元のファイルは変更されません）。";
+    return;
+  }
+  if (state.legacySessions.length === 0) {
+    els.legacyNote.textContent = "旧セッションはありません。";
+    return;
+  }
+  els.legacyNote.textContent =
+    "取り込むと会話履歴に追加されます（元のファイルは変更されません）。";
+  for (const session of state.legacySessions) {
+    const item = document.createElement("li");
+    item.className = "conversation-item legacy-item";
+    const title = document.createElement("span");
+    title.className = "conversation-title";
+    title.textContent = session.name +
+      (session.is_last_chat ? "（last-chat）" : "");
+    title.title = session.file +
+      (session.created ? " · " + session.created : "") +
+      (typeof session.message_count === "number"
+        ? " · " + session.message_count + "件" : "");
+    const importBtn = document.createElement("button");
+    importBtn.className = "ghost-btn legacy-import-btn";
+    importBtn.textContent = session.too_large ? "大きすぎます" : "取り込む";
+    importBtn.disabled = Boolean(session.too_large);
+    importBtn.addEventListener("click", () => importLegacySession(session));
+    item.append(title, importBtn);
+    list.appendChild(item);
+  }
+}
+
+async function importLegacySession(session) {
+  try {
+    const payload = await apiJson(
+      "/v1/legacy-conversations/" + encodeURIComponent(session.file));
+    const conversation = legacyImportConversation(payload, newId(), Date.now());
+    state.conversations.push(conversation);
+    state.currentId = conversation.id;
+    saveConversations();
+    renderConversationList();
+    renderMessages();
+    switchView("chat");
+  } catch (error) {
+    els.legacyNote.textContent = "取り込みに失敗: " + error.message;
+  }
+}
+
+/* ================= カタログ ================= */
+
+function renderCatalog() {
+  const container = els.catalogList;
+  if (!container) return;
+  container.innerHTML = "";
+  if (!state.connected || state.catalog === null) {
+    container.innerHTML = "<p class='card-note'>" +
+      (state.connected
+        ? "このサーバーはカタログAPIに対応していません。"
+        : "サーバー未接続のためカタログを取得できません。") + "</p>";
+    return;
+  }
+  const query = (els.catalogSearch.value || "").trim().toLowerCase();
+  const entries = state.catalog.filter((model) => {
+    if (!query) return true;
+    return [model.id, model.name, model.developer, model.family,
+      model.quantization, model.license]
+      .some((field) => String(field || "").toLowerCase().includes(query));
+  });
+  if (entries.length === 0) {
+    container.innerHTML = "<p class='card-note'>該当するモデルがありません。</p>";
+    return;
+  }
+  for (const model of entries) {
+    const row = document.createElement("div");
+    row.className = "catalog-row";
+    const meta = [
+      model.developer,
+      model.parameters_billion ? model.parameters_billion + "B" : "",
+      model.quantization,
+      formatBytes(model.file_size_bytes),
+      model.context_length
+        ? "ctx " + model.context_length.toLocaleString() : "",
+      model.license,
+    ].filter(Boolean).join(" · ");
+    row.innerHTML =
+      "<div class='catalog-main'>" +
+      "<span class='model-id'>" + escapeHtml(model.name) + "</span>" +
+      "<span class='badge " +
+      (model.runtime_supported ? "badge-ok" : "badge-unknown") + "'>" +
+      catalogSupportLabel(model) + "</span>" +
+      (model.installed ? "<span class='badge badge-ok'>取得済み</span>" : "") +
+      "</div>" +
+      "<div class='model-meta'>" + escapeHtml(meta) + "</div>" +
+      "<div class='model-meta'>" + escapeHtml(model.runtime_status || "") +
+      "</div>";
+    const links = document.createElement("div");
+    links.className = "catalog-links";
+    for (const [label, url] of [["配布元", model.source_url],
+                                ["GGUFダウンロード", model.download_url]]) {
+      if (!url) continue;
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+      anchor.textContent = label;
+      links.appendChild(anchor);
+    }
+    if (model.file_name) {
+      const fileName = document.createElement("span");
+      fileName.className = "model-meta";
+      fileName.textContent = model.file_name;
+      links.appendChild(fileName);
+    }
+    row.appendChild(links);
+    container.appendChild(row);
   }
 }
 
@@ -684,8 +899,10 @@ function scrollToBottom() {
 /* ================= 生成 ================= */
 
 async function sendMessage() {
-  const text = els.composerInput.value.trim();
-  if (!text || state.generating) return;
+  const typed = els.composerInput.value.trim();
+  if ((!typed && state.attachments.length === 0) || state.generating) return;
+  const text = (typed || "添付ファイルの内容について説明してください。") +
+    attachmentBlock(state.attachments);
   if (!currentConversation()) newConversation();
   const conversation = currentConversation();
 
@@ -697,6 +914,8 @@ async function sendMessage() {
   conversation.updatedAt = Date.now();
   saveConversations();
   els.composerInput.value = "";
+  state.attachments = [];
+  renderAttachmentChips();
   autoResizeComposer();
   renderConversationList();
   renderMessages();
@@ -710,8 +929,9 @@ async function sendMessage() {
   scrollToBottom();
 
   const history = [];
-  if (state.settings.systemPrompt.trim()) {
-    history.push({ role: "system", content: state.settings.systemPrompt });
+  const systemPrompt = buildSystemPrompt();
+  if (systemPrompt) {
+    history.push({ role: "system", content: systemPrompt });
   }
   for (const message of conversation.messages.slice(0, -1)) {
     if (!message.error) {
@@ -814,6 +1034,93 @@ function setGenerating(generating) {
   els.composerInput.disabled = generating;
 }
 
+
+/* 旧CLIと同じ適用方法: ユーザー指定が無ければ既定プロンプトを使い、
+   応答言語が auto 以外なら言語指示を末尾に付ける。
+   旧CLIの「発言中の明示的な言語指定を検出する」処理は未移植。 */
+function buildSystemPrompt() {
+  const prefs = state.preferences;
+  let prompt = state.settings.systemPrompt.trim() ||
+    (prefs && prefs.default_system_prompt) || "";
+  if (prefs && prefs.response_language &&
+      prefs.response_language !== "auto") {
+    const language = (prefs.languages || [])
+      .find((entry) => entry.code === prefs.response_language);
+    if (language && language.instruction) {
+      prompt = prompt ? prompt + "\n" + language.instruction
+                      : language.instruction;
+    }
+  }
+  return prompt;
+}
+
+/* ================= ファイル添付 ================= */
+
+function renderAttachmentChips() {
+  const wrap = els.attachmentChips;
+  wrap.innerHTML = "";
+  wrap.hidden = state.attachments.length === 0;
+  state.attachments.forEach((file, index) => {
+    const chip = document.createElement("span");
+    chip.className = "attachment-chip";
+    chip.textContent = "📎 " + file.name +
+      "（" + formatBytes(file.size) + "）";
+    const remove = document.createElement("button");
+    remove.className = "attachment-remove";
+    remove.textContent = "✕";
+    remove.setAttribute("aria-label", file.name + " の添付を外す");
+    remove.addEventListener("click", () => {
+      state.attachments.splice(index, 1);
+      renderAttachmentChips();
+    });
+    chip.appendChild(remove);
+    wrap.appendChild(chip);
+  });
+}
+
+async function addAttachments(fileList) {
+  for (const file of fileList) {
+    const total = state.attachments.reduce((sum, f) => sum + f.size, 0);
+    if (file.size > MAX_ATTACHMENT_BYTES ||
+        total + file.size > MAX_ATTACHMENT_TOTAL_BYTES) {
+      alert(file.name + " は大きすぎます（1ファイル " +
+        formatBytes(MAX_ATTACHMENT_BYTES) + "、合計 " +
+        formatBytes(MAX_ATTACHMENT_TOTAL_BYTES) + " まで）。");
+      continue;
+    }
+    const content = await file.text();
+    if (content.includes("\u0000")) {
+      alert(file.name + " はテキストファイルではないようです。");
+      continue;
+    }
+    state.attachments.push({ name: file.name, size: file.size, content });
+  }
+  renderAttachmentChips();
+}
+
+/* ================= 会話の書き出し ================= */
+
+function exportConversation(format) {
+  const conversation = currentConversation();
+  if (!conversation || conversation.messages.length === 0) {
+    alert("書き出す会話がありません。");
+    return;
+  }
+  const isMarkdown = format === "md";
+  const content = isMarkdown
+    ? buildExportMarkdown(conversation)
+    : buildExportText(conversation);
+  const blob = new Blob([content],
+    { type: isMarkdown ? "text/markdown;charset=utf-8"
+                       : "text/plain;charset=utf-8" });
+  const anchor = document.createElement("a");
+  anchor.href = URL.createObjectURL(blob);
+  anchor.download = sanitizeFilename(conversation.title) +
+    (isMarkdown ? ".md" : ".txt");
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);
+}
+
 /* ================= 設定 ================= */
 
 function openSettings() {
@@ -825,6 +1132,27 @@ function openSettings() {
   els.setTopK.value = s.topK;
   els.setMaxTokens.value = s.maxTokens;
   els.setSystemPrompt.value = s.systemPrompt;
+  const select = els.setResponseLanguage;
+  select.innerHTML = "";
+  const prefs = state.preferences;
+  if (prefs && Array.isArray(prefs.languages)) {
+    for (const language of prefs.languages) {
+      const option = document.createElement("option");
+      option.value = language.code;
+      option.textContent = language.label;
+      select.appendChild(option);
+    }
+    select.value = prefs.response_language || "auto";
+    select.disabled = false;
+    els.settingsLanguageNote.textContent =
+      "応答言語はサーバーの preferences.ini に保存されます（旧CLIと共通）。" +
+      "その他はこのブラウザのlocalStorageに保存されます。";
+  } else {
+    const option = document.createElement("option");
+    option.textContent = "サーバー未接続のため取得できません";
+    select.appendChild(option);
+    select.disabled = true;
+  }
   els.settingsModal.hidden = false;
 }
 
@@ -832,7 +1160,7 @@ function closeSettings() {
   els.settingsModal.hidden = true;
 }
 
-function saveSettingsFromForm() {
+async function saveSettingsFromForm() {
   const number = (value, fallback) => {
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : fallback;
@@ -848,6 +1176,19 @@ function saveSettingsFromForm() {
     systemPrompt: els.setSystemPrompt.value,
   };
   saveSettings();
+  const language = els.setResponseLanguage.value;
+  if (!els.setResponseLanguage.disabled && state.preferences &&
+      language && language !== state.preferences.response_language) {
+    try {
+      state.preferences = await apiJson("/v1/preferences", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ response_language: language }),
+      });
+    } catch (error) {
+      alert("応答言語の保存に失敗: " + error.message);
+    }
+  }
   closeSettings();
   refreshStatus();
 }
@@ -903,6 +1244,11 @@ function init() {
     setTemperature: "set-temperature", setTopP: "set-top-p",
     setTopK: "set-top-k", setMaxTokens: "set-max-tokens",
     setSystemPrompt: "set-system-prompt",
+    setResponseLanguage: "set-response-language",
+    settingsLanguageNote: "settings-language-note",
+    legacyList: "legacy-list", legacyNote: "legacy-note",
+    catalogList: "catalog-list", catalogSearch: "catalog-search",
+    attachmentChips: "attachment-chips",
   };
   for (const [key, id] of Object.entries(ids)) els[key] = $(id);
 
@@ -941,6 +1287,15 @@ function init() {
     }
   });
   els.btnModelLoad.addEventListener("click", loadModel);
+  els.catalogSearch.addEventListener("input", renderCatalog);
+  $("btn-attach").addEventListener("click", () => $("file-input").click());
+  $("file-input").addEventListener("change", (event) => {
+    addAttachments(event.target.files);
+    event.target.value = "";
+  });
+  $("btn-export-md").addEventListener("click", () => exportConversation("md"));
+  $("btn-export-txt").addEventListener("click",
+    () => exportConversation("txt"));
   els.btnModelCancel.addEventListener("click", cancelModelLoad);
 
   if (state.conversations.length > 0) {
@@ -961,5 +1316,7 @@ if (typeof document !== "undefined") {
 
 /* Nodeでの単体テスト用（ブラウザでは無効） */
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { escapeHtml, renderMarkdown, createSseParser, formatBytes };
+  module.exports = { escapeHtml, renderMarkdown, createSseParser, formatBytes,
+    attachmentBlock, sanitizeFilename, buildExportMarkdown, buildExportText,
+    legacyImportConversation, catalogSupportLabel };
 }
