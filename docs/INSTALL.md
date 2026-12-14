@@ -108,15 +108,24 @@ only where the driver reports support, and CPU inference works everywhere.
 Models that do not fit the detected RAM+VRAM are flagged with a memory warning
 in the selection list.
 
-After a successful install, the installer starts NEXUS automatically. On first
-start the CLI restores or recommends a model; if none was installed, it guides
-you to `/model` and the catalog instead of pretending inference is ready.
+After a successful install, start NEXUS by double-clicking the Start Menu
+shortcut **NEXUS** (it runs `nexus.exe server --open`: the server starts,
+reopening the last used model when one is remembered, and the Web GUI
+opens in the default browser). No model argument is needed; if no model
+was installed yet, the GUI opens unloaded and guides you to the model
+catalog (Qwen2.5-7B-Instruct is marked recommended) or the installed
+list instead of pretending inference is ready. The same works from a
+terminal:
 
 ```powershell
-nexus
+nexus server --open
 nexus status
 nexus doctor
 ```
+
+Upgrading replaces the legacy "NEXUS CLI" shortcut with "NEXUS";
+uninstall removes both names. Shortcut creation and the browser
+auto-open still need real-machine verification.
 
 Models, conversations, settings, and caches live under
 `%LOCALAPPDATA%\NEXUS` and are not removed by install, update, or uninstall

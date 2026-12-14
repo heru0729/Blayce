@@ -49,7 +49,7 @@ irm https://blayce.f5.si/install.ps1 | iex
 Then use:
 
 ```powershell
-nexus server --model .\models\model.gguf   # then open http://127.0.0.1:8080/
+nexus server --open   # GUI opens in the browser; no model argument needed
 nexus status
 nexus doctor
 nexus models
@@ -57,7 +57,9 @@ nexus models
 
 For development builds, build from source as described below. A compatible
 local model file is required for inference; NEXUS never downloads model
-weights unless you explicitly select them during installation.
+weights unless you explicitly select them during installation or in the
+GUI model catalog. Starting without --model reopens the last used model
+or opens the GUI unloaded so a model can be downloaded or picked.
 
 ## Build from source
 
@@ -89,7 +91,7 @@ ctest --test-dir build --output-on-failure
 ## Main commands
 
 ```powershell
-nexus server --model .\models\model.gguf   # Web GUI at http://127.0.0.1:8080/
+nexus server --open   # Web GUI opens in the browser (last model reopened)
 nexus status
 nexus doctor
 nexus models

@@ -21,7 +21,9 @@ ctest --test-dir build --output-on-failure
 - `build/cli/nexus.exe` (CLI + CLI)
 - `build/server/nexus-server.exe`
 
-required or installed. No model is downloaded by the build or the installer.
+required or installed. The build downloads no model; the installer can
+fetch catalog models only when selected, and the GUI catalog can
+download them later.
 
 ## 2. Open the CLI or run a prompt
 
@@ -39,7 +41,17 @@ sidebar (New Chat, recent sessions, Models, Agents, Settings, Help); press
 
 ## 3. Start the API Server
 
-Prefer a key file over a command-line secret for normal use:
+For the GUI, no model argument is needed (unverified on a real machine
+for this revision; see `docs/API_SERVER.md`):
+
+```powershell
+.\build\cli\nexus.exe server --open
+```
+
+Without `--model`, the last successfully loaded model is reopened when
+remembered, otherwise the GUI starts unloaded and guides you to the
+catalog download / installed list. Prefer a key file over a
+command-line secret for normal use:
 
 ```powershell
 "change-me" | Set-Content -NoNewline "$env:TEMP\nexus-key.txt"

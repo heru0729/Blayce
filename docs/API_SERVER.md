@@ -16,10 +16,26 @@ The executable is `build/server/nexus-server.exe`.
 ## Run
 
 ```powershell
+.\build\server\nexus-server.exe --open
+```
+
+`--model` is optional. Without it, the server reopens the last
+successfully loaded model (recorded as `last_model` in
+`preferences.ini`, other lines preserved) when that file still exists;
+otherwise it starts with no model loaded and generation endpoints
+return `503 model_not_loaded` until a model is loaded through the GUI
+or `POST /v1/models/load`. An explicit `--model` that fails to load is
+still a hard startup error, while a stale remembered model only warns.
+`--open` opens the Web GUI in the default browser after a successful
+start (Windows `ShellExecute`; elsewhere the URL is printed) and never
+opens a browser when startup fails. The installed Start Menu shortcut
+"NEXUS" runs `nexus.exe server --open`.
+
+```powershell
 .\build\server\nexus-server.exe `
   --model .\models\tinyllama.gguf `
   --host 127.0.0.1 --port 8080 `
-  --api-key change-me `
+  --api-key-file "$env:TEMP\nexus-key.txt" `
   --context 4096 --threads 8 --backend auto
 ```
 
@@ -74,7 +90,11 @@ Model and session options:
 | GET | `/v1/saved-conversations` | list saved conversation files (read-only) |
 | GET | `/v1/saved-conversations/{file}` | parsed saved conversation messages (read-only) |
 | DELETE | `/v1/saved-conversations` | delete all saved conversation `.txt` files in the conversations directory; returns `{"deleted": N, "failed": M}` |
-| GET | `/v1/catalog` | builtin model catalog; `runtime_supported` marks llama/qwen2 inference support, download is not implemented |
+| GET | `/v1/catalog` | builtin model catalog (10 entries); `runtime_supported` marks llama/qwen2 inference support, `recommended` marks Qwen2.5-7B-Instruct, each entry merges its `download` state |
+| POST | `/v1/catalog/{id}/download` | start a catalog download: 202 started, 200 already installed, 409 another download active, 404 unknown id, 501 unsupported platform |
+| GET | `/v1/catalog/{id}/download` | download state: `idle`/`downloading`/`verifying`/`completed`/`failed`/`cancelled`/`already_installed`, with `bytes_downloaded`, `total_bytes`, `percent`, `error`, `path` |
+| DELETE | `/v1/catalog/{id}/download` | cooperative cancel of the active download (202; 409 when none active). `POST .../download/cancel` is an alias |
+| GET | `/v1/installed-models` | `.gguf` files in the models directory with size, GGUF `general.architecture`, and `support` (`supported`/`unsupported`/`unknown`) |
 | GET | `/v1/preferences` | shared `response_language` preference plus selectable languages |
 | POST | `/v1/preferences` | `{"response_language":"ja"}`; saves to `preferences.ini` preserving other lines |
 
@@ -84,6 +104,18 @@ is configured. `stream=true` on either completion endpoint returns
 final `data: [DONE]` frame. A client disconnect cancels generation. Direct
 `handle_request()` unit calls still return HTTP 501 for `stream=true` because
 they have no streaming sink.
+
+Catalog downloads fetch the exact catalog file over HTTPS (Windows
+WinHTTP; redirects are followed except https -> http downgrades, which
+covers the Hugging Face resolve -> CDN chain) into
+`%LOCALAPPDATA%\NEXUS\models\<file>.part`, verify size and SHA-256
+against the catalog entry, then rename to the final name. One download
+runs at a time. Failure or cancellation deletes the `.part` file (no
+resume); an existing final file is never overwritten and is reported
+as `already_installed`. Non-Windows builds have no download transport
+and return `501`. Downloading a runtime-unsupported entry (Gemma/Phi)
+does not make it runnable. Real-machine verification of a full-size
+download is still pending.
 
 ## Chat and multi-turn messages
 

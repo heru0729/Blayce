@@ -9,14 +9,15 @@ The full command reference is in [CLI_REFERENCE.md](CLI_REFERENCE.md).
 ## Starting the Web GUI
 
 ```powershell
-nexus server --model model.gguf   # then open http://127.0.0.1:8080/
+nexus server --open   # GUI opens in the browser; --model is optional
 nexus                             # no arguments: usage + GUI guidance
 nexus --help
 ```
 
 `nexus server` passes its arguments through to `nexus-server`, so
-options such as `--gui-dir`, `--no-gui`, `--host`, `--port`, and
-`--api-key` work through this path. See [API_SERVER.md](API_SERVER.md)
+options such as `--open`, `--model`, `--gui-dir`, `--no-gui`, `--host`,
+`--port`, and `--api-key` work through this path. Without `--model`,
+the last used model is reopened or the GUI starts unloaded. See [API_SERVER.md](API_SERVER.md)
 for the HTTP API and [`../gui/README.md`](../gui/README.md) for the GUI.
 
 ## Common commands
