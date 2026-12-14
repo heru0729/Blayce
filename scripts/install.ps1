@@ -446,9 +446,12 @@ function Remove-StaleShortcuts([string]$Root) {
     )
     foreach ($directory in $shortcutDirs) {
         if (-not $directory -or -not (Test-Path $directory)) { continue }
+        # The current shortcut is "NEXUS.lnk" (no space, so the wildcard
+        # below never matches it); legacy names such as "NEXUS CLI.lnk"
+        # are removed here. "Uninstall NEXUS.lnk" is always kept.
         Get-ChildItem -LiteralPath $directory -File -Filter "NEXUS *.lnk" `
             -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -notin @("NEXUS CLI.lnk", "Uninstall NEXUS.lnk") } |
+            Where-Object { $_.Name -notin @("NEXUS.lnk", "Uninstall NEXUS.lnk") } |
             ForEach-Object {
                 Remove-Item -LiteralPath $_.FullName -Force `
                     -ErrorAction SilentlyContinue
@@ -508,11 +511,15 @@ function Create-StartMenuShortcut([string]$Root) {
     $programs = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\NEXUS"
     New-Item -ItemType Directory -Force -Path $programs | Out-Null
     $shell = New-Object -ComObject WScript.Shell
-    $link = $shell.CreateShortcut((Join-Path $programs "NEXUS CLI.lnk"))
+    # Double-clicking "NEXUS" starts the server (reopening the last used
+    # model when one is remembered) and opens the Web GUI in the
+    # default browser; no model argument is needed.
+    $link = $shell.CreateShortcut((Join-Path $programs "NEXUS.lnk"))
     $link.TargetPath = Join-Path $Root "bin\nexus.exe"
-    $link.Arguments = ""
+    $link.Arguments = "server --open"
     $link.WorkingDirectory = $Root
-    $link.Description = "NEXUS CLI"
+    $link.Description = "NEXUS - start the Web GUI"
+    $link.IconLocation = Join-Path $Root "bin\nexus.exe"
     $link.Save()
 }
 
@@ -1196,7 +1203,7 @@ function Invoke-Install {
     Write-Host ""
     Write-Host "NEXUS $newVersion installed successfully." -ForegroundColor Green
     Write-Host "  Install: $root"
-    Write-Host "  GUI:     nexus server --model <file.gguf>, then open http://127.0.0.1:8080/"
+    Write-Host "  GUI:     double-click the NEXUS shortcut, or run: nexus server --open"
     Write-Host "  Doctor:  nexus doctor"
     if ($NoPath) { Write-Host "  PATH was not changed (-NoPath)." }
     if ($modeName -ieq "Portable") {
@@ -1225,23 +1232,21 @@ function Invoke-Install {
         Write-Host "  downloaded files are verified before they are moved in."
     } else {
         Write-Host ""
-        Write-Host "  No model was selected; inference cannot run without a"
-        Write-Host "  GGUF model. Import one, then start the Web GUI with"
-        Write-Host "  'nexus server --model <file.gguf>'."
-        Write-Host "  Re-run the installer with -Models <id,...> to add models,"
+        Write-Host "  No model was selected yet. Start NEXUS from the shortcut"
+        Write-Host "  (or 'nexus server --open') and download one from the GUI"
+        Write-Host "  model catalog, re-run the installer with -Models <id,...>,"
         Write-Host "  or import one with 'nexus models import <file.gguf>'."
     }
 
     Show-OverallProgress "Complete"
     $suppressLaunch = $NoLaunch -or $env:NEXUS_INSTALL_NO_LAUNCH -eq "1"
     if (-not $suppressLaunch -and [Environment]::UserInteractive) {
-        # The GUI needs a model argument, so the installer no longer
-        # auto-launches a bare `nexus` (which now prints usage). Point the
-        # user at the exact command instead of blocking on a server here.
+        # Do not block the installer on a running server; point the user
+        # at the shortcut / one command that starts it and opens the GUI.
         Write-Host ""
-        Write-Host "Start the Web GUI with:" -ForegroundColor Green
-        Write-Host "  nexus server --model <file.gguf>"
-        Write-Host "then open http://127.0.0.1:8080/ in your browser."
+        Write-Host "Start NEXUS by double-clicking the NEXUS shortcut," -ForegroundColor Green
+        Write-Host "or run:  nexus server --open"
+        Write-Host "The Web GUI opens in your browser; pick or download a model there."
     }
 }
 

@@ -55,6 +55,9 @@ function Remove-Shortcuts {
                 Remove-Item -LiteralPath $_.FullName -Force `
                     -ErrorAction SilentlyContinue
             }
+        # "NEXUS.lnk" has no space, so the "NEXUS *.lnk" wildcard misses it.
+        Remove-Item -LiteralPath (Join-Path $directory "NEXUS.lnk") `
+            -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath (Join-Path $directory "Uninstall NEXUS.lnk") `
             -Force -ErrorAction SilentlyContinue
     }
@@ -179,7 +182,9 @@ try {
     }
     $start = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\NEXUS"
     foreach ($path in @(
+        (Join-Path $start "NEXUS.lnk"),
         (Join-Path $start "NEXUS CLI.lnk"),
+        (Join-Path ([Environment]::GetFolderPath("Desktop")) "NEXUS.lnk"),
         (Join-Path ([Environment]::GetFolderPath("Desktop")) "NEXUS CLI.lnk"))) {
         if (Test-Path -LiteralPath $path) {
             $remaining += "shortcut: $path"
