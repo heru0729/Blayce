@@ -1723,4 +1723,64 @@ TEST(ServerSocketTest, ServesHealthOverLoopback)
     EXPECT_NE(response.find("HTTP/1.1 200 OK"), std::string::npos);
     EXPECT_NE(response.find("\"status\":\"ok\""), std::string::npos);
 }
+
+TEST(ServerGuiTest, ServesStaticFilesAndRejectsTraversal)
+{
+    const std::filesystem::path dir =
+        std::filesystem::temp_directory_path() /
+        ("nexus-gui-test-" +
+         std::to_string(std::chrono::steady_clock::now()
+                            .time_since_epoch()
+                            .count()));
+    std::filesystem::create_directories(dir);
+    {
+        std::ofstream(dir / "index.html") << "<h1>NEXUS</h1>";
+        std::ofstream(dir / "styles.css") << "body{}";
+        std::ofstream(dir / "secret.txt") << "inside";
+    }
+    const std::string gui_dir = dir.string();
+    HttpResponse response;
+
+    EXPECT_TRUE(gui_static_response(gui_dir, "/", response));
+    EXPECT_EQ(response.status, 200);
+    EXPECT_EQ(response.content_type, "text/html; charset=utf-8");
+    EXPECT_NE(response.body.find("NEXUS"), std::string::npos);
+
+    EXPECT_TRUE(gui_static_response(gui_dir, "/gui/", response));
+    EXPECT_EQ(response.status, 200);
+
+    EXPECT_TRUE(gui_static_response(gui_dir, "/styles.css", response));
+    EXPECT_EQ(response.status, 200);
+    EXPECT_EQ(response.content_type, "text/css; charset=utf-8");
+
+    EXPECT_TRUE(gui_static_response(gui_dir, "/gui/styles.css", response));
+    EXPECT_EQ(response.status, 200);
+
+    // Traversal attempts are handled (not passed through) and rejected.
+    EXPECT_TRUE(gui_static_response(gui_dir, "/gui/../secret.txt", response));
+    EXPECT_EQ(response.status, 404);
+    EXPECT_TRUE(
+        gui_static_response(gui_dir, "/gui/%2e%2e/secret.txt", response));
+    EXPECT_EQ(response.status, 404);
+    EXPECT_TRUE(
+        gui_static_response(gui_dir, "/gui/..%5csecret.txt", response));
+    EXPECT_EQ(response.status, 404);
+
+    // Missing files and non-servable extensions 404 on GUI routes.
+    EXPECT_TRUE(gui_static_response(gui_dir, "/gui/missing.js", response));
+    EXPECT_EQ(response.status, 404);
+    EXPECT_TRUE(gui_static_response(gui_dir, "/gui/index.html.bak", response));
+    EXPECT_EQ(response.status, 404);
+
+    // API routes and unknown root paths are not GUI routes.
+    EXPECT_FALSE(gui_static_response(gui_dir, "/v1/models", response));
+    EXPECT_FALSE(gui_static_response(gui_dir, "/health", response));
+    EXPECT_FALSE(gui_static_response(gui_dir, "/unknown", response));
+
+    // Empty gui_dir disables serving entirely.
+    EXPECT_FALSE(gui_static_response("", "/", response));
+
+    std::error_code error_code;
+    std::filesystem::remove_all(dir, error_code);
+}
 #endif

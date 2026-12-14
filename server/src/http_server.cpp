@@ -294,6 +294,101 @@ const JsonValue* require_object_member(const JsonValue& root,
     return value;
 }
 
+// Percent-decodes a URL path segment string. Returns false on malformed
+// escapes or embedded NUL bytes.
+bool percent_decode(std::string_view input, std::string& output)
+{
+    const auto hex_value = [](char character) -> int {
+        if (character >= '0' && character <= '9') {
+            return character - '0';
+        }
+        if (character >= 'a' && character <= 'f') {
+            return character - 'a' + 10;
+        }
+        if (character >= 'A' && character <= 'F') {
+            return character - 'A' + 10;
+        }
+        return -1;
+    };
+    output.clear();
+    output.reserve(input.size());
+    for (std::size_t i = 0; i < input.size(); ++i) {
+        if (input[i] == '%') {
+            if (i + 2 >= input.size()) {
+                return false;
+            }
+            const int high = hex_value(input[i + 1]);
+            const int low = hex_value(input[i + 2]);
+            if (high < 0 || low < 0) {
+                return false;
+            }
+            const char decoded = static_cast<char>(high * 16 + low);
+            if (decoded == '\0') {
+                return false;
+            }
+            output.push_back(decoded);
+            i += 2;
+        } else {
+            output.push_back(input[i]);
+        }
+    }
+    return true;
+}
+
+// Content type for GUI static files. Empty means "not servable".
+std::string gui_content_type(const std::string& relative_path)
+{
+    const std::size_t dot = relative_path.rfind('.');
+    if (dot == std::string::npos || dot + 1 >= relative_path.size()) {
+        return {};
+    }
+    std::string extension = relative_path.substr(dot + 1);
+    for (char& character : extension) {
+        character = static_cast<char>(
+            std::tolower(static_cast<unsigned char>(character)));
+    }
+    if (extension == "html") {
+        return "text/html; charset=utf-8";
+    }
+    if (extension == "css") {
+        return "text/css; charset=utf-8";
+    }
+    if (extension == "js" || extension == "mjs") {
+        return "text/javascript; charset=utf-8";
+    }
+    if (extension == "json") {
+        return "application/json; charset=utf-8";
+    }
+    if (extension == "svg") {
+        return "image/svg+xml";
+    }
+    if (extension == "png") {
+        return "image/png";
+    }
+    if (extension == "jpg" || extension == "jpeg") {
+        return "image/jpeg";
+    }
+    if (extension == "gif") {
+        return "image/gif";
+    }
+    if (extension == "ico") {
+        return "image/x-icon";
+    }
+    if (extension == "webp") {
+        return "image/webp";
+    }
+    if (extension == "woff") {
+        return "font/woff";
+    }
+    if (extension == "woff2") {
+        return "font/woff2";
+    }
+    if (extension == "txt") {
+        return "text/plain; charset=utf-8";
+    }
+    return {};
+}
+
 } // namespace
 
 bool parse_http_request(std::string_view raw, std::size_t max_body_bytes,
@@ -434,6 +529,123 @@ std::string serialize_http_response(const HttpResponse& response)
         << "\r\n"
         << response.body;
     return out.str();
+}
+
+bool gui_static_response(const std::string& gui_dir, const std::string& path,
+                         HttpResponse& response)
+{
+    if (gui_dir.empty() || path.empty() || path[0] != '/') {
+        return false;
+    }
+    std::string relative;
+    bool gui_route = false;
+    if (path == "/" || path == "/gui" || path == "/gui/") {
+        relative = "index.html";
+        gui_route = true;
+    } else if (path.rfind("/gui/", 0) == 0) {
+        relative = path.substr(5);
+        gui_route = true;
+    } else {
+        // Root-level asset referenced by index.html (e.g. /styles.css).
+        // Only a single path segment with a servable extension qualifies;
+        // API routes never reach this branch.
+        relative = path.substr(1);
+        if (relative.empty() ||
+            relative.find('/') != std::string::npos ||
+            gui_content_type(relative).empty()) {
+            return false;
+        }
+    }
+
+    std::string decoded;
+    if (!percent_decode(relative, decoded)) {
+        response = json_error(400, "malformed GUI path");
+        return true;
+    }
+    // Reject traversal and Windows-specific separators/drives outright,
+    // before any filesystem access.
+    std::size_t segment_start = 0;
+    while (segment_start <= decoded.size()) {
+        const std::size_t slash = decoded.find('/', segment_start);
+        const std::string segment = decoded.substr(
+            segment_start,
+            slash == std::string::npos ? std::string::npos
+                                       : slash - segment_start);
+        if (segment.empty() || segment == "." || segment == ".." ||
+            segment.find('\\') != std::string::npos ||
+            segment.find(':') != std::string::npos) {
+            response = json_error(404, "GUI file not found");
+            return true;
+        }
+        if (slash == std::string::npos) {
+            break;
+        }
+        segment_start = slash + 1;
+    }
+
+    const std::string content_type = gui_content_type(decoded);
+    if (content_type.empty()) {
+        if (!gui_route) {
+            return false;
+        }
+        response = json_error(404, "GUI file not found");
+        return true;
+    }
+
+    std::error_code error_code;
+    std::filesystem::path root;
+    std::filesystem::path target;
+    try {
+        root = std::filesystem::canonical(
+            nexus::runtime::path_from_utf8(gui_dir), error_code);
+        if (error_code) {
+            response = json_error(404, "GUI directory not found");
+            return true;
+        }
+        target = std::filesystem::canonical(
+            root / nexus::runtime::path_from_utf8(decoded), error_code);
+        if (error_code) {
+            response = json_error(404, "GUI file not found");
+            return true;
+        }
+    } catch (const std::exception&) {
+        response = json_error(400, "malformed GUI path");
+        return true;
+    }
+    // The canonical target must stay inside the canonical GUI directory
+    // (this also defeats symlink escapes).
+    const std::filesystem::path inside =
+        std::filesystem::relative(target, root, error_code);
+    if (error_code || inside.empty() ||
+        *inside.begin() == std::filesystem::path("..")) {
+        response = json_error(404, "GUI file not found");
+        return true;
+    }
+    if (!std::filesystem::is_regular_file(target, error_code)) {
+        response = json_error(404, "GUI file not found");
+        return true;
+    }
+    constexpr std::uintmax_t kMaxGuiFileBytes = 8 * 1024 * 1024;
+    const std::uintmax_t size = std::filesystem::file_size(target, error_code);
+    if (error_code || size > kMaxGuiFileBytes) {
+        response = json_error(413, "GUI file too large");
+        return true;
+    }
+    std::ifstream file(target, std::ios::binary);
+    if (!file) {
+        response = json_error(404, "GUI file not found");
+        return true;
+    }
+    std::ostringstream contents;
+    contents << file.rdbuf();
+    if (file.bad()) {
+        response = json_error(500, "failed to read GUI file");
+        return true;
+    }
+    response.status = 200;
+    response.content_type = content_type;
+    response.body = contents.str();
+    return true;
 }
 
 bool send_all(SOCKET socket, std::string_view data)
@@ -2403,6 +2615,16 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
             JsonValue::make_string(std::string(nexus::runtime::kVersionString));
         root.object["model_loaded"] = JsonValue::make_bool(engine.loaded());
         return json_ok(std::move(root));
+    }
+    // Static Web GUI (GET / and /gui/*). Served without API-key auth so the
+    // page itself can load; the GUI sends the key on API calls. All API
+    // routes below keep their existing authentication.
+    if (request.method == "GET" && !settings.gui_dir.empty()) {
+        HttpResponse gui_response;
+        if (gui_static_response(settings.gui_dir, request.path,
+                                gui_response)) {
+            return gui_response;
+        }
     }
     if (!authorized(request)) {
         return json_error(401, "missing or invalid API key");

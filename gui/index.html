@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEXUS</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2316181d'/%3E%3Cpath d='M9 23V9l14 14V9' stroke='%23e8e6df' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+</head>
+<body>
+<div id="app">
+  <div id="scrim" hidden></div>
+
+  <aside id="sidebar" aria-label="サイドバー">
+    <div class="side-head">
+      <div class="brand"><span class="brand-mark">N</span><span class="brand-name">NEXUS</span></div>
+      <button id="btn-close-sidebar" class="icon-btn only-mobile" aria-label="サイドバーを閉じる">✕</button>
+    </div>
+    <button id="btn-new-chat" class="new-chat-btn">＋ 新規チャット</button>
+    <nav class="side-nav" aria-label="画面切替">
+      <button class="side-nav-item is-active" data-view="chat">チャット</button>
+      <button class="side-nav-item" data-view="models">モデル</button>
+      <button class="side-nav-item" data-view="dashboard">ダッシュボード</button>
+    </nav>
+    <div class="side-section-label">会話履歴</div>
+    <ul id="conversation-list" class="conversation-list"></ul>
+    <div class="side-foot">
+      <div id="model-status-card" class="status-card">
+        <div class="status-card-title">モデル状態</div>
+        <div id="model-status-body" class="status-card-body">確認中…</div>
+      </div>
+      <button id="btn-open-settings" class="side-foot-btn">⚙ 設定</button>
+    </div>
+  </aside>
+
+  <main id="main">
+    <header id="topbar">
+      <button id="btn-open-sidebar" class="icon-btn only-mobile" aria-label="サイドバーを開く">☰</button>
+      <label class="model-select-wrap">
+        <span class="visually-hidden">モデル</span>
+        <select id="model-select" aria-label="モデル選択"></select>
+      </label>
+      <span id="connection-badge" class="badge badge-unknown">接続確認中</span>
+      <span class="topbar-spacer"></span>
+      <button id="btn-refresh" class="ghost-btn" title="サーバー状態を再取得">↻ 更新</button>
+    </header>
+
+    <div id="connection-banner" class="banner" hidden>
+      <div>
+        <strong>nexus-server に接続できません。</strong>
+        <span id="connection-banner-detail"></span>
+      </div>
+      <div class="banner-actions">
+        <button id="btn-banner-retry" class="ghost-btn">再試行</button>
+        <button id="btn-banner-settings" class="ghost-btn">接続先を設定</button>
+      </div>
+    </div>
+
+    <!-- チャット画面 -->
+    <section id="view-chat" class="view is-active">
+      <div id="message-scroll">
+        <div id="message-list"></div>
+        <div id="empty-state" class="empty-state" hidden>
+          <h1>NEXUS</h1>
+          <p>ローカルで動く推論エンジン。モデルを選んで、話しかけてみてください。</p>
+          <p id="empty-state-hint" class="empty-hint"></p>
+        </div>
+      </div>
+      <div id="composer-wrap">
+        <div id="composer">
+          <textarea id="composer-input" rows="1" placeholder="メッセージを入力（Enterで送信、Shift+Enterで改行）" aria-label="メッセージ入力"></textarea>
+          <button id="btn-send" class="send-btn" aria-label="送信">送信</button>
+          <button id="btn-stop" class="stop-btn" aria-label="生成を停止" hidden>■ 停止</button>
+        </div>
+        <div class="composer-note">応答はこのPC上のモデルが生成します。会話はブラウザのlocalStorageに保存されます。</div>
+      </div>
+    </section>
+
+    <!-- モデル管理画面 -->
+    <section id="view-models" class="view">
+      <div class="page">
+        <h2>モデル</h2>
+        <p class="page-lead">サーバーが現在保持しているモデルの実データです。インストール済みファイルの一覧取得APIはまだ無いため、ここには読み込み中／読み込み済みのモデルだけが表示されます。</p>
+        <div id="models-list"></div>
+        <div class="card">
+          <h3>モデルを読み込む</h3>
+          <p class="card-note">サーバー側PC上のGGUFファイルのパスを指定します（例: <code>C:\Users\you\AppData\Local\NEXUS\models\model.gguf</code>）。</p>
+          <div class="inline-form">
+            <input id="model-path-input" type="text" placeholder="GGUFファイルのパス" aria-label="GGUFファイルのパス">
+            <button id="btn-model-load" class="primary-btn">読み込む</button>
+            <button id="btn-model-cancel" class="ghost-btn" hidden>キャンセル</button>
+          </div>
+          <p id="model-load-status" class="card-note" role="status"></p>
+        </div>
+        <div class="card">
+          <h3>対応アーキテクチャについて</h3>
+          <p class="card-note">現在のRuntimeが推論できるのは <strong>llama</strong> 系と <strong>qwen2</strong> 系のGGUFです。mistral / gemma / phi 系はメタデータ閲覧のみで推論未実装のため、読み込めても生成できない場合があります。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ダッシュボード画面 -->
+    <section id="view-dashboard" class="view">
+      <div class="page">
+        <h2>ダッシュボード</h2>
+        <p class="page-lead"><code>/health</code> と <code>/v1/node</code> から取得できた実データだけを表示します。取得できない項目は「取得不可」と表示します。</p>
+        <div id="dashboard-grid" class="dashboard-grid"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- 設定モーダル -->
+<div id="settings-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="settings-title">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="settings-title">設定</h2>
+      <button id="btn-close-settings" class="icon-btn" aria-label="設定を閉じる">✕</button>
+    </div>
+    <div class="modal-body">
+      <h3>接続</h3>
+      <label class="field">
+        <span>接続先URL（空欄 = このページと同じサーバー）</span>
+        <input id="set-base-url" type="text" placeholder="http://127.0.0.1:8080">
+      </label>
+      <label class="field">
+        <span>APIキー（サーバーに --api-key を設定した場合のみ）</span>
+        <input id="set-api-key" type="password" autocomplete="off" placeholder="未設定なら空欄">
+      </label>
+      <p class="field-note" id="settings-health">サーバー状態: 未確認</p>
+
+      <h3>生成パラメータ</h3>
+      <div class="field-grid">
+        <label class="field">
+          <span>temperature</span>
+          <input id="set-temperature" type="number" step="0.05" min="0" max="2">
+        </label>
+        <label class="field">
+          <span>top_p</span>
+          <input id="set-top-p" type="number" step="0.01" min="0" max="1">
+        </label>
+        <label class="field">
+          <span>top_k（0 = 無効）</span>
+          <input id="set-top-k" type="number" step="1" min="0">
+        </label>
+        <label class="field">
+          <span>最大生成トークン</span>
+          <input id="set-max-tokens" type="number" step="64" min="1">
+        </label>
+      </div>
+      <label class="field">
+        <span>システムプロンプト（空欄可）</span>
+        <textarea id="set-system-prompt" rows="3" placeholder="あなたは役立つアシスタントです。"></textarea>
+      </label>
+      <p class="field-note">設定はこのブラウザのlocalStorageに保存されます。</p>
+    </div>
+    <div class="modal-foot">
+      <button id="btn-settings-cancel" class="ghost-btn">キャンセル</button>
+      <button id="btn-settings-save" class="primary-btn">保存</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
