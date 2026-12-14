@@ -42,10 +42,10 @@ Runtime には直接触らず、既存の OpenAI 互換 API（`/v1/chat/completi
   テキストファイル添付（📎、1ファイル256KiB・合計512KiBまで、内容は
   ユーザーメッセージに含めて送信）と、会話の Markdown / テキスト書き出し
   （上部の ⬇ MD / ⬇ TXT）に対応。
-- **旧セッション**: サイドバーに `conversations/*.txt` を一覧表示し、
+- **保存済み会話**: サイドバーに `conversations/*.txt` を一覧表示し、
   「取り込む」で localStorage 会話へインポートできます（取り込みでは
-  元ファイルは変更されません）。旧セッションがある場合は
-  「旧セッションを全削除」ボタンも表示され、確認のうえ全件削除できます
+  元ファイルは変更されません）。保存済み会話がある場合は
+  「保存済み会話を全削除」ボタンも表示され、確認のうえ全件削除できます
   （元に戻せません）。
 - **モデル**: 現在読み込まれているモデルの実データ表示、GGUF パス指定での
   load / cancel / unload。組み込みカタログの一覧・検索も表示し、
@@ -70,9 +70,9 @@ Runtime には直接触らず、既存の OpenAI 互換 API（`/v1/chat/completi
 - **会話保存は既存 `conversations` 形式と未互換です。** 現在はブラウザの
   localStorage（キー `nexus.gui.conversations.v1`）に単純な JSON
   （`{id, title, createdAt, updatedAt, model, messages:[{role, content, usage, elapsedMs}]}`）
-  で保存しています。旧形式の仕様は下記「旧会話ファイル形式」を参照。
-  旧ファイルからのインポートは実装済み（読み取り専用）ですが、GUI会話を
-  旧形式で書き戻すことはしません。
+  で保存しています。保存済み会話ファイルの仕様は下記を参照。
+  ファイルからのインポートは実装済み（読み取り専用）ですが、GUI会話を
+  その形式で書き戻すことはしません。
 - インストール済みモデルファイルの一覧 API が無いため、モデル画面には
   読み込み中／済みのモデルだけが表示されます（カタログの「取得済み」
   バッジはカタログ記載ファイル名の存在確認のみ）。カタログダウンロード、
@@ -82,27 +82,14 @@ Runtime には直接触らず、既存の OpenAI 互換 API（`/v1/chat/completi
 - ダッシュボードのメトリクスは `/v1/node` が返す範囲のみです。
 - Tauri 等のデスクトップアプリ化は未着手です（GUI コードはそのまま流用可能な構成）。
 
-## Phase 対応表（gui-migration-plan-2026-12-14.md）
+## 保存済み会話ファイル形式
 
-| Phase | 内容 | 状態 |
-|---|---|---|
-| 0 | 土台の再現確認・tui.cpp 棚卸し | 未実施（実機確認待ち） |
-| 1 | GUI 基盤（骨格・接続層・デザイン） | 実装済み（本ディレクトリ） |
-| 2 | チャット MVP | 実装済み（会話保存は localStorage、既存形式と未互換） |
-| 3 | モデル管理 | 部分実装（load/unload/status＋カタログ表示。DL・一覧は未実装） |
-| 4 | ダッシュボード＋設定＋開発者サービス | 部分実装（実測表示・生成設定・応答言語） |
-| 5 | CLI 簡素化（tui.cpp 削除） | 実装済み（2026-12-14。未移植は下記参照） |
-| 6 | パッケージング | スクリプト整備済み（実機検証待ち） |
-
-## 旧会話ファイル形式（旧対話CLI、将来互換のため記録）
-
-旧対話CLI（`cli/src/tui.cpp`、2026-12-14 削除）の `TuiSessionStore` が
-使っていた形式。ユーザーデータ保全のため、ファイル自体は削除されず
+`conversations/` に保存される会話ファイルの形式です。
 `nexus sessions` で一覧できます。GUI は
-`GET /v1/legacy-conversations`（一覧）と
-`GET /v1/legacy-conversations/{file}`（取得、読み取り専用・
+`GET /v1/saved-conversations`（一覧）と
+`GET /v1/saved-conversations/{file}`（取得、読み取り専用・
 パストラバーサル対策済み）で読み込み、インポートできます。
-全削除は `DELETE /v1/legacy-conversations`（直下の `.txt` のみ、
+全削除は `DELETE /v1/saved-conversations`（直下の `.txt` のみ、
 非再帰、シンボリックリンクは対象外）です。
 
 - 保存先: `%LOCALAPPDATA%\NEXUS\conversations\<名前>.txt`
@@ -112,12 +99,12 @@ Runtime には直接触らず、既存の OpenAI 互換 API（`/v1/chat/completi
   `.txt` を付与。既定名は `session-<タイムスタンプ>`。
 - 先頭ヘッダー3行:
   ```
-  # NEXUS CLI session
+  # NEXUS session
   # name: <サニタイズ済み名前>
   # created: <日時表示>
   ```
 - 本文: ユーザー発言は `You: `、アシスタント応答は `NEXUS: `
-  （旧形式の `Assistant: ` も読み込み可）で始まる行。複数行メッセージは
+  （`Assistant: ` 表記も読み込み可）で始まる行。複数行メッセージは
   そのまま継続行として書かれる。
 - エスケープ: 継続行が `You: ` / `NEXUS: ` / `Assistant: ` / `\` で
   始まる場合、行頭に `\` を1つ付けて保存し、読み込み時に外す。
@@ -128,88 +115,27 @@ Runtime には直接触らず、既存の OpenAI 互換 API（`/v1/chat/completi
 - 読み込み時: ヘッダー前の `#` 行は読み飛ばし、ロール行でない先頭の
   非空行は info メッセージとして扱う。
 
-## 旧対話CLIから未移植の機能（2026-12-14 棚卸し）
+## 未実装の機能
 
-削除した `tui.cpp`（6,335行）にあった業務ロジックのうち、GUI/サーバーに
-代替が無いもの。勝手に消えたことにせず、ここに明記します。
-
-代替あり（移植済み相当）:
-- チャット（ストリーミング、生成停止、コピー、Markdown 表示）
-- 会話履歴の一覧・新規・削除（保存先は localStorage、上記未互換）
-- モデル選択・load/unload/status、生成パラメータ（temperature 等）、
-  システムプロンプト入力
-- カタログ本体（`shared/src/model_catalog.cpp`）と設定ファイル
-  （`preferences.ini`、`shared/src/preferences.cpp`）は共有ライブラリ側に
-  残存。モデル import/verify は `nexus models` コマンドに残存
-
-移植済み（2026-12-14、`gui-features`）:
-- 旧会話ファイル（`conversations/*.txt`）の GUI 読み込み・インポート
-  （`GET /v1/legacy-conversations[/{file}]`、全削除は
-  `DELETE /v1/legacy-conversations`）
-- カタログ画面（`GET /v1/catalog`、一覧・検索・推論対応/閲覧のみの区別・
-  取得済みバッジ。ダウンロードは未実装で配布元リンク案内のみ）
-- 応答言語設定（`GET/POST /v1/preferences`、`preferences.ini` の
-  `response_language` を読み書き。既定システムプロンプトは
-  「ユーザーの言語だけで返し、翻訳を添えない」指示入りで、
-  ブラウザ言語が日本語の場合は日本語固定指示も追加。
-  発言中の明示的な言語指定の自動検出は未移植）
-- ファイル添付（テキスト、クライアント側でプロンプトに含める方式）
-- 会話の書き出し（Markdown / テキストのダウンロード）
-
-未移植:
 - セッションのリネーム
 - カタログの recommend/info 詳細とダウンロード実行
-- エージェントモード（Plan/Build 切替）
 - undo/redo、生成キューの保留表示、セッションタブ
-- セッション内ベンチマーク（`/benchmark`。`nexus benchmark` コマンドは残存）、
-  セッション内バックエンド切替（`/backend`。サーバー起動時指定のみ）
-- ハードウェア/統計表示の一部（`/hardware`、`/stats`。
-  ダッシュボードは `/health` + `/v1/node` の範囲のみ）
+- セッション内ベンチマーク（`nexus benchmark` コマンドで可能）、
+  セッション内バックエンド切替（サーバー起動時指定のみ）
+- ハードウェア/統計表示の一部（ダッシュボードは
+  `/health` + `/v1/node` の範囲のみ）
+- 発言中の明示的な言語指定の自動検出
 
-## パッケージング現状と残課題（Phase 6、2026-12-14）
+## パッケージング
 
-実施済み（スクリプト整備まで。リリース公開はしていない）:
-- `scripts/package-release.ps1`: `gui/` 一式を `bin/gui/`（nexus-server.exe
-  の隣）に同梱し、必須ファイル検証とポータブルテストに GUI ファイルと
-  `nexus-server --help` の `--gui-dir` 対応確認を追加。SHA-256 生成
-  （checksums.txt）は従来仕組みを維持。
-- `scripts/install.ps1`: パッケージ検証を GUI 前提に更新
-  （`bin/gui/*` 必須、`nexus --help` の Web GUI 案内確認）。完了メッセージと
-  起動案内を `nexus server --model <file.gguf>` → ブラウザで
-  http://127.0.0.1:8080/ に変更。モデル必須のため、インストーラーは
-  サーバーを自動起動しない（案内のみ）。
-- `scripts/verify-offline.ps1` / `verify-powershell-distribution.ps1`:
-  GUI ファイル存在チェック追加、`--plain --help` 参照を `--help` に更新。
-
-インストーラー停止メッセージの実態:
-- 公開中の v1.0.0 パッケージは旧ビルドで、`checksums.txt` の配布マーカー
-  （`# NEXUS distribution: unified-cli` / `# package-format: 2`）と
-  `DISTRIBUTION` マニフェストを持たないため、現行 install.ps1 は
-  「distribution is suspended」で停止する（既知レガシーハッシュも拒否）。
-- つまり停止は「壊れている」のではなく、承認済みパッケージが未公開の
-  ための意図的なゲート。GUI 入りパッケージを上記スクリプトで作って
-  リリース資産として公開すれば、同じ install.ps1 で入る想定。
-
-配布IDの判断（未決定・要ユーザー判断）:
-- 現在は互換性のため配布IDを `format=2` / `interface=unified-cli` のまま
-  維持し、`DISTRIBUTION` に `gui=web` 行だけ追加した。既存インストールの
-  `update.ps1` も同じIDを要求するため、IDを変えると旧バージョンからの
-  アップデートが止まる。
-- `interface=web-gui` / `format=3` へ改名する場合は、install.ps1 /
-  update.ps1 / package-release.ps1 / prepare-release-assets.ps1 /
-  verify-powershell-distribution.ps1 の5か所を同時変更し、旧 updater
-  経由の移行可否を決める必要がある。
-
-実機検証チェックリスト（ユーザー実施）:
-1. Windows でビルド後 `scripts\package-release.ps1` を実行し、ZIP 内に
-   `NEXUS/bin/gui/index.html` 等と `bin/nexus-server.exe` が入ること、
-   ポータブルテストが通ること。
-2. `scripts\verify-powershell-distribution.ps1` で install/update/
-   uninstall 経路が通ること（ユーザーデータ保全含む）。
-3. クリーンな Windows 11 でインストールし、
-   `nexus server --model <file.gguf>` → ブラウザで GUI が開き
-   チャットできること。アンインストールで
-   `%LOCALAPPDATA%\NEXUS`（models/conversations/preferences.ini）が
-   残ること。
-4. リリース公開（資産差し替え・バージョン方針）はユーザー許可制。
-   公開するまで停止メッセージ状態は継続する。
+- `scripts/package-release.ps1` は `gui/` 一式を `bin/gui/`
+  （nexus-server.exe の隣）に同梱し、必須ファイル検証と
+  ポータブルテストに GUI ファイルと `nexus-server --help` の
+  `--gui-dir` 対応確認を含みます。SHA-256（checksums.txt）も生成します。
+- `scripts/install.ps1` は GUI 入りパッケージを検証し、完了後に
+  `nexus server --model <file.gguf>` → ブラウザで
+  http://127.0.0.1:8080/ という起動案内を表示します。モデル必須のため、
+  インストーラーはサーバーを自動起動しません（案内のみ）。
+- 配布IDは `format=2` / `interface=unified-cli` で、`DISTRIBUTION` に
+  `gui=web` 行を含みます。既存インストールの `update.ps1` も同じIDを
+  要求するため、ID変更はアップデート互換に影響します。

@@ -1784,12 +1784,12 @@ TEST(ServerGuiTest, ServesStaticFilesAndRejectsTraversal)
     std::error_code error_code;
     std::filesystem::remove_all(dir, error_code);
 }
-TEST(ServerGuiApiTest, ParsesLegacyConversationFormat)
+TEST(ServerGuiApiTest, ParsesSavedConversationFormat)
 {
-    const LegacyConversation parsed = parse_legacy_conversation(
+    const SavedConversation parsed = parse_saved_conversation(
         "# NEXUS CLI session\n# name: test\n# created: 2026-12-01\n"
         "You: hello\ncontinued\n\\You: not a role line\n"
-        "NEXUS: hi\n\nAssistant: legacy\n\\\\backslash\n",
+        "NEXUS: hi\n\nAssistant: saved\n\\\\backslash\n",
         "fallback");
     EXPECT_EQ(parsed.name, "test");
     EXPECT_EQ(parsed.created, "2026-12-01");
@@ -1798,14 +1798,14 @@ TEST(ServerGuiApiTest, ParsesLegacyConversationFormat)
     EXPECT_EQ(parsed.messages[0].content,
               "hello\ncontinued\nYou: not a role line");
     EXPECT_EQ(parsed.messages[1].content, "hi");
-    EXPECT_EQ(parsed.messages[2].content, "legacy\n\\backslash");
+    EXPECT_EQ(parsed.messages[2].content, "saved\n\\backslash");
 }
 
-TEST(ServerGuiApiTest, LegacyConversationListReadAndTraversal)
+TEST(ServerGuiApiTest, SavedConversationListReadAndTraversal)
 {
     const std::filesystem::path dir =
         std::filesystem::temp_directory_path() /
-        ("nexus-legacy-test-" +
+        ("nexus-saved-test-" +
          std::to_string(std::chrono::steady_clock::now()
                             .time_since_epoch()
                             .count()));
@@ -1815,7 +1815,7 @@ TEST(ServerGuiApiTest, LegacyConversationListReadAndTraversal)
             << "# NEXUS CLI session\n# name: A\nYou: q\nNEXUS: a\n";
         std::ofstream(dir / "secret.txt") << "You: secret\n";
     }
-    const JsonValue list = legacy_conversations_list(dir / "conversations");
+    const JsonValue list = saved_conversations_list(dir / "conversations");
     ASSERT_NE(list.find("data"), nullptr);
     ASSERT_EQ(list.find("data")->array.size(), 1U);
     EXPECT_EQ(list.find("data")->array[0].find("message_count")->as_int(), 2);
@@ -1823,13 +1823,13 @@ TEST(ServerGuiApiTest, LegacyConversationListReadAndTraversal)
     JsonValue result;
     int status = 0;
     std::string error;
-    EXPECT_TRUE(legacy_conversation_read(dir / "conversations", "a.txt",
+    EXPECT_TRUE(saved_conversation_read(dir / "conversations", "a.txt",
                                          result, status, error));
     EXPECT_EQ(result.find("messages")->array.size(), 2U);
-    EXPECT_FALSE(legacy_conversation_read(dir / "conversations",
+    EXPECT_FALSE(saved_conversation_read(dir / "conversations",
                                           "../secret.txt", result, status,
                                           error));
-    EXPECT_FALSE(legacy_conversation_read(dir / "conversations", "a.md",
+    EXPECT_FALSE(saved_conversation_read(dir / "conversations", "a.md",
                                           result, status, error));
     EXPECT_EQ(status, 400);
     {
@@ -1837,7 +1837,7 @@ TEST(ServerGuiApiTest, LegacyConversationListReadAndTraversal)
         std::ofstream(dir / "conversations" / "keep.md") << "keep\n";
     }
     const JsonValue deleted =
-        legacy_conversations_delete_all(dir / "conversations");
+        saved_conversations_delete_all(dir / "conversations");
     EXPECT_EQ(deleted.find("deleted")->as_int(), 2);
     EXPECT_EQ(deleted.find("failed")->as_int(), 0);
     EXPECT_FALSE(std::filesystem::exists(dir / "conversations" / "a.txt"));

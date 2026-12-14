@@ -359,14 +359,14 @@ code {
   .param-row { grid-template-columns: 104px 1fr 76px; gap: 8px; }
 }
 
-/* 旧セッション・カタログ・添付 */
+/* 保存済み会話・カタログ・添付 */
 .side-note {
   font-size: 11px; color: var(--text-muted);
   padding: 2px 8px 8px; line-height: 1.5;
 }
-.legacy-item { cursor: default; }
-.legacy-import-btn { flex-shrink: 0; font-size: 12px; padding: 4px 8px; }
-.legacy-delete-all-btn {
+.saved-item { cursor: default; }
+.saved-import-btn { flex-shrink: 0; font-size: 12px; padding: 4px 8px; }
+.saved-delete-all-btn {
   margin: 0 8px 10px; font-size: 12px; padding: 5px 10px;
   color: var(--danger);
 }

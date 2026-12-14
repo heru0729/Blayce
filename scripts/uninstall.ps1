@@ -50,11 +50,13 @@ function Remove-Shortcuts {
     )
     foreach ($directory in $directories) {
         if (-not $directory -or -not (Test-Path $directory)) { continue }
-        foreach ($name in @("NEXUS TUI.lnk", "NEXUS CLI.lnk", "NEXUS Hub.lnk",
-                            "Uninstall NEXUS.lnk")) {
-            Remove-Item -LiteralPath (Join-Path $directory $name) -Force `
-                -ErrorAction SilentlyContinue
-        }
+        Get-ChildItem -LiteralPath $directory -File -Filter "NEXUS *.lnk" `
+            -ErrorAction SilentlyContinue | ForEach-Object {
+                Remove-Item -LiteralPath $_.FullName -Force `
+                    -ErrorAction SilentlyContinue
+            }
+        Remove-Item -LiteralPath (Join-Path $directory "Uninstall NEXUS.lnk") `
+            -Force -ErrorAction SilentlyContinue
     }
     $programs = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\NEXUS"
     if (Test-Path $programs) {
@@ -101,7 +103,6 @@ try {
     $markers = @(
         (Join-Path $InstallDir "bin\nexus.exe"),
         (Join-Path $InstallDir "nexus.exe"),
-        (Join-Path $InstallDir "NEXUSHub.exe"),
         (Join-Path $InstallDir "VERSION")
     )
     $isNexus = $false
@@ -179,11 +180,7 @@ try {
     $start = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\NEXUS"
     foreach ($path in @(
         (Join-Path $start "NEXUS CLI.lnk"),
-        (Join-Path $start "NEXUS TUI.lnk"),
-        (Join-Path $start "NEXUS Hub.lnk"),
-        (Join-Path ([Environment]::GetFolderPath("Desktop")) "NEXUS CLI.lnk"),
-        (Join-Path ([Environment]::GetFolderPath("Desktop")) "NEXUS TUI.lnk"),
-        (Join-Path ([Environment]::GetFolderPath("Desktop")) "NEXUS Hub.lnk"))) {
+        (Join-Path ([Environment]::GetFolderPath("Desktop")) "NEXUS CLI.lnk"))) {
         if (Test-Path -LiteralPath $path) {
             $remaining += "shortcut: $path"
         }

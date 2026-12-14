@@ -14,18 +14,16 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// Same cap as the static GUI file serving; legacy session files are plain
+// Same cap as the static GUI file serving; saved session files are plain
 // text transcripts and anything larger is not something to load into RAM.
-constexpr std::uintmax_t kMaxLegacyFileBytes = 8 * 1024 * 1024;
+constexpr std::uintmax_t kMaxSavedFileBytes = 8 * 1024 * 1024;
 
-// Based on the removed interactive CLI's default_tui_system_prompt
-// (cli/src/tui.cpp, deleted 2026-12-14), strengthened the same day after
-// a small model answered a Japanese greeting with a Chinese gloss
-// appended: replies stay in the user's language only, with no
-// translations or glosses. The prompt itself stays language-neutral for
-// global users; the GUI appends a Japanese-only instruction when the
-// browser language is Japanese, and an explicit response-language
-// setting takes precedence over both.
+// Default system prompt for GUI chats. Replies stay in the user's
+// language only, with no translations or glosses (a small model once
+// answered a Japanese greeting with a Chinese gloss appended). The
+// prompt itself stays language-neutral for global users; the GUI
+// appends a Japanese-only instruction when the browser language is
+// Japanese, and an explicit response-language setting takes precedence.
 constexpr const char* kDefaultSystemPrompt =
     "You are NEXUS, a local AI assistant. Follow the user's request "
     "exactly and answer concisely. For greetings or very short inputs, "
@@ -61,10 +59,10 @@ bool starts_with(std::string_view text, std::string_view prefix)
            text.compare(0, prefix.size(), prefix) == 0;
 }
 
-// Returns the role for a legacy role line ("You: ", "NEXUS: ",
+// Returns the role for a saved role line ("You: ", "NEXUS: ",
 // "Assistant: ") or an empty view when the line is a continuation line.
 // `content_begin` receives the offset just past the prefix.
-std::string_view legacy_role(std::string_view line, std::size_t& content_begin)
+std::string_view saved_role(std::string_view line, std::size_t& content_begin)
 {
     struct Prefix {
         std::string_view text;
@@ -94,7 +92,7 @@ bool is_escaped_continuation(std::string_view line)
     }
     const std::string_view rest = line.substr(1);
     std::size_t ignored = 0;
-    return !legacy_role(rest, ignored).empty() || starts_with(rest, "\\");
+    return !saved_role(rest, ignored).empty() || starts_with(rest, "\\");
 }
 
 void append_line(std::string& content, std::string_view line)
@@ -129,7 +127,7 @@ bool read_file_capped(const fs::path& path, std::string& contents)
 {
     std::error_code error_code;
     const std::uintmax_t size = fs::file_size(path, error_code);
-    if (error_code || size > kMaxLegacyFileBytes) {
+    if (error_code || size > kMaxSavedFileBytes) {
         return false;
     }
     std::ifstream file(path, std::ios::binary);
@@ -159,10 +157,10 @@ fs::path gui_data_directory()
     return nexus::shared::preferences_file_path().parent_path();
 }
 
-LegacyConversation parse_legacy_conversation(const std::string& text,
+SavedConversation parse_saved_conversation(const std::string& text,
                                              const std::string& fallback_name)
 {
-    LegacyConversation conversation;
+    SavedConversation conversation;
     conversation.name = fallback_name;
 
     std::istringstream input(text);
@@ -199,7 +197,7 @@ LegacyConversation parse_legacy_conversation(const std::string& text,
             continue;
         }
         std::size_t content_begin = 0;
-        const std::string_view role = legacy_role(line, content_begin);
+        const std::string_view role = saved_role(line, content_begin);
         if (!role.empty()) {
             conversation.messages.push_back(
                 {std::string(role),
@@ -211,20 +209,20 @@ LegacyConversation parse_legacy_conversation(const std::string& text,
             if (trim_copy(line).empty()) {
                 continue;
             }
-            // Legacy loader: leading non-role lines become an info message.
+            // Saved loader: leading non-role lines become an info message.
             conversation.messages.push_back({"info", line});
             seen_message = true;
         } else {
             append_line(conversation.messages.back().content, line);
         }
     }
-    for (LegacyMessage& message : conversation.messages) {
+    for (SavedMessage& message : conversation.messages) {
         message.content = trim_trailing_blank_lines(message.content);
     }
     return conversation;
 }
 
-JsonValue legacy_conversations_list(const fs::path& directory)
+JsonValue saved_conversations_list(const fs::path& directory)
 {
     JsonValue data = JsonValue::make_array();
     std::error_code error_code;
@@ -255,7 +253,7 @@ JsonValue legacy_conversations_list(const fs::path& directory)
                 static_cast<double>(error_code ? 0 : size));
             std::string contents;
             if (!error_code && read_file_capped(file, contents)) {
-                const LegacyConversation parsed = parse_legacy_conversation(
+                const SavedConversation parsed = parse_saved_conversation(
                     contents, nexus::runtime::path_to_utf8(file.stem()));
                 item.object["name"] = JsonValue::make_string(parsed.name);
                 item.object["created"] =
@@ -276,7 +274,7 @@ JsonValue legacy_conversations_list(const fs::path& directory)
     return root;
 }
 
-JsonValue legacy_conversations_delete_all(const fs::path& directory)
+JsonValue saved_conversations_delete_all(const fs::path& directory)
 {
     std::size_t deleted = 0;
     std::size_t failed = 0;
@@ -307,7 +305,7 @@ JsonValue legacy_conversations_delete_all(const fs::path& directory)
     }
     JsonValue root = JsonValue::make_object();
     root.object["object"] =
-        JsonValue::make_string("legacy_conversations_deleted");
+        JsonValue::make_string("saved_conversations_deleted");
     root.object["deleted"] =
         JsonValue::make_number(static_cast<double>(deleted));
     root.object["failed"] =
@@ -315,7 +313,7 @@ JsonValue legacy_conversations_delete_all(const fs::path& directory)
     return root;
 }
 
-bool legacy_conversation_read(const fs::path& directory,
+bool saved_conversation_read(const fs::path& directory,
                               const std::string& file_name,
                               JsonValue& result, int& status,
                               std::string& error)
@@ -328,7 +326,7 @@ bool legacy_conversation_read(const fs::path& directory,
         file_name.find(':') != std::string::npos ||
         file_name == "." || file_name == "..") {
         status = 400;
-        error = "file must be a single legacy conversation .txt file name";
+        error = "file must be a single saved conversation .txt file name";
         return false;
     }
     std::error_code error_code;
@@ -339,25 +337,25 @@ bool legacy_conversation_read(const fs::path& directory,
                 nexus::runtime::path_from_utf8(file_name))) {
             status = 400;
             error =
-                "file must be a single legacy conversation .txt file name";
+                "file must be a single saved conversation .txt file name";
             return false;
         }
         root = fs::canonical(directory, error_code);
         if (error_code) {
             status = 404;
-            error = "legacy conversation not found";
+            error = "saved conversation not found";
             return false;
         }
         target = fs::canonical(
             root / nexus::runtime::path_from_utf8(file_name), error_code);
         if (error_code) {
             status = 404;
-            error = "legacy conversation not found";
+            error = "saved conversation not found";
             return false;
         }
     } catch (const std::exception&) {
         status = 400;
-        error = "malformed legacy conversation file name";
+        error = "malformed saved conversation file name";
         return false;
     }
     const fs::path inside = fs::relative(target, root, error_code);
@@ -365,30 +363,30 @@ bool legacy_conversation_read(const fs::path& directory,
         *inside.begin() == fs::path("..") ||
         inside.has_parent_path()) {
         status = 404;
-        error = "legacy conversation not found";
+        error = "saved conversation not found";
         return false;
     }
     if (!fs::is_regular_file(target, error_code)) {
         status = 404;
-        error = "legacy conversation not found";
+        error = "saved conversation not found";
         return false;
     }
     const std::uintmax_t size = fs::file_size(target, error_code);
-    if (error_code || size > kMaxLegacyFileBytes) {
+    if (error_code || size > kMaxSavedFileBytes) {
         status = 413;
-        error = "legacy conversation file too large";
+        error = "saved conversation file too large";
         return false;
     }
     std::string contents;
     if (!read_file_capped(target, contents)) {
         status = 500;
-        error = "failed to read legacy conversation file";
+        error = "failed to read saved conversation file";
         return false;
     }
-    const LegacyConversation parsed = parse_legacy_conversation(
+    const SavedConversation parsed = parse_saved_conversation(
         contents, nexus::runtime::path_to_utf8(target.stem()));
     JsonValue messages = JsonValue::make_array();
-    for (const LegacyMessage& message : parsed.messages) {
+    for (const SavedMessage& message : parsed.messages) {
         JsonValue item = JsonValue::make_object();
         item.object["role"] = JsonValue::make_string(message.role);
         item.object["content"] = JsonValue::make_string(message.content);

@@ -96,7 +96,7 @@ $docFiles = @(
     "LIMITATIONS.md", "COMPATIBILITY.md", "LICENSES.md", "FAQ.md",
     "SUPPORT_MATRIX.md", "ARCHITECTURE.md", "BUILD.md", "CHANGELOG.md",
     "SDK.md", "DEVELOPER_PLATFORM.md", "VULKAN_BACKEND.md",
-    "RELEASE_NOTES_1.0.0.md"
+    "RELEASE_NOTES_GUI.md"
 )
 foreach ($doc in $docFiles) {
     $source = Join-Path $root ("docs\" + $doc)
@@ -152,13 +152,10 @@ Set-Content -LiteralPath (Join-Path $packageRoot "DISTRIBUTION") -Value @(
     "channel=stable"
 ) -Encoding ASCII
 
-$legacyGui = Get-ChildItem -LiteralPath $packageRoot -Recurse -File |
-    Where-Object { $_.Name -ieq "NEXUSHub.exe" -or $_.Name -ieq "NEXUSHub.pdb" }
-if ($legacyGui) {
-    throw "Legacy GUI files must not be packaged: $($legacyGui[0].FullName)"
-}
-if (Test-Path -LiteralPath (Join-Path $docs "TUI.md")) {
-    throw "Legacy TUI documentation must not be packaged"
+$unexpectedExe = Get-ChildItem -LiteralPath $packageRoot -Recurse -File -Filter "*.exe" |
+    Where-Object { $_.Name -notin @("nexus.exe", "nexus-server.exe") }
+if ($unexpectedExe) {
+    throw "Unexpected executable must not be packaged: $($unexpectedExe[0].FullName)"
 }
 foreach ($required in @("bin\nexus.exe", "bin\nexus-server.exe",
                         "bin\gui\index.html", "bin\gui\app.js",
@@ -189,8 +186,9 @@ try {
         if ($name -match "(^|/)\.\.(/|$)") {
             throw "ZIP contains a traversal entry: $name"
         }
-        if ($name -match "(?i)NEXUSHub") {
-            throw "ZIP contains a GUI executable: $name"
+        if ($name -match "(?i)\.exe$" -and
+            $name -notin @("NEXUS/bin/nexus.exe", "NEXUS/bin/nexus-server.exe")) {
+            throw "ZIP contains an unexpected executable: $name"
         }
     }
 } finally {
@@ -238,9 +236,6 @@ if (-not $SkipPortableTest) {
         if ($serverHelp -notmatch "--gui-dir") {
             throw "Portable nexus-server does not support Web GUI serving"
         }
-        if ($helpText -match "(?m)^\s*tui \[options\]") {
-            throw "Portable package still exposes the legacy tui command"
-        }
         $distribution = Get-Content -LiteralPath (Join-Path $portable "DISTRIBUTION") -Raw
         if ($distribution -notmatch "(?m)^format=2\s*$" -or
             $distribution -notmatch "(?m)^interface=unified-cli\s*$") {
@@ -248,9 +243,6 @@ if (-not $SkipPortableTest) {
         }
         & $portableCli runtime selftest --threads 2 | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "Portable runtime selftest failed" }
-        if (Test-Path (Join-Path $portable "bin\NEXUSHub.exe")) {
-            throw "GUI executable found in portable package"
-        }
     } finally {
         Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction SilentlyContinue
     }

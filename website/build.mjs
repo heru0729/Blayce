@@ -35,7 +35,7 @@ const pages = [
   { key: "home", path: "", nav: "", en: "BLAYCE — Works & Tools by Heru", ja: "BLAYCE — Heruの作品とツール集" },
   { key: "products", path: "products", nav: "products", en: "Products — NEXUS", ja: "製品 — NEXUS" },
   { key: "runtime", path: "products/runtime", nav: "products", en: "NEXUS Runtime", ja: "NEXUS Runtime" },
-  { key: "cli", path: "products/cli", nav: "products", en: "NEXUS CLI", ja: "NEXUS CLI" },
+  { key: "gui", path: "products/gui", nav: "products", en: "NEXUS Web GUI", ja: "NEXUS Web GUI" },
   { key: "api", path: "products/api-server", nav: "products", en: "NEXUS API Server", ja: "NEXUS API Server" },
   { key: "features", path: "features", nav: "products", en: "Features — NEXUS", ja: "機能 — NEXUS" },
   { key: "download", path: "download", nav: "products", en: "Download — NEXUS", ja: "ダウンロード — NEXUS" },
@@ -311,9 +311,9 @@ const productCards = (lang) => [
   { path: "products/runtime", icon: "⬡", en: "NEXUS Runtime", ja: "NEXUS Runtime",
     enText: "Independent C++ inference engine with CPU and AMD Vulkan backends.",
     jaText: "CPUとAMD Vulkanバックエンドを備えた独自C++推論エンジン。" },
-  { path: "products/cli", icon: "▣", en: "NEXUS CLI", ja: "NEXUS CLI",
-    enText: "Interactive terminal CLI: streaming chat, model selection, sessions, and exact context stats.",
-    jaText: "対話型ターミナルCLI。ストリーミングチャット、モデル選択、セッション、正確なContext表示。" },
+  { path: "products/gui", icon: "▣", en: "NEXUS Web GUI", ja: "NEXUS Web GUI",
+    enText: "Browser chat served by the local server: streaming, model selection, catalog, and dashboard.",
+    jaText: "ローカルサーバーが配信するブラウザチャット。ストリーミング、モデル選択、カタログ、ダッシュボード。" },
   { path: "products/api-server", icon: "⌁", en: "NEXUS API Server", ja: "NEXUS API Server",
     enText: "Local OpenAI-compatible API with streaming, sessions, and optional pooled embeddings.",
     jaText: "ストリーミング、セッション、任意のpooled embeddingsを備えたローカルAPI。" },
@@ -475,15 +475,15 @@ const products = {
     plannedEn: ["KV cache quantization", "Speculative decoding", "Gemma2/Phi-3 inference"],
     plannedJa: ["KV Cache量子化", "投機的デコード", "Gemma2/Phi-3推論"],
   },
-  cli: {
-    key: "cli", path: "products/cli", nav: "products",
-    en: "NEXUS CLI", ja: "NEXUS CLI",
-    taglineEn: "An interactive terminal CLI with exact state and fast completion.",
-    taglineJa: "正確な状態表示と高速補完を備えた対話型ターミナルCLI。",
-    availableEn: ["OpenCode-style layout: raised 42-column sidebar, header context, block prompts, left-ruled composer", "Four regions: menu, session tabs, conversation, composer, status", "Slash commands, descriptions, and argument completion", "Ctrl+P fuzzy palette; Ctrl+X chords (B/M/L/A/T); Ctrl+N new tab", "Plan/Build agent modes, /undo /redo, /attach, /write", "Queued messages during generation; /cancel drops the queue", "Model/session/backend/settings completion", "/lang and /catalog", "Context compression and prefix-cache stats", "Mouse-wheel scroll and IME Enter guard"],
-    availableJa: ["OpenCode風レイアウト（42列raisedサイドバー、Context表示、ブロック型発言、左罫線入力欄）", "メニュー・タブ・会話・入力・ステータスの4領域", "スラッシュコマンド、説明、引数補完", "Ctrl+Pファジーパレット、Ctrl+Xコード（B/M/L/A/T）、Ctrl+N新規タブ", "Plan/Buildエージェント、/undo /redo、/attach、/write", "生成中のメッセージをキューで順次実行、/cancelで破棄", "モデル/セッション/Backend/設定の補完", "/lang と /catalog", "Context圧縮とPrefix Cache統計", "マウスホイールとIME Enterガード"],
-    plannedEn: ["Full localized CLI strings", "Application-level text selection"],
-    plannedJa: ["CLI文字列の完全多言語化", "アプリ内テキスト選択"],
+  gui: {
+    key: "gui", path: "products/gui", nav: "products",
+    en: "NEXUS Web GUI", ja: "NEXUS Web GUI",
+    taglineEn: "A browser interface served by the local API server, with no build step.",
+    taglineJa: "ローカルAPIサーバーが配信する、ビルド不要のブラウザインターフェース。",
+    availableEn: ["Streaming chat with stop, copy, and measured tok/s", "Conversation history in the browser, with Markdown/text export", "Text-file attachments included in the prompt", "Model load/unload and a built-in catalog with inference-support labels", "Saved-conversation import from the conversations folder", "Dashboard with real health/node data only", "Generation-parameter sliders with custom numeric entry", "Response-language setting shared via preferences.ini"],
+    availableJa: ["生成停止・コピー・実測tok/s付きストリーミングチャット", "ブラウザ内の会話履歴とMarkdown/テキスト書き出し", "テキストファイル添付（プロンプトに含める方式）", "モデルload/unloadと推論対応表示付き組み込みカタログ", "conversationsフォルダからの保存済み会話インポート", "実データのみのダッシュボード（health/node）", "生成パラメータのスライダー＋カスタム数値入力", "preferences.ini共有の応答言語設定"],
+    plannedEn: ["Catalog downloads from the GUI", "Session rename", "Desktop-app wrapper"],
+    plannedJa: ["GUIからのカタログダウンロード", "セッションのリネーム", "デスクトップアプリ化"],
   },
   api: {
     key: "api", path: "products/api-server", nav: "products",
@@ -673,8 +673,8 @@ function explorerPage(lang) {
 function docsPage(lang) {
   const sections = [
     ["getting-started", t(lang, "Getting started", "はじめに"), t(lang,
-      "<p>NEXUS is a local AI platform with an independent C++ inference runtime. The interactive CLI and local API Server share models, conversations, context policy, and settings.</p><p>NEXUS 1.0.0 is available for Windows x64. Build from source with CMake for development or Linux use.</p>",
-      "<p>NEXUSは独自C++推論ランタイムを中心としたローカルAIプラットフォームです。CLI、API Serverはモデル、会話、Contextポリシー、設定を共有します。</p><p>NEXUS 1.0.0はWindows x64向けに公開されています。開発やLinuxではCMakeでソースからビルドできます。</p>")],
+      "<p>NEXUS is a local AI platform with an independent C++ inference runtime. The Web GUI and local API Server share models, conversations, context policy, and settings.</p><p>NEXUS 1.0.0 is available for Windows x64. Build from source with CMake for development or Linux use.</p>",
+      "<p>NEXUSは独自C++推論ランタイムを中心としたローカルAIプラットフォームです。Web GUIとAPI Serverはモデル、会話、Contextポリシー、設定を共有します。</p><p>NEXUS 1.0.0はWindows x64向けに公開されています。開発やLinuxではCMakeでソースからビルドできます。</p>")],
     ["quickstart", t(lang, "Quick Start", "クイックスタート"), t(lang,
       "<p>Build, start a local server with a model you already have, then connect a client. No model is downloaded.</p><pre><code>cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_BUILD_SERVER=ON\ncmake --build build -j\nbuild/server/nexus-server --model model.gguf --api-key change-me --context 512 --backend cpu</code></pre><p>Python: <code>NexusClient(\"http://127.0.0.1:8080\", api_key=\"change-me\").chat(...)</code>. TypeScript: <code>new NexusClient({baseUrl, apiKey}).chat(...)</code>. Streaming uses <code>chat_stream</code>/<code>chatStream</code>. Runnable Python/TypeScript basic and streaming examples are in the repository <code>examples/</code> directory and are verified by <code>examples/verify_examples.py</code>.</p>",
       "<p>既存のモデルでローカルServerを起動し、Clientから接続します。モデルのダウンロードは行いません。</p><pre><code>cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEXUS_BUILD_SERVER=ON\ncmake --build build -j\nbuild/server/nexus-server --model model.gguf --api-key change-me --context 512 --backend cpu</code></pre><p>Pythonは<code>NexusClient(\"http://127.0.0.1:8080\", api_key=\"change-me\").chat(...)</code>、TypeScriptは<code>new NexusClient({baseUrl, apiKey}).chat(...)</code>です。Streamingは<code>chat_stream</code>/<code>chatStream</code>を使用します。実行可能なPython/TypeScriptのbasic・streamingサンプルはリポジトリの<code>examples/</code>にあり、<code>examples/verify_examples.py</code>で検証できます。</p>")],
@@ -684,9 +684,9 @@ function docsPage(lang) {
     ["installation", t(lang, "Installation", "インストール"), t(lang,
       "<p>Requirements: Windows with a C++20 toolchain (MinGW-w64 or MSVC), CMake 3.24+, and a GGUF model you are licensed to use. Linux CPU builds are supported by the source tree.</p><pre><code>cmake -S . -B build -DCMAKE_BUILD_TYPE=Release\ncmake --build build -j\nnexus --version\nnexus --model model.gguf</code></pre><p>No model is downloaded automatically. The installer adds the per-user install directory to PATH and removes only its own entry on uninstall.</p>",
       "<p>要件: C++20ツールチェーン（MinGW-w64またはMSVC）を備えたWindows、CMake 3.24以上、利用ライセンスを持つGGUFモデル。Linux CPUビルドもソースツリーでサポートします。</p><pre><code>cmake -S . -B build -DCMAKE_BUILD_TYPE=Release\ncmake --build build -j\nnexus --version\nnexus --model model.gguf</code></pre><p>モデルの自動ダウンロードは行いません。インストーラーはユーザーPATHに追加し、アンインストール時は自身の項目だけを削除します。</p>")],
-    ["cli", t(lang, "NEXUS CLI", "NEXUS CLI"), t(lang,
-      "<p>Run <code>nexus</code> in an interactive terminal or <code>nexus</code>. Supported commands include <code>/help</code>, <code>/model</code>, <code>/session</code>, <code>/lang</code>, <code>/catalog</code>, <code>/stats</code>, <code>/hardware</code>, and <code>/settings</code>. Tab/Shift+Tab navigate candidates; Ctrl+O opens the model picker; Ctrl+R recent sessions; Ctrl+P opens the command palette; Esc closes panels. Use <code>--no-prefix-cache</code> for a controlled comparison.</p>",
-      "<p>対話端末で<code>nexus</code>または<code>nexus</code>を実行します。<code>/help</code>、<code>/model</code>、<code>/session</code>、<code>/lang</code>、<code>/catalog</code>、<code>/stats</code>、<code>/hardware</code>、<code>/settings</code>に対応します。Tab/Shift+Tabで候補移動、Ctrl+Pでコマンドパレット、Escで閉じます。比較用に<code>--no-prefix-cache</code>があります。</p>")],
+    ["gui", t(lang, "Web GUI and CLI", "Web GUIとCLI"), t(lang,
+      "<p>Start the server with a model (<code>nexus server --model model.gguf</code>) and open <code>http://127.0.0.1:8080/</code> in your browser. The <code>nexus</code> command keeps developer/administrator commands: <code>status</code>, <code>doctor</code>, <code>models</code>, <code>sessions</code>, <code>generate</code>, <code>benchmark</code>, <code>update</code>, and <code>uninstall</code>. Run <code>nexus --help</code> for the full list.</p>",
+      "<p>モデルを指定してサーバーを起動し（<code>nexus server --model model.gguf</code>）、ブラウザで<code>http://127.0.0.1:8080/</code>を開きます。<code>nexus</code>コマンドには開発・管理用コマンド（<code>status</code>、<code>doctor</code>、<code>models</code>、<code>sessions</code>、<code>generate</code>、<code>benchmark</code>、<code>update</code>、<code>uninstall</code>）があります。全一覧は<code>nexus --help</code>で確認できます。</p>")],
     ["runtime", t(lang, "Runtime", "Runtime"), t(lang,
       "<p>The Runtime exposes <code>Engine</code>, <code>Tokenizer</code>, GGUF inspection, chat templates, benchmark, and system metrics. It supports llama-family and Qwen2 GGUF inference with CPU quantization and full-GPU/hybrid Vulkan. CPU, full-GPU, and hybrid placements reuse identical prompt prefixes through the real KV rewind path. Gemma2/Phi-3 inference is not implemented.</p>",
       "<p>Runtimeは<code>Engine</code>、<code>Tokenizer</code>、GGUF検査、Chat Template、Benchmark、システムメトリクスを提供します。llama系とQwen2のGGUF推論にCPU量子化とFull GPU/Hybrid Vulkanで対応します。CPU、Full GPU、Hybridの各配置で実KV rewindによる同一Prompt Prefix再利用を行います。Gemma2/Phi-3のTransformer推論は未実装です。</p>")],
@@ -809,7 +809,7 @@ function changelogPage(lang) {
 
 function aboutPage(lang) {
   return `
-<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "ABOUT BLAYCE", "BLAYCEについて")}</span><h1>${t(lang, "BLAYCE builds NEXUS.", "BLAYCEはNEXUSを開発しています。")}</h1><p class="lead">${t(lang, "BLAYCE is an independent development brand for local-first AI software. NEXUS is its product: an original C++ runtime, an interactive terminal interface, and a local API server.", "BLAYCEは、ローカル優先のAIソフトウェアを手がける独立系開発ブランドです。NEXUSはその製品であり、独自C++ランタイム、対話型ターミナルUI、ローカルAPIサーバーを統合しています。")}</p></div></section>
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "ABOUT BLAYCE", "BLAYCEについて")}</span><h1>${t(lang, "BLAYCE builds NEXUS.", "BLAYCEはNEXUSを開発しています。")}</h1><p class="lead">${t(lang, "BLAYCE is an independent development brand for local-first AI software. NEXUS is its product: an original C++ runtime, a Web GUI, and a local API server.", "BLAYCEは、ローカル優先のAIソフトウェアを手がける独立系開発ブランドです。NEXUSはその製品であり、独自C++ランタイム、Web GUI、ローカルAPIサーバーを統合しています。")}</p></div></section>
 <section class="section" style="padding-top:10px"><div class="container grid cols-2">
   <div class="panel reveal"><h3>${t(lang, "Principles", "開発方針")}</h3><ul class="checklist">
     <li>${t(lang, "Keep inference independent; do not wrap another runtime.", "推論は独自実装を維持し、他Runtimeをラップしない。")}</li>
@@ -876,11 +876,11 @@ function featuresPage(lang) {
       items: [
         ["Local GGUF inference", "ローカルGGUF推論", "Llama/Mistral and Qwen2 on CPU, with measured Qwen2 CPU and Vulkan paths.", "Llama/MistralとQwen2のCPU推論。Qwen2はCPU/Vulkanとも実測済み。"],
         ["AMD Vulkan", "AMD Vulkan", "Full-GPU and hybrid placement, including Qwen2 attention bias and NeoX RoPE.", "Qwen2のAttention BiasとNeoX RoPEを含むFull GPU/Hybrid配置。"],
-        ["CLI, API", "CLI、API", "Interactive terminal CLI, scriptable CLI, and a local OpenAI-compatible API server.", "フルスクリーンCLI、スクリプト可能なCLI、ローカルOpenAI互換APIサーバー。"],
+        ["Web GUI, CLI, API", "Web GUI、CLI、API", "Browser GUI, administrator commands, and a local OpenAI-compatible API server.", "ブラウザGUI、管理用コマンド、ローカルOpenAI互換APIサーバー。"],
         ["Prefix cache", "Prefix Cache", "CPU, full-GPU, and hybrid prompt-prefix reuse with measured results.", "CPU/Full GPU/HybridでのPrompt Prefix再利用と実測値。"],
         ["Tool calling", "Tool Calling", "Prompt-based JSON tool calling with schema validation and explicit approval.", "Schema検証と明示承認を伴うPromptベースJSON Tool Calling。"],
         ["Sessions and SDKs", "セッションとSDK", "Persistent sessions plus Python, TypeScript/JavaScript, and C++ clients.", "永続セッションとPython/TypeScript/JavaScript/C++クライアント。"],
-        ["MCP and agent CLI", "MCPとAgent CLI", "Dependency-free MCP server/client and a bounded multi-agent plan CLI.", "依存なしMCPサーバー/クライアントとBounded Multi-Agent Plan CLI。"],
+        ["MCP", "MCP", "Dependency-free MCP server/client with an allowlisted tool set.", "許可制Toolセットを備えた依存なしMCPサーバー/クライアント。"],
       ],
     },
     {
@@ -899,9 +899,8 @@ function featuresPage(lang) {
         ["KV cache quantization", "KV Cache量子化", "KV remains F32; Q8/Q6/Q4 cache is not implemented.", "KVはF32のまま。Q8/Q6/Q4 Cacheは未実装。"],
         ["Speculative decoding", "投機的Decoding", "No draft model or proposal/verification loop.", "Draft Modelおよび提案/検証Loopはありません。"],
         ["Vision input", "Vision入力", "No image encoder/projector; the API rejects multimodal content arrays.", "Image Encoder/Projectorなし。APIはマルチモーダルContent配列を拒否。"],
-        ["Multi-Agent CLI UI", "Multi-Agent CLI UI", "The CLI has Plan/Build modes that shape the prompt and enable /write; it does not execute code or run a multi-agent task UI.", "CLIにはPlan/Buildモードがありプロンプトを変更して/writeを有効化します。コード実行やMulti-AgentタスクUIはありません。"],
         ["NVIDIA/Intel/CUDA/HIP", "NVIDIA/Intel/CUDA/HIP", "Not built or validated. Multi-GPU is not implemented.", "未ビルド・未検証。マルチGPUも未実装。"],
-        ["Markdown tables / math / syntax highlighting", "Markdown表 / 数式 / シンタックスハイライト", "Not complete in the CLI chat renderer.", "CLIのチャットレンダラーでは未完成。"],
+        ["Markdown tables / math / syntax highlighting", "Markdown表 / 数式 / シンタックスハイライト", "Not complete in the GUI chat renderer.", "GUIのチャットレンダラーでは未完成。"],
       ],
     },
   ];
@@ -921,7 +920,7 @@ function downloadPage(lang) {
   return `
 <section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "DOWNLOAD", "ダウンロード")}</span><h1>${t(lang, "Download NEXUS for Windows", "Windows版NEXUSをダウンロード")}</h1><p class="lead">${t(lang, "The stable Windows x64 package is published on GitHub Releases. The page reads the latest stable release; no development build is offered here.", "安定版Windows x64パッケージはGitHub Releasesで公開します。本ページは最新の安定版Releaseを読み取り、開発ビルドは掲載しません。")}</p></div></section>
 <section class="section" style="padding-top:10px"><div class="container">
-  <div id="release-missing" class="notice reveal" hidden><strong>${t(lang, "No approved unified-CLI package is available yet.", "承認済みの統合CLIパッケージはまだありません。")}</strong><br>${t(lang, "Installation stops safely until the latest stable Release contains a verified unified-CLI ZIP and checksums.txt. The legacy TUI package is blocked.", "最新の安定版Releaseに検証済みの統合CLI ZIPとchecksums.txtが含まれるまで、インストールは安全に停止します。旧TUIパッケージはブロックされます。")}</div>
+  <div id="release-missing" class="notice reveal" hidden><strong>${t(lang, "No approved release package is available yet.", "承認済みのリリースパッケージはまだありません。")}</strong><br>${t(lang, "Installation stops safely until the latest stable Release contains a verified ZIP and checksums.txt.", "最新の安定版Releaseに検証済みのZIPとchecksums.txtが含まれるまで、インストールは安全に停止します。")}</div>
   <div id="release-available" hidden>
     <div class="panel reveal">
       <h3>${t(lang, "Verified stable release", "検証済み安定版")}</h3>
@@ -1054,7 +1053,7 @@ function bodyFor(page, lang) {
     case "home": return homePage(lang);
     case "products": return productsPage(lang);
     case "runtime": return productPage(lang, products.runtime);
-    case "cli": return productPage(lang, products.cli);
+    case "gui": return productPage(lang, products.gui);
     case "api": return productPage(lang, products.api);
     case "features": return featuresPage(lang);
     case "download": return downloadPage(lang);
@@ -1082,9 +1081,9 @@ function descriptionFor(page, lang) {
     home: t(lang, "BLAYCE is Heru's workshop on the web: works like TextImg and NEXUS, plus free browser tools.", "BLAYCEはHeruの作品置き場です。TextImgやNEXUSなどの作品と、無料のブラウザツール集を公開しています。"),
     works: t(lang, "Works by Heru: TextImg and NEXUS.", "Heruの作品一覧: TextImgとNEXUS。"),
     tools: t(lang, "Free browser tools: character counter, password generator, JSON formatter, and more.", "無料のブラウザツール集: 文字数カウンター、パスワード生成、JSON整形など。"),
-    products: t(lang, "NEXUS Runtime, interactive CLI, and local API Server.", "NEXUS Runtime、対話型CLI、ローカルAPI Server。"),
+    products: t(lang, "NEXUS Runtime, Web GUI, and local API Server.", "NEXUS Runtime、Web GUI、ローカルAPI Server。"),
     runtime: t(lang, "Independent C++ inference runtime with CPU and AMD Vulkan backends.", "CPUとAMD Vulkanを備えた独自C++推論ランタイム。"),
-    cli: t(lang, "NEXUS interactive terminal CLI with completion, palette, context, and catalog.", "補完、パレット、Context、カタログを備えたNEXUSフルスクリーンCLI。"),
+    gui: t(lang, "NEXUS Web GUI: streaming chat, model catalog, dashboard, and settings in the browser.", "NEXUS Web GUI: ブラウザで使えるストリーミングチャット、モデルカタログ、ダッシュボード、設定。"),
     api: t(lang, "Local API with streaming, tool calling, sessions, model lifecycle, and experimental embeddings.", "ストリーミング、Tool Calling、セッション、モデルライフサイクル、実験的Embeddingsを備えたローカルAPI。"),
     features: t(lang, "NEXUS feature status: available, experimental, and not implemented features, stated explicitly.", "NEXUSの機能状況: 利用可能、実験的、未実装を明示的に表示します。"),
     download: t(lang, "NEXUS 1.0.0 download page for the Windows x64 package, SHA-256 checksums, and release notes.", "Windows x64パッケージ、SHA-256チェックサム、リリースノートを掲載したNEXUS 1.0.0ダウンロードページ。"),

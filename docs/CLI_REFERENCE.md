@@ -5,9 +5,8 @@ bundle models. Use `nexus-server.exe` for the HTTP API.
 
 ## Web GUI (primary interface)
 
-The general-user interface is the Web GUI served by `nexus-server`; the
-former interactive terminal UI was removed on 2026-12-14 (GUI-first
-transition, historical description in [`CLI.md`](CLI.md)).
+The general-user interface is the Web GUI served by `nexus-server`.
+See also the [CLI Guide](CLI.md).
 
 ```powershell
 nexus server --model model.gguf   # then open http://127.0.0.1:8080/
@@ -19,7 +18,7 @@ This CLI keeps developer/administrator commands only: diagnostics
 (info/status/doctor/config/runtime/hardware/gpu/backend), model management
 (models list/import/info/verify), non-interactive generation and benchmarks
 (generate/run/benchmark), server launch, update, and uninstall. Saved
-conversation files from the former interactive CLI remain listable with
+saved conversation files are listable with
 `nexus sessions`; their on-disk format is documented in
 [`../gui/README.md`](../gui/README.md).
 

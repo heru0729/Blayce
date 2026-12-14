@@ -38,7 +38,7 @@ struct Preferences {
     ResponseLanguage response_language = ResponseLanguage::automatic;
 };
 
-// Shared across the interactive and non-interactive CLI so both read exactly
+// Shared across the GUI server and the administrator commands so both read
 // one value instead of keeping separate copies.
 std::filesystem::path preferences_file_path();
 Preferences load_preferences();

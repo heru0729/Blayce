@@ -25,10 +25,12 @@
     </nav>
     <div class="side-section-label">会話履歴</div>
     <ul id="conversation-list" class="conversation-list"></ul>
-    <div class="side-section-label">旧セッション</div>
-    <ul id="legacy-list" class="conversation-list"></ul>
-    <p id="legacy-note" class="side-note">サーバー接続時に表示されます。取り込むと会話履歴に追加されます（元のファイルは変更されません）。</p>
-    <button id="btn-legacy-delete-all" class="ghost-btn legacy-delete-all-btn" hidden>旧セッションを全削除</button>
+    <div id="saved-section" hidden>
+      <div class="side-section-label">保存済み会話</div>
+      <ul id="saved-list" class="conversation-list"></ul>
+      <p id="saved-note" class="side-note">取り込むと会話履歴に追加されます（元のファイルは変更されません）。</p>
+      <button id="btn-saved-delete-all" class="ghost-btn saved-delete-all-btn">保存済み会話を全削除</button>
+    </div>
     <div class="side-foot">
       <div id="model-status-card" class="status-card">
         <div class="status-card-title">モデル状態</div>

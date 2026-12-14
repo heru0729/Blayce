@@ -43,7 +43,6 @@ public URL for this acceptance test.
 - Speculative decoding.
 - Native tool tokens or automatic arbitrary tool execution.
 - Automatic model download or a model marketplace.
-- Legacy Hub GUI distribution.
 
 ## User data
 

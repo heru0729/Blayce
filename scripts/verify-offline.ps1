@@ -25,15 +25,15 @@ Write-Host "NEXUS offline verification"
 Write-Host "Install directory: $InstallDir"
 Check "nexus.exe (CLI)" (Test-Path $cli)
 Check "nexus-server.exe" (Test-Path $server)
-Check "legacy GUI is not installed" `
-    ((-not (Test-Path (Join-Path $InstallDir 'NEXUSHub.exe'))) -and
-     (-not (Test-Path (Join-Path $bin 'NEXUSHub.exe'))))
+Check "no unexpected executables" `
+    (-not (Get-ChildItem -LiteralPath $InstallDir -Recurse -File -Filter "*.exe" `
+        -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -notin @("nexus.exe", "nexus-server.exe") }))
 Check "runtime DLLs" ((Test-Path (Join-Path $bin 'libstdc++-6.dll')) -and
                       (Test-Path (Join-Path $bin 'libgcc_s_seh-1.dll')) -and
                       (Test-Path (Join-Path $bin 'libwinpthread-1.dll')))
 Check "documentation" (Test-Path $docs)
-Check "CLI documentation" ((Test-Path (Join-Path $docs 'CLI.md')) -and
-    (-not (Test-Path (Join-Path $docs 'TUI.md'))))
+Check "CLI documentation" (Test-Path (Join-Path $docs 'CLI.md'))
 Check "Web GUI files" ((Test-Path (Join-Path $bin 'gui\index.html')) -and
     (Test-Path (Join-Path $bin 'gui\app.js')) -and
     (Test-Path (Join-Path $bin 'gui\styles.css')))

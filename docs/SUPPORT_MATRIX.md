@@ -152,9 +152,7 @@ Implemented:
 - `nexus models list`, `models import`, `models info`, `models verify`
 - `nexus generate <model> --prompt ... [--backend auto|cpu|vulkan] [--gpu-layers N] [--chat] [--system TEXT] [--chat-template NAME] [--json] [--prompt -|--stdin]`
 - Web GUI served by `nexus-server` (chat with streaming, model load/unload,
-  model view, dashboard; see `gui/README.md`). The former interactive
-  terminal CLI was removed on 2026-12-14; unported features are listed in
-  `gui/README.md`
+  model view, dashboard; see `gui/README.md`)
 - `nexus benchmark <model>` (single-run measured values; same backend options)
 - `nexus hardware` (CPU/RAM/Vulkan device)
 - `nexus gpu info|selftest|benchmark`
@@ -162,8 +160,7 @@ Implemented:
 Not implemented in the CLI:
 
 - Engine Manager diagnostics beyond info
-- GUI: catalog download UI, legacy conversation import, agent modes,
-  file attachment (see `gui/README.md` unported list)
+- GUI: catalog download UI (see `gui/README.md` for the full list)
 
 
 ## Tested models

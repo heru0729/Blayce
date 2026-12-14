@@ -132,7 +132,7 @@ function newId() {
 }
 
 
-/* ================= 添付・書き出し・旧セッション（純粋関数） ================= */
+/* ================= 添付・書き出し・保存済み会話（純粋関数） ================= */
 
 const MAX_ATTACHMENT_BYTES = 256 * 1024;
 const MAX_ATTACHMENT_TOTAL_BYTES = 512 * 1024;
@@ -173,15 +173,15 @@ function buildExportText(conversation) {
   return lines.join("\n");
 }
 
-// /v1/legacy-conversations/{file} の応答をlocalStorage会話形式へ変換する。
-// infoロールは旧CLIでも保存対象外だったため取り込まない。
-function legacyImportConversation(payload, id, now) {
+// /v1/saved-conversations/{file} の応答をlocalStorage会話形式へ変換する。
+// infoロールは保存対象外のため取り込まない。
+function savedImportConversation(payload, id, now) {
   const messages = (payload.messages || [])
     .filter((m) => m.role === "user" || m.role === "assistant")
     .map((m) => ({ role: m.role, content: m.content }));
   return {
     id,
-    title: payload.name || payload.file || "旧セッション",
+    title: payload.name || payload.file || "保存済み会話",
     createdAt: now,
     updatedAt: now,
     model: "",
@@ -243,7 +243,7 @@ const state = {
   abortController: null,
   loadPollTimer: null,
   attachments: [],
-  legacySessions: null,
+  savedSessions: null,
   catalog: null,
   preferences: null,
 };
@@ -319,10 +319,10 @@ async function refreshStatus() {
       state.node = null;
     }
     try {
-      const legacy = await apiJson("/v1/legacy-conversations");
-      state.legacySessions = Array.isArray(legacy.data) ? legacy.data : [];
+      const saved = await apiJson("/v1/saved-conversations");
+      state.savedSessions = Array.isArray(saved.data) ? saved.data : [];
     } catch (_e) {
-      state.legacySessions = null; // 旧サーバー等でAPIが無い場合
+      state.savedSessions = null; // 旧サーバー等でAPIが無い場合
     }
     try {
       const catalog = await apiJson("/v1/catalog");
@@ -338,7 +338,7 @@ async function refreshStatus() {
   } else {
     state.models = [];
     state.node = null;
-    state.legacySessions = null;
+    state.savedSessions = null;
     state.catalog = null;
     state.preferences = null;
   }
@@ -348,7 +348,7 @@ async function refreshStatus() {
   renderModelStatusCard();
   renderModelsView();
   renderCatalog();
-  renderLegacySessions();
+  renderSavedSessions();
   renderDashboard();
   renderEmptyState();
   return state.connected;
@@ -556,30 +556,24 @@ async function unloadModel() {
 }
 
 
-/* ================= 旧セッション ================= */
+/* ================= 保存済み会話 ================= */
 
-function renderLegacySessions() {
-  const list = els.legacyList;
+function renderSavedSessions() {
+  const list = els.savedList;
   if (!list) return;
   list.innerHTML = "";
-  if (!state.connected || state.legacySessions === null) {
-    els.btnLegacyDeleteAll.hidden = true;
-    els.legacyNote.textContent = state.connected
-      ? "このサーバーは旧セッションAPIに対応していません。"
-      : "サーバー接続時に表示されます。取り込むと会話履歴に追加されます（元のファイルは変更されません）。";
+  // 保存済み会話がある場合だけセクション自体を表示する
+  if (!state.connected || !state.savedSessions ||
+      state.savedSessions.length === 0) {
+    els.savedSection.hidden = true;
     return;
   }
-  if (state.legacySessions.length === 0) {
-    els.btnLegacyDeleteAll.hidden = true;
-    els.legacyNote.textContent = "旧セッションはありません。";
-    return;
-  }
-  els.legacyNote.textContent =
+  els.savedSection.hidden = false;
+  els.savedNote.textContent =
     "取り込むと会話履歴に追加されます（元のファイルは変更されません）。";
-  els.btnLegacyDeleteAll.hidden = false;
-  for (const session of state.legacySessions) {
+  for (const session of state.savedSessions) {
     const item = document.createElement("li");
-    item.className = "conversation-item legacy-item";
+    item.className = "conversation-item saved-item";
     const title = document.createElement("span");
     title.className = "conversation-title";
     title.textContent = session.name +
@@ -589,20 +583,20 @@ function renderLegacySessions() {
       (typeof session.message_count === "number"
         ? " · " + session.message_count + "件" : "");
     const importBtn = document.createElement("button");
-    importBtn.className = "ghost-btn legacy-import-btn";
+    importBtn.className = "ghost-btn saved-import-btn";
     importBtn.textContent = session.too_large ? "大きすぎます" : "取り込む";
     importBtn.disabled = Boolean(session.too_large);
-    importBtn.addEventListener("click", () => importLegacySession(session));
+    importBtn.addEventListener("click", () => importSavedSession(session));
     item.append(title, importBtn);
     list.appendChild(item);
   }
 }
 
-async function importLegacySession(session) {
+async function importSavedSession(session) {
   try {
     const payload = await apiJson(
-      "/v1/legacy-conversations/" + encodeURIComponent(session.file));
-    const conversation = legacyImportConversation(payload, newId(), Date.now());
+      "/v1/saved-conversations/" + encodeURIComponent(session.file));
+    const conversation = savedImportConversation(payload, newId(), Date.now());
     state.conversations.push(conversation);
     state.currentId = conversation.id;
     saveConversations();
@@ -610,35 +604,32 @@ async function importLegacySession(session) {
     renderMessages();
     switchView("chat");
   } catch (error) {
-    els.legacyNote.textContent = "取り込みに失敗: " + error.message;
+    els.savedNote.textContent = "取り込みに失敗: " + error.message;
   }
 }
 
-async function deleteAllLegacySessions() {
-  const count = state.legacySessions ? state.legacySessions.length : 0;
+async function deleteAllSavedSessions() {
+  const count = state.savedSessions ? state.savedSessions.length : 0;
   if (count === 0) return;
-  if (!confirm("旧セッション " + count + " 件をすべて削除します。\n" +
+  if (!confirm("保存済み会話 " + count + " 件をすべて削除します。\n" +
       "元に戻せません。よろしいですか？")) {
     return;
   }
-  els.btnLegacyDeleteAll.disabled = true;
+  els.btnSavedDeleteAll.disabled = true;
   try {
-    const result = await apiJson("/v1/legacy-conversations",
+    const result = await apiJson("/v1/saved-conversations",
       { method: "DELETE" });
-    state.legacySessions = [];
-    renderLegacySessions();
+    state.savedSessions = [];
+    renderSavedSessions();
     const deleted = typeof result.deleted === "number"
       ? result.deleted : count;
-    els.legacyNote.textContent =
-      "旧セッションを " + deleted + " 件削除しました。";
-    if (result.failed) {
-      els.legacyNote.textContent +=
-        "（" + result.failed + " 件は削除できませんでした）";
-    }
+    alert("保存済み会話を " + deleted + " 件削除しました。" +
+      (result.failed
+        ? "\n（" + result.failed + " 件は削除できませんでした）" : ""));
   } catch (error) {
-    els.legacyNote.textContent = "全削除に失敗: " + error.message;
+    els.savedNote.textContent = "全削除に失敗: " + error.message;
   } finally {
-    els.btnLegacyDeleteAll.disabled = false;
+    els.btnSavedDeleteAll.disabled = false;
   }
 }
 
@@ -1329,11 +1320,11 @@ function init() {
     setTopPRange: "set-top-p-range", setTopKRange: "set-top-k-range",
     setMaxTokensRange: "set-max-tokens-range",
     setCustomParams: "set-custom-params",
-    btnLegacyDeleteAll: "btn-legacy-delete-all",
+    btnSavedDeleteAll: "btn-saved-delete-all",
     setSystemPrompt: "set-system-prompt",
     setResponseLanguage: "set-response-language",
     settingsLanguageNote: "settings-language-note",
-    legacyList: "legacy-list", legacyNote: "legacy-note",
+    savedSection: "saved-section", savedList: "saved-list", savedNote: "saved-note",
     catalogList: "catalog-list", catalogSearch: "catalog-search",
     attachmentChips: "attachment-chips",
   };
@@ -1364,8 +1355,8 @@ function init() {
       () => syncParamRange(rangeEl, numberEl));
   }
   els.setCustomParams.addEventListener("change", applyCustomParamsMode);
-  els.btnLegacyDeleteAll.addEventListener("click",
-    deleteAllLegacySessions);
+  els.btnSavedDeleteAll.addEventListener("click",
+    deleteAllSavedSessions);
   els.settingsModal.addEventListener("click", (event) => {
     if (event.target === els.settingsModal) closeSettings();
   });
@@ -1415,6 +1406,6 @@ if (typeof document !== "undefined") {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { escapeHtml, renderMarkdown, createSseParser, formatBytes,
     attachmentBlock, sanitizeFilename, buildExportMarkdown, buildExportText,
-    legacyImportConversation, catalogSupportLabel,
+    savedImportConversation, catalogSupportLabel,
     buildSystemPrompt, isJapaneseLanguage };
 }

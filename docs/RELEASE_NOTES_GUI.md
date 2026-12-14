@@ -2,9 +2,9 @@
 
 ## English
 
-NEXUS v1.0.0 is a GUI-first release. The main interface is now a
+NEXUS v1.0.0 is a GUI-first release. The main interface is a
 **Web GUI** served by the local API server `nexus-server` and opened in
-your browser, replacing the interactive terminal CLI. The inference
+your browser. The inference
 runtime itself — NEXUS's own C++20 engine with CPU / Vulkan backends and
 GGUF support — is unchanged, and your model files and user data keep
 their existing formats and locations.
@@ -23,11 +23,11 @@ their existing formats and locations.
   path, and browse the built-in model catalog with search. Inference
   support is clearly marked: llama and qwen2 family GGUFs can run;
   mistral / gemma / phi entries are metadata browsing only.
-- **Legacy sessions**: session files from the old interactive CLI
-  (`%LOCALAPPDATA%\NEXUS\conversations\*.txt`) are listed in the sidebar
-  and can be imported into the GUI history, or deleted all at once with
-  the delete-all button (with confirmation). Importing does not modify
-  the original files.
+- **Saved conversations**: conversation files in
+  `%LOCALAPPDATA%\NEXUS\conversations\*.txt` are listed in the sidebar
+  when present and can be imported into the GUI history, or deleted all
+  at once with the delete-all button (with confirmation). Importing
+  does not modify the original files.
 - **Dashboard**: real server and node data from `/health` and
   `/v1/node`. Anything that cannot be measured is shown as unavailable
   rather than estimated.
@@ -42,17 +42,9 @@ their existing formats and locations.
   When the server is unreachable, a banner says so explicitly — no
   dummy data is shown.
 
-### Removed: interactive terminal CLI
-
-Running `nexus` with no arguments no longer opens an interactive
-screen; it prints help and GUI startup guidance. Developer and
-administrator commands remain available: `info` / `status` / `doctor` /
-`config` / `runtime` / `models` / `generate` / `benchmark` / `server` /
-`sessions` / `update` / `uninstall`.
-
 ### Your data
 
-- Models (`%LOCALAPPDATA%\NEXUS\models`), legacy conversations
+- Models (`%LOCALAPPDATA%\NEXUS\models`), saved conversations
   (`%LOCALAPPDATA%\NEXUS\conversations`), and settings
   (`%LOCALAPPDATA%\NEXUS\preferences.ini`) are unchanged and are kept on
   uninstall by default.
@@ -84,8 +76,8 @@ administrator commands remain available: `info` / `status` / `doctor` /
 - Catalog downloads are not implemented in the GUI; use the distributor
   links in the catalog, place the GGUF in the model folder, and load it
   by path.
-- Session rename, agent mode (Plan/Build), in-session backend
-  switching, and MCP / log management in the GUI are not yet available.
+- Session rename, in-session backend switching, and MCP / log
+  management in the GUI are not yet available.
 - There is no desktop-app wrapper yet; the GUI runs in the browser.
 
 ### Assets
@@ -98,9 +90,9 @@ administrator commands remain available: `info` / `status` / `doctor` /
 
 ## 日本語
 
-NEXUS v1.0.0 は GUI ファーストのリリースです。主インターフェースが
-対話型ターミナルCLIから、ローカルAPIサーバー `nexus-server` が配信し
-ブラウザで開く **Web GUI** に変わりました。推論Runtime自体
+NEXUS v1.0.0 は GUI ファーストのリリースです。主インターフェースは
+ローカルAPIサーバー `nexus-server` が配信しブラウザで開く
+**Web GUI** です。推論Runtime自体
 （NEXUS独自のC++20エンジン、CPU / Vulkan バックエンド、GGUF対応）は
 従来通りで、モデルファイルやユーザーデータの形式・保存場所も
 変更ありません。
@@ -118,10 +110,10 @@ NEXUS v1.0.0 は GUI ファーストのリリースです。主インターフ�
   load / cancel / unload、組み込みカタログの一覧・検索。推論対応は
   明示され、llama 系と qwen2 系のGGUFが実行可能で、mistral / gemma /
   phi 系はメタデータ閲覧のみです。
-- **旧セッション**：旧対話CLIの会話ファイル
-  （`%LOCALAPPDATA%\NEXUS\conversations\*.txt`）をサイドバーに一覧表示し、
-  GUIの会話履歴へ取り込めます。全削除ボタン（確認あり）で一括削除も
-  可能です。取り込みでは元のファイルは変更されません。
+- **保存済み会話**：`%LOCALAPPDATA%\NEXUS\conversations\*.txt` の
+  会話ファイルがある場合、サイドバーに一覧表示され、GUIの会話履歴へ
+  取り込めます。全削除ボタン（確認あり）で一括削除も可能です。
+  取り込みでは元のファイルは変更されません。
 - **ダッシュボード**：`/health` と `/v1/node` の実データ表示。
   取得できない項目は推測せず「取得不可」と表示します。
 - **設定**：接続先URL、APIキー、生成パラメータ
@@ -133,17 +125,9 @@ NEXUS v1.0.0 は GUI ファーストのリリースです。主インターフ�
 - **スマホ表示**：狭い画面ではサイドバーがドロワー表示になります。
   サーバー未接続時はバナーで明示し、ダミーデータは表示しません。
 
-### 廃止：対話型ターミナルCLI
-
-`nexus` を引数なしで起動しても対話画面は開かず、ヘルプとGUI起動案内を
-表示します。開発者・管理者向けコマンドは従来通り使えます：
-`info` / `status` / `doctor` / `config` / `runtime` / `models` /
-`generate` / `benchmark` / `server` / `sessions` / `update` /
-`uninstall`。
-
 ### データについて
 
-- モデル（`%LOCALAPPDATA%\NEXUS\models`）、旧会話ファイル
+- モデル（`%LOCALAPPDATA%\NEXUS\models`）、保存済み会話ファイル
   （`%LOCALAPPDATA%\NEXUS\conversations`）、設定
   （`%LOCALAPPDATA%\NEXUS\preferences.ini`）は従来通りで、
   アンインストールでも既定では保持されます。
@@ -176,8 +160,8 @@ NEXUS v1.0.0 は GUI ファーストのリリースです。主インターフ�
 - カタログからのダウンロードはGUI未実装です。カタログの配布元リンク
   から入手し、GGUFをモデルフォルダへ置いてパス指定で読み込んで
   ください。
-- セッションのリネーム、エージェントモード（Plan/Build）、
-  セッション内バックエンド切替、MCP・ログ表示のGUI操作は未実装です。
+- セッションのリネーム、セッション内バックエンド切替、
+  MCP・ログ表示のGUI操作は未実装です。
 - デスクトップアプリ化は未着手で、現行GUIはブラウザで開く形です。
 
 ### 配布ファイル

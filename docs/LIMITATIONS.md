@@ -151,12 +151,9 @@ working in UI, CLI output, documentation, or release notes.
   suite.
 - `nexus gpu benchmark` measures only the reference matmul shader, not token
   generation.
-- Only the dark theme exists; a light theme is not implemented (reported in
-  `/settings theme` instead of pretending).
-- Plan/Build agent modes change the system prompt and enable `/write`; NEXUS
-  never executes code, tests, or shell commands. `Ctrl+X T` reports this.
-- Session tabs are in-memory per run; saved `.txt` conversations keep the same
-  on-disk format as before, and undo/redo is per tab and per run.
+- The Web GUI has a dark theme only; a light theme is not implemented.
+- GUI conversations are stored in the browser (localStorage); saved
+  `.txt` conversations can be imported but are not written back.
 - Installer model downloads cover only the verified catalog entries; models
   whose file list could not be confirmed are shown as references without a
   download URL, never with a guessed one.
@@ -191,9 +188,8 @@ working in UI, CLI output, documentation, or release notes.
 - Host-only virtual-LAN/TLS tests pass (27 checks), including 429/503 delivery,
   SSE, disconnect/reconnect, and certificate rejection. A real second host,
   public CA, and production proxy deployment remain untested.
-- CLI CLI plain mode is automated; full-screen physical terminal behavior,
-  Shift+Enter differences, resize, Japanese IME, Narrator, and SSH terminals
-  remain manual. See `docs/CLI.md` and MVQ-10 in the manual queue.
+- Administrator CLI smoke tests are automated; Japanese IME, Narrator,
+  and SSH terminal differences remain manual.
 - Vulkan KV is flat and fully preallocated; CPU KV is paged. GPU context 8192
   was validated; CPU long context works.
 - CPU temperature is not reported; no supported sensor API is wired.
@@ -205,8 +201,6 @@ working in UI, CLI output, documentation, or release notes.
   and RC2-RC8 Setup/SDK binaries. RC9 and `release/dev` remain; RC2-RC8
   `SHA256SUMS.txt` files are retained and the binaries are backed up outside
   the repository.
-- Historical release notes and UI documents may still reference the removed
-  paths; they are retained as historical records.
 - Local tags and the non-development branches still reference pre-cleanup
   commits. They are not pushed; pushing them would reintroduce the removed
   blobs.

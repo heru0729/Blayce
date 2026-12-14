@@ -101,7 +101,7 @@ try {
     $newVersion = "1.0.0-verify"
 
     New-Item -ItemType Directory -Force -Path $install | Out-Null
-    Set-Content -LiteralPath (Join-Path $install "NEXUSHub.exe") -Value "legacy"
+    Set-Content -LiteralPath (Join-Path $install "stale.txt") -Value "stale"
     $result = Invoke-ShellScript $installer @(
         "-InstallDir", $install,
         "-ArchivePath", $zip,
@@ -117,7 +117,7 @@ try {
     Check "installed install.ps1" (Test-Path (Join-Path $install "install.ps1"))
     Check "installed update.ps1" (Test-Path (Join-Path $install "update.ps1"))
     Check "installed uninstall.ps1" (Test-Path (Join-Path $install "uninstall.ps1"))
-    Check "legacy GUI removed" (-not (Test-Path (Join-Path $install "NEXUSHub.exe")))
+    Check "stale files removed" (-not (Test-Path (Join-Path $install "stale.txt")))
     Check "installed VERSION" ((Get-Content (Join-Path $install "VERSION") -Raw).Trim() -eq $baseVersion)
 
     $cli = Join-Path $install "bin\nexus.exe"

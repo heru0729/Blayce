@@ -1,6 +1,6 @@
 # NEXUS
 
-NEXUS is a local AI runtime and tooling platform built around an independent C++20 inference engine. Its primary interface is a Web GUI served by the local API server, with a developer/administrator CLI, SDKs, and MCP integration. (The former interactive terminal CLI was removed in the GUI-first transition on 2026-12-14; see [CLI Guide](docs/CLI.md) for the historical record.)
+NEXUS is a local AI runtime and tooling platform built around an independent C++20 inference engine. Its primary interface is a Web GUI served by the local API server, with a developer/administrator CLI, SDKs, and MCP integration.
 
 - **Local-first:** models and conversations run on the user's own computer.
 - **Independent runtime:** NEXUS does not embed or wrap Ollama or llama.cpp.
@@ -9,13 +9,13 @@ NEXUS is a local AI runtime and tooling platform built around an independent C++
 
 ## Release status
 
-**NEXUS 1.0.0 is published on GitHub Releases.** The current public installer accepts only an approved unified-CLI package. Until the release assets contain that package, installation stops with a clear suspension message instead of installing a legacy TUI build:
+**NEXUS 1.0.0 is published on GitHub Releases.** Install it with the PowerShell installer:
 
 ```powershell
 irm https://blayce.f5.si/install.ps1 | iex
 ```
 
-Do not treat development builds or historical release-candidate artifacts as stable releases.
+The installer verifies the package manifest and SHA-256 checksums before installing.
 
 ## 1.0.0 scope
 
@@ -101,10 +101,7 @@ nexus uninstall
 ```
 
 The Web GUI provides chat with streaming, model load/unload, a model view,
-and a dashboard; see [gui/README.md](gui/README.md). The former interactive
-terminal CLI was removed on 2026-12-14; [CLI Guide](docs/CLI.md) keeps its
-historical description, and GUI-unported features are listed in
-`gui/README.md`.
+and a dashboard; see [gui/README.md](gui/README.md).
 
 Run `nexus --help` or `nexus <command> --help` for the current command reference.
 

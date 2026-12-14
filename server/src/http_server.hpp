@@ -89,7 +89,7 @@ public:
         // Directory holding the static Web GUI (index.html etc.).
         // Empty disables GUI serving entirely.
         std::string gui_dir;
-        // Legacy conversation directory for GET /v1/legacy-conversations
+        // Saved conversation directory for GET /v1/saved-conversations
         // (read-only). Empty uses <data dir>/conversations, matching the
         // CLI's %LOCALAPPDATA%\NEXUS\conversations.
         std::string conversations_dir;

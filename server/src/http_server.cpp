@@ -2728,30 +2728,31 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
         response.body = metrics.str();
         return response;
     }
-    // GUI feature APIs ported from the removed interactive CLI. These do
-    // not need a loaded model, so they sit before the generation gate.
+    // GUI feature APIs. These do not need a loaded model, so they sit
+    // before the generation gate.
     if (request.method == "GET" &&
-        request.path == "/v1/legacy-conversations") {
+        request.path == "/v1/saved-conversations") {
         const std::filesystem::path directory =
             settings.conversations_dir.empty()
                 ? gui_data_directory() / "conversations"
                 : nexus::runtime::path_from_utf8(settings.conversations_dir);
-        return json_ok(legacy_conversations_list(directory));
+        return json_ok(saved_conversations_list(directory));
     }
     if (request.method == "DELETE" &&
-        request.path == "/v1/legacy-conversations") {
+        request.path == "/v1/saved-conversations") {
         const std::filesystem::path directory =
             settings.conversations_dir.empty()
                 ? gui_data_directory() / "conversations"
                 : nexus::runtime::path_from_utf8(settings.conversations_dir);
-        return json_ok(legacy_conversations_delete_all(directory));
+        return json_ok(saved_conversations_delete_all(directory));
     }
     if (request.method == "GET" &&
-        request.path.rfind("/v1/legacy-conversations/", 0) == 0) {
-        const std::string file_name = request.path.substr(25);
+        request.path.rfind("/v1/saved-conversations/", 0) == 0) {
+        const std::string file_name =
+            request.path.substr(std::string("/v1/saved-conversations/").size());
         std::string decoded;
         if (!percent_decode(file_name, decoded)) {
-            return json_error(400, "malformed legacy conversation path");
+            return json_error(400, "malformed saved conversation path");
         }
         const std::filesystem::path directory =
             settings.conversations_dir.empty()
@@ -2760,7 +2761,7 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
         JsonValue result;
         int status = 200;
         std::string error;
-        if (!legacy_conversation_read(directory, decoded, result, status,
+        if (!saved_conversation_read(directory, decoded, result, status,
                                       error)) {
             return json_error(status, error);
         }

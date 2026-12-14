@@ -10,7 +10,7 @@ irm https://blayce.f5.si/install.ps1 | iex
 ```
 
 The URL is served by GitHub Pages. The installer accepts only an approved
-unified-CLI package. It rejects legacy TUI archives, including the original
+approved release package. It rejects unsupported archives, including
 `v1.0.0` ZIP with SHA-256
 `24fdc1b02e067f121d57193df9c35174d9e0de7a0b9a299b0f6eadccaf05681a`.
 Until an approved package is published, installation stops with an explicit
@@ -23,7 +23,7 @@ The installer:
 - downloads only over HTTPS;
 - requires `checksums.txt` to declare the approved unified-CLI distribution;
 - verifies SHA-256 against `checksums.txt`;
-- rejects the known legacy TUI package by SHA-256;
+- rejects known unsupported packages by SHA-256;
 - requires a `DISTRIBUTION` manifest and checks the CLI has `/copy`;
 - rejects absolute and `..` paths inside the ZIP;
 - stages the package in a temporary directory;

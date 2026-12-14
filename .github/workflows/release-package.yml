@@ -79,9 +79,12 @@ jobs:
               $_.FullName.Replace("\", "/")
             }
             $names | Sort-Object | Out-Host
-            if ($names -match "NEXUSHub") { throw "GUI executable in package" }
-            if ($names -contains "NEXUS/docs/TUI.md") {
-              throw "legacy TUI documentation in package"
+            $unexpectedExe = $names | Where-Object {
+              $_ -match "(?i)\.exe$" -and
+              $_ -notin @("NEXUS/bin/nexus.exe", "NEXUS/bin/nexus-server.exe")
+            }
+            if ($unexpectedExe) {
+              throw "unexpected executable in package: $($unexpectedExe[0])"
             }
             foreach ($required in @(
               "NEXUS/bin/nexus.exe",

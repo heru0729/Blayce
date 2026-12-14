@@ -22,7 +22,7 @@ Status: development site, not published.
 | Home | `/` | `/ja/` |
 | Products | `/products/` | `/ja/products/` |
 | Runtime | `/products/runtime/` | `/ja/products/runtime/` |
-| CLI/CLI | `/products/cli/` | `/ja/products/cli/` |
+| Web GUI/Web GUI | `/products/gui/` | `/ja/products/gui/` |
 | API Server | `/products/api-server/` | `/ja/products/api-server/` |
 | Performance | `/performance/` | `/ja/performance/` |
 | Developers | `/developers/` | `/ja/developers/` |

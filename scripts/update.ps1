@@ -19,12 +19,12 @@ $script:ChecksumName = "checksums.txt"
 $script:DistributionMarker = "# NEXUS distribution: unified-cli"
 $script:DistributionFormat = "# package-format: 2"
 $script:DistributionSuspended = (
-    "NEXUS update is suspended: the public package is a legacy TUI build " +
-    "and cannot be installed. No files were changed. Wait for an approved " +
-    "unified-CLI release.")
-$script:LegacyHashes = @{
+    "NEXUS update is suspended: the available package is not an " +
+    "approved GUI release package and cannot be installed. No files " +
+    "were changed.")
+$script:BlockedHashes = @{
     "24fdc1b02e067f121d57193df9c35174d9e0de7a0b9a299b0f6eadccaf05681a" = (
-        "legacy v1.0.0 TUI package")
+        "unsupported package")
 }
 
 function Write-Step([string]$Text) {
@@ -164,11 +164,11 @@ function Assert-ZipMarker([string]$ZipPath) {
     }
 }
 
-function Assert-NotLegacyArchive([string]$ZipPath) {
+function Assert-NotBlockedArchive([string]$ZipPath) {
     $hash = (Get-FileHash -LiteralPath $ZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($script:LegacyHashes.ContainsKey($hash)) {
+    if ($script:BlockedHashes.ContainsKey($hash)) {
         Fail ($script:DistributionSuspended + " Matched " +
-              $script:LegacyHashes[$hash] + " SHA-256 " + $hash + ".")
+              $script:BlockedHashes[$hash] + " SHA-256 " + $hash + ".")
     }
 }
 
@@ -222,7 +222,7 @@ try {
         } else {
             Assert-ZipMarker $ArchivePath
         }
-        Assert-NotLegacyArchive $ArchivePath
+        Assert-NotBlockedArchive $ArchivePath
     } else {
         $checksumsUrl = Get-ReleaseAssetUrl $release $script:ChecksumName
         $script:TempChecksums = Join-Path $env:TEMP (

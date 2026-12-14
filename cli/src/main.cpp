@@ -224,8 +224,7 @@ int print_usage()
         << "  nexus server --model <file.gguf>\n"
         << "then open http://127.0.0.1:8080/ in a browser. This CLI keeps\n"
         << "developer/administrator commands only (diagnostics, models,\n"
-        << "benchmarks, server). The former interactive terminal UI was\n"
-        << "removed in the GUI-first transition.\n\n"
+        << "benchmarks, server).\n\n"
         << "Models directory: " << default_models_directory().string() << '\n';
     return 0;
 }
@@ -1772,7 +1771,6 @@ int uninstall_command(int argc, char** argv)
         const fs::path markers[] = {
             root / "bin" / "nexus.exe",
             root / "nexus.exe",
-            root / "NEXUSHub.exe",
             root / "VERSION",
         };
         bool is_nexus = false;

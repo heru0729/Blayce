@@ -27,12 +27,12 @@ $script:ChecksumName = "checksums.txt"
 $script:DistributionMarker = "# NEXUS distribution: unified-cli"
 $script:DistributionFormat = "# package-format: 2"
 $script:DistributionSuspended = (
-    "NEXUS distribution is suspended: the public package is a legacy " +
-    "build and cannot be installed. No files were changed. Wait for an " +
-    "approved GUI release package.")
-$script:LegacyHashes = @{
+    "NEXUS installation is suspended: the available package is not an " +
+    "approved GUI release package and cannot be installed. No files " +
+    "were changed.")
+$script:BlockedHashes = @{
     "24fdc1b02e067f121d57193df9c35174d9e0de7a0b9a299b0f6eadccaf05681a" = (
-        "legacy v1.0.0 TUI package")
+        "unsupported package")
 }
 
 # Verified model catalog for installer downloads. Every entry below was
@@ -413,10 +413,6 @@ function Test-PackageTree([string]$Root) {
         Fail ($script:DistributionSuspended + " The package manifest is not " +
               "an approved release manifest.")
     }
-    if (Test-Path -LiteralPath (Join-Path $Root "docs\TUI.md")) {
-        Fail ($script:DistributionSuspended + " The package contains legacy " +
-              "TUI documentation.")
-    }
     if (-not (Test-Path -LiteralPath (Join-Path $Root "docs\CLI.md"))) {
         Fail ($script:DistributionSuspended + " The package does not contain " +
               "the CLI documentation.")
@@ -431,21 +427,18 @@ function Test-PackageTree([string]$Root) {
     $nexus = Join-Path $Root "bin\nexus.exe"
     $help = (& $nexus --help 2>&1 | Out-String)
     $helpExit = $LASTEXITCODE
-    if ($helpExit -ne 0 -or $help -notmatch "Web GUI" -or
-        $help -match "(?m)^\s*tui \[options\]") {
+    if ($helpExit -ne 0 -or $help -notmatch "Web GUI") {
         Fail ($script:DistributionSuspended + " The packaged executable is " +
               "not the GUI-first build.")
     }
-    $gui = Get-ChildItem -LiteralPath $Root -Recurse -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -ieq "NEXUSHub.exe" }
-    if ($gui) { Fail "Package contains legacy GUI executable: $($gui[0].FullName)" }
+    $unexpectedExe = Get-ChildItem -LiteralPath $Root -Recurse -File -Filter "*.exe" -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -notin @("nexus.exe", "nexus-server.exe") }
+    if ($unexpectedExe) {
+        Fail "Package contains an unexpected executable: $($unexpectedExe[0].FullName)"
+    }
 }
 
-function Remove-LegacyGuiArtifacts([string]$Root) {
-    Get-ChildItem -LiteralPath $Root -Recurse -File -Filter "NEXUSHub.exe" `
-        -ErrorAction SilentlyContinue | ForEach-Object {
-            Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue
-        }
+function Remove-StaleShortcuts([string]$Root) {
     $shortcutDirs = @(
         (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\NEXUS"),
         [Environment]::GetFolderPath("Desktop"),
@@ -453,11 +446,13 @@ function Remove-LegacyGuiArtifacts([string]$Root) {
     )
     foreach ($directory in $shortcutDirs) {
         if (-not $directory -or -not (Test-Path $directory)) { continue }
-        foreach ($name in @("NEXUS Hub.lnk", "NEXUS TUI.lnk", "NEXUS CLI.lnk",
-                            "Uninstall NEXUS.lnk")) {
-            Remove-Item -LiteralPath (Join-Path $directory $name) -Force `
-                -ErrorAction SilentlyContinue
-        }
+        Get-ChildItem -LiteralPath $directory -File -Filter "NEXUS *.lnk" `
+            -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -notin @("NEXUS CLI.lnk", "Uninstall NEXUS.lnk") } |
+            ForEach-Object {
+                Remove-Item -LiteralPath $_.FullName -Force `
+                    -ErrorAction SilentlyContinue
+            }
     }
 }
 
@@ -1084,9 +1079,9 @@ function Invoke-Install {
     $expected = Get-ExpectedHash $checksums $script:BinaryName
     Assert-Hash $archive $expected
     $archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($script:LegacyHashes.ContainsKey($archiveHash)) {
+    if ($script:BlockedHashes.ContainsKey($archiveHash)) {
         Fail ($script:DistributionSuspended + " Matched " +
-              $script:LegacyHashes[$archiveHash] + " SHA-256 " + $archiveHash + ".")
+              $script:BlockedHashes[$archiveHash] + " SHA-256 " + $archiveHash + ".")
     }
 
     $script:WorkRoot = Join-Path $env:TEMP ("nexus-install-" + [guid]::NewGuid().ToString("N"))
@@ -1146,7 +1141,7 @@ function Invoke-Install {
         Write-Step "Installing NEXUS $newVersion"
         Show-OverallProgress "Installing runtime files"
         Move-Item -LiteralPath $package -Destination $root
-        Remove-LegacyGuiArtifacts $root
+        Remove-StaleShortcuts $root
         if ($modeName -ieq "All") {
             $dev = Join-Path $root "dev"
             if (Test-Path -LiteralPath $dev) {

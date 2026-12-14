@@ -8,7 +8,7 @@ const pages = [
   "",
   "products",
   "products/runtime",
-  "products/cli",
+  "products/gui",
   "products/api-server",
   "features",
   "download",
@@ -199,8 +199,8 @@ if (fs.existsSync(path.join(dist, "install.ps1"))) {
         "install.ps1 distribution marker");
   check(installer.includes(
           "24fdc1b02e067f121d57193df9c35174d9e0de7a0b9a299b0f6eadccaf05681a"),
-        "install.ps1 legacy hash guard");
-  check(installer.includes("distribution is suspended"),
+        "install.ps1 blocked-hash guard");
+  check(installer.includes("installation is suspended"),
         "install.ps1 suspension message");
 }
 for (const lang of ["en", "ja"]) {
