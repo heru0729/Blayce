@@ -40,6 +40,14 @@ bool parse_http_request(std::string_view raw, std::size_t max_body_bytes,
 // Serializes a response with Content-Length and Connection: close.
 std::string serialize_http_response(const HttpResponse& response);
 
+// Serves the static Web GUI from `gui_dir` for GET / and /gui/* (plus
+// root-level asset files such as /styles.css referenced by index.html).
+// Returns false when `path` is not a GUI route. Static files are served
+// without API-key authentication; API routes keep their existing auth.
+// Path traversal outside `gui_dir` is rejected.
+bool gui_static_response(const std::string& gui_dir, const std::string& path,
+                         HttpResponse& response);
+
 class ApiServer {
 public:
     struct Config {
@@ -78,6 +86,9 @@ public:
         std::size_t session_max_count = 128;
         std::size_t session_max_messages = 512;
         std::size_t session_max_file_bytes = 8 * 1024 * 1024;
+        // Directory holding the static Web GUI (index.html etc.).
+        // Empty disables GUI serving entirely.
+        std::string gui_dir;
     };
 
     // The Engine must outlive the server. Only one generation runs at a time;

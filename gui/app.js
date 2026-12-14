@@ -1,0 +1,963 @@
+"use strict";
+/* NEXUS GUI — nexus-server (OpenAI互換API) への薄いWebクライアント。
+   依存なし。会話と設定はlocalStorageに保存する（既存conversations形式とは
+   未互換。詳細は gui/README.md）。 */
+
+/* ================= ユーティリティ ================= */
+
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/* 簡易Markdown: コードブロック / 見出し / リスト / 太字 / インラインコード。
+   先に全体をHTMLエスケープしてから変換するので、モデル出力によるXSSは起きない。 */
+function renderMarkdown(source) {
+  const codeBlocks = [];
+  let text = String(source).replace(/```[^\n`]*\n([\s\S]*?)(?:```|$)/g,
+    (_match, code) => {
+      codeBlocks.push(code.replace(/\n$/, ""));
+      return "\u0000CODE" + (codeBlocks.length - 1) + "\u0000";
+    });
+  text = escapeHtml(text);
+
+  const inline = (line) => line
+    .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+
+  const lines = text.split("\n");
+  const html = [];
+  let listTag = null;
+  let paragraph = [];
+  const flushParagraph = () => {
+    if (paragraph.length > 0) {
+      html.push("<p>" + paragraph.map(inline).join("<br>") + "</p>");
+      paragraph = [];
+    }
+  };
+  const closeList = () => {
+    if (listTag) { html.push("</" + listTag + ">"); listTag = null; }
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trimEnd();
+    const codeRef = line.trim().match(/^\u0000CODE(\d+)\u0000$/);
+    if (codeRef) {
+      flushParagraph(); closeList();
+      html.push("<pre><code>" +
+        escapeHtml(codeBlocks[Number(codeRef[1])]) + "</code></pre>");
+      continue;
+    }
+    const heading = line.match(/^(#{1,3})\s+(.*)$/);
+    if (heading) {
+      flushParagraph(); closeList();
+      const level = heading[1].length;
+      html.push("<h" + level + ">" + inline(heading[2]) + "</h" + level + ">");
+      continue;
+    }
+    const unordered = line.match(/^\s*[-*]\s+(.*)$/);
+    const ordered = line.match(/^\s*\d+[.)]\s+(.*)$/);
+    if (unordered || ordered) {
+      flushParagraph();
+      const tag = unordered ? "ul" : "ol";
+      if (listTag !== tag) { closeList(); html.push("<" + tag + ">"); listTag = tag; }
+      html.push("<li>" + inline((unordered || ordered)[1]) + "</li>");
+      continue;
+    }
+    if (line.trim() === "") { flushParagraph(); closeList(); continue; }
+    closeList();
+    paragraph.push(line);
+  }
+  flushParagraph(); closeList();
+  return html.join("\n");
+}
+
+/* SSEストリームの増分パーサ。push()に文字列チャンクを渡すと、
+   完成したイベントのdata文字列配列を返す。 */
+function createSseParser() {
+  let buffer = "";
+  return {
+    push(chunk) {
+      buffer += chunk;
+      const events = [];
+      let index;
+      while ((index = buffer.search(/\r?\n\r?\n/)) !== -1) {
+        const match = buffer.match(/\r?\n\r?\n/);
+        const block = buffer.slice(0, index);
+        buffer = buffer.slice(index + match[0].length);
+        const dataLines = [];
+        for (const line of block.split(/\r?\n/)) {
+          if (line.startsWith("data:")) {
+            dataLines.push(line.slice(5).replace(/^ /, ""));
+          }
+          /* ":" で始まるコメント行（: connected 等）は無視 */
+        }
+        if (dataLines.length > 0) events.push(dataLines.join("\n"));
+      }
+      return events;
+    },
+    flush() {
+      const rest = buffer;
+      buffer = "";
+      if (!rest.trim()) return [];
+      const dataLines = [];
+      for (const line of rest.split(/\r?\n/)) {
+        if (line.startsWith("data:")) {
+          dataLines.push(line.slice(5).replace(/^ /, ""));
+        }
+      }
+      return dataLines.length > 0 ? [dataLines.join("\n")] : [];
+    },
+  };
+}
+
+function formatBytes(bytes) {
+  if (typeof bytes !== "number" || !Number.isFinite(bytes)) return null;
+  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024; unit += 1;
+  }
+  return value.toFixed(unit === 0 ? 0 : 2) + " " + units[unit];
+}
+
+function newId() {
+  return Date.now().toString(36) + "-" +
+    Math.random().toString(36).slice(2, 9);
+}
+
+/* ================= 状態 ================= */
+
+const SETTINGS_KEY = "nexus.gui.settings.v1";
+const CONVERSATIONS_KEY = "nexus.gui.conversations.v1";
+
+const defaultSettings = {
+  baseUrl: "",
+  apiKey: "",
+  temperature: 0.8,
+  topP: 0.95,
+  topK: 40,
+  maxTokens: 1024,
+  systemPrompt: "",
+};
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return { ...defaultSettings };
+    return { ...defaultSettings, ...JSON.parse(raw) };
+  } catch (_e) {
+    return { ...defaultSettings };
+  }
+}
+
+function loadConversations() {
+  try {
+    const raw = localStorage.getItem(CONVERSATIONS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_e) {
+    return [];
+  }
+}
+
+const state = {
+  settings: loadSettings(),
+  conversations: loadConversations(),
+  currentId: null,
+  connected: false,
+  health: null,
+  node: null,
+  models: [],
+  selectedModel: "",
+  generating: false,
+  abortController: null,
+  loadPollTimer: null,
+};
+
+function saveSettings() {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
+}
+function saveConversations() {
+  localStorage.setItem(CONVERSATIONS_KEY, JSON.stringify(state.conversations));
+}
+function currentConversation() {
+  return state.conversations.find((c) => c.id === state.currentId) || null;
+}
+
+/* ================= API ================= */
+
+function apiUrl(path) {
+  const base = state.settings.baseUrl.replace(/\/+$/, "");
+  return base + path;
+}
+
+async function apiFetch(path, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  if (state.settings.apiKey) {
+    headers["Authorization"] = "Bearer " + state.settings.apiKey;
+  }
+  return fetch(apiUrl(path), { ...options, headers });
+}
+
+async function apiJson(path, options = {}) {
+  const response = await apiFetch(path, options);
+  const text = await response.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch (_e) { /* 非JSON */ }
+  if (!response.ok) {
+    const message = (data && data.error && data.error.message) ||
+      ("HTTP " + response.status);
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+/* ================= DOM参照 ================= */
+
+const $ = (id) => document.getElementById(id);
+const els = {};
+
+/* ================= 接続状態 ================= */
+
+async function refreshStatus() {
+  let health = null;
+  let connectionError = null;
+  try {
+    health = await apiJson("/health");
+  } catch (error) {
+    connectionError = error;
+  }
+  state.health = health;
+  state.connected = health !== null;
+
+  if (state.connected) {
+    try {
+      const models = await apiJson("/v1/models");
+      state.models = Array.isArray(models.data) ? models.data : [];
+    } catch (_e) {
+      state.models = [];
+    }
+    try {
+      state.node = await apiJson("/v1/node");
+    } catch (_e) {
+      state.node = null;
+    }
+  } else {
+    state.models = [];
+    state.node = null;
+  }
+
+  renderConnection(connectionError);
+  renderModelSelect();
+  renderModelStatusCard();
+  renderModelsView();
+  renderDashboard();
+  renderEmptyState();
+  return state.connected;
+}
+
+function renderConnection(error) {
+  const badge = els.connectionBadge;
+  if (state.connected) {
+    badge.textContent = "接続中" +
+      (state.health && state.health.version
+        ? " · v" + state.health.version : "");
+    badge.className = "badge badge-ok";
+    els.connectionBanner.hidden = true;
+  } else {
+    badge.textContent = "未接続";
+    badge.className = "badge badge-error";
+    els.connectionBanner.hidden = false;
+    els.connectionBannerDetail.textContent =
+      " 接続先: " + (state.settings.baseUrl || location.origin) +
+      (error ? "（" + error.message + "）" : "") +
+      " nexus-server が起動しているか確認してください。";
+  }
+  els.settingsHealth.textContent = "サーバー状態: " + (state.connected
+    ? "接続中（モデル" +
+      (state.health.model_loaded ? "読み込み済み" : "未読み込み") + "）"
+    : "未接続");
+}
+
+/* ================= モデル ================= */
+
+function renderModelSelect() {
+  const select = els.modelSelect;
+  const previous = state.selectedModel;
+  select.innerHTML = "";
+  if (state.models.length === 0) {
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = state.connected
+      ? "モデル未読み込み" : "サーバー未接続";
+    select.appendChild(option);
+    state.selectedModel = "";
+    return;
+  }
+  for (const model of state.models) {
+    const option = document.createElement("option");
+    option.value = model.id;
+    option.textContent = model.id +
+      (model.status && model.status !== "loaded"
+        ? "（" + model.status + "）" : "");
+    select.appendChild(option);
+  }
+  const ids = state.models.map((m) => m.id);
+  state.selectedModel = ids.includes(previous) ? previous : ids[0];
+  select.value = state.selectedModel;
+}
+
+function renderModelStatusCard() {
+  const body = els.modelStatusBody;
+  if (!state.connected) {
+    body.innerHTML = "<span class='muted'>サーバー未接続</span>";
+    return;
+  }
+  const node = state.node;
+  if (!node || !node.model_loaded) {
+    body.innerHTML = "<span class='muted'>モデル未読み込み</span>" +
+      (node && node.model_state
+        ? "<br><span class='muted'>状態: " + escapeHtml(node.model_state) +
+          "</span>" : "");
+    return;
+  }
+  const lines = [];
+  lines.push(escapeHtml(node.model || state.selectedModel || ""));
+  const sub = [];
+  if (node.backend) sub.push(escapeHtml(node.backend));
+  if (node.context_length) {
+    sub.push("ctx " + node.context_length.toLocaleString());
+  }
+  if (typeof node.gpu_layers === "number") {
+    sub.push("GPU " + node.gpu_layers + "層");
+  }
+  if (sub.length > 0) {
+    lines.push("<span class='muted'>" + sub.join(" · ") + "</span>");
+  }
+  body.innerHTML = lines.join("<br>");
+}
+
+function renderModelsView() {
+  const container = els.modelsList;
+  container.innerHTML = "";
+  if (!state.connected) {
+    container.innerHTML =
+      "<div class='card'><p class='card-note'>サーバーに接続できていないため、モデル情報を取得できません。</p></div>";
+    return;
+  }
+  if (state.models.length === 0) {
+    container.innerHTML =
+      "<div class='card'><p class='card-note'>現在読み込まれているモデルはありません。下のフォームからGGUFファイルを指定して読み込んでください。</p></div>";
+    return;
+  }
+  for (const model of state.models) {
+    const card = document.createElement("div");
+    card.className = "card";
+    const node = state.node;
+    const meta = [];
+    if (model.status) meta.push("状態: " + model.status);
+    if (node && node.model === model.id) {
+      if (node.backend) meta.push("バックエンド: " + node.backend);
+      if (node.context_length) {
+        meta.push("コンテキスト: " + node.context_length.toLocaleString());
+      }
+      if (typeof node.kv_cache_bytes === "number") {
+        meta.push("KVキャッシュ: " + formatBytes(node.kv_cache_bytes));
+      }
+    }
+    card.innerHTML =
+      "<div class='model-row'>" +
+      "<span class='model-id'>" + escapeHtml(model.id) + "</span>" +
+      "<span class='model-meta'>" + escapeHtml(meta.join(" · ")) + "</span>" +
+      "<span class='topbar-spacer'></span>" +
+      "</div>";
+    if (model.status === "loaded") {
+      const unload = document.createElement("button");
+      unload.className = "ghost-btn";
+      unload.textContent = "アンロード";
+      unload.addEventListener("click", unloadModel);
+      card.querySelector(".model-row").appendChild(unload);
+    }
+    container.appendChild(card);
+  }
+}
+
+async function loadModel() {
+  const path = els.modelPathInput.value.trim();
+  if (!path) {
+    els.modelLoadStatus.textContent = "GGUFファイルのパスを入力してください。";
+    return;
+  }
+  els.btnModelLoad.disabled = true;
+  els.modelLoadStatus.textContent = "読み込みを開始しています…";
+  try {
+    const result = await apiJson("/v1/models/load", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path }),
+    });
+    els.btnModelCancel.hidden = false;
+    pollModelStatus(result.id);
+  } catch (error) {
+    els.modelLoadStatus.textContent = "読み込み開始に失敗: " + error.message;
+    els.btnModelLoad.disabled = false;
+  }
+}
+
+function pollModelStatus(modelId) {
+  clearInterval(state.loadPollTimer);
+  state.loadPollTimer = setInterval(async () => {
+    try {
+      const status = await apiJson(
+        "/v1/models/" + encodeURIComponent(modelId) + "/status");
+      if (status.loaded) {
+        clearInterval(state.loadPollTimer);
+        els.btnModelCancel.hidden = true;
+        els.btnModelLoad.disabled = false;
+        els.modelLoadStatus.textContent = "読み込み完了: " + status.id +
+          (status.backend ? "（" + status.backend + "）" : "");
+        await refreshStatus();
+      } else if (status.state === "error") {
+        clearInterval(state.loadPollTimer);
+        els.btnModelCancel.hidden = true;
+        els.btnModelLoad.disabled = false;
+        els.modelLoadStatus.textContent =
+          "読み込み失敗: " + (status.error || "不明なエラー");
+        await refreshStatus();
+      } else {
+        els.modelLoadStatus.textContent = "読み込み中… " +
+          (status.progress || status.state || "") +
+          (typeof status.elapsed_ms === "number"
+            ? "（" + (status.elapsed_ms / 1000).toFixed(1) + "秒）" : "");
+      }
+    } catch (error) {
+      clearInterval(state.loadPollTimer);
+      els.btnModelCancel.hidden = true;
+      els.btnModelLoad.disabled = false;
+      els.modelLoadStatus.textContent = "状態取得に失敗: " + error.message;
+    }
+  }, 800);
+}
+
+async function cancelModelLoad() {
+  try {
+    await apiJson("/v1/models/load/cancel", { method: "POST" });
+    els.modelLoadStatus.textContent = "キャンセルを要求しました。";
+  } catch (error) {
+    els.modelLoadStatus.textContent = "キャンセル失敗: " + error.message;
+  }
+}
+
+async function unloadModel() {
+  try {
+    await apiJson("/v1/models/unload", { method: "POST" });
+    await refreshStatus();
+  } catch (error) {
+    els.modelLoadStatus.textContent = "アンロード失敗: " + error.message;
+  }
+}
+
+/* ================= ダッシュボード ================= */
+
+function metricCard(label, value, sub) {
+  const available = value !== null && value !== undefined && value !== "";
+  return "<div class='metric-card'>" +
+    "<div class='metric-label'>" + escapeHtml(label) + "</div>" +
+    (available
+      ? "<div class='metric-value'>" + escapeHtml(String(value)) + "</div>"
+      : "<div class='metric-value metric-unavailable'>取得不可</div>") +
+    (sub ? "<div class='metric-sub'>" + escapeHtml(sub) + "</div>" : "") +
+    "</div>";
+}
+
+function renderDashboard() {
+  const grid = els.dashboardGrid;
+  if (!state.connected) {
+    grid.innerHTML = metricCard("サーバー", null,
+      "nexus-server に接続できていません");
+    return;
+  }
+  const node = state.node || {};
+  const health = state.health || {};
+  const cards = [];
+  cards.push(metricCard("サーバー状態",
+    health.status === "ok" ? "稼働中" : health.status,
+    health.version ? "Runtime v" + health.version : ""));
+  cards.push(metricCard("モデル",
+    node.model_loaded ? (node.model || state.selectedModel) : null,
+    node.model_state ? "状態: " + node.model_state : ""));
+  cards.push(metricCard("バックエンド", node.backend || null,
+    typeof node.gpu_layers === "number"
+      ? "GPUオフロード " + node.gpu_layers + "層" : ""));
+  cards.push(metricCard("コンテキスト長",
+    node.context_length ? node.context_length.toLocaleString() : null, ""));
+  cards.push(metricCard("RAM 空き / 総量",
+    (typeof node.ram_available_bytes === "number" &&
+     typeof node.ram_total_bytes === "number")
+      ? formatBytes(node.ram_available_bytes) + " / " +
+        formatBytes(node.ram_total_bytes)
+      : null, ""));
+  const gpu = Array.isArray(node.gpus) && node.gpus.length > 0
+    ? node.gpus[0] : null;
+  cards.push(metricCard("GPU", gpu ? gpu.name : null,
+    gpu && typeof gpu.vram_bytes === "number"
+      ? "VRAM " + formatBytes(gpu.vram_bytes) : ""));
+  cards.push(metricCard("KVキャッシュ",
+    typeof node.kv_cache_bytes === "number"
+      ? formatBytes(node.kv_cache_bytes) : null,
+    typeof node.gpu_kv_pages_used === "number"
+      ? "GPUページ使用 " + node.gpu_kv_pages_used + " / " +
+        (node.gpu_kv_pages_allocated ?? "?") : ""));
+  cards.push(metricCard("生成キュー",
+    typeof node.generation_active === "number"
+      ? "実行中 " + node.generation_active + " · 待機 " +
+        (node.generation_waiters ?? 0)
+      : null,
+    typeof node.generation_completed === "number"
+      ? "完了 " + node.generation_completed + " · 拒否 " +
+        (node.generation_rejected ?? 0) : ""));
+  cards.push(metricCard("セッション保存",
+    node.session_persistence
+      ? (node.session_persistence === "file" ? "ファイル" : "メモリ内")
+      : null,
+    node.session_store_error || ""));
+  cards.push(metricCard("CPU使用率", null,
+    "このAPIでは提供されていません"));
+  grid.innerHTML = cards.join("");
+}
+
+/* ================= 会話 ================= */
+
+function renderConversationList() {
+  const list = els.conversationList;
+  list.innerHTML = "";
+  const sorted = [...state.conversations]
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+  if (sorted.length === 0) {
+    list.innerHTML = "<li class='conversation-empty'>まだ会話がありません</li>";
+    return;
+  }
+  for (const conversation of sorted) {
+    const item = document.createElement("li");
+    item.className = "conversation-item" +
+      (conversation.id === state.currentId ? " is-active" : "");
+    const title = document.createElement("span");
+    title.className = "conversation-title";
+    title.textContent = conversation.title || "無題の会話";
+    title.title = title.textContent;
+    const del = document.createElement("button");
+    del.className = "conversation-delete";
+    del.textContent = "✕";
+    del.setAttribute("aria-label", "会話を削除");
+    del.addEventListener("click", (event) => {
+      event.stopPropagation();
+      deleteConversation(conversation.id);
+    });
+    item.append(title, del);
+    item.addEventListener("click", () => {
+      state.currentId = conversation.id;
+      renderConversationList();
+      renderMessages();
+      closeSidebar();
+    });
+    list.appendChild(item);
+  }
+}
+
+function newConversation() {
+  const conversation = {
+    id: newId(),
+    title: "",
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    model: state.selectedModel || "",
+    messages: [],
+  };
+  state.conversations.push(conversation);
+  state.currentId = conversation.id;
+  saveConversations();
+  renderConversationList();
+  renderMessages();
+  closeSidebar();
+  els.composerInput.focus();
+}
+
+function deleteConversation(id) {
+  state.conversations = state.conversations.filter((c) => c.id !== id);
+  if (state.currentId === id) state.currentId = null;
+  saveConversations();
+  renderConversationList();
+  renderMessages();
+}
+
+function renderEmptyState() {
+  const conversation = currentConversation();
+  const empty = !conversation || conversation.messages.length === 0;
+  els.emptyState.hidden = !empty;
+  els.messageList.style.display = empty ? "none" : "";
+  if (empty) {
+    els.emptyStateHint.textContent = !state.connected
+      ? "まず nexus-server を起動してください。"
+      : (state.models.length === 0
+        ? "モデルが読み込まれていません。「モデル」画面から読み込んでください。"
+        : "");
+  }
+}
+
+function messageElement(message) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "message message-" + message.role +
+    (message.error ? " message-error" : "");
+  const role = document.createElement("div");
+  role.className = "message-role";
+  role.textContent = message.role === "user" ? "あなた" : "NEXUS";
+  const body = document.createElement("div");
+  body.className = "message-body";
+  if (message.role === "assistant") {
+    body.innerHTML = renderMarkdown(message.content);
+  } else {
+    body.textContent = message.content;
+  }
+  wrapper.append(role, body);
+  if (message.role === "assistant" && message.content) {
+    const meta = document.createElement("div");
+    meta.className = "message-meta";
+    const copy = document.createElement("button");
+    copy.className = "copy-btn";
+    copy.textContent = "コピー";
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(message.content);
+        copy.textContent = "コピー済み";
+        setTimeout(() => { copy.textContent = "コピー"; }, 1500);
+      } catch (_e) {
+        copy.textContent = "コピー失敗";
+      }
+    });
+    meta.appendChild(copy);
+    if (message.usage) {
+      const stats = document.createElement("span");
+      const parts = [];
+      if (typeof message.usage.completion_tokens === "number") {
+        parts.push(message.usage.completion_tokens + " tok");
+      }
+      if (typeof message.usage.prompt_tokens === "number") {
+        parts.push("prompt " + message.usage.prompt_tokens + " tok");
+      }
+      if (message.elapsedMs && message.usage.completion_tokens) {
+        const rate = message.usage.completion_tokens /
+          (message.elapsedMs / 1000);
+        parts.push(rate.toFixed(1) + " tok/s（実測）");
+      }
+      stats.textContent = parts.join(" · ");
+      meta.appendChild(stats);
+    }
+    wrapper.appendChild(meta);
+  }
+  return wrapper;
+}
+
+function renderMessages() {
+  const conversation = currentConversation();
+  els.messageList.innerHTML = "";
+  if (conversation) {
+    for (const message of conversation.messages) {
+      els.messageList.appendChild(messageElement(message));
+    }
+  }
+  renderEmptyState();
+  scrollToBottom();
+}
+
+function scrollToBottom() {
+  els.messageScroll.scrollTop = els.messageScroll.scrollHeight;
+}
+
+/* ================= 生成 ================= */
+
+async function sendMessage() {
+  const text = els.composerInput.value.trim();
+  if (!text || state.generating) return;
+  if (!currentConversation()) newConversation();
+  const conversation = currentConversation();
+
+  conversation.messages.push({ role: "user", content: text });
+  if (!conversation.title) {
+    conversation.title = text.slice(0, 40);
+  }
+  conversation.model = state.selectedModel || conversation.model;
+  conversation.updatedAt = Date.now();
+  saveConversations();
+  els.composerInput.value = "";
+  autoResizeComposer();
+  renderConversationList();
+  renderMessages();
+
+  const assistantMessage = { role: "assistant", content: "" };
+  conversation.messages.push(assistantMessage);
+  const element = messageElement(assistantMessage);
+  element.querySelector(".message-body").classList.add("typing-caret");
+  els.messageList.appendChild(element);
+  renderEmptyState();
+  scrollToBottom();
+
+  const history = [];
+  if (state.settings.systemPrompt.trim()) {
+    history.push({ role: "system", content: state.settings.systemPrompt });
+  }
+  for (const message of conversation.messages.slice(0, -1)) {
+    if (!message.error) {
+      history.push({ role: message.role, content: message.content });
+    }
+  }
+
+  setGenerating(true);
+  const startedAt = performance.now();
+  const controller = new AbortController();
+  state.abortController = controller;
+  let usage = null;
+  let streamError = null;
+  let aborted = false;
+
+  try {
+    const response = await apiFetch("/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: state.selectedModel || undefined,
+        messages: history,
+        stream: true,
+        temperature: state.settings.temperature,
+        top_p: state.settings.topP,
+        top_k: state.settings.topK,
+        max_tokens: state.settings.maxTokens,
+      }),
+      signal: controller.signal,
+    });
+    if (!response.ok || !response.body) {
+      let message = "HTTP " + response.status;
+      try {
+        const data = await response.json();
+        if (data && data.error && data.error.message) {
+          message = data.error.message;
+        }
+      } catch (_e) { /* JSONでないエラー応答 */ }
+      throw new Error(message);
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    const parser = createSseParser();
+    const bodyEl = element.querySelector(".message-body");
+    const handleEvent = (data) => {
+      if (data === "[DONE]") return;
+      let chunk;
+      try { chunk = JSON.parse(data); } catch (_e) { return; }
+      if (chunk.error) {
+        streamError = chunk.error.message || "生成エラー";
+        return;
+      }
+      const choice = chunk.choices && chunk.choices[0];
+      const delta = choice && choice.delta && choice.delta.content;
+      if (delta) {
+        assistantMessage.content += delta;
+        bodyEl.innerHTML = renderMarkdown(assistantMessage.content);
+        scrollToBottom();
+      }
+      if (chunk.usage) usage = chunk.usage;
+    };
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      for (const event of parser.push(decoder.decode(value, { stream: true }))) {
+        handleEvent(event);
+      }
+    }
+    for (const event of parser.flush()) handleEvent(event);
+    if (streamError) throw new Error(streamError);
+  } catch (error) {
+    if (error.name === "AbortError") {
+      aborted = true;
+    } else {
+      assistantMessage.error = true;
+      assistantMessage.content =
+        (assistantMessage.content ? assistantMessage.content + "\n\n" : "") +
+        "エラー: " + error.message +
+        (state.connected ? "" : "（サーバー未接続）");
+      refreshStatus();
+    }
+  } finally {
+    assistantMessage.usage = usage;
+    assistantMessage.elapsedMs = performance.now() - startedAt;
+    if (aborted && !assistantMessage.content) {
+      assistantMessage.content = "（生成を停止しました）";
+    }
+    conversation.updatedAt = Date.now();
+    saveConversations();
+    setGenerating(false);
+    state.abortController = null;
+    renderMessages();
+  }
+}
+
+function setGenerating(generating) {
+  state.generating = generating;
+  els.btnSend.hidden = generating;
+  els.btnStop.hidden = !generating;
+  els.composerInput.disabled = generating;
+}
+
+/* ================= 設定 ================= */
+
+function openSettings() {
+  const s = state.settings;
+  els.setBaseUrl.value = s.baseUrl;
+  els.setApiKey.value = s.apiKey;
+  els.setTemperature.value = s.temperature;
+  els.setTopP.value = s.topP;
+  els.setTopK.value = s.topK;
+  els.setMaxTokens.value = s.maxTokens;
+  els.setSystemPrompt.value = s.systemPrompt;
+  els.settingsModal.hidden = false;
+}
+
+function closeSettings() {
+  els.settingsModal.hidden = true;
+}
+
+function saveSettingsFromForm() {
+  const number = (value, fallback) => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  };
+  state.settings = {
+    baseUrl: els.setBaseUrl.value.trim(),
+    apiKey: els.setApiKey.value,
+    temperature: number(els.setTemperature.value, defaultSettings.temperature),
+    topP: number(els.setTopP.value, defaultSettings.topP),
+    topK: Math.trunc(number(els.setTopK.value, defaultSettings.topK)),
+    maxTokens: Math.max(1,
+      Math.trunc(number(els.setMaxTokens.value, defaultSettings.maxTokens))),
+    systemPrompt: els.setSystemPrompt.value,
+  };
+  saveSettings();
+  closeSettings();
+  refreshStatus();
+}
+
+/* ================= 画面切替・サイドバー ================= */
+
+function switchView(name) {
+  for (const item of document.querySelectorAll(".side-nav-item")) {
+    item.classList.toggle("is-active", item.dataset.view === name);
+  }
+  for (const view of document.querySelectorAll(".view")) {
+    view.classList.toggle("is-active", view.id === "view-" + name);
+  }
+  closeSidebar();
+  if (name !== "chat") refreshStatus();
+}
+
+function openSidebar() {
+  els.sidebar.classList.add("is-open");
+  els.scrim.hidden = false;
+}
+function closeSidebar() {
+  els.sidebar.classList.remove("is-open");
+  els.scrim.hidden = true;
+}
+
+function autoResizeComposer() {
+  const input = els.composerInput;
+  input.style.height = "auto";
+  input.style.height = Math.min(input.scrollHeight, 180) + "px";
+}
+
+/* ================= 初期化 ================= */
+
+function init() {
+  const ids = {
+    sidebar: "sidebar", scrim: "scrim",
+    conversationList: "conversation-list",
+    modelStatusBody: "model-status-body",
+    modelSelect: "model-select",
+    connectionBadge: "connection-badge",
+    connectionBanner: "connection-banner",
+    connectionBannerDetail: "connection-banner-detail",
+    messageScroll: "message-scroll", messageList: "message-list",
+    emptyState: "empty-state", emptyStateHint: "empty-state-hint",
+    composerInput: "composer-input", btnSend: "btn-send", btnStop: "btn-stop",
+    modelsList: "models-list", modelPathInput: "model-path-input",
+    btnModelLoad: "btn-model-load", btnModelCancel: "btn-model-cancel",
+    modelLoadStatus: "model-load-status",
+    dashboardGrid: "dashboard-grid",
+    settingsModal: "settings-modal", settingsHealth: "settings-health",
+    setBaseUrl: "set-base-url", setApiKey: "set-api-key",
+    setTemperature: "set-temperature", setTopP: "set-top-p",
+    setTopK: "set-top-k", setMaxTokens: "set-max-tokens",
+    setSystemPrompt: "set-system-prompt",
+  };
+  for (const [key, id] of Object.entries(ids)) els[key] = $(id);
+
+  $("btn-new-chat").addEventListener("click", () => {
+    switchView("chat");
+    newConversation();
+  });
+  for (const item of document.querySelectorAll(".side-nav-item")) {
+    item.addEventListener("click", () => switchView(item.dataset.view));
+  }
+  $("btn-open-sidebar").addEventListener("click", openSidebar);
+  $("btn-close-sidebar").addEventListener("click", closeSidebar);
+  els.scrim.addEventListener("click", closeSidebar);
+  $("btn-refresh").addEventListener("click", refreshStatus);
+  $("btn-banner-retry").addEventListener("click", refreshStatus);
+  $("btn-banner-settings").addEventListener("click", openSettings);
+  $("btn-open-settings").addEventListener("click", openSettings);
+  $("btn-close-settings").addEventListener("click", closeSettings);
+  $("btn-settings-cancel").addEventListener("click", closeSettings);
+  $("btn-settings-save").addEventListener("click", saveSettingsFromForm);
+  els.settingsModal.addEventListener("click", (event) => {
+    if (event.target === els.settingsModal) closeSettings();
+  });
+  els.modelSelect.addEventListener("change", () => {
+    state.selectedModel = els.modelSelect.value;
+  });
+  els.btnSend.addEventListener("click", sendMessage);
+  els.btnStop.addEventListener("click", () => {
+    if (state.abortController) state.abortController.abort();
+  });
+  els.composerInput.addEventListener("input", autoResizeComposer);
+  els.composerInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      sendMessage();
+    }
+  });
+  els.btnModelLoad.addEventListener("click", loadModel);
+  els.btnModelCancel.addEventListener("click", cancelModelLoad);
+
+  if (state.conversations.length > 0) {
+    const sorted = [...state.conversations]
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+    state.currentId = sorted[0].id;
+  }
+  renderConversationList();
+  renderMessages();
+  refreshStatus();
+}
+
+if (typeof document !== "undefined") {
+  document.addEventListener("DOMContentLoaded", init);
+}
+
+/* Nodeでの単体テスト用（ブラウザでは無効） */
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = { escapeHtml, renderMarkdown, createSseParser, formatBytes };
+}

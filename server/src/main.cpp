@@ -66,6 +66,34 @@ std::string require_value(int argc, char** argv, int& index,
     return argv[++index];
 }
 
+// Default GUI location: a "gui" directory next to the executable, or in the
+// current working directory, when it contains index.html. Empty when no
+// such directory exists (GUI serving stays disabled).
+std::string default_gui_dir()
+{
+    std::error_code error_code;
+    std::vector<std::filesystem::path> candidates;
+#if defined(_WIN32)
+    std::wstring module_path(MAX_PATH, L'\0');
+    const DWORD length = GetModuleFileNameW(
+        nullptr, module_path.data(),
+        static_cast<DWORD>(module_path.size()));
+    if (length > 0 && length < module_path.size()) {
+        module_path.resize(length);
+        candidates.push_back(
+            std::filesystem::path(module_path).parent_path() / "gui");
+    }
+#endif
+    candidates.push_back(std::filesystem::current_path(error_code) / "gui");
+    for (const auto& candidate : candidates) {
+        if (std::filesystem::is_regular_file(candidate / "index.html",
+                                             error_code)) {
+            return nexus::runtime::path_to_utf8(candidate);
+        }
+    }
+    return {};
+}
+
 } // namespace
 
 int server_main(int argc, char** argv)
@@ -91,6 +119,9 @@ int server_main(int argc, char** argv)
         std::size_t session_max_count = 128;
         std::size_t session_max_messages = 512;
         std::size_t session_max_file_bytes = 8 * 1024 * 1024;
+        std::string gui_dir;
+        bool gui_dir_set = false;
+        bool no_gui = false;
         nexus::runtime::EngineOptions options;
         options.threads = 8;
         options.context_length = 0;
@@ -168,6 +199,11 @@ int server_main(int argc, char** argv)
             } else if (option == "--session-max-bytes") {
                 session_max_file_bytes = static_cast<std::size_t>(
                     std::stoull(require_value(argc, argv, i, option)));
+            } else if (option == "--gui-dir") {
+                gui_dir = require_value(argc, argv, i, option);
+                gui_dir_set = true;
+            } else if (option == "--no-gui") {
+                no_gui = true;
             } else if (option == "--backend") {
                 const std::string backend =
                     require_value(argc, argv, i, option);
@@ -213,7 +249,10 @@ int server_main(int argc, char** argv)
                     << "  --session-max-count N    default 128\n"
                     << "  --session-max-messages N default 512\n"
                     << "  --session-max-bytes N    per-session file limit (default 8 MiB)\n"
-                    << "  --backend cpu|vulkan|auto\n\n"
+                    << "  --backend cpu|vulkan|auto\n"
+                    << "  --gui-dir PATH           serve the Web GUI from PATH at / and /gui/\n"
+                    << "                           (default: ./gui or exe-dir/gui when present)\n"
+                    << "  --no-gui                 disable Web GUI serving\n\n"
                     << "Endpoints: GET /health, GET /v1/models, GET /v1/node,\n"
                     << "POST /v1/completions, POST /v1/chat/completions,\n"
                     << "POST /v1/embeddings (only with --embeddings pooled).\n"
@@ -282,6 +321,13 @@ int server_main(int argc, char** argv)
         config.session_max_count = session_max_count;
         config.session_max_messages = session_max_messages;
         config.session_max_file_bytes = session_max_file_bytes;
+        if (no_gui) {
+            config.gui_dir.clear();
+        } else if (gui_dir_set) {
+            config.gui_dir = gui_dir;
+        } else {
+            config.gui_dir = default_gui_dir();
+        }
         nexus::server::ApiServer server(std::move(engine), model, config,
                                         options);
         std::string error;
@@ -291,6 +337,10 @@ int server_main(int argc, char** argv)
         }
         std::cout << "NEXUS API Server listening on http://" << host << ":"
                   << server.port() << '\n';
+        if (!config.gui_dir.empty()) {
+            std::cout << "Web GUI: http://" << host << ":" << server.port()
+                      << "/ (serving " << config.gui_dir << ")\n";
+        }
         if (host != "127.0.0.1" && host != "localhost") {
             std::cout << "Warning: plaintext HTTP is exposed beyond loopback. "
                       << "Use a TLS reverse proxy for untrusted networks. "
