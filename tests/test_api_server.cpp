@@ -1832,6 +1832,18 @@ TEST(ServerGuiApiTest, LegacyConversationListReadAndTraversal)
     EXPECT_FALSE(legacy_conversation_read(dir / "conversations", "a.md",
                                           result, status, error));
     EXPECT_EQ(status, 400);
+    {
+        std::ofstream(dir / "conversations" / "b.txt") << "You: b\n";
+        std::ofstream(dir / "conversations" / "keep.md") << "keep\n";
+    }
+    const JsonValue deleted =
+        legacy_conversations_delete_all(dir / "conversations");
+    EXPECT_EQ(deleted.find("deleted")->as_int(), 2);
+    EXPECT_EQ(deleted.find("failed")->as_int(), 0);
+    EXPECT_FALSE(std::filesystem::exists(dir / "conversations" / "a.txt"));
+    EXPECT_FALSE(std::filesystem::exists(dir / "conversations" / "b.txt"));
+    EXPECT_TRUE(std::filesystem::exists(dir / "conversations" / "keep.md"));
+    EXPECT_TRUE(std::filesystem::exists(dir / "secret.txt"));
     std::error_code error_code;
     std::filesystem::remove_all(dir, error_code);
 }

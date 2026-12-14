@@ -2738,6 +2738,14 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
                 : nexus::runtime::path_from_utf8(settings.conversations_dir);
         return json_ok(legacy_conversations_list(directory));
     }
+    if (request.method == "DELETE" &&
+        request.path == "/v1/legacy-conversations") {
+        const std::filesystem::path directory =
+            settings.conversations_dir.empty()
+                ? gui_data_directory() / "conversations"
+                : nexus::runtime::path_from_utf8(settings.conversations_dir);
+        return json_ok(legacy_conversations_delete_all(directory));
+    }
     if (request.method == "GET" &&
         request.path.rfind("/v1/legacy-conversations/", 0) == 0) {
         const std::string file_name = request.path.substr(25);

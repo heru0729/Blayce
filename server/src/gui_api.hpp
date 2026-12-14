@@ -11,9 +11,10 @@ namespace nexus::server {
 
 // APIs backing the Web GUI features ported from the removed interactive CLI:
 // legacy conversation import, the builtin model catalog, and the shared
-// response-language preference. All filesystem access is read-only except
-// saving preferences through the existing shared preferences writer, which
-// preserves unrelated lines in preferences.ini.
+// response-language preference. Filesystem access is read-only except
+// deleting legacy sessions on explicit request and saving preferences
+// through the existing shared preferences writer, which preserves
+// unrelated lines in preferences.ini.
 
 // Default data directory shared with the CLI: the directory containing
 // preferences.ini (%LOCALAPPDATA%\NEXUS on Windows). Legacy conversations
@@ -51,6 +52,13 @@ bool legacy_conversation_read(const std::filesystem::path& directory,
                               const std::string& file_name,
                               JsonValue& result, int& status,
                               std::string& error);
+
+// DELETE /v1/legacy-conversations body. Deletes every regular .txt file
+// directly inside `directory` (including last-chat.txt), non-recursively.
+// Symlinks and non-.txt files are left alone. A missing directory deletes
+// nothing. Returns {"deleted": N, "failed": M}.
+JsonValue legacy_conversations_delete_all(
+    const std::filesystem::path& directory);
 
 // GET /v1/catalog body: the builtin catalog with an explicit
 // runtime_supported flag (inference works only for llama/qwen2 families)

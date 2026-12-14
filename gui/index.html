@@ -25,9 +25,10 @@
     </nav>
     <div class="side-section-label">会話履歴</div>
     <ul id="conversation-list" class="conversation-list"></ul>
-    <div class="side-section-label">旧セッション（CLI時代）</div>
+    <div class="side-section-label">旧セッション</div>
     <ul id="legacy-list" class="conversation-list"></ul>
     <p id="legacy-note" class="side-note">サーバー接続時に表示されます。取り込むと会話履歴に追加されます（元のファイルは変更されません）。</p>
+    <button id="btn-legacy-delete-all" class="ghost-btn legacy-delete-all-btn" hidden>旧セッションを全削除</button>
     <div class="side-foot">
       <div id="model-status-card" class="status-card">
         <div class="status-card-title">モデル状態</div>
@@ -75,7 +76,7 @@
       <div id="composer-wrap">
         <div id="attachment-chips" class="attachment-chips" hidden></div>
         <div id="composer">
-          <button id="btn-attach" class="ghost-btn attach-btn" title="テキストファイルを添付（1ファイル256KiBまで）" aria-label="ファイルを添付">📎</button>
+          <button id="btn-attach" class="ghost-btn attach-btn" title="テキストファイルを添付（1ファイル256KiBまで）" aria-label="ファイルを添付">📎 ファイル</button>
           <input id="file-input" type="file" multiple hidden
                  accept=".txt,.md,.json,.csv,.log,.js,.ts,.py,.cpp,.hpp,.h,.c,.rs,.go,.java,.html,.css,.xml,.yaml,.yml,.toml,.ini,text/*">
           <textarea id="composer-input" rows="1" placeholder="メッセージを入力（Enterで送信、Shift+Enterで改行）" aria-label="メッセージ入力"></textarea>
@@ -148,30 +149,39 @@
       <p class="field-note" id="settings-health">サーバー状態: 未確認</p>
 
       <h3>生成パラメータ</h3>
-      <div class="field-grid">
-        <label class="field">
-          <span>temperature</span>
-          <input id="set-temperature" type="number" step="0.05" min="0" max="2">
-        </label>
-        <label class="field">
-          <span>top_p</span>
-          <input id="set-top-p" type="number" step="0.01" min="0" max="1">
-        </label>
-        <label class="field">
-          <span>top_k（0 = 無効）</span>
-          <input id="set-top-k" type="number" step="1" min="0">
-        </label>
-        <label class="field">
-          <span>最大生成トークン</span>
-          <input id="set-max-tokens" type="number" step="64" min="1">
-        </label>
+      <label class="custom-toggle">
+        <input id="set-custom-params" type="checkbox">
+        <span>カスタム</span>
+        <span class="field-note">オンにすると数値を直接入力して細かく設定できます</span>
+      </label>
+      <div class="param-list">
+        <div class="param-row">
+          <span class="param-label">temperature</span>
+          <input id="set-temperature-range" type="range" min="0" max="2" step="0.05" aria-label="temperature">
+          <input id="set-temperature" class="param-number" type="number" step="0.01" min="0" max="2" aria-label="temperature（数値）" disabled>
+        </div>
+        <div class="param-row">
+          <span class="param-label">top_p</span>
+          <input id="set-top-p-range" type="range" min="0" max="1" step="0.01" aria-label="top_p">
+          <input id="set-top-p" class="param-number" type="number" step="0.001" min="0" max="1" aria-label="top_p（数値）" disabled>
+        </div>
+        <div class="param-row">
+          <span class="param-label">top_k（0 = 無効）</span>
+          <input id="set-top-k-range" type="range" min="0" max="200" step="1" aria-label="top_k">
+          <input id="set-top-k" class="param-number" type="number" step="1" min="0" aria-label="top_k（数値）" disabled>
+        </div>
+        <div class="param-row">
+          <span class="param-label">最大生成トークン</span>
+          <input id="set-max-tokens-range" type="range" min="64" max="8192" step="64" aria-label="最大生成トークン">
+          <input id="set-max-tokens" class="param-number" type="number" step="1" min="1" aria-label="最大生成トークン（数値）" disabled>
+        </div>
       </div>
       <label class="field">
         <span>システムプロンプト（空欄 = 既定プロンプト）</span>
-        <textarea id="set-system-prompt" rows="3" placeholder="空欄の場合は旧CLIの既定プロンプトが使われます。"></textarea>
+        <textarea id="set-system-prompt" rows="3" placeholder="空欄の場合は既定プロンプトが使われます。"></textarea>
       </label>
       <label class="field">
-        <span>応答言語（preferences.ini に保存、旧CLIと共通）</span>
+        <span>応答言語（preferences.ini に保存）</span>
         <select id="set-response-language"></select>
       </label>
       <p class="field-note" id="settings-language-note">応答言語はサーバーの preferences.ini に保存されます。その他はこのブラウザのlocalStorageに保存されます。</p>

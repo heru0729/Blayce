@@ -73,6 +73,7 @@ Model and session options:
 | DELETE | `/v1/sessions/{id}` | delete a session and its file |
 | GET | `/v1/legacy-conversations` | list legacy CLI session files (read-only) |
 | GET | `/v1/legacy-conversations/{file}` | parsed legacy session messages (read-only) |
+| DELETE | `/v1/legacy-conversations` | delete all legacy session `.txt` files in the conversations directory; returns `{"deleted": N, "failed": M}` |
 | GET | `/v1/catalog` | builtin model catalog; `runtime_supported` marks llama/qwen2 inference support, download is not implemented |
 | GET | `/v1/preferences` | shared `response_language` preference plus selectable languages |
 | POST | `/v1/preferences` | `{"response_language":"ja"}`; saves to `preferences.ini` preserving other lines |

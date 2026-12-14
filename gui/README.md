@@ -42,9 +42,11 @@ Runtime には直接触らず、既存の OpenAI 互換 API（`/v1/chat/completi
   テキストファイル添付（📎、1ファイル256KiB・合計512KiBまで、内容は
   ユーザーメッセージに含めて送信）と、会話の Markdown / テキスト書き出し
   （上部の ⬇ MD / ⬇ TXT）に対応。
-- **旧セッション**: サイドバーに旧CLIの `conversations/*.txt` を一覧表示し、
-  「取り込む」で localStorage 会話へインポートできます（読み取り専用、
-  元ファイルは変更されません）。
+- **旧セッション**: サイドバーに `conversations/*.txt` を一覧表示し、
+  「取り込む」で localStorage 会話へインポートできます（取り込みでは
+  元ファイルは変更されません）。旧セッションがある場合は
+  「旧セッションを全削除」ボタンも表示され、確認のうえ全件削除できます
+  （元に戻せません）。
 - **モデル**: 現在読み込まれているモデルの実データ表示、GGUF パス指定での
   load / cancel / unload。組み込みカタログの一覧・検索も表示し、
   推論対応（llama / qwen2 系のみ）と閲覧のみ（mistral / gemma / phi 系、
@@ -96,6 +98,8 @@ Runtime には直接触らず、既存の OpenAI 互換 API（`/v1/chat/completi
 `GET /v1/legacy-conversations`（一覧）と
 `GET /v1/legacy-conversations/{file}`（取得、読み取り専用・
 パストラバーサル対策済み）で読み込み、インポートできます。
+全削除は `DELETE /v1/legacy-conversations`（直下の `.txt` のみ、
+非再帰、シンボリックリンクは対象外）です。
 
 - 保存先: `%LOCALAPPDATA%\NEXUS\conversations\<名前>.txt`
   （Linux はデータディレクトリ配下 `conversations/`）。UTF-8 テキスト。
@@ -136,7 +140,8 @@ Runtime には直接触らず、既存の OpenAI 互換 API（`/v1/chat/completi
 
 移植済み（2026-12-14、`gui-features`）:
 - 旧会話ファイル（`conversations/*.txt`）の GUI 読み込み・インポート
-  （`GET /v1/legacy-conversations[/{file}]`、読み取り専用）
+  （`GET /v1/legacy-conversations[/{file}]`、全削除は
+  `DELETE /v1/legacy-conversations`）
 - カタログ画面（`GET /v1/catalog`、一覧・検索・推論対応/閲覧のみの区別・
   取得済みバッジ。ダウンロードは未実装で配布元リンク案内のみ）
 - 応答言語設定（`GET/POST /v1/preferences`、`preferences.ini` の

@@ -320,6 +320,23 @@ code {
 .field input:focus, .field textarea:focus { border-color: #454c5c; }
 .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
 .field-note { font-size: 13px; color: var(--text-muted); margin: 0 0 8px; }
+.custom-toggle {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 14px; cursor: pointer;
+}
+.custom-toggle .field-note { margin: 0; }
+.param-row {
+  display: grid; grid-template-columns: 150px 1fr 88px;
+  align-items: center; gap: 12px; margin-bottom: 12px;
+}
+.param-label { font-size: 13px; color: var(--text-muted); }
+.param-row input[type="range"] { width: 100%; accent-color: var(--accent); }
+.param-number {
+  background: var(--bg); border: 1px solid var(--border);
+  border-radius: 8px; padding: 7px 10px; outline: none; width: 100%;
+}
+.param-number:focus { border-color: #454c5c; }
+.param-number:disabled { opacity: 0.55; }
 
 /* ---------- レスポンシブ ---------- */
 .only-mobile { display: none; }
@@ -339,6 +356,7 @@ code {
   #message-list { padding: 20px 14px 8px; }
   #composer-wrap { padding: 8px 12px 12px; }
   .field-grid { grid-template-columns: 1fr; }
+  .param-row { grid-template-columns: 104px 1fr 76px; gap: 8px; }
 }
 
 /* 旧セッション・カタログ・添付 */
@@ -348,6 +366,10 @@ code {
 }
 .legacy-item { cursor: default; }
 .legacy-import-btn { flex-shrink: 0; font-size: 12px; padding: 4px 8px; }
+.legacy-delete-all-btn {
+  margin: 0 8px 10px; font-size: 12px; padding: 5px 10px;
+  color: var(--danger);
+}
 .catalog-row {
   padding: 10px 0; border-bottom: 1px solid var(--border);
 }
@@ -372,4 +394,4 @@ code {
   background: none; border: none; color: var(--text-muted);
   cursor: pointer; padding: 0; font-size: 12px;
 }
-.attach-btn { flex-shrink: 0; align-self: flex-end; }
+.attach-btn { flex-shrink: 0; align-self: flex-end; white-space: nowrap; }

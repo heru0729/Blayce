@@ -206,6 +206,7 @@ const defaultSettings = {
   topP: 0.95,
   topK: 40,
   maxTokens: 1024,
+  customParams: false,
   systemPrompt: "",
 };
 
@@ -562,17 +563,20 @@ function renderLegacySessions() {
   if (!list) return;
   list.innerHTML = "";
   if (!state.connected || state.legacySessions === null) {
+    els.btnLegacyDeleteAll.hidden = true;
     els.legacyNote.textContent = state.connected
       ? "このサーバーは旧セッションAPIに対応していません。"
       : "サーバー接続時に表示されます。取り込むと会話履歴に追加されます（元のファイルは変更されません）。";
     return;
   }
   if (state.legacySessions.length === 0) {
+    els.btnLegacyDeleteAll.hidden = true;
     els.legacyNote.textContent = "旧セッションはありません。";
     return;
   }
   els.legacyNote.textContent =
     "取り込むと会話履歴に追加されます（元のファイルは変更されません）。";
+  els.btnLegacyDeleteAll.hidden = false;
   for (const session of state.legacySessions) {
     const item = document.createElement("li");
     item.className = "conversation-item legacy-item";
@@ -607,6 +611,34 @@ async function importLegacySession(session) {
     switchView("chat");
   } catch (error) {
     els.legacyNote.textContent = "取り込みに失敗: " + error.message;
+  }
+}
+
+async function deleteAllLegacySessions() {
+  const count = state.legacySessions ? state.legacySessions.length : 0;
+  if (count === 0) return;
+  if (!confirm("旧セッション " + count + " 件をすべて削除します。\n" +
+      "元に戻せません。よろしいですか？")) {
+    return;
+  }
+  els.btnLegacyDeleteAll.disabled = true;
+  try {
+    const result = await apiJson("/v1/legacy-conversations",
+      { method: "DELETE" });
+    state.legacySessions = [];
+    renderLegacySessions();
+    const deleted = typeof result.deleted === "number"
+      ? result.deleted : count;
+    els.legacyNote.textContent =
+      "旧セッションを " + deleted + " 件削除しました。";
+    if (result.failed) {
+      els.legacyNote.textContent +=
+        "（" + result.failed + " 件は削除できませんでした）";
+    }
+  } catch (error) {
+    els.legacyNote.textContent = "全削除に失敗: " + error.message;
+  } finally {
+    els.btnLegacyDeleteAll.disabled = false;
   }
 }
 
@@ -1123,6 +1155,32 @@ function exportConversation(format) {
 
 /* ================= 設定 ================= */
 
+function paramFieldPairs() {
+  return [
+    [els.setTemperatureRange, els.setTemperature],
+    [els.setTopPRange, els.setTopP],
+    [els.setTopKRange, els.setTopK],
+    [els.setMaxTokensRange, els.setMaxTokens],
+  ];
+}
+
+// 数値入力の値をスライダー範囲に収めて反映する
+// （範囲外のカスタム値は数値側にそのまま残る）
+function syncParamRange(rangeEl, numberEl) {
+  const value = Number(numberEl.value);
+  if (!Number.isFinite(value)) return;
+  rangeEl.value = Math.min(Number(rangeEl.max),
+    Math.max(Number(rangeEl.min), value));
+}
+
+// カスタムONのときだけ数値の直接入力を有効にする
+function applyCustomParamsMode() {
+  const custom = els.setCustomParams.checked;
+  for (const [, numberEl] of paramFieldPairs()) {
+    numberEl.disabled = !custom;
+  }
+}
+
 function openSettings() {
   const s = state.settings;
   els.setBaseUrl.value = s.baseUrl;
@@ -1131,6 +1189,11 @@ function openSettings() {
   els.setTopP.value = s.topP;
   els.setTopK.value = s.topK;
   els.setMaxTokens.value = s.maxTokens;
+  els.setCustomParams.checked = Boolean(s.customParams);
+  for (const [rangeEl, numberEl] of paramFieldPairs()) {
+    syncParamRange(rangeEl, numberEl);
+  }
+  applyCustomParamsMode();
   els.setSystemPrompt.value = s.systemPrompt;
   const select = els.setResponseLanguage;
   select.innerHTML = "";
@@ -1145,7 +1208,7 @@ function openSettings() {
     select.value = prefs.response_language || "auto";
     select.disabled = false;
     els.settingsLanguageNote.textContent =
-      "応答言語はサーバーの preferences.ini に保存されます（旧CLIと共通）。" +
+      "応答言語はサーバーの preferences.ini に保存されます。" +
       "その他はこのブラウザのlocalStorageに保存されます。";
   } else {
     const option = document.createElement("option");
@@ -1168,9 +1231,13 @@ async function saveSettingsFromForm() {
   state.settings = {
     baseUrl: els.setBaseUrl.value.trim(),
     apiKey: els.setApiKey.value,
-    temperature: number(els.setTemperature.value, defaultSettings.temperature),
-    topP: number(els.setTopP.value, defaultSettings.topP),
-    topK: Math.trunc(number(els.setTopK.value, defaultSettings.topK)),
+    temperature: Math.min(2, Math.max(0,
+      number(els.setTemperature.value, defaultSettings.temperature))),
+    topP: Math.min(1, Math.max(0,
+      number(els.setTopP.value, defaultSettings.topP))),
+    topK: Math.max(0,
+      Math.trunc(number(els.setTopK.value, defaultSettings.topK))),
+    customParams: els.setCustomParams.checked,
     maxTokens: Math.max(1,
       Math.trunc(number(els.setMaxTokens.value, defaultSettings.maxTokens))),
     systemPrompt: els.setSystemPrompt.value,
@@ -1243,6 +1310,11 @@ function init() {
     setBaseUrl: "set-base-url", setApiKey: "set-api-key",
     setTemperature: "set-temperature", setTopP: "set-top-p",
     setTopK: "set-top-k", setMaxTokens: "set-max-tokens",
+    setTemperatureRange: "set-temperature-range",
+    setTopPRange: "set-top-p-range", setTopKRange: "set-top-k-range",
+    setMaxTokensRange: "set-max-tokens-range",
+    setCustomParams: "set-custom-params",
+    btnLegacyDeleteAll: "btn-legacy-delete-all",
     setSystemPrompt: "set-system-prompt",
     setResponseLanguage: "set-response-language",
     settingsLanguageNote: "settings-language-note",
@@ -1269,6 +1341,16 @@ function init() {
   $("btn-close-settings").addEventListener("click", closeSettings);
   $("btn-settings-cancel").addEventListener("click", closeSettings);
   $("btn-settings-save").addEventListener("click", saveSettingsFromForm);
+  for (const [rangeEl, numberEl] of paramFieldPairs()) {
+    rangeEl.addEventListener("input", () => {
+      numberEl.value = rangeEl.value;
+    });
+    numberEl.addEventListener("input",
+      () => syncParamRange(rangeEl, numberEl));
+  }
+  els.setCustomParams.addEventListener("change", applyCustomParamsMode);
+  els.btnLegacyDeleteAll.addEventListener("click",
+    deleteAllLegacySessions);
   els.settingsModal.addEventListener("click", (event) => {
     if (event.target === els.settingsModal) closeSettings();
   });

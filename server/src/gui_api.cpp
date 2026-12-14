@@ -268,6 +268,45 @@ JsonValue legacy_conversations_list(const fs::path& directory)
     return root;
 }
 
+JsonValue legacy_conversations_delete_all(const fs::path& directory)
+{
+    std::size_t deleted = 0;
+    std::size_t failed = 0;
+    std::error_code error_code;
+    if (fs::is_directory(directory, error_code)) {
+        std::vector<fs::path> files;
+        for (const auto& entry :
+             fs::directory_iterator(directory, error_code)) {
+            if (error_code) {
+                break;
+            }
+            std::error_code entry_error;
+            const bool is_link = entry.is_symlink(entry_error);
+            entry_error.clear();
+            if (!is_link && entry.is_regular_file(entry_error) &&
+                has_txt_extension(entry.path())) {
+                files.push_back(entry.path());
+            }
+        }
+        for (const fs::path& file : files) {
+            std::error_code remove_error;
+            if (fs::remove(file, remove_error)) {
+                ++deleted;
+            } else {
+                ++failed;
+            }
+        }
+    }
+    JsonValue root = JsonValue::make_object();
+    root.object["object"] =
+        JsonValue::make_string("legacy_conversations_deleted");
+    root.object["deleted"] =
+        JsonValue::make_number(static_cast<double>(deleted));
+    root.object["failed"] =
+        JsonValue::make_number(static_cast<double>(failed));
+    return root;
+}
+
 bool legacy_conversation_read(const fs::path& directory,
                               const std::string& file_name,
                               JsonValue& result, int& status,
