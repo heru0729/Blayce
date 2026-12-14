@@ -1,3 +1,4 @@
+#include "catalog_download.hpp"
 #include "gui_api.hpp"
 #include "http_server.hpp"
 #include "json.hpp"
@@ -1853,7 +1854,7 @@ TEST(ServerGuiApiTest, CatalogAndPreferences)
     const JsonValue catalog = catalog_list({});
     ASSERT_NE(catalog.find("data"), nullptr);
     EXPECT_FALSE(catalog.find("data")->array.empty());
-    EXPECT_FALSE(catalog.find("download_supported")->as_bool(true));
+    EXPECT_TRUE(catalog.find("download_supported")->as_bool(false));
 
     const std::filesystem::path file =
         std::filesystem::temp_directory_path() /
@@ -1887,5 +1888,264 @@ TEST(ServerGuiApiTest, CatalogAndPreferences)
     EXPECT_EQ(status, 400);
     std::error_code error_code;
     std::filesystem::remove(file, error_code);
+}
+
+TEST(ServerCatalogDownloadTest, Sha256KnownVectorsAndPercent)
+{
+    EXPECT_EQ(sha256_hex("", 0),
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    EXPECT_EQ(sha256_hex("abc", 3),
+              "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    EXPECT_EQ(download_percent(0, 0), 0);
+    EXPECT_EQ(download_percent(50, 200), 25);
+    EXPECT_EQ(download_percent(300, 200), 100);
+}
+
+namespace {
+
+std::filesystem::path download_test_dir(const char* name)
+{
+    const std::filesystem::path dir =
+        std::filesystem::temp_directory_path() /
+        (std::string("nexus-") + name + "-test-" +
+         std::to_string(std::chrono::steady_clock::now()
+                            .time_since_epoch()
+                            .count()));
+    std::filesystem::create_directories(dir);
+    return dir;
+}
+
+nexus::shared::CatalogModel fake_catalog_model(const std::string& payload)
+{
+    nexus::shared::CatalogModel model;
+    model.id = "test-model";
+    model.file_name = "test.gguf";
+    model.download_url = "https://example.invalid/test.gguf";
+    model.file_size_bytes = payload.size();
+    model.sha256 = sha256_hex(payload.data(), payload.size());
+    return model;
+}
+
+bool wait_download_state(CatalogDownloader& downloader,
+                         const nexus::shared::CatalogModel& model,
+                         DownloadState expected)
+{
+    for (int attempt = 0; attempt < 300; ++attempt) {
+        if (downloader.status(model).state == expected) {
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return false;
+}
+
+} // namespace
+
+TEST(ServerCatalogDownloadTest, CompletesVerifiesAndNeverOverwrites)
+{
+    const std::filesystem::path dir = download_test_dir("download");
+    const std::string payload = "hello gguf payload";
+    const auto model = fake_catalog_model(payload);
+    CatalogDownloader downloader(
+        dir,
+        [&payload](const std::string&, const std::filesystem::path& part,
+                   const std::atomic<bool>&,
+                   const std::function<void(std::uint64_t)>& progress,
+                   std::string&) {
+            std::ofstream output(part, std::ios::binary);
+            output << payload;
+            progress(payload.size());
+            return true;
+        });
+    EXPECT_EQ(downloader.start(model).http_status, 202);
+    ASSERT_TRUE(wait_download_state(downloader, model,
+                                    DownloadState::completed));
+    EXPECT_TRUE(std::filesystem::exists(dir / "test.gguf"));
+    EXPECT_FALSE(std::filesystem::exists(dir / "test.gguf.part"));
+    const auto again = downloader.start(model);
+    EXPECT_EQ(again.http_status, 200);
+    EXPECT_EQ(again.status.state, DownloadState::already_installed);
+    std::error_code error_code;
+    std::filesystem::remove_all(dir, error_code);
+}
+
+TEST(ServerCatalogDownloadTest, ShaMismatchFailsAndDeletesPart)
+{
+    const std::filesystem::path dir = download_test_dir("download-sha");
+    const std::string payload = "hello gguf payload";
+    const auto model = fake_catalog_model(payload);
+    CatalogDownloader downloader(
+        dir,
+        [&payload](const std::string&, const std::filesystem::path& part,
+                   const std::atomic<bool>&,
+                   const std::function<void(std::uint64_t)>&, std::string&) {
+            std::ofstream output(part, std::ios::binary);
+            output << std::string(payload.size(), 'x');
+            return true;
+        });
+    EXPECT_EQ(downloader.start(model).http_status, 202);
+    ASSERT_TRUE(
+        wait_download_state(downloader, model, DownloadState::failed));
+    EXPECT_FALSE(std::filesystem::exists(dir / "test.gguf"));
+    EXPECT_FALSE(std::filesystem::exists(dir / "test.gguf.part"));
+    std::error_code error_code;
+    std::filesystem::remove_all(dir, error_code);
+}
+
+TEST(ServerCatalogDownloadTest, BusyConflictAndCancel)
+{
+    const std::filesystem::path dir = download_test_dir("download-cancel");
+    const auto model = fake_catalog_model("hello gguf payload");
+    CatalogDownloader downloader(
+        dir,
+        [](const std::string&, const std::filesystem::path& part,
+           const std::atomic<bool>& cancel,
+           const std::function<void(std::uint64_t)>& progress,
+           std::string& error) {
+            std::ofstream output(part, std::ios::binary);
+            output << "partial";
+            progress(7);
+            while (!cancel.load()) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+            error = "download cancelled";
+            return false;
+        });
+    EXPECT_EQ(downloader.start(model).http_status, 202);
+    auto other = model;
+    other.id = "other-model";
+    other.file_name = "other.gguf";
+    EXPECT_EQ(downloader.start(other).http_status, 409);
+    EXPECT_EQ(downloader.start(model).http_status, 202);
+    EXPECT_TRUE(downloader.cancel(model.id));
+    ASSERT_TRUE(
+        wait_download_state(downloader, model, DownloadState::cancelled));
+    EXPECT_FALSE(std::filesystem::exists(dir / "test.gguf.part"));
+    EXPECT_FALSE(downloader.cancel(model.id));
+    std::error_code error_code;
+    std::filesystem::remove_all(dir, error_code);
+}
+
+TEST(ServerGuiApiTest, InstalledModelsReadsGgufArchitecture)
+{
+    const std::filesystem::path dir = download_test_dir("installed");
+    const auto put_u32 = [](std::ofstream& output, std::uint32_t value) {
+        for (int i = 0; i < 4; ++i) {
+            output.put(static_cast<char>((value >> (i * 8)) & 0xff));
+        }
+    };
+    const auto put_u64 = [](std::ofstream& output, std::uint64_t value) {
+        for (int i = 0; i < 8; ++i) {
+            output.put(static_cast<char>((value >> (i * 8)) & 0xff));
+        }
+    };
+    const auto put_str = [&](std::ofstream& output, const std::string& text) {
+        put_u64(output, text.size());
+        output << text;
+    };
+    {
+        std::ofstream output(dir / "synth.gguf", std::ios::binary);
+        output << "GGUF";
+        put_u32(output, 3);
+        put_u64(output, 0);
+        put_u64(output, 2);
+        put_str(output, "tokenizer.ggml.tokens");
+        put_u32(output, 9);
+        put_u32(output, 8);
+        put_u64(output, 2);
+        put_str(output, "a");
+        put_str(output, "bb");
+        put_str(output, "general.architecture");
+        put_u32(output, 8);
+        put_str(output, "qwen2");
+    }
+    {
+        std::ofstream output(dir / "bad.gguf", std::ios::binary);
+        output << "NOPE....";
+    }
+    {
+        std::ofstream output(dir / "ignore.txt");
+        output << "not a model";
+    }
+    EXPECT_EQ(gguf_architecture(dir / "synth.gguf"), "qwen2");
+    EXPECT_TRUE(gguf_architecture(dir / "bad.gguf").empty());
+    const JsonValue list = installed_models_list(dir);
+    ASSERT_NE(list.find("data"), nullptr);
+    ASSERT_EQ(list.find("data")->array.size(), 2U);
+    const JsonValue& bad = list.find("data")->array[0];
+    EXPECT_EQ(bad.find("support")->as_string(), "unknown");
+    EXPECT_TRUE(bad.find("architecture")->is_null());
+    const JsonValue& synth = list.find("data")->array[1];
+    EXPECT_EQ(synth.find("architecture")->as_string(), "qwen2");
+    EXPECT_EQ(synth.find("support")->as_string(), "supported");
+    EXPECT_TRUE(synth.find("runtime_supported")->as_bool(false));
+    std::error_code error_code;
+    std::filesystem::remove_all(dir, error_code);
+}
+
+TEST(ServerGuiApiTest, UnloadedServerCatalogAndDownloadRoutes)
+{
+    const std::filesystem::path dir = download_test_dir("routes");
+    ApiServer::Config config;
+    config.models_dir = dir.string();
+    config.preferences_file = (dir / "preferences.ini").string();
+    EngineOptions options;
+    options.threads = 1;
+    options.backend = BackendPreference::cpu;
+    // No model loaded: the GUI-first startup state.
+    ApiServer server(std::unique_ptr<Engine>{}, "", config, options);
+    const auto parse = [](const HttpResponse& response) {
+        std::string error;
+        JsonValue value = JsonValue::parse(response.body, error, 64);
+        EXPECT_TRUE(error.empty()) << error << " body=" << response.body;
+        return value;
+    };
+    const HttpResponse health = server.handle_request(request("GET", "/health"));
+    ASSERT_EQ(health.status, 200);
+    EXPECT_FALSE(parse(health).find("model_loaded")->as_bool(true));
+
+    const HttpResponse chat = server.handle_request(request(
+        "POST", "/v1/chat/completions",
+        R"({"messages":[{"role":"user","content":"hi"}]})"));
+    EXPECT_EQ(chat.status, 503);
+    EXPECT_NE(chat.body.find("model_not_loaded"), std::string::npos);
+
+    const HttpResponse catalog =
+        server.handle_request(request("GET", "/v1/catalog"));
+    ASSERT_EQ(catalog.status, 200);
+    const JsonValue catalog_body = parse(catalog);
+    ASSERT_EQ(catalog_body.find("data")->array.size(), 10U);
+    bool saw_recommended = false;
+    for (const JsonValue& entry : catalog_body.find("data")->array) {
+        EXPECT_NE(entry.find("download"), nullptr);
+        if (entry.find("recommended")->as_bool(false)) {
+            saw_recommended = true;
+            EXPECT_EQ(entry.find("id")->as_string(),
+                      "qwen2.5-7b-instruct-q4km");
+        }
+    }
+    EXPECT_TRUE(saw_recommended);
+
+    const HttpResponse installed =
+        server.handle_request(request("GET", "/v1/installed-models"));
+    ASSERT_EQ(installed.status, 200);
+    EXPECT_TRUE(parse(installed).find("data")->array.empty());
+
+    const HttpResponse idle = server.handle_request(
+        request("GET", "/v1/catalog/qwen2.5-7b-instruct-q4km/download"));
+    ASSERT_EQ(idle.status, 200);
+    EXPECT_EQ(parse(idle).find("state")->as_string(), "idle");
+
+    EXPECT_EQ(server.handle_request(
+                      request("POST", "/v1/catalog/nope/download"))
+                  .status,
+              404);
+    EXPECT_EQ(server.handle_request(
+                      request("DELETE",
+                              "/v1/catalog/qwen2.5-7b-instruct-q4km/download"))
+                  .status,
+              409);
+    std::error_code error_code;
+    std::filesystem::remove_all(dir, error_code);
 }
 #endif
