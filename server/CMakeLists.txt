@@ -5,10 +5,13 @@ add_library(nexus_api STATIC
     src/tool_calling.cpp
     src/http_server.cpp
     src/gui_api.cpp
+    src/catalog_download.cpp
 )
 target_link_libraries(nexus_api
     PUBLIC NEXUS::Runtime
     PRIVATE ws2_32 NEXUS::Shared
+    # Catalog downloads use the OS WinHTTP stack; no external dependency.
+    PRIVATE $<$<PLATFORM_ID:Windows>:winhttp>
 )
 target_include_directories(nexus_api PUBLIC src)
 target_link_libraries(nexus_api PRIVATE nexus_warnings)

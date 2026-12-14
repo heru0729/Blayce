@@ -4,6 +4,7 @@
 #include "nexus/runtime/error.h"
 #include "nexus/runtime/path.h"
 #include "nexus/runtime/version.h"
+#include "nexus/shared/preferences.h"
 
 #include <atomic>
 #include <chrono>
@@ -12,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
@@ -94,6 +96,44 @@ std::string default_gui_dir()
     return {};
 }
 
+// Opens `url` in the default browser (Windows ShellExecute). Returns
+// false when the platform has no opener here or the shell refused; the
+// caller still prints the URL so it can be opened manually.
+bool open_in_browser(const std::string& url)
+{
+#if defined(_WIN32)
+    const std::wstring wide_url(url.begin(), url.end());
+    const HINSTANCE result = ShellExecuteW(nullptr, L"open", wide_url.c_str(),
+                                           nullptr, nullptr, SW_SHOWNORMAL);
+    return reinterpret_cast<INT_PTR>(result) > 32;
+#else
+    (void)url;
+    return false;
+#endif
+}
+
+// Records a successfully loaded model as preferences.ini last_model
+// through the shared writer (unrelated lines preserved). Best-effort.
+void remember_last_model(const std::string& model)
+{
+    try {
+        nexus::shared::Preferences preferences =
+            nexus::shared::load_preferences();
+        if (preferences.last_model == model) {
+            return;
+        }
+        preferences.last_model = model;
+        std::string error;
+        if (!nexus::shared::save_preferences(preferences, error)) {
+            std::cerr << "warning: could not remember last model: " << error
+                      << '\n';
+        }
+    } catch (const std::exception& exception) {
+        std::cerr << "warning: could not remember last model: "
+                  << exception.what() << '\n';
+    }
+}
+
 } // namespace
 
 int server_main(int argc, char** argv)
@@ -122,6 +162,7 @@ int server_main(int argc, char** argv)
         std::string gui_dir;
         bool gui_dir_set = false;
         bool no_gui = false;
+        bool open_browser = false;
         nexus::runtime::EngineOptions options;
         options.threads = 8;
         options.context_length = 0;
@@ -204,6 +245,8 @@ int server_main(int argc, char** argv)
                 gui_dir_set = true;
             } else if (option == "--no-gui") {
                 no_gui = true;
+            } else if (option == "--open") {
+                open_browser = true;
             } else if (option == "--backend") {
                 const std::string backend =
                     require_value(argc, argv, i, option);
@@ -225,7 +268,13 @@ int server_main(int argc, char** argv)
                 std::cout
                     << "NEXUS API Server " << nexus::runtime::kVersionString
                     << "\n\n"
-                    << "Usage: nexus-server --model <file.gguf> [options]\n"
+                    << "Usage: nexus-server [--model <file.gguf>] [options]\n"
+                    << "  --model PATH             model to load at startup (optional;\n"
+                    << "                           without it the last used model is\n"
+                    << "                           reopened, or the GUI starts with no\n"
+                    << "                           model loaded)\n"
+                    << "  --open                   open the Web GUI in the default\n"
+                    << "                           browser after startup\n"
                     << "  --host ADDR              default 127.0.0.1\n"
                     << "  --port N                 default 8080 (0 = ephemeral)\n"
                     << "  --api-key TOKEN          require Authorization: Bearer\n"
@@ -254,6 +303,8 @@ int server_main(int argc, char** argv)
                     << "                           (default: ./gui or exe-dir/gui when present)\n"
                     << "  --no-gui                 disable Web GUI serving\n\n"
                     << "Endpoints: GET /health, GET /v1/models, GET /v1/node,\n"
+                    << "GET /v1/catalog, POST/GET/DELETE /v1/catalog/{id}/download,\n"
+                    << "GET /v1/installed-models,\n"
                     << "POST /v1/completions, POST /v1/chat/completions,\n"
                     << "POST /v1/embeddings (only with --embeddings pooled).\n"
                     << "Streaming: set stream=true for text/event-stream SSE.\n";
@@ -261,10 +312,6 @@ int server_main(int argc, char** argv)
             } else {
                 throw std::runtime_error("unknown option " + option);
             }
-        }
-        if (model.empty()) {
-            std::cerr << "nexus-server requires --model <file.gguf>\n";
-            return 2;
         }
         options.prefix_cache = prefix_cache;
         if (!api_key_file.empty()) {
@@ -292,14 +339,60 @@ int server_main(int argc, char** argv)
             }
         }
 
-        std::cout << "Loading model: " << model << '\n';
-        auto engine = nexus::runtime::Engine::load(
-            nexus::runtime::path_from_utf8(model), options);
-        nexus::runtime::EngineInfo info = engine->info();
-        std::cout << "Backend: " << info.backend_name << '\n';
-        if (!info.gpu_name.empty()) {
-            std::cout << "GPU: " << info.gpu_name << " | layers: "
-                      << info.gpu_layers << "/" << info.layer_count << '\n';
+        // --model is optional: without it, reopen the last successfully
+        // loaded model (preferences.ini last_model) when that file still
+        // exists; otherwise start with no model loaded and let the GUI
+        // guide the user to the catalog / installed models. An explicit
+        // --model that fails to load is still a hard startup error, but
+        // a stale remembered model only warns.
+        const bool explicit_model = !model.empty();
+        if (!explicit_model) {
+            const nexus::shared::Preferences preferences =
+                nexus::shared::load_preferences();
+            if (!preferences.last_model.empty()) {
+                std::error_code error_code;
+                if (std::filesystem::is_regular_file(
+                        nexus::runtime::path_from_utf8(
+                            preferences.last_model),
+                        error_code)) {
+                    model = preferences.last_model;
+                    std::cout << "Reopening last used model: " << model
+                              << '\n';
+                } else {
+                    std::cout << "Last used model no longer exists: "
+                              << preferences.last_model
+                              << " (starting with no model loaded)\n";
+                }
+            }
+        }
+        std::unique_ptr<nexus::runtime::Engine> engine;
+        if (!model.empty()) {
+            std::cout << "Loading model: " << model << '\n';
+            try {
+                engine = nexus::runtime::Engine::load(
+                    nexus::runtime::path_from_utf8(model), options);
+            } catch (const std::exception& exception) {
+                if (explicit_model) {
+                    throw;
+                }
+                std::cerr << "warning: could not load last used model ("
+                          << exception.what()
+                          << "); starting with no model loaded\n";
+                model.clear();
+            }
+        }
+        if (engine) {
+            const nexus::runtime::EngineInfo info = engine->info();
+            std::cout << "Backend: " << info.backend_name << '\n';
+            if (!info.gpu_name.empty()) {
+                std::cout << "GPU: " << info.gpu_name << " | layers: "
+                          << info.gpu_layers << "/" << info.layer_count
+                          << '\n';
+            }
+            remember_last_model(model);
+        } else {
+            std::cout << "No model loaded. Open the Web GUI and pick a "
+                         "model from the catalog or the installed list.\n";
         }
 
         nexus::server::ApiServer::Config config;
@@ -337,9 +430,26 @@ int server_main(int argc, char** argv)
         }
         std::cout << "NEXUS API Server listening on http://" << host << ":"
                   << server.port() << '\n';
+        const std::string gui_host =
+            (host == "0.0.0.0" || host == "::" || host == "[::]")
+                ? "127.0.0.1"
+                : host;
+        const std::string gui_url = "http://" + gui_host + ":" +
+                                    std::to_string(server.port()) + "/";
         if (!config.gui_dir.empty()) {
-            std::cout << "Web GUI: http://" << host << ":" << server.port()
-                      << "/ (serving " << config.gui_dir << ")\n";
+            std::cout << "Web GUI: " << gui_url << " (serving "
+                      << config.gui_dir << ")\n";
+        }
+        if (open_browser) {
+            // Only reached after a successful start, so a failed bind
+            // never opens a browser tab.
+            if (config.gui_dir.empty()) {
+                std::cerr << "warning: --open given but the Web GUI is "
+                             "disabled; not opening a browser\n";
+            } else if (!open_in_browser(gui_url)) {
+                std::cout << "Open this URL in your browser: " << gui_url
+                          << '\n';
+            }
         }
         if (host != "127.0.0.1" && host != "localhost") {
             std::cout << "Warning: plaintext HTTP is exposed beyond loopback. "

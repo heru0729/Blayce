@@ -5,7 +5,10 @@
 #include "nexus/shared/preferences.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
+#include <cstdint>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 
@@ -433,13 +436,20 @@ JsonValue catalog_list(const fs::path& models_directory)
         item.object["download_url"] =
             JsonValue::make_string(model.download_url);
         item.object["sha256"] = JsonValue::make_string(model.sha256);
+        // The one entry the GUI highlights as the default pick.
+        item.object["recommended"] =
+            JsonValue::make_bool(model.id == "qwen2.5-7b-instruct-q4km");
         bool installed = false;
         if (!models_directory.empty() && !model.file_name.empty()) {
             std::error_code error_code;
-            installed = fs::is_regular_file(
+            const fs::path path =
                 models_directory /
-                    nexus::runtime::path_from_utf8(model.file_name),
-                error_code);
+                nexus::runtime::path_from_utf8(model.file_name);
+            installed = fs::is_regular_file(path, error_code);
+            if (installed) {
+                item.object["installed_path"] = JsonValue::make_string(
+                    nexus::runtime::path_to_utf8(path));
+            }
         }
         item.object["installed"] = JsonValue::make_bool(installed);
         data.array.push_back(std::move(item));
@@ -447,7 +457,273 @@ JsonValue catalog_list(const fs::path& models_directory)
     JsonValue root = JsonValue::make_object();
     root.object["object"] = JsonValue::make_string("list");
     root.object["data"] = std::move(data);
+#if defined(_WIN32)
+    root.object["download_supported"] = JsonValue::make_bool(true);
+#else
     root.object["download_supported"] = JsonValue::make_bool(false);
+#endif
+    return root;
+}
+
+namespace {
+
+// Bounded little-endian reader over a GGUF header. Every read/skip is
+// checked against the real file size so a malformed header can only
+// produce "unknown", never a huge allocation or an endless loop.
+class GgufHeaderReader {
+public:
+    explicit GgufHeaderReader(const fs::path& path)
+    {
+        std::error_code error_code;
+        const std::uintmax_t size = fs::file_size(path, error_code);
+        if (error_code) {
+            return;
+        }
+        size_ = static_cast<std::uint64_t>(size);
+        input_.open(path, std::ios::binary);
+    }
+
+    bool ok() const { return input_.is_open() && !failed_; }
+
+    bool read_bytes(void* destination, std::uint64_t count)
+    {
+        if (failed_ || count > size_ - position_) {
+            failed_ = true;
+            return false;
+        }
+        input_.read(static_cast<char*>(destination),
+                    static_cast<std::streamsize>(count));
+        if (!input_) {
+            failed_ = true;
+            return false;
+        }
+        position_ += count;
+        return true;
+    }
+
+    bool skip(std::uint64_t count)
+    {
+        if (failed_ || count > size_ - position_) {
+            failed_ = true;
+            return false;
+        }
+        input_.seekg(static_cast<std::streamoff>(count), std::ios::cur);
+        if (!input_) {
+            failed_ = true;
+            return false;
+        }
+        position_ += count;
+        return true;
+    }
+
+    template <typename T>
+    bool read_int(T& value)
+    {
+        std::array<std::uint8_t, sizeof(T)> bytes{};
+        if (!read_bytes(bytes.data(), bytes.size())) {
+            return false;
+        }
+        std::uint64_t raw = 0;
+        for (std::size_t i = 0; i < bytes.size(); ++i) {
+            raw |= static_cast<std::uint64_t>(bytes[i]) << (i * 8);
+        }
+        value = static_cast<T>(raw);
+        return true;
+    }
+
+    // GGUF string: u64 length followed by that many bytes (no NUL).
+    bool read_string(std::string& value, std::uint64_t max_length)
+    {
+        std::uint64_t length = 0;
+        if (!read_int(length) || length > max_length) {
+            failed_ = true;
+            return false;
+        }
+        value.assign(static_cast<std::size_t>(length), '\0');
+        return length == 0 || read_bytes(value.data(), length);
+    }
+
+    bool skip_string()
+    {
+        std::uint64_t length = 0;
+        return read_int(length) && skip(length);
+    }
+
+    // Skips one metadata value of the given GGUF type. Returns false on
+    // an unknown type or any truncated/oversized structure.
+    bool skip_value(std::uint32_t type)
+    {
+        switch (type) {
+        case 0:  // u8
+        case 1:  // i8
+        case 7:  // bool
+            return skip(1);
+        case 2:  // u16
+        case 3:  // i16
+            return skip(2);
+        case 4:  // u32
+        case 5:  // i32
+        case 6:  // f32
+            return skip(4);
+        case 8:  // string
+            return skip_string();
+        case 9: {  // array
+            std::uint32_t element_type = 0;
+            std::uint64_t count = 0;
+            if (!read_int(element_type) || !read_int(count) ||
+                count > 64 * 1024 * 1024) {
+                failed_ = true;
+                return false;
+            }
+            if (element_type == 8) {
+                for (std::uint64_t i = 0; i < count; ++i) {
+                    if (!skip_string()) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            const std::uint64_t element_size =
+                element_type == 0 || element_type == 1 || element_type == 7
+                    ? 1
+                    : element_type == 2 || element_type == 3
+                          ? 2
+                          : element_type == 4 || element_type == 5 ||
+                                    element_type == 6
+                                ? 4
+                                : element_type == 10 || element_type == 11 ||
+                                          element_type == 12
+                                      ? 8
+                                      : 0;
+            if (element_size == 0 || count > size_ / element_size) {
+                failed_ = true;
+                return false;
+            }
+            return skip(count * element_size);
+        }
+        case 10:  // u64
+        case 11:  // i64
+        case 12:  // f64
+            return skip(8);
+        default:
+            failed_ = true;
+            return false;
+        }
+    }
+
+private:
+    std::ifstream input_;
+    std::uint64_t size_ = 0;
+    std::uint64_t position_ = 0;
+    bool failed_ = false;
+};
+
+bool has_gguf_extension(const fs::path& path)
+{
+    std::string extension = nexus::runtime::path_to_utf8(path.extension());
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+                   [](unsigned char character) {
+                       return static_cast<char>(std::tolower(character));
+                   });
+    return extension == ".gguf";
+}
+
+} // namespace
+
+std::string gguf_architecture(const fs::path& path)
+{
+    GgufHeaderReader reader(path);
+    if (!reader.ok()) {
+        return {};
+    }
+    std::array<char, 4> magic{};
+    std::uint32_t version = 0;
+    std::uint64_t tensor_count = 0;
+    std::uint64_t kv_count = 0;
+    if (!reader.read_bytes(magic.data(), magic.size()) ||
+        std::memcmp(magic.data(), "GGUF", 4) != 0 ||
+        !reader.read_int(version) || version == 0 || version > 3 ||
+        !reader.read_int(tensor_count) || !reader.read_int(kv_count) ||
+        kv_count > 100000) {
+        return {};
+    }
+    (void)tensor_count;
+    for (std::uint64_t i = 0; i < kv_count; ++i) {
+        std::string key;
+        std::uint32_t type = 0;
+        if (!reader.read_string(key, 4096) || !reader.read_int(type)) {
+            return {};
+        }
+        if (key == "general.architecture") {
+            if (type != 8) {
+                return {};
+            }
+            std::string architecture;
+            if (!reader.read_string(architecture, 256) ||
+                architecture.empty()) {
+                return {};
+            }
+            return architecture;
+        }
+        if (!reader.skip_value(type)) {
+            return {};
+        }
+    }
+    return {};
+}
+
+JsonValue installed_models_list(const fs::path& models_directory)
+{
+    JsonValue data = JsonValue::make_array();
+    std::error_code error_code;
+    if (!models_directory.empty() &&
+        fs::is_directory(models_directory, error_code)) {
+        std::vector<fs::path> files;
+        for (const auto& entry :
+             fs::directory_iterator(models_directory, error_code)) {
+            if (error_code) {
+                break;
+            }
+            std::error_code entry_error;
+            if (!entry.is_symlink(entry_error) &&
+                entry.is_regular_file(entry_error) &&
+                has_gguf_extension(entry.path())) {
+                files.push_back(entry.path());
+            }
+        }
+        std::sort(files.begin(), files.end());
+        for (const fs::path& file : files) {
+            JsonValue item = JsonValue::make_object();
+            item.object["file_name"] = JsonValue::make_string(
+                nexus::runtime::path_to_utf8(file.filename()));
+            item.object["path"] =
+                JsonValue::make_string(nexus::runtime::path_to_utf8(file));
+            const std::uintmax_t size = fs::file_size(file, error_code);
+            item.object["size_bytes"] = JsonValue::make_number(
+                static_cast<double>(error_code ? 0 : size));
+            const std::string architecture = gguf_architecture(file);
+            if (architecture.empty()) {
+                item.object["architecture"] = JsonValue{};
+                item.object["support"] = JsonValue::make_string("unknown");
+                item.object["runtime_supported"] = JsonValue{};
+            } else {
+                const bool supported = architecture == "llama" ||
+                                       architecture == "qwen2";
+                item.object["architecture"] =
+                    JsonValue::make_string(architecture);
+                item.object["support"] = JsonValue::make_string(
+                    supported ? "supported" : "unsupported");
+                item.object["runtime_supported"] =
+                    JsonValue::make_bool(supported);
+            }
+            data.array.push_back(std::move(item));
+        }
+    }
+    JsonValue root = JsonValue::make_object();
+    root.object["object"] = JsonValue::make_string("list");
+    root.object["data"] = std::move(data);
+    root.object["models_directory"] = JsonValue::make_string(
+        nexus::runtime::path_to_utf8(models_directory));
     return root;
 }
 

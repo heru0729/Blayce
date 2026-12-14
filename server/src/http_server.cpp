@@ -1,5 +1,6 @@
 #include "http_server.hpp"
 
+#include "catalog_download.hpp"
 #include "generation_queue.hpp"
 #include "gui_api.hpp"
 #include "json.hpp"
@@ -11,6 +12,8 @@
 #include "nexus/runtime/path.h"
 #include "nexus/runtime/version.h"
 #include "nexus/shared/context.h"
+#include "nexus/shared/model_catalog.h"
+#include "nexus/shared/preferences.h"
 
 #include <algorithm>
 #include <atomic>
@@ -496,12 +499,15 @@ std::string serialize_http_response(const HttpResponse& response)
     const char* reason = "OK";
     switch (response.status) {
     case 200: reason = "OK"; break;
+    case 202: reason = "Accepted"; break;
     case 204: reason = "No Content"; break;
     case 400: reason = "Bad Request"; break;
     case 401: reason = "Unauthorized"; break;
     case 404: reason = "Not Found"; break;
     case 405: reason = "Method Not Allowed"; break;
+    case 409: reason = "Conflict"; break;
     case 413: reason = "Payload Too Large"; break;
+    case 422: reason = "Unprocessable Entity"; break;
     case 429: reason = "Too Many Requests"; break;
     case 500: reason = "Internal Server Error"; break;
     case 501: reason = "Not Implemented"; break;
@@ -692,6 +698,7 @@ struct ApiServer::Impl {
         , model_state(engine.loaded() ? ModelState::loaded
                                       : ModelState::unloaded)
     {
+        downloader = std::make_unique<CatalogDownloader>(models_directory());
         if (!settings.session_dir.empty()) {
             load_sessions();
         }
@@ -713,6 +720,7 @@ struct ApiServer::Impl {
         , model_state(engine.loaded() ? ModelState::loaded
                                       : ModelState::unloaded)
     {
+        downloader = std::make_unique<CatalogDownloader>(models_directory());
         if (!settings.session_dir.empty()) {
             load_sessions();
         }
@@ -753,6 +761,15 @@ struct ApiServer::Impl {
     HttpResponse handle_model_unload();
     HttpResponse handle_model_cancel();
     void start_model_load(const std::string& path, std::string& error);
+    std::filesystem::path models_directory() const;
+    std::filesystem::path preferences_path() const;
+    // Records a successfully loaded model as preferences.ini last_model
+    // through the shared writer. Best-effort: a save failure never fails
+    // the load itself.
+    void remember_last_model(const std::string& path);
+    HttpResponse handle_catalog_download(const HttpRequest& request,
+                                         const std::string& catalog_id,
+                                         bool cancel_action);
 
     enum class GenerationAdmission { acquired, busy, shutdown, disconnected };
     GenerationAdmission acquire_generation();
@@ -810,6 +827,7 @@ struct ApiServer::Impl {
     std::string pending_model_path;
     Config settings;
     nexus::runtime::EngineOptions load_options;
+    std::unique_ptr<CatalogDownloader> downloader;
     bool lifecycle_enabled = false;
     mutable std::mutex model_mutex;
     ModelState model_state = ModelState::unloaded;
@@ -1685,6 +1703,7 @@ void ApiServer::Impl::start_model_load(const std::string& path,
                     load_stage = "ready";
                     load_error.clear();
                 }
+                remember_last_model(path);
             } catch (const nexus::runtime::Error& exception) {
                 std::lock_guard lock(model_mutex);
                 if (exception.code() == nexus::runtime::ErrorCode::cancelled) {
@@ -1849,6 +1868,88 @@ HttpResponse ApiServer::Impl::handle_model_cancel()
         "cooperative cancellation is checked at load phase boundaries");
     HttpResponse response = json_ok(std::move(root));
     response.status = 202;
+    return response;
+}
+
+std::filesystem::path ApiServer::Impl::models_directory() const
+{
+    return settings.models_dir.empty()
+               ? gui_data_directory() / "models"
+               : nexus::runtime::path_from_utf8(settings.models_dir);
+}
+
+std::filesystem::path ApiServer::Impl::preferences_path() const
+{
+    return settings.preferences_file.empty()
+               ? nexus::shared::preferences_file_path()
+               : nexus::runtime::path_from_utf8(settings.preferences_file);
+}
+
+void ApiServer::Impl::remember_last_model(const std::string& path)
+{
+    try {
+        const std::filesystem::path file = preferences_path();
+        nexus::shared::Preferences preferences =
+            nexus::shared::load_preferences_from(file);
+        if (preferences.last_model == path) {
+            return;
+        }
+        preferences.last_model = path;
+        std::string error;
+        if (!nexus::shared::save_preferences_to(file, preferences, error)) {
+            std::cerr << "warning: could not remember last model: " << error
+                      << '\n';
+        }
+    } catch (const std::exception& exception) {
+        std::cerr << "warning: could not remember last model: "
+                  << exception.what() << '\n';
+    }
+}
+
+HttpResponse ApiServer::Impl::handle_catalog_download(
+    const HttpRequest& request, const std::string& catalog_id,
+    bool cancel_action)
+{
+    const nexus::shared::CatalogModel* model = nullptr;
+    for (const nexus::shared::CatalogModel& entry :
+         nexus::shared::builtin_catalog()) {
+        if (entry.id == catalog_id) {
+            model = &entry;
+            break;
+        }
+    }
+    if (model == nullptr) {
+        return json_error(404, "catalog model not found: " + catalog_id);
+    }
+    if (cancel_action || request.method == "DELETE") {
+        if (!downloader->cancel(catalog_id)) {
+            return json_error(
+                409,
+                "no catalog download is in progress for " + catalog_id,
+                "download_not_active");
+        }
+        JsonValue root = download_status_json(downloader->status(*model));
+        root.object["cancelling"] = JsonValue::make_bool(true);
+        HttpResponse response = json_ok(std::move(root));
+        response.status = 202;
+        return response;
+    }
+    if (request.method == "GET") {
+        return json_ok(download_status_json(downloader->status(*model)));
+    }
+    // POST: start (or report already-installed / busy / unsupported).
+    const CatalogDownloader::StartResult result = downloader->start(*model);
+    if (!result.error.empty() && result.http_status >= 400) {
+        return json_error(result.http_status, result.error,
+                          result.http_status == 409
+                              ? "download_in_progress"
+                              : result.http_status == 501
+                                    ? "not_implemented"
+                                    : "download_error");
+    }
+    HttpResponse response =
+        json_ok(download_status_json(result.status));
+    response.status = result.http_status;
     return response;
 }
 
@@ -2768,7 +2869,57 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
         return json_ok(std::move(result));
     }
     if (request.method == "GET" && request.path == "/v1/catalog") {
-        return json_ok(catalog_list(gui_data_directory() / "models"));
+        JsonValue root = catalog_list(models_directory());
+        // Merge each entry's download state so a GUI reload during a
+        // download still shows progress. Order matches builtin_catalog().
+        JsonValue& data = root.object["data"];
+        std::size_t index = 0;
+        for (const nexus::shared::CatalogModel& model :
+             nexus::shared::builtin_catalog()) {
+            if (index < data.array.size()) {
+                data.array[index].object["download"] =
+                    download_status_json(downloader->status(model));
+            }
+            ++index;
+        }
+        return json_ok(std::move(root));
+    }
+    if (request.method == "GET" &&
+        request.path == "/v1/installed-models") {
+        return json_ok(installed_models_list(models_directory()));
+    }
+    if (request.path.rfind("/v1/catalog/", 0) == 0) {
+        // /v1/catalog/{id}/download and .../download/cancel
+        const std::string tail =
+            request.path.substr(std::string("/v1/catalog/").size());
+        const std::string cancel_suffix = "/download/cancel";
+        const std::string suffix = "/download";
+        bool cancel_action = false;
+        std::string encoded_id;
+        if (tail.size() > cancel_suffix.size() &&
+            tail.compare(tail.size() - cancel_suffix.size(),
+                         cancel_suffix.size(), cancel_suffix) == 0) {
+            cancel_action = true;
+            encoded_id = tail.substr(0, tail.size() - cancel_suffix.size());
+        } else if (tail.size() > suffix.size() &&
+                   tail.compare(tail.size() - suffix.size(), suffix.size(),
+                                suffix) == 0) {
+            encoded_id = tail.substr(0, tail.size() - suffix.size());
+        }
+        if (!encoded_id.empty() &&
+            encoded_id.find('/') == std::string::npos) {
+            std::string catalog_id;
+            if (!percent_decode(encoded_id, catalog_id)) {
+                return json_error(400, "malformed catalog path");
+            }
+            if (request.method == "GET" || request.method == "POST" ||
+                request.method == "DELETE") {
+                return handle_catalog_download(request, catalog_id,
+                                               cancel_action);
+            }
+            return json_error(405, "method not allowed");
+        }
+        return json_error(404, "catalog route not found");
     }
     if (request.method == "GET" && request.path == "/v1/preferences") {
         return json_ok(preferences_get(

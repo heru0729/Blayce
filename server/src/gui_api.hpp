@@ -61,11 +61,28 @@ JsonValue saved_conversations_delete_all(
     const std::filesystem::path& directory);
 
 // GET /v1/catalog body: the builtin catalog with an explicit
-// runtime_supported flag (inference works only for llama/qwen2 families)
-// and whether the catalog file already exists in `models_directory`
-// (empty path disables the installed check). Downloading is not
-// implemented server-side; download_url/source_url are reference links.
+// runtime_supported flag (inference works only for llama/qwen2 families),
+// a recommended flag (Qwen2.5-7B-Instruct), and whether the catalog file
+// already exists in `models_directory` (empty path disables the
+// installed check; installed_path is included when present).
+// download_supported reports whether this build has a download transport
+// (Windows WinHTTP); the download endpoints themselves live in
+// catalog_download.hpp.
 JsonValue catalog_list(const std::filesystem::path& models_directory);
+
+// Reads only the GGUF header metadata needed to find
+// general.architecture, without loading tensor data or the full
+// tokenizer vocabulary. Returns an empty string when the file is not a
+// readable GGUF or the key is absent/unreadable.
+std::string gguf_architecture(const std::filesystem::path& path);
+
+// GET /v1/installed-models body: every .gguf file directly inside
+// `models_directory` (missing directory is an empty list), sorted by
+// file name, with size, architecture (null when unreadable), and
+// inference support: "supported" for llama/qwen2, "unsupported" for a
+// known other architecture, "unknown" when the header cannot be read.
+// runtime_supported mirrors that as true/false/null.
+JsonValue installed_models_list(const std::filesystem::path& models_directory);
 
 // GET /v1/preferences body. `preferences_file` empty uses the shared
 // default path. Includes the selectable languages with their system-prompt

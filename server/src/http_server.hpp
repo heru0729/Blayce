@@ -94,8 +94,13 @@ public:
         // CLI's %LOCALAPPDATA%\NEXUS\conversations.
         std::string conversations_dir;
         // preferences.ini path for /v1/preferences. Empty uses the shared
-        // default (%LOCALAPPDATA%\NEXUS\preferences.ini).
+        // default (%LOCALAPPDATA%\NEXUS\preferences.ini). The last
+        // successfully loaded model is remembered there as last_model.
         std::string preferences_file;
+        // Models directory for GET /v1/installed-models and catalog
+        // downloads. Empty uses <data dir>/models
+        // (%LOCALAPPDATA%\NEXUS\models).
+        std::string models_dir;
     };
 
     // The Engine must outlive the server. Only one generation runs at a time;
