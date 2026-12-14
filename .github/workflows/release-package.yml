@@ -9,7 +9,7 @@ on:
       - "v*"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   windows-package:
@@ -137,3 +137,12 @@ jobs:
             dist/checksums.txt
             dist/NEXUS-*-friend-test-kit.zip
             dist/NEXUS-*-friend-test-kit.sha256
+
+      - name: Publish release assets (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload $env:GITHUB_REF_NAME dist/general-release/NEXUS-windows-x64.zip dist/general-release/checksums.txt dist/general-release/RELEASE_NOTES.md --clobber
+          gh release edit $env:GITHUB_REF_NAME --notes-file dist/general-release/RELEASE_NOTES.md

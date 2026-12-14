@@ -10,7 +10,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $dist = Join-Path $root $OutputDirectory
 $zip = Join-Path $dist "NEXUS-windows-x64.zip"
 $checksums = Join-Path $dist "checksums.txt"
-$notesSource = Join-Path $root "docs\RELEASE_NOTES_1.0.0.md"
+$notesSource = Join-Path $root "docs\RELEASE_NOTES_GUI.md"
 $assets = Join-Path $dist "general-release"
 
 if (-not (Test-Path -LiteralPath $zip) -or
