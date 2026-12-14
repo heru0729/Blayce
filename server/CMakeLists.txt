@@ -8,8 +8,8 @@ add_library(nexus_api STATIC
     src/catalog_download.cpp
 )
 target_link_libraries(nexus_api
-    PUBLIC NEXUS::Runtime
-    PRIVATE ws2_32 NEXUS::Shared
+    PUBLIC NEXUS::Runtime NEXUS::Shared
+    PRIVATE ws2_32
     # Catalog downloads use the OS WinHTTP stack; no external dependency.
     PRIVATE $<$<PLATFORM_ID:Windows>:winhttp>
 )
