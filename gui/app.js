@@ -194,6 +194,22 @@ function catalogSupportLabel(model) {
   return model.runtime_supported ? "推論対応" : "閲覧のみ";
 }
 
+// ダウンロード進捗の表示用パーセント（サーバーの percent が無い場合の計算）。
+function downloadPercent(status) {
+  if (!status) return 0;
+  if (typeof status.percent === "number") {
+    return Math.max(0, Math.min(100, Math.round(status.percent)));
+  }
+  if (!status.total_bytes) return 0;
+  return Math.max(0, Math.min(100,
+    Math.round(status.bytes_downloaded * 100 / status.total_bytes)));
+}
+
+function isDownloadActive(status) {
+  return Boolean(status) &&
+    (status.state === "downloading" || status.state === "verifying");
+}
+
 /* ================= 状態 ================= */
 
 const SETTINGS_KEY = "nexus.gui.settings.v1";
@@ -245,6 +261,10 @@ const state = {
   attachments: [],
   savedSessions: null,
   catalog: null,
+  downloadSupported: false,
+  downloads: {},
+  downloadPollTimer: null,
+  installed: null,
   preferences: null,
 };
 
@@ -327,8 +347,21 @@ async function refreshStatus() {
     try {
       const catalog = await apiJson("/v1/catalog");
       state.catalog = Array.isArray(catalog.data) ? catalog.data : [];
+      state.downloadSupported = catalog.download_supported !== false;
+      for (const model of state.catalog) {
+        if (model.download) state.downloads[model.id] = model.download;
+      }
+      if (Object.values(state.downloads).some(isDownloadActive)) {
+        startDownloadPolling();
+      }
     } catch (_e) {
       state.catalog = null;
+    }
+    try {
+      const installed = await apiJson("/v1/installed-models");
+      state.installed = Array.isArray(installed.data) ? installed.data : [];
+    } catch (_e) {
+      state.installed = null;
     }
     try {
       state.preferences = await apiJson("/v1/preferences");
@@ -340,6 +373,7 @@ async function refreshStatus() {
     state.node = null;
     state.savedSessions = null;
     state.catalog = null;
+    state.installed = null;
     state.preferences = null;
   }
 
@@ -347,6 +381,7 @@ async function refreshStatus() {
   renderModelSelect();
   renderModelStatusCard();
   renderModelsView();
+  renderInstalled();
   renderCatalog();
   renderSavedSessions();
   renderDashboard();
@@ -445,7 +480,7 @@ function renderModelsView() {
   }
   if (state.models.length === 0) {
     container.innerHTML =
-      "<div class='card'><p class='card-note'>現在読み込まれているモデルはありません。下のフォームからGGUFファイルを指定して読み込んでください。</p></div>";
+      "<div class='card'><p class='card-note'>現在読み込まれているモデルはありません。下のカタログからダウンロードするか、インストール済みモデルを読み込んでください。</p></div>";
     return;
   }
   for (const model of state.models) {
@@ -486,6 +521,11 @@ async function loadModel() {
     els.modelLoadStatus.textContent = "GGUFファイルのパスを入力してください。";
     return;
   }
+  await loadModelByPath(path);
+}
+
+async function loadModelByPath(path) {
+  els.modelPathInput.value = path;
   els.btnModelLoad.disabled = true;
   els.modelLoadStatus.textContent = "読み込みを開始しています…";
   try {
@@ -635,6 +675,117 @@ async function deleteAllSavedSessions() {
 
 /* ================= カタログ ================= */
 
+function renderInstalled() {
+  const container = els.installedList;
+  if (!container) return;
+  container.innerHTML = "";
+  if (!state.connected || state.installed === null) {
+    container.innerHTML = "<p class='card-note'>" +
+      (state.connected
+        ? "このサーバーはインストール済み一覧APIに対応していません。"
+        : "サーバー未接続のため一覧を取得できません。") + "</p>";
+    return;
+  }
+  if (state.installed.length === 0) {
+    container.innerHTML =
+      "<p class='card-note'>まだモデルがありません。下のカタログからダウンロードしてください（おすすめは Qwen2.5-7B-Instruct）。</p>";
+    return;
+  }
+  for (const file of state.installed) {
+    const row = document.createElement("div");
+    row.className = "catalog-row";
+    const supportLabel = file.support === "supported" ? "推論対応"
+      : file.support === "unsupported" ? "閲覧のみ" : "対応不明";
+    const meta = [formatBytes(file.size_bytes),
+      file.architecture ? "arch: " + file.architecture : ""]
+      .filter(Boolean).join(" · ");
+    row.innerHTML =
+      "<div class='catalog-main'>" +
+      "<span class='model-id'>" + escapeHtml(file.file_name) + "</span>" +
+      "<span class='badge " +
+      (file.support === "supported" ? "badge-ok" : "badge-unknown") + "'>" +
+      supportLabel + "</span></div>" +
+      "<div class='model-meta'>" + escapeHtml(meta) + "</div>";
+    const actions = document.createElement("div");
+    actions.className = "catalog-actions";
+    const load = document.createElement("button");
+    load.className = "primary-btn";
+    load.textContent = "読み込む";
+    load.disabled = file.support === "unsupported";
+    if (load.disabled) {
+      load.title = "このアーキテクチャは推論未実装です";
+    }
+    load.addEventListener("click", () => loadModelByPath(file.path));
+    actions.appendChild(load);
+    row.appendChild(actions);
+    container.appendChild(row);
+  }
+}
+
+async function startDownload(model) {
+  try {
+    const status = await apiJson(
+      "/v1/catalog/" + encodeURIComponent(model.id) + "/download",
+      { method: "POST" });
+    state.downloads[model.id] = status;
+    renderCatalog();
+    if (isDownloadActive(status)) {
+      startDownloadPolling();
+    } else {
+      await refreshStatus();
+    }
+  } catch (error) {
+    state.downloads[model.id] = {
+      id: model.id, state: "failed", error: error.message,
+      bytes_downloaded: 0, total_bytes: model.file_size_bytes || 0,
+    };
+    renderCatalog();
+  }
+}
+
+async function cancelDownload(model) {
+  try {
+    await apiJson(
+      "/v1/catalog/" + encodeURIComponent(model.id) + "/download",
+      { method: "DELETE" });
+    startDownloadPolling();
+  } catch (error) {
+    const current = state.downloads[model.id] || {};
+    state.downloads[model.id] = { ...current, error: error.message };
+    renderCatalog();
+  }
+}
+
+function startDownloadPolling() {
+  if (state.downloadPollTimer) return;
+  state.downloadPollTimer = setInterval(async () => {
+    const activeIds = Object.keys(state.downloads)
+      .filter((id) => isDownloadActive(state.downloads[id]));
+    if (activeIds.length === 0) {
+      clearInterval(state.downloadPollTimer);
+      state.downloadPollTimer = null;
+      return;
+    }
+    let finished = false;
+    for (const id of activeIds) {
+      try {
+        const status = await apiJson(
+          "/v1/catalog/" + encodeURIComponent(id) + "/download");
+        state.downloads[id] = status;
+        if (!isDownloadActive(status)) finished = true;
+      } catch (_e) {
+        finished = true;
+      }
+    }
+    if (finished) {
+      // 取得済み表示とインストール済み一覧を最新化する
+      await refreshStatus();
+    } else {
+      renderCatalog();
+    }
+  }, 800);
+}
+
 function renderCatalog() {
   const container = els.catalogList;
   if (!container) return;
@@ -657,7 +808,12 @@ function renderCatalog() {
     container.innerHTML = "<p class='card-note'>該当するモデルがありません。</p>";
     return;
   }
+  const anyActive = Object.values(state.downloads).some(isDownloadActive);
   for (const model of entries) {
+    const download = state.downloads[model.id] || model.download || null;
+    const installed = Boolean(model.installed) ||
+      (download && (download.state === "completed" ||
+                    download.state === "already_installed"));
     const row = document.createElement("div");
     row.className = "catalog-row";
     const meta = [
@@ -672,14 +828,77 @@ function renderCatalog() {
     row.innerHTML =
       "<div class='catalog-main'>" +
       "<span class='model-id'>" + escapeHtml(model.name) + "</span>" +
+      (model.recommended
+        ? "<span class='badge badge-recommended'>おすすめ</span>" : "") +
       "<span class='badge " +
       (model.runtime_supported ? "badge-ok" : "badge-unknown") + "'>" +
       catalogSupportLabel(model) + "</span>" +
-      (model.installed ? "<span class='badge badge-ok'>取得済み</span>" : "") +
+      (installed ? "<span class='badge badge-ok'>取得済み</span>" : "") +
       "</div>" +
       "<div class='model-meta'>" + escapeHtml(meta) + "</div>" +
       "<div class='model-meta'>" + escapeHtml(model.runtime_status || "") +
       "</div>";
+
+    const actions = document.createElement("div");
+    actions.className = "catalog-actions";
+    if (isDownloadActive(download)) {
+      const percent = downloadPercent(download);
+      const progress = document.createElement("div");
+      progress.className = "download-progress";
+      progress.innerHTML =
+        "<div class='progress-track'><div class='progress-fill' " +
+        "style='width:" + percent + "%'></div></div>" +
+        "<span class='model-meta'>" +
+        (download.state === "verifying" ? "SHA-256検証中… "
+          : "ダウンロード中 " + percent + "%（" +
+            formatBytes(download.bytes_downloaded) + " / " +
+            formatBytes(download.total_bytes) + "）") + "</span>";
+      actions.appendChild(progress);
+      const cancel = document.createElement("button");
+      cancel.className = "ghost-btn";
+      cancel.textContent = "キャンセル";
+      cancel.addEventListener("click", () => cancelDownload(model));
+      actions.appendChild(cancel);
+    } else if (installed) {
+      const path = (download && download.path) || model.installed_path;
+      if (model.runtime_supported && path) {
+        const load = document.createElement("button");
+        load.className = "primary-btn";
+        load.textContent = "読み込む";
+        load.addEventListener("click", () => loadModelByPath(path));
+        actions.appendChild(load);
+      } else if (!model.runtime_supported) {
+        const note = document.createElement("span");
+        note.className = "model-meta";
+        note.textContent = "取得済み（推論未実装のため読み込めません）";
+        actions.appendChild(note);
+      }
+    } else if (state.downloadSupported) {
+      const button = document.createElement("button");
+      button.className = model.recommended ? "primary-btn" : "ghost-btn";
+      button.textContent = "ダウンロード（" +
+        formatBytes(model.file_size_bytes) + "）";
+      button.disabled = anyActive;
+      if (anyActive) button.title = "他のモデルをダウンロード中です";
+      button.addEventListener("click", () => startDownload(model));
+      actions.appendChild(button);
+      if (download && (download.state === "failed" ||
+                       download.state === "cancelled")) {
+        const note = document.createElement("span");
+        note.className = "model-meta download-error";
+        note.textContent = (download.state === "cancelled"
+          ? "キャンセルしました" : "失敗: " + (download.error || ""));
+        actions.appendChild(note);
+      }
+    } else {
+      const note = document.createElement("span");
+      note.className = "model-meta";
+      note.textContent =
+        "この環境ではサーバー経由ダウンロード未対応です（配布元から取得してください）";
+      actions.appendChild(note);
+    }
+    row.appendChild(actions);
+
     const links = document.createElement("div");
     links.className = "catalog-links";
     for (const [label, url] of [["配布元", model.source_url],
@@ -842,11 +1061,15 @@ function renderEmptyState() {
   els.emptyState.hidden = !empty;
   els.messageList.style.display = empty ? "none" : "";
   if (empty) {
+    const noModel = state.connected && state.models.length === 0;
     els.emptyStateHint.textContent = !state.connected
       ? "まず nexus-server を起動してください。"
-      : (state.models.length === 0
-        ? "モデルが読み込まれていません。「モデル」画面から読み込んでください。"
+      : (noModel
+        ? "モデルが読み込まれていません。カタログからダウンロードするか、インストール済みモデルを読み込んでください（おすすめは Qwen2.5-7B-Instruct）。"
         : "");
+    if (els.btnEmptyOpenModels) {
+      els.btnEmptyOpenModels.hidden = !noModel;
+    }
   }
 }
 
@@ -1326,6 +1549,8 @@ function init() {
     settingsLanguageNote: "settings-language-note",
     savedSection: "saved-section", savedList: "saved-list", savedNote: "saved-note",
     catalogList: "catalog-list", catalogSearch: "catalog-search",
+    installedList: "installed-list",
+    btnEmptyOpenModels: "btn-empty-open-models",
     attachmentChips: "attachment-chips",
   };
   for (const [key, id] of Object.entries(ids)) els[key] = $(id);
@@ -1375,6 +1600,10 @@ function init() {
     }
   });
   els.btnModelLoad.addEventListener("click", loadModel);
+  if (els.btnEmptyOpenModels) {
+    els.btnEmptyOpenModels.addEventListener("click",
+      () => switchView("models"));
+  }
   els.catalogSearch.addEventListener("input", renderCatalog);
   $("btn-attach").addEventListener("click", () => $("file-input").click());
   $("file-input").addEventListener("change", (event) => {
@@ -1406,6 +1635,7 @@ if (typeof document !== "undefined") {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { escapeHtml, renderMarkdown, createSseParser, formatBytes,
     attachmentBlock, sanitizeFilename, buildExportMarkdown, buildExportText,
-    savedImportConversation, catalogSupportLabel,
+    savedImportConversation, catalogSupportLabel, downloadPercent,
+    isDownloadActive,
     buildSystemPrompt, isJapaneseLanguage };
 }

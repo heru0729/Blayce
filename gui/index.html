@@ -73,6 +73,7 @@
           <h1>NEXUS</h1>
           <p>ローカルで動く推論エンジン。モデルを選んで、話しかけてみてください。</p>
           <p id="empty-state-hint" class="empty-hint"></p>
+          <button id="btn-empty-open-models" class="primary-btn" hidden>モデルを選ぶ・ダウンロードする</button>
         </div>
       </div>
       <div id="composer-wrap">
@@ -93,8 +94,13 @@
     <section id="view-models" class="view">
       <div class="page">
         <h2>モデル</h2>
-        <p class="page-lead">サーバーが現在保持しているモデルの実データです。インストール済みファイルの一覧取得APIはまだ無いため、ここには読み込み中／読み込み済みのモデルだけが表示されます。</p>
+        <p class="page-lead">モデル未読み込みのまま起動した場合は、まず下のカタログからダウンロードするか、インストール済みモデルを読み込んでください。読み込んだモデルは次回起動時に自動で再開されます。</p>
         <div id="models-list"></div>
+        <div class="card">
+          <h3>インストール済みモデル</h3>
+          <p class="card-note">モデルフォルダ（<code>%LOCALAPPDATA%\NEXUS\models</code>）にあるGGUFファイルの一覧です。推論対応は llama / qwen2 系のみです。</p>
+          <div id="installed-list"></div>
+        </div>
         <div class="card">
           <h3>モデルを読み込む</h3>
           <p class="card-note">サーバー側PC上のGGUFファイルのパスを指定します（例: <code>C:\Users\you\AppData\Local\NEXUS\models\model.gguf</code>）。</p>
@@ -107,7 +113,7 @@
         </div>
         <div class="card">
           <h3>モデルカタログ</h3>
-          <p class="card-note">組み込みカタログの一覧です。<strong>推論対応</strong>は llama / qwen2 系GGUFのみで、それ以外は<strong>閲覧のみ</strong>（推論未実装）です。サーバー経由のダウンロードは未実装のため、入手は各リンク先から行い、GGUFをモデルフォルダへ置いて上のフォームで読み込んでください。</p>
+          <p class="card-note">組み込みカタログの一覧です。「ダウンロード」でモデルフォルダへ取得し（SHA-256検証付き）、完了後はそのまま読み込めます。<strong>推論対応</strong>は llama / qwen2 系GGUFのみで、それ以外はダウンロードできても<strong>閲覧のみ</strong>（推論未実装）です。迷ったら<strong>おすすめ</strong>の Qwen2.5-7B-Instruct からどうぞ。</p>
           <div class="inline-form">
             <input id="catalog-search" type="search" placeholder="カタログを検索（名前・開発元・量子化など）" aria-label="カタログ検索">
           </div>

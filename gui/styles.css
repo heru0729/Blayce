@@ -395,3 +395,23 @@ code {
   cursor: pointer; padding: 0; font-size: 12px;
 }
 .attach-btn { flex-shrink: 0; align-self: flex-end; white-space: nowrap; }
+
+/* カタログダウンロード・インストール済み */
+.badge-recommended { color: var(--accent, #7c9cff); border-color: var(--accent, #7c9cff); font-weight: 600; }
+.catalog-actions {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-top: 6px;
+}
+.download-progress {
+  display: flex; align-items: center; gap: 10px; flex: 1 1 260px;
+}
+.progress-track {
+  flex: 1 1 160px; height: 8px; border-radius: 999px;
+  background: var(--bg-hover); border: 1px solid var(--border);
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%; background: var(--accent, #7c9cff);
+  transition: width 0.3s ease;
+}
+.download-error { color: var(--danger); }
