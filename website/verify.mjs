@@ -64,6 +64,16 @@ const pages = [
   "tools/csv-json",
   "tools/password-strength",
   "tools/dummy-text",
+  "tools/barcode-generator",
+  "tools/amidakuji",
+  "tools/image-mosaic",
+  "tools/exif-viewer",
+  "tools/text-to-speech",
+  "tools/voice-recorder",
+  "tools/jwt-decoder",
+  "tools/yaml-json",
+  "tools/base-converter",
+  "tools/markdown-preview",
 ];
 const failures = [];
 const check = (condition, message) => {
