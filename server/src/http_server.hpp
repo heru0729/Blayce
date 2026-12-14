@@ -89,6 +89,13 @@ public:
         // Directory holding the static Web GUI (index.html etc.).
         // Empty disables GUI serving entirely.
         std::string gui_dir;
+        // Legacy conversation directory for GET /v1/legacy-conversations
+        // (read-only). Empty uses <data dir>/conversations, matching the
+        // CLI's %LOCALAPPDATA%\NEXUS\conversations.
+        std::string conversations_dir;
+        // preferences.ini path for /v1/preferences. Empty uses the shared
+        // default (%LOCALAPPDATA%\NEXUS\preferences.ini).
+        std::string preferences_file;
     };
 
     // The Engine must outlive the server. Only one generation runs at a time;

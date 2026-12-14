@@ -39,13 +39,23 @@ Runtime には直接触らず、既存の OpenAI 互換 API（`/v1/chat/completi
 - **チャット**: 会話履歴（サイドバー）、モデル選択、SSE ストリーミング表示、
   生成停止、簡易 Markdown（コードブロック/見出し/リスト/太字/インラインコード、
   HTML エスケープ済み）、コピー、usage と実測 tok/s 表示。
+  テキストファイル添付（📎、1ファイル256KiB・合計512KiBまで、内容は
+  ユーザーメッセージに含めて送信）と、会話の Markdown / テキスト書き出し
+  （上部の ⬇ MD / ⬇ TXT）に対応。
+- **旧セッション**: サイドバーに旧CLIの `conversations/*.txt` を一覧表示し、
+  「取り込む」で localStorage 会話へインポートできます（読み取り専用、
+  元ファイルは変更されません）。
 - **モデル**: 現在読み込まれているモデルの実データ表示、GGUF パス指定での
-  load / cancel / unload。推論対応は llama 系と qwen2 系のみで、
-  mistral / gemma / phi 系は閲覧のみ（推論未実装）である旨を表示します。
+  load / cancel / unload。組み込みカタログの一覧・検索も表示し、
+  推論対応（llama / qwen2 系のみ）と閲覧のみ（mistral / gemma / phi 系、
+  推論未実装）を区別して明示します。取得済みファイルにはバッジが付きます。
+  サーバー経由のダウンロードは未実装です（配布元リンクから入手してください）。
 - **ダッシュボード**: `/health` と `/v1/node` の実データのみ表示。
   取得できない項目（CPU 使用率など）は「取得不可」と表示します。
 - **設定**: 接続先URL、APIキー、temperature / top_p / top_k /
-  最大生成トークン、システムプロンプト。localStorage に保存されます。
+  最大生成トークン、システムプロンプト（空欄 = 旧CLIの既定プロンプト）、
+  応答言語（`preferences.ini` に保存、旧CLIと共通）。
+  応答言語以外は localStorage に保存されます。
 
 サーバー未接続時はバナーで明示し、ダミーデータは表示しません。
 
@@ -55,9 +65,11 @@ Runtime には直接触らず、既存の OpenAI 互換 API（`/v1/chat/completi
   localStorage（キー `nexus.gui.conversations.v1`）に単純な JSON
   （`{id, title, createdAt, updatedAt, model, messages:[{role, content, usage, elapsedMs}]}`）
   で保存しています。旧形式の仕様は下記「旧会話ファイル形式」を参照。
-  移行（インポート）は未実装です。
+  旧ファイルからのインポートは実装済み（読み取り専用）ですが、GUI会話を
+  旧形式で書き戻すことはしません。
 - インストール済みモデルファイルの一覧 API が無いため、モデル画面には
-  読み込み中／済みのモデルだけが表示されます。カタログダウンロード、
+  読み込み中／済みのモデルだけが表示されます（カタログの「取得済み」
+  バッジはカタログ記載ファイル名の存在確認のみ）。カタログダウンロード、
   インポート、削除、検証は未実装です。
 - バックエンド切替（CPU/Vulkan）、MCP 管理、ログ表示は未実装です
   （サーバー再起動時の `--backend` 等で指定してください）。
@@ -71,8 +83,8 @@ Runtime には直接触らず、既存の OpenAI 互換 API（`/v1/chat/completi
 | 0 | 土台の再現確認・tui.cpp 棚卸し | 未実施（実機確認待ち） |
 | 1 | GUI 基盤（骨格・接続層・デザイン） | 実装済み（本ディレクトリ） |
 | 2 | チャット MVP | 実装済み（会話保存は localStorage、既存形式と未互換） |
-| 3 | モデル管理 | 部分実装（load/unload/status のみ。一覧・DL は API 追加待ち） |
-| 4 | ダッシュボード＋設定＋開発者サービス | 部分実装（実測表示と生成設定のみ） |
+| 3 | モデル管理 | 部分実装（load/unload/status＋カタログ表示。DL・一覧は未実装） |
+| 4 | ダッシュボード＋設定＋開発者サービス | 部分実装（実測表示・生成設定・応答言語） |
 | 5 | CLI 簡素化（tui.cpp 削除） | 実装済み（2026-12-14。未移植は下記参照） |
 | 6 | パッケージング | スクリプト整備済み（実機検証待ち） |
 
@@ -80,7 +92,10 @@ Runtime には直接触らず、既存の OpenAI 互換 API（`/v1/chat/completi
 
 旧対話CLI（`cli/src/tui.cpp`、2026-12-14 削除）の `TuiSessionStore` が
 使っていた形式。ユーザーデータ保全のため、ファイル自体は削除されず
-`nexus sessions` で一覧できます。GUI からの読み込みは未実装です。
+`nexus sessions` で一覧できます。GUI は
+`GET /v1/legacy-conversations`（一覧）と
+`GET /v1/legacy-conversations/{file}`（取得、読み取り専用・
+パストラバーサル対策済み）で読み込み、インポートできます。
 
 - 保存先: `%LOCALAPPDATA%\NEXUS\conversations\<名前>.txt`
   （Linux はデータディレクトリ配下 `conversations/`）。UTF-8 テキスト。
@@ -119,17 +134,21 @@ Runtime には直接触らず、既存の OpenAI 互換 API（`/v1/chat/completi
   （`preferences.ini`、`shared/src/preferences.cpp`）は共有ライブラリ側に
   残存。モデル import/verify は `nexus models` コマンドに残存
 
+移植済み（2026-12-14、`gui-features`）:
+- 旧会話ファイル（`conversations/*.txt`）の GUI 読み込み・インポート
+  （`GET /v1/legacy-conversations[/{file}]`、読み取り専用）
+- カタログ画面（`GET /v1/catalog`、一覧・検索・推論対応/閲覧のみの区別・
+  取得済みバッジ。ダウンロードは未実装で配布元リンク案内のみ）
+- 応答言語設定（`GET/POST /v1/preferences`、`preferences.ini` の
+  `response_language` を読み書き。既定システムプロンプトも旧CLIと
+  同じものを適用。発言中の明示的な言語指定の自動検出は未移植）
+- ファイル添付（テキスト、クライアント側でプロンプトに含める方式）
+- 会話の書き出し（Markdown / テキストのダウンロード）
+
 未移植:
-- 旧会話ファイル（`conversations/*.txt`）の GUI 読み込み・移行、
-  セッションのリネーム
-- カタログ画面（list/search/recommend/info、ダウンロード手順案内）。
-  カタログデータ自体は `shared/` に残るが、GUI 表示と
-  ダウンロード導線は未実装
-- 応答言語設定（`preferences.ini` の `response_language`、旧 `/lang`）。
-  GUI は未対応で、既定システムプロンプト（簡潔・日英対応）も未適用
-  （GUI のシステムプロンプト欄は空が既定）
-- エージェントモード（Plan/Build 切替）、ファイル添付（`/attach`）、
-  応答のファイル書き出し（`/write`）
+- セッションのリネーム
+- カタログの recommend/info 詳細とダウンロード実行
+- エージェントモード（Plan/Build 切替）
 - undo/redo、生成キューの保留表示、セッションタブ
 - セッション内ベンチマーク（`/benchmark`。`nexus benchmark` コマンドは残存）、
   セッション内バックエンド切替（`/backend`。サーバー起動時指定のみ）

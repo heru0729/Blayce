@@ -4,6 +4,7 @@ add_library(nexus_api STATIC
     src/json_schema.cpp
     src/tool_calling.cpp
     src/http_server.cpp
+    src/gui_api.cpp
 )
 target_link_libraries(nexus_api
     PUBLIC NEXUS::Runtime
