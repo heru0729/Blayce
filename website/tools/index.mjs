@@ -39,4 +39,26 @@ import CsvJson from "./csv-json.mjs";
 import PasswordStrength from "./password-strength.mjs";
 import DummyText from "./dummy-text.mjs";
 
-export const tools = [CharCounter, Password, JsonFormatter, ColorConverter, UnitConverter, Pomodoro, Roulette, Encoder, ImageResizer, Metronome, AgeCalculator, DateCalculator, PercentageCalculator, BmiCalculator, Stopwatch, Dice, UuidGenerator, RegexTester, HashGenerator, TimestampConverter, LoanCalculator, AspectRatio, Countdown, TextDiff, MarkdownTable, CaseConverter, RandomPicker, WorldClock, EraConverter, TipCalculator, TaxCalculator, TsuboCalculator, EtoCalculator, CronParser, CssGradient, ColorPalette, ImageCompressor, CsvJson, PasswordStrength, DummyText];
+import BarcodeGenerator from "./barcode-generator.mjs";
+import Amidakuji from "./amidakuji.mjs";
+import ImageMosaic from "./image-mosaic.mjs";
+import ExifViewer from "./exif-viewer.mjs";
+import TextToSpeech from "./text-to-speech.mjs";
+import VoiceRecorder from "./voice-recorder.mjs";
+import JwtDecoder from "./jwt-decoder.mjs";
+import YamlJson from "./yaml-json.mjs";
+import BaseConverter from "./base-converter.mjs";
+import MarkdownPreview from "./markdown-preview.mjs";
+
+import QrReader from "./qr-reader.mjs";
+import ColorBlindSimulator from "./color-blind-simulator.mjs";
+import ScreenRuler from "./screen-ruler.mjs";
+import TypingTest from "./typing-test.mjs";
+import ReactionTest from "./reaction-test.mjs";
+import MemoryGame from "./memory-game.mjs";
+import Minesweeper from "./minesweeper.mjs";
+import Sudoku from "./sudoku.mjs";
+import CalendarMaker from "./calendar-maker.mjs";
+import Fortune from "./fortune.mjs";
+
+export const tools = [CharCounter, Password, JsonFormatter, ColorConverter, UnitConverter, Pomodoro, Roulette, Encoder, ImageResizer, Metronome, AgeCalculator, DateCalculator, PercentageCalculator, BmiCalculator, Stopwatch, Dice, UuidGenerator, RegexTester, HashGenerator, TimestampConverter, LoanCalculator, AspectRatio, Countdown, TextDiff, MarkdownTable, CaseConverter, RandomPicker, WorldClock, EraConverter, TipCalculator, TaxCalculator, TsuboCalculator, EtoCalculator, CronParser, CssGradient, ColorPalette, ImageCompressor, CsvJson, PasswordStrength, DummyText, BarcodeGenerator, Amidakuji, ImageMosaic, ExifViewer, TextToSpeech, VoiceRecorder, JwtDecoder, YamlJson, BaseConverter, MarkdownPreview, QrReader, ColorBlindSimulator, ScreenRuler, TypingTest, ReactionTest, MemoryGame, Minesweeper, Sudoku, CalendarMaker, Fortune];
