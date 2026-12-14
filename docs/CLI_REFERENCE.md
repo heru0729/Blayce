@@ -3,26 +3,25 @@
 `nexus.exe` is the command-line interface to the NEXUS Runtime. It does not
 bundle models. Use `nexus-server.exe` for the HTTP API.
 
-## Interactive CLI
+## Web GUI (primary interface)
+
+The general-user interface is the Web GUI served by `nexus-server`; the
+former interactive terminal UI was removed on 2026-12-14 (GUI-first
+transition, historical description in [`CLI.md`](CLI.md)).
 
 ```powershell
-nexus                         # CLI on an interactive console
-nexus --model model.gguf
-nexus --plain             # line-oriented mode for pipes/dumb terminals
+nexus server --model model.gguf   # then open http://127.0.0.1:8080/
+nexus                             # no arguments: usage + GUI guidance
 nexus --help
 ```
 
-The CLI has four OpenCode-style regions: a toggleable menu (New Session,
-Sessions, Models, Agents, Commands, Settings, Help, recent sessions), session
-tabs, an independently scrolling conversation, a separate composer labelled
-`Message NEXUS...`, and a status bar under the input. `/model` (or `Ctrl+X M`)
-shows local GGUF files separately from runtime-supported catalog candidates;
-catalog entries are marked not downloaded. `Ctrl+P` opens a fuzzy command
-palette; `Ctrl+X` chords cover sidebar (`B`), models (`M`), sessions (`L`),
-agents (`A`), and the terminal-status note (`T`). On startup the CLI restores
-the last used model or selects a recommended local model. See
-[`CLI.md`](CLI.md) for keys, commands, agents, tabs, sessions, and manual
-boundaries.
+This CLI keeps developer/administrator commands only: diagnostics
+(info/status/doctor/config/runtime/hardware/gpu/backend), model management
+(models list/import/info/verify), non-interactive generation and benchmarks
+(generate/run/benchmark), server launch, update, and uninstall. Saved
+conversation files from the former interactive CLI remain listable with
+`nexus sessions`; their on-disk format is documented in
+[`../gui/README.md`](../gui/README.md).
 
 ## Global
 

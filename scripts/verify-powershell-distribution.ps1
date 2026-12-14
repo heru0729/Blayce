@@ -111,6 +111,9 @@ try {
     Check "new install exit 0" ($result.ExitCode -eq 0)
     Check "installed nexus.exe" (Test-Path (Join-Path $install "bin\nexus.exe"))
     Check "installed server" (Test-Path (Join-Path $install "bin\nexus-server.exe"))
+    Check "installed Web GUI" ((Test-Path (Join-Path $install "bin\gui\index.html")) -and
+        (Test-Path (Join-Path $install "bin\gui\app.js")) -and
+        (Test-Path (Join-Path $install "bin\gui\styles.css")))
     Check "installed install.ps1" (Test-Path (Join-Path $install "install.ps1"))
     Check "installed update.ps1" (Test-Path (Join-Path $install "update.ps1"))
     Check "installed uninstall.ps1" (Test-Path (Join-Path $install "uninstall.ps1"))
@@ -124,7 +127,7 @@ try {
     Check "CLI status" ($LASTEXITCODE -eq 0)
     & $cli doctor | Out-Host
     Check "CLI doctor" ($LASTEXITCODE -eq 0)
-    & $cli --plain --help | Out-Host
+    & $cli --help | Out-Host
     Check "CLI help" ($LASTEXITCODE -eq 0)
     $uninstallHelp = (& $cli uninstall --help 2>&1 | Out-String)
     Check "uninstall --help" (($LASTEXITCODE -eq 0) -and

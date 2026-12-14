@@ -32,8 +32,11 @@ Check "runtime DLLs" ((Test-Path (Join-Path $bin 'libstdc++-6.dll')) -and
                       (Test-Path (Join-Path $bin 'libgcc_s_seh-1.dll')) -and
                       (Test-Path (Join-Path $bin 'libwinpthread-1.dll')))
 Check "documentation" (Test-Path $docs)
-Check "unified CLI documentation" ((Test-Path (Join-Path $docs 'CLI.md')) -and
+Check "CLI documentation" ((Test-Path (Join-Path $docs 'CLI.md')) -and
     (-not (Test-Path (Join-Path $docs 'TUI.md'))))
+Check "Web GUI files" ((Test-Path (Join-Path $bin 'gui\index.html')) -and
+    (Test-Path (Join-Path $bin 'gui\app.js')) -and
+    (Test-Path (Join-Path $bin 'gui\styles.css')))
 Check "distribution manifest" (Test-Path (Join-Path $InstallDir 'DISTRIBUTION'))
 Check "README" (Test-Path (Join-Path $InstallDir 'README.md'))
 Check "licenses" ((Test-Path (Join-Path $InstallDir 'LICENSES.md')) -and
@@ -45,7 +48,7 @@ if (Test-Path $cli) {
     Check "CLI status" ($LASTEXITCODE -eq 0)
     & $cli doctor | Out-Host
     Check "CLI doctor (warnings allowed)" ($LASTEXITCODE -eq 0)
-    & $cli --plain --help | Out-Host
+    & $cli --help | Out-Host
     Check "CLI help" ($LASTEXITCODE -eq 0)
     & $cli runtime info | Out-Host
     Check "runtime info" ($LASTEXITCODE -eq 0)

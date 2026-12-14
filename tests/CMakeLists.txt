@@ -40,19 +40,6 @@ if(TARGET nexus_api)
     target_link_libraries(nexus_runtime_tests PRIVATE nexus_api ws2_32)
 endif()
 
-if(TARGET nexus_tui)
-    add_executable(nexus_cli_tui_tests test_cli_tui.cpp)
-    target_link_libraries(nexus_cli_tui_tests
-        PRIVATE
-            nexus_tui
-            GTest::gtest
-            GTest::gtest_main
-            nexus_warnings
-    )
-    add_test(NAME CliTuiTest COMMAND nexus_cli_tui_tests)
-    set_tests_properties(CliTuiTest PROPERTIES TIMEOUT 60)
-endif()
-
 if(TARGET nexus)
     add_test(NAME CliVersion COMMAND $<TARGET_FILE:nexus> version)
     set_tests_properties(CliVersion PROPERTIES TIMEOUT 30
@@ -63,10 +50,9 @@ if(TARGET nexus)
     add_test(NAME CliHelpAliases COMMAND $<TARGET_FILE:nexus> help)
     set_tests_properties(CliHelpAliases PROPERTIES TIMEOUT 30
         PASS_REGULAR_EXPRESSION "Remove NEXUS")
-    add_test(NAME CliInteractiveHelp COMMAND $<TARGET_FILE:nexus>
-        --plain --help)
-    set_tests_properties(CliInteractiveHelp PROPERTIES TIMEOUT 30
-        PASS_REGULAR_EXPRESSION "NEXUS Interactive CLI")
+    add_test(NAME CliNoArgsHelp COMMAND $<TARGET_FILE:nexus>)
+    set_tests_properties(CliNoArgsHelp PROPERTIES TIMEOUT 30
+        PASS_REGULAR_EXPRESSION "Web GUI")
     add_test(NAME CliRuntimeInfo COMMAND $<TARGET_FILE:nexus> runtime info)
     set_tests_properties(CliRuntimeInfo PROPERTIES TIMEOUT 60
         PASS_REGULAR_EXPRESSION "NEXUS Runtime")

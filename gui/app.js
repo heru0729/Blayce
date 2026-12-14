@@ -951,6 +951,8 @@ function init() {
   renderConversationList();
   renderMessages();
   refreshStatus();
+  // サーバー起動直後などに未接続表示が残らないよう定期的に再確認する
+  setInterval(() => { if (!state.generating) refreshStatus(); }, 10000);
 }
 
 if (typeof document !== "undefined") {

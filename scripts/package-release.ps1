@@ -31,6 +31,9 @@ Require (Join-Path $root "scripts\install.ps1")
 Require (Join-Path $root "scripts\update.ps1")
 Require (Join-Path $root "scripts\uninstall.ps1")
 Require (Join-Path $root "scripts\verify-offline.ps1")
+Require (Join-Path $root "gui\index.html")
+Require (Join-Path $root "gui\app.js")
+Require (Join-Path $root "gui\styles.css")
 
 $versionFile = Join-Path $root "engine\include\nexus\runtime\version.h"
 $versionText = Get-Content -LiteralPath $versionFile -Raw
@@ -47,6 +50,13 @@ New-Item -ItemType Directory -Force -Path $docs | Out-Null
 
 Copy-Item -LiteralPath $cli -Destination $bin
 Copy-Item -LiteralPath $server -Destination $bin
+
+# Web GUI static files. They go next to nexus-server.exe (bin\gui) so the
+# server's default GUI detection (exe-dir/gui) enables serving without
+# --gui-dir. The GUI is plain HTML/CSS/JS; no build step or extra runtime.
+$guiDest = Join-Path $bin "gui"
+New-Item -ItemType Directory -Force -Path $guiDest | Out-Null
+Copy-Item -Path (Join-Path $root "gui\*") -Destination $guiDest -Recurse
 
 $runtimeDirs = @()
 $gxx = Get-Command g++.exe -ErrorAction SilentlyContinue
@@ -131,21 +141,28 @@ Set-Content -LiteralPath (Join-Path $devRoot "DEV-COMPONENTS.txt") `
 )
 Set-Content -LiteralPath (Join-Path $packageRoot "VERSION") -Value $version `
     -Encoding ASCII
+# Distribution identity stays format=2/unified-cli for now so existing
+# installers/updaters keep accepting the package; renaming the identity
+# (e.g. interface=web-gui, format=3) is a release-policy decision that
+# must be coordinated with update.ps1 in already-installed versions.
 Set-Content -LiteralPath (Join-Path $packageRoot "DISTRIBUTION") -Value @(
     "format=2",
     "interface=unified-cli",
+    "gui=web",
     "channel=stable"
 ) -Encoding ASCII
 
-$gui = Get-ChildItem -LiteralPath $packageRoot -Recurse -File |
+$legacyGui = Get-ChildItem -LiteralPath $packageRoot -Recurse -File |
     Where-Object { $_.Name -ieq "NEXUSHub.exe" -or $_.Name -ieq "NEXUSHub.pdb" }
-if ($gui) {
-    throw "GUI files must not be packaged: $($gui[0].FullName)"
+if ($legacyGui) {
+    throw "Legacy GUI files must not be packaged: $($legacyGui[0].FullName)"
 }
 if (Test-Path -LiteralPath (Join-Path $docs "TUI.md")) {
     throw "Legacy TUI documentation must not be packaged"
 }
-foreach ($required in @("bin\nexus.exe", "bin\nexus-server.exe", "bin\libstdc++-6.dll",
+foreach ($required in @("bin\nexus.exe", "bin\nexus-server.exe",
+                        "bin\gui\index.html", "bin\gui\app.js",
+                        "bin\gui\styles.css", "bin\libstdc++-6.dll",
                         "bin\libgcc_s_seh-1.dll", "bin\libwinpthread-1.dll",
                         "VERSION", "DISTRIBUTION", "update.ps1", "uninstall.ps1",
                         "install.ps1", "verify-offline.ps1", "docs\CLI.md",
@@ -205,11 +222,21 @@ if (-not $SkipPortableTest) {
         if ($LASTEXITCODE -ne 0) { throw "Portable nexus status failed" }
         & $portableCli doctor | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "Portable nexus doctor failed" }
-        & $portableCli --plain --help | Out-Host
+        & $portableCli --help | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "Portable CLI help failed" }
-        $helpText = (& $portableCli --plain --help 2>&1 | Out-String)
-        if ($helpText -notmatch "/copy") {
-            throw "Portable package is not the unified CLI build (missing /copy)"
+        $helpText = (& $portableCli --help 2>&1 | Out-String)
+        if ($helpText -notmatch "Web GUI") {
+            throw "Portable package is not the GUI-first build (missing Web GUI guidance)"
+        }
+        foreach ($guiFile in @("bin\gui\index.html", "bin\gui\app.js",
+                               "bin\gui\styles.css")) {
+            if (-not (Test-Path -LiteralPath (Join-Path $portable $guiFile))) {
+                throw "Portable package is missing Web GUI file: $guiFile"
+            }
+        }
+        $serverHelp = (& (Join-Path $portable "bin\nexus-server.exe") --help 2>&1 | Out-String)
+        if ($serverHelp -notmatch "--gui-dir") {
+            throw "Portable nexus-server does not support Web GUI serving"
         }
         if ($helpText -match "(?m)^\s*tui \[options\]") {
             throw "Portable package still exposes the legacy tui command"

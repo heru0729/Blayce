@@ -2,8 +2,10 @@
 
 Date: 2026-12-08
 
-NEXUS 1.0.0 product testing covers the Runtime, interactive CLI, non-interactive
+NEXUS product testing covers the Runtime, Web GUI, developer/administrator
 CLI, API Server, SDKs, MCP, PowerShell distribution, and website.
+(The interactive terminal CLI was removed on 2026-12-14; the section below
+is historical.)
 
 ## Release package identity
 
@@ -29,7 +31,7 @@ ctest --test-dir build --output-on-failure
 
 Current result: **311/311 CTest PASS** on the reference Windows 11 machine.
 
-## Interactive CLI
+## Interactive CLI (historical, removed 2026-12-14)
 
 ```powershell
 .\build\cli\nexus.exe --plain --no-color --data-dir "$env:TEMP\nexus-cli-test"
@@ -43,9 +45,9 @@ scrolling conversation, composer, status), arrow-key selection, fuzzy command
 palette, Plan/Build agent modes, file attachments, queued messages during
 generation, and the model picker.
 
-`nexus` with no arguments starts the interactive CLI. The old `nexus tui` and
-`nexus chat` commands are rejected; `/models` is not a command. Version output
-is `nexus 1.0.0`.
+Historically, `nexus` with no arguments started the interactive CLI.
+Since 2026-12-14 it prints usage plus Web GUI launch guidance instead.
+Version output is `nexus 1.0.0`.
 
 Renderer tests pin the OpenCode-style visual cues: the `NEXUS CLI · # title`
 session header, the 42-column sidebar, the heavy-left-rule user block, the
@@ -56,19 +58,10 @@ rows, repeated resize up/down, long words and URLs, Japanese/emoji display
 width, scrolling, Markdown headings/bullets/quotes/rules, code fences,
 ANSI/control-byte stripping, and the absence of `finish:` in the answer body.
 
-Automated command/rendering/session tests:
-
-```powershell
-.\build\tests\nexus_cli_tui_tests.exe --gtest_brief=1
-```
-
-End-to-end plain-mode verification:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\verify-cli-tui.ps1 `
-  -Nexus .\build\cli\nexus.exe `
-  -ModelPath C:\models\tinyllama.gguf
-```
+The interactive CLI and its tests (`nexus_cli_tui_tests`,
+`scripts/verify-cli-tui.ps1`) were removed on 2026-12-14 in the GUI-first
+transition. CLI coverage is now the CTest smoke entries (`CliNoArgsHelp`,
+`CliStatus`, `CliDoctor`, `CliSessions`, etc.) plus CI CLI smoke steps.
 
 Manual checks: Japanese IME composition, physical DPI changes, Narrator,
 legacy Console, and SSH key differences.

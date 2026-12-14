@@ -86,6 +86,9 @@ jobs:
             foreach ($required in @(
               "NEXUS/bin/nexus.exe",
               "NEXUS/bin/nexus-server.exe",
+              "NEXUS/bin/gui/index.html",
+              "NEXUS/bin/gui/app.js",
+              "NEXUS/bin/gui/styles.css",
               "NEXUS/bin/libstdc++-6.dll",
               "NEXUS/bin/libgcc_s_seh-1.dll",
               "NEXUS/bin/libwinpthread-1.dll",
