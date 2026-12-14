@@ -74,6 +74,16 @@ const pages = [
   "tools/yaml-json",
   "tools/base-converter",
   "tools/markdown-preview",
+  "tools/qr-reader",
+  "tools/color-blind-simulator",
+  "tools/screen-ruler",
+  "tools/typing-test",
+  "tools/reaction-test",
+  "tools/memory-game",
+  "tools/minesweeper",
+  "tools/sudoku",
+  "tools/calendar-maker",
+  "tools/fortune",
 ];
 const failures = [];
 const check = (condition, message) => {

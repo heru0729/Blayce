@@ -168,7 +168,7 @@ function layout(lang, page, description, body, options = {}) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${esc(page[lang])}</title>
   <meta name="description" content="${esc(description)}">
-  <meta name="theme-color" content="#06070c">
+  <meta name="theme-color" content="#ffffff">
   <meta name="robots" content="${options.noindex ? "noindex,follow" : "index,follow"}">
   <link rel="canonical" href="${canonical}">
   <link rel="alternate" hreflang="en" href="${BASE}${urlFor("en", page.path)}">
@@ -190,7 +190,7 @@ function layout(lang, page, description, body, options = {}) {
   <meta name="twitter:image" content="${BASE}/assets/og.png">
 ${structured}
 </head>
-<body${page.path === "tools" || page.path.startsWith("tools/") ? ' class="tools-light"' : ""}>
+<body class="tools-light">
   <a class="skip-link" href="#main">${t(lang, "Skip to content", "本文へ移動")}</a>
   <header class="site-header">
     <div class="container header-inner">
@@ -358,8 +358,9 @@ const toolCategories = [
   { en: "Calculators", ja: "計算ツール", slugs: ["age-calculator", "date-calculator", "percentage-calculator", "bmi-calculator", "unit-converter", "loan-calculator", "tip-calculator", "aspect-ratio", "era-converter", "tax-calculator", "tsubo-calculator", "eto-calculator", "base-converter"] },
   { en: "Text Tools", ja: "テキストツール", slugs: ["char-counter", "encoder", "json-formatter", "text-diff", "case-converter", "markdown-table", "dummy-text", "markdown-preview"] },
   { en: "Developer Tools", ja: "開発者ツール", slugs: ["regex-tester", "hash-generator", "uuid-generator", "timestamp-converter", "password", "color-converter", "cron-parser", "css-gradient", "color-palette", "csv-json", "password-strength", "jwt-decoder", "yaml-json"] },
-  { en: "Image Tools", ja: "画像ツール", slugs: ["image-resizer", "image-compressor", "barcode-generator", "image-mosaic", "exif-viewer"] },
-  { en: "Everyday Tools", ja: "生活・その他", slugs: ["stopwatch", "pomodoro", "dice", "roulette", "metronome", "countdown", "world-clock", "random-picker", "amidakuji", "text-to-speech", "voice-recorder"] },
+  { en: "Image Tools", ja: "画像ツール", slugs: ["image-resizer", "image-compressor", "barcode-generator", "image-mosaic", "exif-viewer", "qr-reader", "color-blind-simulator"] },
+  { en: "Everyday Tools", ja: "生活・その他", slugs: ["stopwatch", "pomodoro", "dice", "roulette", "metronome", "countdown", "world-clock", "random-picker", "amidakuji", "text-to-speech", "voice-recorder", "screen-ruler", "calendar-maker"] },
+  { en: "Games", ja: "ゲーム", slugs: ["typing-test", "reaction-test", "memory-game", "minesweeper", "sudoku", "fortune"] },
 ];
 
 function toolCard(lang, tool) {
