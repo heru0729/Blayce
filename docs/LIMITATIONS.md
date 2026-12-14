@@ -6,7 +6,26 @@ working in UI, CLI output, documentation, or release notes.
 ## Inference scope
 
 - Implemented transformer runtimes: `llama` (including Mistral weight
-  layouts) and `qwen2`.
+  layouts), `qwen2`, `gemma2`, and `phi3`.
+- `gemma2` runs on CPU only: embedding scaling by sqrt(hidden),
+  attention/final logit soft-capping from GGUF metadata, alternating
+  sliding-window (even layers) and global attention, GeGLU, pre/post
+  attention and FFN RMSNorms (GGUF norm weights already include the
+  +1 of the HF form), GQA with a declared `attention.key_length`,
+  NeoX RoPE, and tied embeddings. Validated on synthetic GGUF models
+  only; the real Gemma-2-9B-it file has not been run yet.
+- `phi3` runs on CPU only: fused `attn_qkv` and fused gate+up
+  (`ffn_up`) projections (split layouts also accepted), optional
+  biases, partial NeoX RoPE, and LongRoPE short/long factor tensors
+  selected by allocated context versus
+  `rope.scaling.original_context_length` (with
+  `rope.scaling.attn_factor` on the long factors). Validated on
+  synthetic GGUF models only; the real Phi-3.5-mini-instruct file has
+  not been run yet, and long-context (>4k) behaviour is unverified.
+- The Vulkan graph implements only the `llama`/`qwen2` switches.
+  `gemma2`/`phi3` with automatic backend selection fall back to CPU
+  with the reason recorded in the engine info/log; an explicit Vulkan
+  request fails rather than silently producing wrong GPU results.
 - `qwen2` runs on CPU and Vulkan (full-GPU and hybrid). The graph implements
   GPT-2 byte-level BPE (`tokenizer.ggml.pre=qwen2` only), q/k/v attention bias,
   NeoX half-split RoPE, and the standard RMSNorm/SwiGLU/GQA decoder. Other
@@ -14,11 +33,12 @@ working in UI, CLI output, documentation, or release notes.
 - The Vulkan path implements attention-bias broadcast and NeoX RoPE for both
   single-token decode and batched prefill. VRAM exhaustion falls back to CPU
   for automatic backend selection and fails explicitly for `--backend vulkan`.
-- `gemma`, `gemma2`, `phi2`, `phi3`, and `mistral` as a distinct architecture
-  have no implemented transformer runtime in this build.
+- `gemma`, `phi2`, and `mistral` as a distinct architecture have no
+  implemented transformer runtime in this build.
 - Only models whose GGUF tokenizer is `tokenizer.ggml.model=llama`
-  (SentencePiece BPE with scores/token_type) or `gpt2` with `pre=qwen2`
-  are accepted.
+  (SentencePiece BPE with scores/token_type; llama/gemma2/phi3, with
+  `tokenizer.ggml.add_space_prefix` honoured) or `gpt2` with
+  `pre=qwen2` are accepted.
 - CPU inference supports F32 and directly-computed Q8_0, Q4_0, Q4_1, Q5_0,
   Q5_1, Q4_K, Q5_K, Q6_K matmul weights.
 - GPU inference accepts the same formats and stores packed quantized weights;
@@ -28,9 +48,13 @@ working in UI, CLI output, documentation, or release notes.
 - For `llama`, bias tensors, unexpected extra tensors (for example
   `rope_freqs.weight`), RoPE scaling, sliding-window attention, and non-causal
   graphs are rejected. For `qwen2`, only `blk.N.attn_q/k/v.bias` are allowed;
-  any other bias or extra tensor is rejected.
-- Chat template formatting exists for Mistral/ChatML/Llama 3/Gemma. ChatML is
-  validated with real Qwen2.5 (English and Japanese); Mistral is validated on a
+  any other bias or extra tensor is rejected. For `gemma2`, bias tensors
+  are rejected and the four per-layer norms are required. For `phi3`,
+  only the documented optional biases and rope factor tensors are
+  allowed beyond the decoder weights.
+- Chat template formatting exists for Mistral/ChatML/Llama 3/Gemma/Phi-3.
+  ChatML is validated with real Qwen2.5 (English and Japanese); Mistral
+  is validated on a
   real model. Native tool-token calling is not implemented; prompt-based JSON
   tool calling is implemented and tested separately.
 - `generate` is raw completion by default. `--chat`, `--system` and

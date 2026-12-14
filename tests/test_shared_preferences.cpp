@@ -226,8 +226,8 @@ TEST(SharedCatalogTest, RuntimeSupportFlagMatchesStatus)
     };
     EXPECT_TRUE(find_id("qwen2.5-1.5b-instruct-q4km").runtime_supported);
     EXPECT_TRUE(find_id("qwen2.5-7b-instruct-q4km").runtime_supported);
-    EXPECT_FALSE(find_id("gemma-2-9b-it-q4km").runtime_supported);
-    EXPECT_FALSE(find_id("phi-3.5-mini-instruct-q4km").runtime_supported);
+    EXPECT_TRUE(find_id("gemma-2-9b-it-q4km").runtime_supported);
+    EXPECT_TRUE(find_id("phi-3.5-mini-instruct-q4km").runtime_supported);
     for (const auto& model : catalog) {
         if (model.runtime_supported) {
             EXPECT_EQ(model.runtime_status.find("not implemented"),

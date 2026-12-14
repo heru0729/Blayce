@@ -2,6 +2,18 @@
 
 This file records user-facing changes.
 
+## Unreleased
+
+### Added
+- CPU inference for `gemma2` (embedding scaling, attention/final logit
+  soft-capping, alternating sliding-window attention, GeGLU, pre/post
+  RMSNorms, tied embeddings) and `phi3` (fused QKV and gate+up
+  projections, LongRoPE short/long factors) GGUF models, plus the Phi-3
+  chat template. Both are validated on synthetic GGUF models; real
+  Gemma-2-9B-it / Phi-3.5-mini-instruct files are not yet verified.
+  Vulkan requests for these architectures fall back to CPU (automatic
+  selection) or fail explicitly (explicit Vulkan request).
+
 ## NEXUS 1.0.0
 
 ### Added

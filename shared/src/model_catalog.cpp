@@ -138,10 +138,12 @@ const std::vector<CatalogModel>& builtin_catalog()
             8192,
             "Gemma Terms of Use",
             "https://huggingface.co/bartowski/gemma-2-9b-it-GGUF",
-            "GGUF architecture gemma2: metadata is inspectable, but NEXUS "
-            "transformer inference is not implemented for gemma2.",
-            "Untested; model cannot run in NEXUS until gemma2 inference exists.",
-            false,
+            "GGUF architecture gemma2; NEXUS CPU Gemma2 inference is "
+            "implemented (soft-capping, sliding window, GeGLU, post norms, "
+            "tied embeddings) and validated on synthetic GGUF models. "
+            "Vulkan falls back to CPU. This exact file was not run here.",
+            "Untested in this environment; answer quality must be measured.",
+            true,
             "gemma-2-9b-it-Q4_K_M.gguf",
             "https://huggingface.co/bartowski/gemma-2-9b-it-GGUF/resolve/main/gemma-2-9b-it-Q4_K_M.gguf",
             "13b2a7b4115bbd0900162edcebe476da1ba1fc24e718e8b40d32f6e300f56dfe",
@@ -157,10 +159,12 @@ const std::vector<CatalogModel>& builtin_catalog()
             131072,
             "MIT",
             "https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF",
-            "GGUF architecture phi3: metadata is inspectable, but NEXUS "
-            "transformer inference is not implemented for phi3.",
-            "Untested; model cannot run in NEXUS until phi3 inference exists.",
-            false,
+            "GGUF architecture phi3; NEXUS CPU Phi-3 inference is "
+            "implemented (fused QKV/gate+up, LongRoPE factors) and "
+            "validated on synthetic GGUF models. Vulkan falls back to "
+            "CPU. This exact file was not run here.",
+            "Untested in this environment; answer quality must be measured.",
+            true,
             "Phi-3.5-mini-instruct-Q4_K_M.gguf",
             "https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF/resolve/main/Phi-3.5-mini-instruct-Q4_K_M.gguf",
             "e4165e3a71af97f1b4820da61079826d8752a2088e313af0c7d346796c38eff5",

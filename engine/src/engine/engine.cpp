@@ -178,12 +178,15 @@ std::uint64_t workspace_bytes(const detail::LlamaWorkspace& workspace)
 {
     return tensor_storage_bytes(workspace.x) +
            tensor_storage_bytes(workspace.h) +
+           tensor_storage_bytes(workspace.tmp) +
            tensor_storage_bytes(workspace.q) +
            tensor_storage_bytes(workspace.k) +
            tensor_storage_bytes(workspace.v) +
+           tensor_storage_bytes(workspace.qkv) +
            tensor_storage_bytes(workspace.attn) +
            tensor_storage_bytes(workspace.gate) +
            tensor_storage_bytes(workspace.up) +
+           tensor_storage_bytes(workspace.gate_up) +
            tensor_storage_bytes(workspace.ffn) +
            tensor_storage_bytes(workspace.logits) +
            tensor_storage_bytes(workspace.scores);
@@ -193,12 +196,15 @@ std::uint64_t batch_workspace_bytes(const detail::LlamaBatchWorkspace& workspace
 {
     return tensor_storage_bytes(workspace.x) +
            tensor_storage_bytes(workspace.h) +
+           tensor_storage_bytes(workspace.tmp) +
            tensor_storage_bytes(workspace.q) +
            tensor_storage_bytes(workspace.k) +
            tensor_storage_bytes(workspace.v) +
+           tensor_storage_bytes(workspace.qkv) +
            tensor_storage_bytes(workspace.attn) +
            tensor_storage_bytes(workspace.gate) +
            tensor_storage_bytes(workspace.up) +
+           tensor_storage_bytes(workspace.gate_up) +
            tensor_storage_bytes(workspace.ffn) +
            tensor_storage_bytes(workspace.last_h) +
            tensor_storage_bytes(workspace.logits) +
@@ -411,7 +417,25 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
 #if defined(NEXUS_HAS_VULKAN)
     report("selecting_backend");
     checkpoint();
-    if (options.backend != BackendPreference::cpu) {
+    if (options.backend != BackendPreference::cpu &&
+        !config.vulkan_supported) {
+        // Gemma2/Phi-3 graph features (soft-capping, sliding window,
+        // post norms, GeGLU, fused projections, LongRoPE factors) are not
+        // implemented by the Vulkan shaders. Run on CPU and say so,
+        // rather than silently producing wrong GPU results.
+        impl.info.backend_reason =
+            "Vulkan graph does not implement architecture '" +
+            config.architecture + "'; CPU inference selected";
+        if (options.backend == BackendPreference::vulkan) {
+            fail(ErrorCode::backend_unavailable,
+                 "Vulkan was requested but the Vulkan graph does not "
+                 "implement architecture '" +
+                     config.architecture + "'; use the CPU backend");
+        }
+        log_warn(impl.info.backend_reason);
+    }
+    if (options.backend != BackendPreference::cpu &&
+        config.vulkan_supported) {
         const VulkanDeviceInfo device = query_preferred_vulkan_device();
         const bool explicit_vulkan =
             options.backend == BackendPreference::vulkan;

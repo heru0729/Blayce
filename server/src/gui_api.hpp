@@ -61,7 +61,8 @@ JsonValue saved_conversations_delete_all(
     const std::filesystem::path& directory);
 
 // GET /v1/catalog body: the builtin catalog with an explicit
-// runtime_supported flag (inference works only for llama/qwen2 families),
+// runtime_supported flag (llama/qwen2/gemma2/phi3; gemma2/phi3 are
+// CPU-graph only with Vulkan falling back to CPU),
 // a recommended flag (Qwen2.5-7B-Instruct), and whether the catalog file
 // already exists in `models_directory` (empty path disables the
 // installed check; installed_path is included when present).
@@ -79,7 +80,8 @@ std::string gguf_architecture(const std::filesystem::path& path);
 // GET /v1/installed-models body: every .gguf file directly inside
 // `models_directory` (missing directory is an empty list), sorted by
 // file name, with size, architecture (null when unreadable), and
-// inference support: "supported" for llama/qwen2, "unsupported" for a
+// inference support: "supported" for llama/qwen2/gemma2/phi3,
+// "unsupported" for a
 // known other architecture, "unknown" when the header cannot be read.
 // runtime_supported mirrors that as true/false/null.
 JsonValue installed_models_list(const std::filesystem::path& models_directory);
@@ -87,7 +89,7 @@ JsonValue installed_models_list(const std::filesystem::path& models_directory);
 // GET /v1/preferences body. `preferences_file` empty uses the shared
 // default path. Includes the selectable languages with their system-prompt
 // instructions and the saved default system prompt so the GUI applies
-// exactly what the old CLI applied.
+// consistently.
 JsonValue preferences_get(const std::filesystem::path& preferences_file);
 
 // POST /v1/preferences. Body: {"response_language": "<code>"} where code is

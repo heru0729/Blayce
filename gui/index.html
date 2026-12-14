@@ -113,7 +113,7 @@
         </div>
         <div class="card">
           <h3>モデルカタログ</h3>
-          <p class="card-note">組み込みカタログの一覧です。「ダウンロード」でモデルフォルダへ取得し（SHA-256検証付き）、完了後はそのまま読み込めます。<strong>推論対応</strong>は llama / qwen2 系GGUFのみで、それ以外はダウンロードできても<strong>閲覧のみ</strong>（推論未実装）です。迷ったら<strong>おすすめ</strong>の Qwen2.5-7B-Instruct からどうぞ。</p>
+          <p class="card-note">組み込みカタログの一覧です。「ダウンロード」でモデルフォルダへ取得し（SHA-256検証付き）、完了後はそのまま読み込めます。<strong>推論対応</strong>は llama / qwen2 / gemma2 / phi3 系GGUFです（gemma2 / phi3 はCPU推論、実ファイル動作は未検証）。迷ったら<strong>おすすめ</strong>の Qwen2.5-7B-Instruct からどうぞ。</p>
           <div class="inline-form">
             <input id="catalog-search" type="search" placeholder="カタログを検索（名前・開発元・量子化など）" aria-label="カタログ検索">
           </div>
@@ -121,7 +121,7 @@
         </div>
         <div class="card">
           <h3>対応アーキテクチャについて</h3>
-          <p class="card-note">現在のRuntimeが推論できるのは <strong>llama</strong> 系と <strong>qwen2</strong> 系のGGUFです。mistral / gemma / phi 系はメタデータ閲覧のみで推論未実装のため、読み込めても生成できない場合があります。</p>
+          <p class="card-note">現在のRuntimeが推論できるのは <strong>llama</strong> / <strong>qwen2</strong> / <strong>gemma2</strong> / <strong>phi3</strong> 系のGGUFです（gemma2 / phi3 はCPU推論で、Vulkan指定時はCPUにフォールバックします）。</p>
         </div>
       </div>
     </section>

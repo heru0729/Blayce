@@ -77,11 +77,14 @@ void append_utf8_codepoints(std::string_view text, std::vector<std::string>& out
     }
 }
 
-std::string normalize_for_sentencepiece(std::string_view text)
+std::string normalize_for_sentencepiece(std::string_view text,
+                                        bool add_space_prefix)
 {
     std::string normalized;
     normalized.reserve(text.size() + kSentencePieceSpace.size());
-    normalized.append(kSentencePieceSpace);
+    if (add_space_prefix) {
+        normalized.append(kSentencePieceSpace);
+    }
     for (const char ch : text) {
         if (ch == ' ') {
             normalized.append(kSentencePieceSpace);
@@ -301,7 +304,8 @@ private:
         if (text.empty()) {
             return;
         }
-        const std::string normalized = normalize_for_sentencepiece(text);
+        const std::string normalized = normalize_for_sentencepiece(
+            text, spec_.add_space_prefix.value_or(true));
         std::vector<std::string> symbols;
         append_utf8_codepoints(normalized, symbols);
 

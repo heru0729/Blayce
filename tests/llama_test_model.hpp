@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -452,5 +453,288 @@ inline std::vector<std::uint8_t> build_tiny_qwen2(
     }
     return writer.bytes;
 }
+
+// ---------------------------------------------------------------------------
+// Tiny Gemma2 / Phi-3 synthetic models.
+//
+// These mirror the tensor names and metadata of the real GGUF files
+// (Gemma-2-9B-it: tied embeddings, post norms, soft-capping keys,
+// sliding window, key_length != hidden/heads; Phi-3.5-mini: fused
+// attn_qkv, fused gate+up in ffn_up, rope factor tensors) at a size that
+// runs instantly. They validate graph wiring only; they say nothing about
+// real-model output quality.
+
+inline std::vector<std::uint8_t> assemble_gguf(
+    const std::vector<MetaWriter>& metadata,
+    const std::vector<ModelTensor>& tensors)
+{
+    std::uint64_t offset = 0;
+    std::vector<std::uint64_t> offsets;
+    offsets.reserve(tensors.size());
+    for (const auto& tensor : tensors) {
+        offsets.push_back(offset);
+        offset += tensor.payload.size();
+        offset = (offset + 31U) & ~std::uint64_t{31U};
+    }
+    ModelWriter writer;
+    writer.u32(0x46554747U); // GGUF
+    writer.u32(3);
+    writer.u64(tensors.size());
+    writer.u64(metadata.size());
+    for (const auto& entry : metadata) {
+        entry(writer);
+    }
+    for (std::size_t i = 0; i < tensors.size(); ++i) {
+        const auto& tensor = tensors[i];
+        writer.str(tensor.name);
+        writer.u32(static_cast<std::uint32_t>(tensor.dims.size()));
+        for (const auto dim : tensor.dims) {
+            writer.u64(dim);
+        }
+        writer.u32(0); // F32
+        writer.u64(offsets[i]);
+    }
+    writer.align(32);
+    for (const auto& tensor : tensors) {
+        writer.bytes.insert(writer.bytes.end(), tensor.payload.begin(),
+                            tensor.payload.end());
+        writer.align(32);
+    }
+    return writer.bytes;
+}
+
+// Deterministic non-trivial weights in [-scale, scale].
+inline std::vector<float> det_values(std::size_t count, float scale,
+                                     std::size_t seed_offset)
+{
+    std::vector<float> values(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        const double phase =
+            static_cast<double>(i + seed_offset + 1) * 12.9898;
+        values[i] = static_cast<float>(std::sin(phase)) * scale;
+    }
+    return values;
+}
+
+inline constexpr std::uint32_t kGemmaHeadDim = 6; // != kHidden / kHeads
+inline constexpr std::uint32_t kGemmaLayers = 2;
+
+struct TinyGemma2Options {
+    float attn_softcap = 50.0F;
+    float final_softcap = 30.0F;
+    std::uint32_t sliding_window = 2;
+    bool include_output = false;   // default: tied embeddings
+    bool omit_post_norm = false;   // invalid model for rejection tests
+    bool extra_bias = false;       // invalid model for rejection tests
+};
+
+inline std::vector<std::uint8_t> build_tiny_gemma2(
+    const TinyGemma2Options& options = {})
+{
+    std::vector<MetaWriter> metadata;
+    add_string(metadata, "general.architecture", "gemma2");
+    add_string(metadata, "general.name", "nexus-gemma2-test");
+    add_u32(metadata, "general.alignment", 32);
+    add_u32(metadata, "gemma2.context_length", kContext);
+    add_u32(metadata, "gemma2.embedding_length", kHidden);
+    add_u32(metadata, "gemma2.feed_forward_length", kFfn);
+    add_u32(metadata, "gemma2.block_count", kGemmaLayers);
+    add_u32(metadata, "gemma2.attention.head_count", kHeads);
+    add_u32(metadata, "gemma2.attention.head_count_kv", kKvHeads);
+    add_u32(metadata, "gemma2.attention.key_length", kGemmaHeadDim);
+    add_u32(metadata, "gemma2.attention.value_length", kGemmaHeadDim);
+    add_f32(metadata, "gemma2.attention.layer_norm_rms_epsilon", 1.0e-6F);
+    add_f32(metadata, "gemma2.attn_logit_softcapping", options.attn_softcap);
+    add_f32(metadata, "gemma2.final_logit_softcapping",
+            options.final_softcap);
+    add_u32(metadata, "gemma2.attention.sliding_window",
+            options.sliding_window);
+    add_string(metadata, "tokenizer.ggml.model", "llama");
+    add_string(metadata, "tokenizer.ggml.pre", "default");
+    add_string_array(metadata, "tokenizer.ggml.tokens",
+                     {"<pad>", "<eos>", "<bos>", "<unk>", "a", "▁a", "x",
+                      "▁x"});
+    add_f32_array(metadata, "tokenizer.ggml.scores",
+                  std::vector<float>(kVocab, 0.0F));
+    add_i32_array(metadata, "tokenizer.ggml.token_type",
+                  {3, 3, 3, 3, 1, 1, 1, 1});
+    add_u32(metadata, "tokenizer.ggml.bos_token_id", 2);
+    add_u32(metadata, "tokenizer.ggml.eos_token_id", 1);
+    add_u32(metadata, "tokenizer.ggml.unknown_token_id", 3);
+    add_u32(metadata, "tokenizer.ggml.padding_token_id", 0);
+    add_bool(metadata, "tokenizer.ggml.add_bos_token", true);
+    add_bool(metadata, "tokenizer.ggml.add_space_prefix", false);
+
+    const std::size_t q_dim = kHeads * kGemmaHeadDim;
+    const std::size_t kv_dim = kKvHeads * kGemmaHeadDim;
+    std::size_t seed = 0;
+    const auto weights = [&](std::size_t count, float scale = 0.35F) {
+        seed += 17;
+        return float_payload(det_values(count, scale, seed));
+    };
+    const auto norm = [](std::size_t count) {
+        // GGUF Gemma norm weights already include the +1 of the HF
+        // (1 + weight) RMSNorm form.
+        return float_payload(std::vector<float>(count, 1.0F));
+    };
+
+    std::vector<ModelTensor> tensors;
+    tensors.push_back({"token_embd.weight", {kHidden, kVocab},
+                       weights(kHidden * kVocab, 0.8F)});
+    tensors.push_back({"output_norm.weight", {kHidden}, norm(kHidden)});
+    if (options.include_output) {
+        tensors.push_back({"output.weight", {kHidden, kVocab},
+                           weights(kHidden * kVocab, 0.8F)});
+    }
+    for (std::uint32_t layer = 0; layer < kGemmaLayers; ++layer) {
+        const std::string prefix = "blk." + std::to_string(layer) + ".";
+        tensors.push_back({prefix + "attn_norm.weight", {kHidden}, norm(kHidden)});
+        tensors.push_back(
+            {prefix + "attn_q.weight", {kHidden, q_dim}, weights(q_dim * kHidden)});
+        tensors.push_back(
+            {prefix + "attn_k.weight", {kHidden, kv_dim}, weights(kv_dim * kHidden)});
+        tensors.push_back(
+            {prefix + "attn_v.weight", {kHidden, kv_dim}, weights(kv_dim * kHidden)});
+        tensors.push_back({prefix + "attn_output.weight", {q_dim, kHidden},
+                           weights(kHidden * q_dim)});
+        if (!options.omit_post_norm) {
+            tensors.push_back({prefix + "post_attention_norm.weight", {kHidden},
+                               norm(kHidden)});
+        }
+        tensors.push_back({prefix + "ffn_norm.weight", {kHidden}, norm(kHidden)});
+        tensors.push_back(
+            {prefix + "ffn_gate.weight", {kHidden, kFfn}, weights(kFfn * kHidden)});
+        tensors.push_back(
+            {prefix + "ffn_up.weight", {kHidden, kFfn}, weights(kFfn * kHidden)});
+        tensors.push_back(
+            {prefix + "ffn_down.weight", {kFfn, kHidden}, weights(kHidden * kFfn)});
+        if (!options.omit_post_norm) {
+            tensors.push_back(
+                {prefix + "post_ffw_norm.weight", {kHidden}, norm(kHidden)});
+        }
+        if (options.extra_bias) {
+            tensors.push_back({prefix + "attn_q.bias", {q_dim},
+                               float_payload(std::vector<float>(q_dim, 0.0F))});
+        }
+    }
+    return assemble_gguf(metadata, tensors);
+}
+
+inline constexpr std::uint32_t kPhiLayers = 2;
+inline constexpr std::uint32_t kPhiOriginalContext = 4;
+
+struct TinyPhi3Options {
+    bool include_biases = false;
+    bool tied_output = false;
+    std::uint32_t rope_dim = kHeadDim; // < head_dim exercises partial RoPE
+    std::uint32_t sliding_window = 1024; // > context, like the real file
+};
+
+inline std::vector<std::uint8_t> build_tiny_phi3(
+    const TinyPhi3Options& options = {})
+{
+    std::vector<MetaWriter> metadata;
+    add_string(metadata, "general.architecture", "phi3");
+    add_string(metadata, "general.name", "nexus-phi3-test");
+    add_u32(metadata, "general.alignment", 32);
+    add_u32(metadata, "phi3.context_length", kContext);
+    add_u32(metadata, "phi3.rope.scaling.original_context_length",
+            kPhiOriginalContext);
+    add_u32(metadata, "phi3.embedding_length", kHidden);
+    add_u32(metadata, "phi3.feed_forward_length", kFfn);
+    add_u32(metadata, "phi3.block_count", kPhiLayers);
+    add_u32(metadata, "phi3.attention.head_count", kHeads);
+    add_u32(metadata, "phi3.attention.head_count_kv", kKvHeads);
+    add_f32(metadata, "phi3.attention.layer_norm_rms_epsilon", 1.0e-5F);
+    add_u32(metadata, "phi3.rope.dimension_count", options.rope_dim);
+    add_f32(metadata, "phi3.rope.freq_base", 10000.0F);
+    add_u32(metadata, "phi3.attention.sliding_window",
+            options.sliding_window);
+    add_f32(metadata, "phi3.rope.scaling.attn_factor", 1.190238F);
+    add_string(metadata, "tokenizer.ggml.model", "llama");
+    add_string(metadata, "tokenizer.ggml.pre", "default");
+    add_string_array(
+        metadata, "tokenizer.ggml.tokens",
+        {"<unk>", "<s>", "</s>", "<|endoftext|>", "▁a", "a", "x", "▁x"});
+    add_f32_array(metadata, "tokenizer.ggml.scores",
+                  std::vector<float>(kVocab, -1000.0F));
+    add_i32_array(metadata, "tokenizer.ggml.token_type",
+                  {3, 3, 4, 4, 1, 1, 1, 1});
+    add_u32(metadata, "tokenizer.ggml.bos_token_id", 1);
+    add_u32(metadata, "tokenizer.ggml.eos_token_id", 3);
+    add_u32(metadata, "tokenizer.ggml.unknown_token_id", 0);
+    add_bool(metadata, "tokenizer.ggml.add_bos_token", false);
+
+    const std::size_t q_dim = kHeads * kHeadDim;
+    const std::size_t kv_dim = kKvHeads * kHeadDim;
+    std::size_t seed = 1000;
+    const auto weights = [&](std::size_t count, float scale = 0.35F) {
+        seed += 29;
+        return float_payload(det_values(count, scale, seed));
+    };
+    const auto norm = [](std::size_t count) {
+        return float_payload(std::vector<float>(count, 1.0F));
+    };
+    const auto bias = [&](std::size_t count) {
+        seed += 7;
+        return float_payload(det_values(count, 0.05F, seed));
+    };
+
+    std::vector<ModelTensor> tensors;
+    tensors.push_back({"token_embd.weight", {kHidden, kVocab},
+                       weights(kHidden * kVocab, 0.8F)});
+    tensors.push_back({"output_norm.weight", {kHidden}, norm(kHidden)});
+    if (!options.tied_output) {
+        tensors.push_back({"output.weight", {kHidden, kVocab},
+                           weights(kHidden * kVocab, 0.8F)});
+    }
+    if (options.include_biases) {
+        tensors.push_back({"output.bias", {kVocab}, bias(kVocab)});
+    }
+    const std::uint32_t factor_count = options.rope_dim / 2U;
+    std::vector<float> short_factors(factor_count, 1.0F);
+    std::vector<float> long_factors(factor_count, 1.0F);
+    for (std::uint32_t i = 0; i < factor_count; ++i) {
+        short_factors[i] = 1.0F + 0.5F * static_cast<float>(i);
+        long_factors[i] = 1.0F + 2.0F * static_cast<float>(i);
+    }
+    tensors.push_back({"rope_factors_short.weight", {factor_count},
+                       float_payload(short_factors)});
+    tensors.push_back({"rope_factors_long.weight", {factor_count},
+                       float_payload(long_factors)});
+
+    for (std::uint32_t layer = 0; layer < kPhiLayers; ++layer) {
+        const std::string prefix = "blk." + std::to_string(layer) + ".";
+        const std::size_t qkv_dim = q_dim + 2 * kv_dim;
+        tensors.push_back({prefix + "attn_norm.weight", {kHidden}, norm(kHidden)});
+        tensors.push_back({prefix + "attn_qkv.weight", {kHidden, qkv_dim},
+                           weights(qkv_dim * kHidden)});
+        if (options.include_biases) {
+            tensors.push_back(
+                {prefix + "attn_qkv.bias", {qkv_dim}, bias(qkv_dim)});
+        }
+        tensors.push_back({prefix + "attn_output.weight", {q_dim, kHidden},
+                           weights(kHidden * q_dim)});
+        if (options.include_biases) {
+            tensors.push_back(
+                {prefix + "attn_output.bias", {kHidden}, bias(kHidden)});
+        }
+        tensors.push_back({prefix + "ffn_norm.weight", {kHidden}, norm(kHidden)});
+        tensors.push_back({prefix + "ffn_up.weight", {kHidden, 2 * kFfn},
+                           weights(2 * kFfn * kHidden)});
+        if (options.include_biases) {
+            tensors.push_back(
+                {prefix + "ffn_up.bias", {2 * kFfn}, bias(2 * kFfn)});
+        }
+        tensors.push_back(
+            {prefix + "ffn_down.weight", {kFfn, kHidden}, weights(kHidden * kFfn)});
+        if (options.include_biases) {
+            tensors.push_back(
+                {prefix + "ffn_down.bias", {kHidden}, bias(kHidden)});
+        }
+    }
+    return assemble_gguf(metadata, tensors);
+}
+
 
 } // namespace nexus_test

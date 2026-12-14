@@ -42,15 +42,21 @@ const std::vector<ArchitectureSupport>& make_architecture_registry()
         {"gemma", true, false,
          "GGUF metadata and tensors are inspectable. Transformer inference is not "
          "implemented in 0.2.0."},
-        {"gemma2", true, false,
-         "GGUF metadata and tensors are inspectable. Transformer inference is not "
-         "implemented in 0.2.0."},
+        {"gemma2", true, true,
+         "CPU Gemma2 inference with embedding scaling, attention/final logit "
+         "soft-capping, alternating sliding-window attention, GeGLU, pre/post "
+         "RMSNorms, GQA, NeoX RoPE, tied embeddings and SentencePiece "
+         "tokenizer. Vulkan falls back to CPU. Validated on synthetic GGUF "
+         "models; the real Gemma-2-9B-it file has not been run yet."},
         {"phi2", true, false,
          "GGUF metadata and tensors are inspectable. Transformer inference is not "
          "implemented in 0.2.0."},
-        {"phi3", true, false,
-         "GGUF metadata and tensors are inspectable. Transformer inference is not "
-         "implemented in 0.2.0."},
+        {"phi3", true, true,
+         "CPU Phi-3 inference with fused QKV and gate+up projections, "
+         "optional biases, partial/NeoX RoPE with LongRoPE short/long "
+         "factors, GQA and SentencePiece tokenizer. Vulkan falls back to "
+         "CPU. Validated on synthetic GGUF models; the real "
+         "Phi-3.5-mini-instruct file has not been run yet."},
     };
     return registry;
 }

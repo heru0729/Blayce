@@ -47,6 +47,10 @@ struct TokenizerSpec {
     std::int32_t padding_token_id = -1;
     std::optional<bool> add_bos;
     std::optional<bool> add_eos;
+    // SentencePiece dummy space prefix (tokenizer.ggml.add_space_prefix).
+    // Unspecified keeps the historical default of adding the prefix;
+    // Gemma2 GGUF declares false.
+    std::optional<bool> add_space_prefix;
 };
 
 struct EncodeOptions {

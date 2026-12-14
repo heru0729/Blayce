@@ -427,9 +427,9 @@ JsonValue catalog_list(const fs::path& models_directory)
             JsonValue::make_string(model.runtime_status);
         item.object["japanese_status"] =
             JsonValue::make_string(model.japanese_status);
-        // Inference runs only on llama/qwen2-family GGUF; everything else
-        // in the catalog is metadata browsing only. The GUI must label
-        // this instead of implying every entry can generate.
+        // runtime_supported comes from the catalog definition. Gemma2
+        // and Phi-3 run on the CPU graph (Vulkan falls back to CPU);
+        // their real catalog files are not yet verified on hardware.
         item.object["runtime_supported"] =
             JsonValue::make_bool(model.runtime_supported);
         item.object["file_name"] = JsonValue::make_string(model.file_name);
@@ -708,7 +708,9 @@ JsonValue installed_models_list(const fs::path& models_directory)
                 item.object["runtime_supported"] = JsonValue{};
             } else {
                 const bool supported = architecture == "llama" ||
-                                       architecture == "qwen2";
+                                       architecture == "qwen2" ||
+                                       architecture == "gemma2" ||
+                                       architecture == "phi3";
                 item.object["architecture"] =
                     JsonValue::make_string(architecture);
                 item.object["support"] = JsonValue::make_string(

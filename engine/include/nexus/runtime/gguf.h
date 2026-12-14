@@ -178,6 +178,11 @@ public:
         bool add_eos = false;
         bool add_bos_specified = false;
         bool add_eos_specified = false;
+        // tokenizer.ggml.add_space_prefix: SentencePiece dummy-prefix
+        // behaviour. Gemma2 GGUF declares false; absent means unspecified
+        // and the tokenizer keeps its historical default (true).
+        bool add_space_prefix = true;
+        bool add_space_prefix_specified = false;
     };
 
     struct InferenceStatus {
@@ -186,9 +191,9 @@ public:
     };
 
     // Structural readiness for this build's inference path. This does not run
-    // a forward pass; it checks architecture support, F32 weights (the only
-    // inference storage format verified in Phase 3), tokenizer metadata, and
-    // required tensor names/metadata.
+    // a forward pass; it checks architecture support, weight storage
+    // formats, tokenizer metadata, and required tensor names/metadata for
+    // the llama/qwen2/gemma2/phi3 decoder graphs.
     InferenceStatus inference_status() const;
 
     // Parses tokenizer metadata. Returns nullopt when tokenizer data is absent.
