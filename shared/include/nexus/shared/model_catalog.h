@@ -7,9 +7,11 @@
 
 namespace nexus::shared {
 
-// A reference entry for a real, published GGUF repository. Entries are not
-// downloads: "local" status is decided separately by the caller. Runtime and
-// Japanese quality are never implied just because a repository exists.
+// A reference entry for a real, published GGUF repository, including the
+// exact file the catalog downloader fetches (download_url / file_size_bytes
+// / sha256). "local" status is decided separately by the caller. Runtime
+// and Japanese quality are never implied just because a repository exists
+// or because its file can be downloaded.
 struct CatalogModel {
     std::string id;
     std::string name;

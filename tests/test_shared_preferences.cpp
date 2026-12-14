@@ -77,6 +77,40 @@ TEST(SharedPreferencesTest, SavesAndLoadsSharedLanguage)
     EXPECT_NE(content.find("future_key=keep-me"), std::string::npos);
 }
 
+TEST(SharedPreferencesTest, LastModelRoundTripsAndSurvivesLanguageSave)
+{
+    TemporaryFile file("preferences.ini");
+    {
+        std::ofstream output(file.path());
+        output << "# user comment\n"
+               << "future_key=keep-me\n"
+               << "last_model=C:\\old\\model.gguf\n";
+    }
+    std::string error;
+    // A caller that only changes the language must not erase last_model.
+    Preferences preferences = load_preferences_from(file.path());
+    EXPECT_EQ(preferences.last_model, "C:\\old\\model.gguf");
+    preferences.response_language = ResponseLanguage::english;
+    ASSERT_TRUE(save_preferences_to(file.path(), preferences, error))
+        << error;
+    EXPECT_EQ(load_preferences_from(file.path()).last_model,
+              "C:\\old\\model.gguf");
+
+    // Recording a new model replaces the old line and keeps other lines.
+    preferences.last_model = "C:\\Users\\you\\My Models\\qwen.gguf";
+    ASSERT_TRUE(save_preferences_to(file.path(), preferences, error))
+        << error;
+    const Preferences loaded = load_preferences_from(file.path());
+    EXPECT_EQ(loaded.last_model, "C:\\Users\\you\\My Models\\qwen.gguf");
+    EXPECT_EQ(loaded.response_language, ResponseLanguage::english);
+    std::ifstream input(file.path());
+    const std::string content((std::istreambuf_iterator<char>(input)),
+                              std::istreambuf_iterator<char>());
+    EXPECT_NE(content.find("# user comment"), std::string::npos);
+    EXPECT_NE(content.find("future_key=keep-me"), std::string::npos);
+    EXPECT_EQ(content.find("C:\\old\\model.gguf"), std::string::npos);
+}
+
 TEST(SharedPreferencesTest, DetectsOnlyInstructionShapedRequests)
 {
     EXPECT_EQ(detect_explicit_language("Please answer in English."),
@@ -561,7 +595,9 @@ TEST(SharedCatalogTest, DownloadableEntriesCarryVerifiedFiles)
                 << model.id;
         }
     }
-    EXPECT_GE(downloadable, 5U);
+    // Every catalog entry is downloadable through the catalog API.
+    EXPECT_EQ(downloadable, catalog.size());
+    EXPECT_EQ(catalog.size(), 10U);
     const auto find_id = [&](std::string_view id) -> const CatalogModel& {
         for (const auto& model : catalog) {
             if (model.id == id) {

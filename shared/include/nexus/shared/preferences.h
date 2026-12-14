@@ -36,6 +36,10 @@ std::string_view english_name(ResponseLanguage language) noexcept;
 
 struct Preferences {
     ResponseLanguage response_language = ResponseLanguage::automatic;
+    // Path of the model most recently loaded successfully, remembered so
+    // the server can reopen it when started without --model. Empty means
+    // no model has been recorded yet. Stored as the `last_model` key.
+    std::string last_model;
 };
 
 // Shared across the GUI server and the administrator commands so both read

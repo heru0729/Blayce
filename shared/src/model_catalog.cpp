@@ -7,7 +7,6 @@ namespace nexus::shared {
 namespace {
 
 constexpr std::uint64_t giB = 1024ULL * 1024ULL * 1024ULL;
-constexpr double gb = 1000.0 * 1000.0 * 1000.0;
 
 std::string lower_ascii(std::string_view text)
 {
@@ -19,11 +18,6 @@ std::string lower_ascii(std::string_view text)
     return result;
 }
 
-std::uint64_t bytes_from_gb(double value)
-{
-    return static_cast<std::uint64_t>(value * gb);
-}
-
 } // namespace
 
 const std::vector<CatalogModel>& builtin_catalog()
@@ -31,6 +25,10 @@ const std::vector<CatalogModel>& builtin_catalog()
     // Repositories and licenses verified against their Hugging Face model
     // cards on 2026-12-04. Runtime findings come from NEXUS's own architecture
     // registry; a repository existing never implies NEXUS can run it.
+    // The Gemma-2-9B-it and Phi-3.5-mini file sizes and SHA-256 values were
+    // verified against their Hugging Face LFS pointer files on 2026-12-15,
+    // so every entry now carries a downloadable file. Downloading a
+    // runtime-unsupported entry still does not make it runnable.
     static const std::vector<CatalogModel> catalog{
         {
             "mistral-7b-instruct-v0.3-q4km",
@@ -136,7 +134,7 @@ const std::vector<CatalogModel>& builtin_catalog()
             "Gemma",
             9.24,
             "Q4_K_M",
-            bytes_from_gb(5.76),
+            5761057728ULL,
             8192,
             "Gemma Terms of Use",
             "https://huggingface.co/bartowski/gemma-2-9b-it-GGUF",
@@ -144,9 +142,9 @@ const std::vector<CatalogModel>& builtin_catalog()
             "transformer inference is not implemented for gemma2.",
             "Untested; model cannot run in NEXUS until gemma2 inference exists.",
             false,
-            {},
-            {},
-            {},
+            "gemma-2-9b-it-Q4_K_M.gguf",
+            "https://huggingface.co/bartowski/gemma-2-9b-it-GGUF/resolve/main/gemma-2-9b-it-Q4_K_M.gguf",
+            "13b2a7b4115bbd0900162edcebe476da1ba1fc24e718e8b40d32f6e300f56dfe",
         },
         {
             "phi-3.5-mini-instruct-q4km",
@@ -155,7 +153,7 @@ const std::vector<CatalogModel>& builtin_catalog()
             "Phi",
             3.82,
             "Q4_K_M",
-            bytes_from_gb(2.39),
+            2393232672ULL,
             131072,
             "MIT",
             "https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF",
@@ -163,9 +161,9 @@ const std::vector<CatalogModel>& builtin_catalog()
             "transformer inference is not implemented for phi3.",
             "Untested; model cannot run in NEXUS until phi3 inference exists.",
             false,
-            {},
-            {},
-            {},
+            "Phi-3.5-mini-instruct-Q4_K_M.gguf",
+            "https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF/resolve/main/Phi-3.5-mini-instruct-Q4_K_M.gguf",
+            "e4165e3a71af97f1b4820da61079826d8752a2088e313af0c7d346796c38eff5",
         },
         {
             "deepseek-r1-distill-qwen-7b-q4km",

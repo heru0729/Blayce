@@ -212,6 +212,8 @@ Preferences load_preferences_from(const std::filesystem::path& file)
         const std::string value = trim(line.substr(separator + 1));
         if (key == "response_language") {
             preferences.response_language = from_code(value);
+        } else if (key == "last_model") {
+            preferences.last_model = value;
         }
     }
     return preferences;
@@ -239,22 +241,35 @@ bool save_preferences_to(const std::filesystem::path& file,
                 lines.push_back(std::move(line));
             }
         }
-        const std::string entry =
-            "response_language=" + std::string(to_code(preferences.response_language));
-        bool replaced = false;
-        for (std::string& line : lines) {
-            const std::string trimmed = trim(line);
-            if (trimmed.rfind("response_language", 0) == 0 &&
-                trimmed.find('=') != std::string::npos) {
-                line = entry;
-                replaced = true;
-            }
+        // Keys this writer owns. Every other line (comments, unknown
+        // keys, blank lines) is preserved verbatim. last_model is only
+        // written when set, so saving an unrelated preference never
+        // erases a remembered model the caller did not load.
+        std::vector<std::pair<std::string, std::string>> entries;
+        entries.emplace_back(
+            "response_language",
+            std::string(to_code(preferences.response_language)));
+        if (!preferences.last_model.empty()) {
+            entries.emplace_back("last_model", preferences.last_model);
         }
-        if (!replaced) {
-            if (lines.empty()) {
-                lines.push_back("# NEXUS shared preferences v1");
+        if (lines.empty()) {
+            lines.push_back("# NEXUS shared preferences v1");
+        }
+        for (const auto& [key, value] : entries) {
+            const std::string entry = key + "=" + value;
+            bool replaced = false;
+            for (std::string& line : lines) {
+                const std::string trimmed = trim(line);
+                const std::size_t separator = trimmed.find('=');
+                if (separator != std::string::npos &&
+                    trim(trimmed.substr(0, separator)) == key) {
+                    line = entry;
+                    replaced = true;
+                }
             }
-            lines.push_back(entry);
+            if (!replaced) {
+                lines.push_back(entry);
+            }
         }
         const std::filesystem::path temporary = file.string() + ".tmp";
         std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
