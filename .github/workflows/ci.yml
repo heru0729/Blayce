@@ -38,7 +38,15 @@ jobs:
           -DNEXUS_BUILD_SERVER=ON
       - name: Build CPU-only
         shell: msys2 {0}
-        run: cmake --build build-ci-cpu
+        run: |
+          set +e
+          cmake --build build-ci-cpu > build-cpu.log 2>&1
+          code=$?
+          tail -n 200 build-cpu.log
+          if [ $code -ne 0 ]; then
+            grep -E "error:|undefined reference|collect2|ninja: build stopped" build-cpu.log | head -n 20 | while IFS= read -r line; do echo "::error::$line"; done
+          fi
+          exit $code
       - name: Test runtime (CPU)
         shell: msys2 {0}
         run: >
