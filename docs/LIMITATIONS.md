@@ -77,8 +77,9 @@ working in UI, CLI output, documentation, or release notes.
 - Vulkan Flash Attention uses tiled online softmax; context 8192 was validated.
   The legacy attention fallback is limited to context 4096 by shared memory.
 - Batched prefill is implemented for CPU and Vulkan. GPU KV remains flat and
-  preallocated; paged KV is CPU-only. GPU sampling supports vocab <= 32768 and
-  top-k 1-128, otherwise CPU sampling is used.
+  preallocated; paged KV is CPU-only. GPU sampling supports any vocabulary
+  size (the top-k mask is a global buffer) with top-k 1-128 for non-greedy
+  sampling; repetition penalty or top-k outside that range uses CPU sampling.
 - CUDA/HIP/Intel GPU kernels do not exist in this build.
 - GPU matmul/GEMV uses a bandwidth-oriented reference kernel, not a tiled
   high-throughput GEMM. The 512³ reference shader measured 313 GFLOP/s, far

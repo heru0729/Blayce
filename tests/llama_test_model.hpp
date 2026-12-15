@@ -221,8 +221,12 @@ inline constexpr std::uint32_t kVocab = 8;
 inline std::vector<std::uint8_t> build_tiny_llama(std::uint32_t forced_token,
                                                   bool random_weights = false,
                                                   std::uint32_t seed = 12345,
-                                                  bool add_bias = false)
+                                                  bool add_bias = false,
+                                                  std::uint32_t vocab = kVocab)
 {
+    if (vocab == 0) {
+        vocab = kVocab;
+    }
     std::vector<MetaWriter> metadata;
     add_string(metadata, "general.architecture", "llama");
     add_string(metadata, "general.name", "nexus-engine-test");
@@ -236,12 +240,22 @@ inline std::vector<std::uint8_t> build_tiny_llama(std::uint32_t forced_token,
     add_u32(metadata, "llama.rope.dimension_count", kRopeDim);
     add_f32(metadata, "llama.attention.layer_norm_rms_epsilon", 1.0e-5F);
     add_string(metadata, "tokenizer.ggml.model", "llama");
-    add_string_array(metadata, "tokenizer.ggml.tokens",
-                     {"<unk>", "<s>", "</s>", "▁a", "stop", "▁stop", "x", "▁x"});
-    add_f32_array(metadata, "tokenizer.ggml.scores",
-                  {0.0F, 0.0F, 0.0F, -1.0F, -2.0F, -3.0F, -4.0F, -5.0F});
-    add_i32_array(metadata, "tokenizer.ggml.token_type",
-                  {2, 3, 3, 1, 1, 1, 1, 1});
+    std::vector<std::string> tokens = {"<unk>", "<s>", "</s>", "▁a",
+                                       "stop",  "▁stop", "x",   "▁x"};
+    std::vector<float> scores = {0.0F, 0.0F, 0.0F, -1.0F,
+                                 -2.0F, -3.0F, -4.0F, -5.0F};
+    std::vector<std::int32_t> token_types = {2, 3, 3, 1, 1, 1, 1, 1};
+    for (std::uint32_t i = kVocab; i < vocab; ++i) {
+        tokens.push_back("t" + std::to_string(i));
+        scores.push_back(-static_cast<float>(i));
+        token_types.push_back(1);
+    }
+    tokens.resize(vocab);
+    scores.resize(vocab);
+    token_types.resize(vocab);
+    add_string_array(metadata, "tokenizer.ggml.tokens", tokens);
+    add_f32_array(metadata, "tokenizer.ggml.scores", scores);
+    add_i32_array(metadata, "tokenizer.ggml.token_type", token_types);
     add_u32(metadata, "tokenizer.ggml.bos_token_id", 1);
     add_u32(metadata, "tokenizer.ggml.eos_token_id", 2);
     add_bool(metadata, "tokenizer.ggml.add_bos_token", true);
@@ -266,25 +280,27 @@ inline std::vector<std::uint8_t> build_tiny_llama(std::uint32_t forced_token,
     };
 
     std::vector<ModelTensor> tensors;
-    tensors.push_back({"token_embd.weight", {kHidden, kVocab},
-                       random_weights
-                           ? make_payload(kHidden * kVocab, false)
-                           : float_payload(std::vector<float>(kHidden * kVocab, 1.0F))});
+    tensors.push_back(
+        {"token_embd.weight", {kHidden, vocab},
+         random_weights
+             ? make_payload(static_cast<std::size_t>(kHidden) * vocab, false)
+             : float_payload(std::vector<float>(
+                   static_cast<std::size_t>(kHidden) * vocab, 1.0F))});
     tensors.push_back(
         {"output_norm.weight", {kHidden}, make_payload(kHidden, true)});
 
-    std::vector<float> output(kVocab * kHidden, 0.0F);
-    if (forced_token >= kVocab) {
+    std::vector<float> output(static_cast<std::size_t>(vocab) * kHidden, 0.0F);
+    if (forced_token >= vocab) {
         forced_token = 0;
     }
     if (random_weights) {
-        output = make_values(kVocab * kHidden, false);
+        output = make_values(static_cast<std::size_t>(vocab) * kHidden, false);
     } else {
         for (std::uint32_t i = 0; i < kHidden; ++i) {
             output[static_cast<std::size_t>(forced_token) * kHidden + i] = 1.0F;
         }
     }
-    tensors.push_back({"output.weight", {kHidden, kVocab}, float_payload(output)});
+    tensors.push_back({"output.weight", {kHidden, vocab}, float_payload(output)});
 
     const std::string prefix = "blk.0.";
     tensors.push_back({prefix + "attn_norm.weight", {kHidden},
