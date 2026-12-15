@@ -16,7 +16,7 @@ namespace {
 struct BatchState {
     std::mutex mutex;
     std::condition_variable done;
-    std::size_t pending = 0;
+    std::atomic<std::size_t> pending{0};
     std::exception_ptr error;
 };
 
@@ -64,9 +64,11 @@ struct ThreadPool::Impl {
                 batch->error = std::current_exception();
             }
         }
-        std::lock_guard lock(batch->mutex);
-        --batch->pending;
-        if (batch->pending == 0) {
+        if (batch->pending.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+            // Last chunk: wake the caller if it is already waiting. Taking
+            // the mutex first closes the race with the caller's predicate
+            // check so the notification cannot be lost.
+            std::lock_guard lock(batch->mutex);
             batch->done.notify_all();
         }
     }
@@ -130,24 +132,33 @@ void ThreadPool::parallel_for(std::size_t begin, std::size_t end,
     }
 
     auto batch = std::make_shared<BatchState>();
-    batch->pending = chunks;
+    // The caller executes the last chunk itself instead of only waiting:
+    // one fewer queued task and no wake-up latency for that chunk. fn is
+    // captured by reference; the caller blocks until the batch completes,
+    // so the reference outlives every task.
+    batch->pending.store(chunks, std::memory_order_relaxed);
 
     {
         std::lock_guard lock(impl_->mutex);
-        for (std::size_t chunk = 0; chunk < chunks; ++chunk) {
+        for (std::size_t chunk = 0; chunk + 1 < chunks; ++chunk) {
             const std::size_t chunk_begin = begin + chunk * grain;
             const std::size_t chunk_end = std::min(end, chunk_begin + grain);
-            impl_->tasks.emplace_back([fn, batch, chunk_begin, chunk_end] {
+            impl_->tasks.emplace_back([&fn, batch, chunk_begin, chunk_end] {
                 Impl::execute(fn, batch, chunk_begin, chunk_end);
             });
         }
     }
     impl_->work_available.notify_all();
 
+    const std::size_t caller_begin = begin + (chunks - 1) * grain;
+    Impl::execute(fn, batch, caller_begin, end);
+
     std::exception_ptr error;
     {
         std::unique_lock lock(batch->mutex);
-        batch->done.wait(lock, [&] { return batch->pending == 0; });
+        batch->done.wait(lock, [&] {
+            return batch->pending.load(std::memory_order_acquire) == 0;
+        });
         error = batch->error;
     }
     if (error) {

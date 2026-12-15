@@ -138,6 +138,25 @@ inline void convert32_int8(const std::int8_t* q, __m256& w0, __m256& w1,
     w3 = int8x8_to_f32(q + 24);
 }
 
+// Vectorized Q4_K nibble unpack: 128 packed bytes -> 256 int8 quants in
+// block order (low nibbles of each 32-byte group, then high nibbles).
+// Produces exactly the same values as the scalar loop it replaces.
+inline void unpack_q4k_avx2(const std::uint8_t* qs, std::int8_t* q) noexcept
+{
+    const __m256i low_mask = _mm256_set1_epi8(0x0F);
+    for (std::size_t group = 0; group < 4; ++group) {
+        const __m256i packed = _mm256_loadu_si256(
+            reinterpret_cast<const __m256i*>(qs + group * 32));
+        const __m256i low = _mm256_and_si256(packed, low_mask);
+        const __m256i high =
+            _mm256_and_si256(_mm256_srli_epi16(packed, 4), low_mask);
+        _mm256_storeu_si256(
+            reinterpret_cast<__m256i*>(q + group * 64), low);
+        _mm256_storeu_si256(
+            reinterpret_cast<__m256i*>(q + group * 64 + 32), high);
+    }
+}
+
 } // namespace
 
 float dot_quant_row_avx2(DType dtype, const void* row, const float* x,
@@ -171,15 +190,7 @@ float dot_quant_row_avx2(DType dtype, const void* row, const float* x,
                 std::memcpy(&values, src, sizeof(values));
                 const float d = checked_quant_scale(values.d, "q4_k");
                 const float dmin = checked_quant_scale(values.dmin, "q4_k");
-                for (std::size_t group = 0; group < 4; ++group) {
-                    const std::uint8_t* qs = values.qs + group * 32;
-                    for (std::size_t l = 0; l < 32; ++l) {
-                        q[group * 64 + l] =
-                            static_cast<std::int8_t>(qs[l] & 0x0FU);
-                        q[group * 64 + 32 + l] =
-                            static_cast<std::int8_t>(qs[l] >> 4U);
-                    }
-                }
+                unpack_q4k_avx2(values.qs, q);
                 for (std::size_t sub = 0; sub < 8; ++sub) {
                     std::uint8_t sc = 0;
                     std::uint8_t m = 0;
@@ -437,15 +448,7 @@ void dot_quant_row_multi_avx2(DType dtype, const void* row, const float* x,
                 std::memcpy(&values, src, sizeof(values));
                 d = checked_quant_scale(values.d, "q4_k");
                 dmin = checked_quant_scale(values.dmin, "q4_k");
-                for (std::size_t group = 0; group < 4; ++group) {
-                    const std::uint8_t* qs = values.qs + group * 32;
-                    for (std::size_t l = 0; l < 32; ++l) {
-                        q[group * 64 + l] =
-                            static_cast<std::int8_t>(qs[l] & 0x0FU);
-                        q[group * 64 + 32 + l] =
-                            static_cast<std::int8_t>(qs[l] >> 4U);
-                    }
-                }
+                unpack_q4k_avx2(values.qs, q);
                 for (std::size_t sub = 0; sub < 8; ++sub) {
                     std::uint8_t sc = 0;
                     std::uint8_t m = 0;
@@ -554,15 +557,7 @@ void dot_quant_row_multi_avx2(DType dtype, const void* row, const float* x,
             std::memcpy(&values, src, sizeof(values));
             const float d = checked_quant_scale(values.d, "q4_k");
             const float dmin = checked_quant_scale(values.dmin, "q4_k");
-            for (std::size_t group = 0; group < 4; ++group) {
-                const std::uint8_t* qs = values.qs + group * 32;
-                for (std::size_t l = 0; l < 32; ++l) {
-                    q[group * 64 + l] =
-                        static_cast<std::int8_t>(qs[l] & 0x0FU);
-                    q[group * 64 + 32 + l] =
-                        static_cast<std::int8_t>(qs[l] >> 4U);
-                }
-            }
+            unpack_q4k_avx2(values.qs, q);
             for (std::size_t sub = 0; sub < 8; ++sub) {
                 std::uint8_t sc = 0;
                 std::uint8_t m = 0;
