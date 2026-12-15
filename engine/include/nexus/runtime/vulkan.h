@@ -17,6 +17,13 @@ struct VulkanDeviceInfo {
     std::uint32_t driver_version = 0;
     std::string device_type; // "discrete", "integrated", "virtual", ...
     std::uint64_t device_local_memory_bytes = 0;
+    // Current heap budget/usage from VK_EXT_memory_budget (device-local
+    // heaps summed). 0 = the driver did not report a budget; placement
+    // then falls back to heap size minus a reserve. The budget already
+    // accounts for other processes (desktop, browser, another engine),
+    // which heap size alone cannot see.
+    std::uint64_t device_local_budget_bytes = 0;
+    std::uint64_t device_local_usage_bytes = 0;
     std::uint64_t max_storage_buffer_range_bytes = 0;
     std::uint32_t max_compute_shared_memory_bytes = 0;
     std::uint32_t max_compute_workgroup_invocations = 0;

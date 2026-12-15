@@ -176,15 +176,16 @@ TEST(GpuSamplingTest, MatchesCpuSamplerWithLargeVocabulary)
     ASSERT_NE(gpu, nullptr) << error;
     ASSERT_TRUE(gpu->sampling_available());
 
-    std::vector<float> logits(kLargeVocab);
-    for (std::uint32_t i = 0; i < kLargeVocab; ++i) {
-        logits[i] = std::sin(static_cast<float>(i) * 0.37F) * 2.0F +
-                    static_cast<float>(i % 7U) * 0.05F;
+    // Well-separated peaks over a negligible background: with 152k entries
+    // a dense pattern (e.g. sin) puts hundreds of logits within float-exp
+    // error of each other, and GPU/CPU top-k order then legitimately
+    // differs. Here every ranked entry is 0.05 apart and dominates the
+    // mass, so exact token equality is a meaningful check. Peak indices
+    // start past the old 32768 limit and stride across the whole mask.
+    std::vector<float> logits(kLargeVocab, -20.0F);
+    for (std::uint32_t rank = 0; rank < 200U; ++rank) {
+        logits[33000U + rank * 597U] = 5.0F - static_cast<float>(rank) * 0.05F;
     }
-    logits[100000] = 5.0F;
-    logits[kLargeVocab - 1] = 4.9F;
-    logits[40000] = 4.8F;
-    logits[32768] = 4.7F;
 
     struct Case {
         float temperature;
@@ -224,7 +225,7 @@ TEST(GpuSamplingTest, MatchesCpuSamplerWithLargeVocabulary)
             << "temperature=" << test.temperature << " top_k=" << test.top_k
             << " top_p=" << test.top_p << " seed=" << test.seed;
         if (greedy) {
-            EXPECT_EQ(actual, 100000);
+            EXPECT_EQ(actual, 33000);
         }
     }
 }
