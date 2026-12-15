@@ -6,6 +6,17 @@ Runtime には直接触らず、既存の OpenAI 互換 API（`/v1/chat/completi
 
 ## 起動方法
 
+通常はタスクトレイ常駐（`nexus-tray.exe`）から起動します。
+`NEXUS-Setup.exe` または `install.ps1` でインストールすると、
+スタートメニューの「NEXUS」ショートカット（と、任意でWindows
+ログイン時の自動起動）がトレイ常駐を起動し、ローカルサーバーを
+立ち上げて既定ブラウザに GUI を開きます。終了はトレイアイコンの
+メニューから行います。インストーラーは未署名のため SmartScreen
+警告が出る場合があります（「詳細情報」→「実行」で続行。詳細は
+[docs/INSTALL.md](../docs/INSTALL.md)）。
+
+手動で起動する場合は次のとおりです。
+
 1. nexus-server を起動します（モデル指定は任意）。
 
    ```powershell
@@ -145,13 +156,18 @@ Runtime には直接触らず、既存の OpenAI 互換 API（`/v1/chat/completi
 ## パッケージング
 
 - `scripts/package-release.ps1` は `gui/` 一式を `bin/gui/`
-  （nexus-server.exe の隣）に同梱し、必須ファイル検証と
-  ポータブルテストに GUI ファイルと `nexus-server --help` の
-  `--gui-dir` 対応確認を含みます。SHA-256（checksums.txt）も生成します。
-- `scripts/install.ps1` は GUI 入りパッケージを検証し、完了後に
-  `nexus server --model <file.gguf>` → ブラウザで
-  http://127.0.0.1:8080/ という起動案内を表示します。モデル必須のため、
-  インストーラーはサーバーを自動起動しません（案内のみ）。
+  （nexus-server.exe の隣）に同梱し、`nexus.exe` /
+  `nexus-server.exe` / `nexus-tray.exe` の3実行ファイルを必須として
+  検証します。SHA-256（checksums.txt）も生成します。トレイ常駐は
+  ポータブルテストでは存在確認のみで実行しません。
+- `scripts/build-installer.ps1` はステージ済みパッケージから
+  Inno Setup（`installer/NEXUS.iss`）で `NEXUS-Setup.exe` をビルドし、
+  その SHA-256 を checksums.txt に追記します。
+- `scripts/install.ps1` は GUI 入りパッケージを検証し、
+  スタートメニューの「NEXUS」ショートカットを `nexus-tray.exe`
+  指向で作成、ログイン時自動起動（HKCU Run、既定ON、
+  `-NoAutoStart` で無効）を登録して、完了後にトレイ常駐を
+  起動します（GUI がブラウザで開きます）。
 - 配布IDは `format=2` / `interface=unified-cli` で、`DISTRIBUTION` に
   `gui=web` 行を含みます。既存インストールの `update.ps1` も同じIDを
   要求するため、ID変更はアップデート互換に影響します。

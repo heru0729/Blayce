@@ -1,9 +1,53 @@
 # Installing NEXUS
 
-## PowerShell (recommended, Windows 11 x64)
+## Installer (recommended, Windows 11 x64)
 
-NEXUS is distributed as a portable ZIP with a PowerShell installer. The public
-install command is:
+Download **`NEXUS-Setup.exe`** from the GitHub Release and run it.
+Verify it against `checksums.txt` from the same release if you want to
+check the download (the file lists SHA-256 for both `NEXUS-Setup.exe`
+and `NEXUS-windows-x64.zip`).
+
+> **SmartScreen warning:** `NEXUS-Setup.exe` is not code-signed, so
+> Windows SmartScreen may show 「WindowsによってPCが保護されました」
+> ("Windows protected your PC"). This is expected for an unsigned
+> installer. Click **「詳細情報」(More info)**, then **「実行」(Run
+> anyway)** to continue. Only do this for a file you downloaded from
+> the official NEXUS release and, ideally, whose SHA-256 matches
+> `checksums.txt`.
+
+The installer:
+
+- does not require administrator rights; it installs per-user to
+  `%LOCALAPPDATA%\Programs\NEXUS`;
+- creates a Start Menu shortcut **NEXUS** that launches
+  `bin\nexus-tray.exe` — the tray resident, which starts the local
+  server and opens the Web GUI in your browser;
+- offers **「Windowsログイン時に自動起動」** (start automatically at
+  Windows logon, on by default): it writes the `HKCU\...\Run` value
+  `NEXUS` = `"<install>\bin\nexus-tray.exe" --autostart`. Unchecking
+  it on upgrade removes a previously written entry;
+- optionally creates a Desktop shortcut (off by default);
+- launches the tray resident when setup finishes (the Web GUI opens on
+  first launch; silent installs skip this);
+- on upgrade, stops the running tray resident and server before
+  overwriting files;
+- on uninstall, stops the tray resident and server, removes the
+  autostart Run entry and the shortcuts, and deletes the install
+  directory;
+- **never deletes user data**: models, conversations, and settings
+  under `%LOCALAPPDATA%\NEXUS` (a different directory from the install
+  directory) are preserved across install, upgrade, and uninstall.
+
+Silent install example:
+
+```powershell
+.\NEXUS-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+```
+
+## PowerShell installer (alternative, Windows 11 x64)
+
+NEXUS is also distributed as a portable ZIP with a PowerShell installer.
+The public install command is:
 
 ```powershell
 irm https://blayce.f5.si/install.ps1 | iex
@@ -24,13 +68,23 @@ The installer:
 - requires `checksums.txt` to declare the approved unified-CLI distribution;
 - verifies SHA-256 against `checksums.txt`;
 - rejects known unsupported packages by SHA-256;
-- requires a `DISTRIBUTION` manifest and checks the CLI has `/copy`;
+- requires a `DISTRIBUTION` manifest and a GUI-first package
+  (including `bin\nexus-tray.exe` and `bin\gui\`);
 - rejects absolute and `..` paths inside the ZIP;
 - stages the package in a temporary directory;
 - backs up an existing installation and restores it on failure;
 - installs to `%LOCALAPPDATA%\Programs\NEXUS`;
 - adds only `%LOCALAPPDATA%\Programs\NEXUS\bin` to the user PATH;
-- runs `nexus doctor` after installation.
+- creates the Start Menu shortcut **NEXUS** pointing at
+  `bin\nexus-tray.exe` (tray resident + Web GUI);
+- enables logon autostart by default (the same HKCU Run entry as the
+  installer): pass `-NoAutoStart` to skip it, or `-AutoStart` to force
+  it on. On upgrade the previous choice is preserved. `-NoRegistry`
+  and Portable mode write no autostart entry;
+- stops a running tray resident/server from the same installation
+  before replacing files on upgrade;
+- runs `nexus doctor` after installation and launches the tray
+  resident (unless `-NoLaunch` is given).
 
 ### Install modes
 
@@ -108,14 +162,16 @@ only where the driver reports support, and CPU inference works everywhere.
 Models that do not fit the detected RAM+VRAM are flagged with a memory warning
 in the selection list.
 
-After a successful install, start NEXUS by double-clicking the Start Menu
-shortcut **NEXUS** (it runs `nexus.exe server --open`: the server starts,
-reopening the last used model when one is remembered, and the Web GUI
-opens in the default browser). No model argument is needed; if no model
-was installed yet, the GUI opens unloaded and guides you to the model
-catalog (Qwen2.5-7B-Instruct is marked recommended) or the installed
-list instead of pretending inference is ready. The same works from a
-terminal:
+After a successful install, NEXUS lives in the system tray: the tray
+resident (`nexus-tray.exe`) keeps the local server running and opens
+the Web GUI in the default browser. Start it by double-clicking the
+Start Menu shortcut **NEXUS**, or just log on to Windows when autostart
+is enabled. No model argument is needed; the last used model is
+reopened when one is remembered, and if no model was installed yet the
+GUI opens unloaded and guides you to the model catalog
+(Qwen2.5-7B-Instruct is marked recommended) or the installed list
+instead of pretending inference is ready. Exit NEXUS from the tray
+icon's menu. The server can also be started directly from a terminal:
 
 ```powershell
 nexus server --open
@@ -124,8 +180,8 @@ nexus doctor
 ```
 
 Upgrading replaces the legacy "NEXUS CLI" shortcut with "NEXUS";
-uninstall removes both names. Shortcut creation and the browser
-auto-open still need real-machine verification.
+uninstall removes both names, stops the tray resident, and removes the
+autostart Run entry.
 
 Models, conversations, settings, and caches live under
 `%LOCALAPPDATA%\NEXUS` and are not removed by install, update, or uninstall
@@ -138,6 +194,8 @@ NEXUS/
 ├── bin/
 │   ├── nexus.exe
 │   ├── nexus-server.exe
+│   ├── nexus-tray.exe
+│   ├── gui/                 # Web GUI static files
 │   ├── libstdc++-6.dll
 │   ├── libgcc_s_seh-1.dll
 │   └── libwinpthread-1.dll
@@ -208,8 +266,11 @@ given. `--install-dir` targets a non-default installation directory. The CLI
 starts the uninstaller in a new PowerShell window and passes its process ID so
 the installer can wait for the CLI to exit before deleting locked files.
 
-The uninstaller removes the application, its user PATH entry, its shortcuts, and
-the uninstall registry entry. It preserves `%LOCALAPPDATA%\NEXUS` by default.
+The uninstaller stops the tray resident and server, removes the
+autostart Run entry, the application, its user PATH entry, its
+shortcuts, and the uninstall registry entry. Uninstalling from Windows
+Settings (the `NEXUS-Setup.exe` uninstaller) does the same. Both
+preserve `%LOCALAPPDATA%\NEXUS` by default.
 It refuses to delete a drive root, the user-data directory, or a directory that
 does not contain NEXUS markers.
 
@@ -229,9 +290,10 @@ The package includes `verify-offline.ps1`:
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\NEXUS\verify-offline.ps1"
 ```
 
-It checks installed files, DLLs, CLI status/doctor, CLI help, runtime info,
-runtime selftest, and the API server version. It needs no network or model file.
-CPU-only operation is valid.
+It checks installed files (including `nexus-tray.exe` presence; the
+tray is never executed by the verifier), DLLs, CLI status/doctor, CLI
+help, runtime info, runtime selftest, and the API server version. It
+needs no network or model file. CPU-only operation is valid.
 
 ## Build the portable package
 
@@ -248,11 +310,33 @@ Output:
 ```text
 dist\NEXUS-windows-x64.zip
 dist\checksums.txt
+dist\package\NEXUS\        # staged package tree
 ```
 
-The packaging script rejects GUI binaries, verifies the ZIP layout, and runs a
-portable extract test (`version`, `status`, `doctor`, CLI help, runtime
-selftest).
+The packaging script requires `nexus.exe`, `nexus-server.exe`, and
+`nexus-tray.exe` (and no other executables), verifies the ZIP layout,
+and runs a portable extract test (`version`, `status`, `doctor`, CLI
+help, runtime selftest; the tray resident is checked for presence
+only, never executed).
+
+## Build the installer
+
+With the package staged as above, build `NEXUS-Setup.exe` with Inno
+Setup 6 (`installer\NEXUS.iss`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
+```
+
+This writes `dist\NEXUS-Setup.exe` and appends its SHA-256 to
+`dist\checksums.txt`. If `ISCC.exe` is not installed, the script
+downloads the pinned official Inno Setup 6.7.4 from jrsoftware.org,
+verifies its Authenticode signature, and installs it silently.
+`scripts\prepare-release-assets.ps1` then collects the four release
+assets (`NEXUS-windows-x64.zip`, `NEXUS-Setup.exe`, `checksums.txt`,
+`RELEASE_NOTES.md`) into `dist\general-release\` and verifies both
+hashes. CI (`.github/workflows/release-package.yml`) runs the same
+steps on `windows-latest`.
 
 ## Verify install/update/uninstall locally
 

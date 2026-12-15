@@ -27,6 +27,20 @@ $cli = Join-Path $build "cli\nexus.exe"
 $server = Join-Path $build "server\nexus-server.exe"
 Require $cli
 Require $server
+# Tray resident (bin\nexus-tray.exe): the Start Menu shortcut, logon
+# autostart and NEXUS-Setup.exe all launch it, so it is a required part
+# of the package. Its CMake target lives in the parallel tray branch and
+# its build-output directory is not fixed here, so locate the built
+# executable anywhere under the build tree.
+$tray = Get-ChildItem -LiteralPath $build -Recurse -File `
+    -Filter "nexus-tray.exe" -ErrorAction SilentlyContinue |
+    Select-Object -First 1
+if (-not $tray) {
+    throw ("Required file is missing: nexus-tray.exe under $build. " +
+        "The tray resident is built by the parallel tray branch; " +
+        "without it the package, shortcuts and installer cannot be " +
+        "produced. Merge the tray work and rebuild.")
+}
 Require (Join-Path $root "scripts\install.ps1")
 Require (Join-Path $root "scripts\update.ps1")
 Require (Join-Path $root "scripts\uninstall.ps1")
@@ -50,6 +64,7 @@ New-Item -ItemType Directory -Force -Path $docs | Out-Null
 
 Copy-Item -LiteralPath $cli -Destination $bin
 Copy-Item -LiteralPath $server -Destination $bin
+Copy-Item -LiteralPath $tray.FullName -Destination $bin
 
 # Web GUI static files. They go next to nexus-server.exe (bin\gui) so the
 # server's default GUI detection (exe-dir/gui) enables serving without
@@ -153,11 +168,13 @@ Set-Content -LiteralPath (Join-Path $packageRoot "DISTRIBUTION") -Value @(
 ) -Encoding ASCII
 
 $unexpectedExe = Get-ChildItem -LiteralPath $packageRoot -Recurse -File -Filter "*.exe" |
-    Where-Object { $_.Name -notin @("nexus.exe", "nexus-server.exe") }
+    Where-Object { $_.Name -notin @("nexus.exe", "nexus-server.exe",
+                                    "nexus-tray.exe") }
 if ($unexpectedExe) {
     throw "Unexpected executable must not be packaged: $($unexpectedExe[0].FullName)"
 }
 foreach ($required in @("bin\nexus.exe", "bin\nexus-server.exe",
+                        "bin\nexus-tray.exe",
                         "bin\gui\index.html", "bin\gui\app.js",
                         "bin\gui\styles.css", "bin\libstdc++-6.dll",
                         "bin\libgcc_s_seh-1.dll", "bin\libwinpthread-1.dll",
@@ -187,7 +204,8 @@ try {
             throw "ZIP contains a traversal entry: $name"
         }
         if ($name -match "(?i)\.exe$" -and
-            $name -notin @("NEXUS/bin/nexus.exe", "NEXUS/bin/nexus-server.exe")) {
+            $name -notin @("NEXUS/bin/nexus.exe", "NEXUS/bin/nexus-server.exe",
+                           "NEXUS/bin/nexus-tray.exe")) {
             throw "ZIP contains an unexpected executable: $name"
         }
     }
@@ -231,6 +249,11 @@ if (-not $SkipPortableTest) {
             if (-not (Test-Path -LiteralPath (Join-Path $portable $guiFile))) {
                 throw "Portable package is missing Web GUI file: $guiFile"
             }
+        }
+        # The tray is a resident GUI process; never execute it in the
+        # portable test (it would keep running). Presence is checked.
+        if (-not (Test-Path -LiteralPath (Join-Path $portable "bin\nexus-tray.exe"))) {
+            throw "Portable package is missing bin\nexus-tray.exe"
         }
         $serverHelp = (& (Join-Path $portable "bin\nexus-server.exe") --help 2>&1 | Out-String)
         if ($serverHelp -notmatch "--gui-dir") {

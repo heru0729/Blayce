@@ -9,6 +9,7 @@ if (-not (Test-Path (Join-Path $bin "nexus.exe"))) {
 }
 $cli = Join-Path $bin "nexus.exe"
 $server = Join-Path $bin "nexus-server.exe"
+$tray = Join-Path $bin "nexus-tray.exe"
 $docs = Join-Path $InstallDir "docs"
 $failures = 0
 
@@ -25,10 +26,14 @@ Write-Host "NEXUS offline verification"
 Write-Host "Install directory: $InstallDir"
 Check "nexus.exe (CLI)" (Test-Path $cli)
 Check "nexus-server.exe" (Test-Path $server)
+# Presence only: the tray is a resident GUI process and must not be
+# executed by an offline verification run.
+Check "nexus-tray.exe (tray resident)" (Test-Path $tray)
 Check "no unexpected executables" `
     (-not (Get-ChildItem -LiteralPath $InstallDir -Recurse -File -Filter "*.exe" `
         -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -notin @("nexus.exe", "nexus-server.exe") }))
+        Where-Object { $_.Name -notin @("nexus.exe", "nexus-server.exe",
+                                        "nexus-tray.exe") }))
 Check "runtime DLLs" ((Test-Path (Join-Path $bin 'libstdc++-6.dll')) -and
                       (Test-Path (Join-Path $bin 'libgcc_s_seh-1.dll')) -and
                       (Test-Path (Join-Path $bin 'libwinpthread-1.dll')))
