@@ -3570,6 +3570,22 @@ bool ApiServer::Impl::handle_streaming(const HttpRequest& request,
         usage.object["total_tokens"] = JsonValue::make_number(
             result.stats.prompt_tokens + result.stats.generated_tokens);
         root.object["usage"] = std::move(usage);
+        JsonValue nexus = JsonValue::make_object();
+        nexus.object["prefill_ms"] =
+            JsonValue::make_number(result.stats.prefill_ms);
+        nexus.object["ttft_ms"] =
+            JsonValue::make_number(result.stats.ttft_ms);
+        nexus.object["decode_ms"] =
+            JsonValue::make_number(result.stats.decode_ms);
+        nexus.object["prompt_tokens_per_second"] =
+            JsonValue::make_number(result.stats.prompt_tokens_per_second);
+        nexus.object["generation_tokens_per_second"] = JsonValue::make_number(
+            result.stats.generation_tokens_per_second);
+        nexus.object["cached_prompt_tokens"] =
+            JsonValue::make_number(result.stats.cached_prompt_tokens);
+        nexus.object["prefill_tokens"] =
+            JsonValue::make_number(result.stats.prefill_tokens);
+        root.object["nexus"] = std::move(nexus);
         if (send_event(root)) {
             send_done();
         }

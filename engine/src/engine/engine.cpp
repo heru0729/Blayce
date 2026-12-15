@@ -370,9 +370,15 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
                  std::to_string(config.vocabulary_size));
     }
 
-    std::uint32_t context = options.context_length == 0
-                                ? config.context_length
-                                : options.context_length;
+    // Default (0) caps at 8192: using the model maximum (131072 for
+    // 7B-class Qwen2/DeepSeek/Phi-3.5) inflates the KV-cache estimate
+    // enough to push GPU placement into a slow hybrid/CPU split and
+    // wastes workspace. An explicit context_length is honoured as-is.
+    constexpr std::uint32_t kDefaultContextCap = 8192;
+    std::uint32_t context =
+        options.context_length == 0
+            ? std::min(config.context_length, kDefaultContextCap)
+            : options.context_length;
     if (context == 0) {
         fail(ErrorCode::invalid_argument, "context length must be > 0");
     }

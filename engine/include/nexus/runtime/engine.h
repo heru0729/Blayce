@@ -43,7 +43,7 @@ struct MemoryBudgetOptions {
 
 struct EngineOptions {
     std::size_t threads = 0;          // 0 = detected logical cores
-    std::uint32_t context_length = 0; // 0 = model metadata value
+    std::uint32_t context_length = 0; // 0 = min(model metadata, 8192)
     // nullopt: use tokenizer metadata when present, otherwise the Llama
     // SentencePiece convention (true). This is recorded in EngineInfo.
     std::optional<bool> add_bos;

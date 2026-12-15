@@ -1113,10 +1113,20 @@ function messageElement(message) {
       if (typeof message.usage.prompt_tokens === "number") {
         parts.push("prompt " + message.usage.prompt_tokens + " tok");
       }
-      if (message.elapsedMs && message.usage.completion_tokens) {
+      const genStats = message.stats;
+      if (genStats &&
+          typeof genStats.generation_tokens_per_second === "number" &&
+          genStats.generation_tokens_per_second > 0) {
+        parts.push(genStats.generation_tokens_per_second.toFixed(1) +
+                   " tok/s（生成）");
+      } else if (message.elapsedMs && message.usage.completion_tokens) {
         const rate = message.usage.completion_tokens /
           (message.elapsedMs / 1000);
         parts.push(rate.toFixed(1) + " tok/s（実測）");
+      }
+      if (genStats && typeof genStats.ttft_ms === "number" &&
+          genStats.ttft_ms > 0) {
+        parts.push("初回 " + (genStats.ttft_ms / 1000).toFixed(1) + "s");
       }
       stats.textContent = parts.join(" · ");
       meta.appendChild(stats);
@@ -1192,6 +1202,7 @@ async function sendMessage() {
   const controller = new AbortController();
   state.abortController = controller;
   let usage = null;
+  let nexusStats = null;
   let streamError = null;
   let aborted = false;
 
@@ -1240,6 +1251,7 @@ async function sendMessage() {
         scrollToBottom();
       }
       if (chunk.usage) usage = chunk.usage;
+      if (chunk.nexus) nexusStats = chunk.nexus;
     };
     for (;;) {
       const { done, value } = await reader.read();
@@ -1263,6 +1275,7 @@ async function sendMessage() {
     }
   } finally {
     assistantMessage.usage = usage;
+    assistantMessage.stats = nexusStats;
     assistantMessage.elapsedMs = performance.now() - startedAt;
     if (aborted && !assistantMessage.content) {
       assistantMessage.content = "（生成を停止しました）";
@@ -1289,8 +1302,7 @@ function setGenerating(generating) {
    指示を追加する（小さいモデルが挨拶に他言語の訳を添える癖への対策。
    既定プロンプト自体は言語中立に保ち、海外ユーザーには影響しない）。 */
 const JAPANESE_ONLY_INSTRUCTION =
-  "必ず日本語だけで答えてください。" +
-  "他の言語の翻訳や注釈を括弧で添えないでください。";
+  "必ず日本語だけで答え、翻訳や注釈を添えないでください。";
 
 function isJapaneseLanguage(language) {
   return typeof language === "string" &&

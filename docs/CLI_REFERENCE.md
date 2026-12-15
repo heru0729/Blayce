@@ -84,14 +84,14 @@ Common options:
 | `--prompt TEXT` | prompt text |
 | `--chat` | apply the model chat template |
 | `--system TEXT` | system prompt for chat |
-| `--chat-template auto\|raw\|mistral\|chatml\|llama3\|gemma` | template override |
+| `--chat-template auto\|raw\|mistral\|chatml\|llama3\|gemma\|phi3\|deepseek` | template override |
 | `--max-new-tokens N` | generation limit (default 128) |
 | `--temperature F` | sampling temperature (0 = greedy) |
 | `--top-p F`, `--top-k N` | nucleus/top-k sampling |
 | `--repeat-penalty F` | repetition penalty |
 | `--seed N` | deterministic sampling seed |
 | `--threads N` | CPU worker threads |
-| `--context N` | context length (0 = model metadata) |
+| `--context N` | context length (0 = min(model metadata, 8192)) |
 | `--backend auto\|cpu\|vulkan` | backend selection |
 | `--gpu-layers N` | 0 = automatic; positive = requested GPU layers |
 | `--prefill-batch N` | prompt chunk size (0 = token-by-token) |

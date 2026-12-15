@@ -27,19 +27,14 @@ constexpr std::uintmax_t kMaxSavedFileBytes = 8 * 1024 * 1024;
 // prompt itself stays language-neutral for global users; the GUI
 // appends a Japanese-only instruction when the browser language is
 // Japanese, and an explicit response-language setting takes precedence.
+// Kept short on purpose: this prompt is prefilled on the first message
+// of every conversation, so its length is user-visible latency.
 constexpr const char* kDefaultSystemPrompt =
-    "You are NEXUS, a local AI assistant. Follow the user's request "
-    "exactly and answer concisely. For greetings or very short inputs, "
-    "give one short sentence or the conventional result; do not add "
-    "examples, list multiple programming languages, or explain things "
-    "the user did not ask for. When the user asks for code, return one "
-    "correct fenced code block in the requested language. Always reply "
-    "in the same language as the user's latest message, and in that "
-    "language only, unless the user explicitly asks for another "
-    "language or a later instruction specifies a different response "
-    "language. Never add translations or glosses in other languages, "
-    "including in parentheses. Never claim to have run code or accessed "
-    "the network.";
+    "You are NEXUS, a local AI assistant. Answer concisely in the "
+    "user's language only, with no translations or glosses. For "
+    "greetings, reply in one short sentence. For code requests, return "
+    "one correct fenced code block. Never claim to have run code or "
+    "accessed the network.";
 
 std::string trim_copy(std::string_view text)
 {

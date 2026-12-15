@@ -327,9 +327,11 @@ can replace it:
   `model_not_loaded` until a model is loaded. The real socket path now returns
   that JSON 503 instead of closing the connection without a response.
 - Non-owning API server instances return explicit 501 for lifecycle calls.
-- Loads use the server's startup engine options. With `--context 0`, each model
-  uses its own metadata context; an explicit startup context larger than the
-  new model's context makes that load fail explicitly.
+- Loads use the server's startup engine options. With `--context 0` (the
+  default), each model uses min(its metadata context, 8192) so KV/workspace
+  sizing does not push GPU placement into a slow hybrid/CPU split; pass an
+  explicit `--context` for longer contexts. An explicit startup context
+  larger than the new model's context makes that load fail explicitly.
 - Large-model manual check: `stories15M` loaded over REST on CPU and full
   Vulkan, served a chat, unloaded, and `stories260K` reloaded successfully.
 - Mistral-7B-Instruct Q4_K_M was loaded, served, unloaded, and reloaded on CPU
