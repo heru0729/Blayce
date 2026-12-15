@@ -10,6 +10,18 @@ model files and user data keep their existing formats and locations.
 
 ### Highlights
 
+- **Tray-resident app and installer**: `NEXUS-Setup.exe` installs
+  NEXUS without administrator rights and goes straight from install
+  to the GUI in your browser. NEXUS then lives in the Windows system
+  tray (`nexus-tray.exe`): click the tray icon to open the GUI,
+  right-click for model status, the start-at-login toggle, and quit.
+  The server runs in the background with no console window, and
+  start-at-login can be turned on or off at any time from the tray
+  menu. Your models, conversations, and settings under
+  `%LOCALAPPDATA%\NEXUS` are kept across install, upgrade, and
+  uninstall. The installer is not code-signed yet, so Windows
+  SmartScreen may warn on first run; choose "More info" and then
+  "Run anyway" to continue.
 - **One-click startup**: double-click the "NEXUS" shortcut, or run
   `nexus server --open`, and the server starts and opens the GUI in
   your browser. No model argument is required: the GUI opens even with
@@ -96,11 +108,13 @@ model files and user data keep their existing formats and locations.
   download again.
 - Session rename, in-session backend switching, and MCP / log
   management in the GUI are not yet available.
-- There is no desktop-app wrapper yet; the GUI runs in the browser.
+- The GUI runs in the browser; the tray app is a launcher and
+  status menu, not a separate chat window.
 
 ### Assets
 
-- `NEXUS-windows-x64.zip` — Windows x64 package (GUI included)
+- `NEXUS-Setup.exe` — Windows x64 installer (tray app included)
+- `NEXUS-windows-x64.zip` — Windows x64 package (GUI and tray app included)
 - `checksums.txt` — SHA-256 checksums
 - `RELEASE_NOTES.md` — these notes
 
@@ -116,6 +130,17 @@ CPU / Vulkan バックエンド、GGUF対応）は従来通りで、モデルフ
 
 ### 主な内容
 
+- **トレイ常駐アプリとインストーラー**：`NEXUS-Setup.exe` で
+  管理者権限なしにインストールでき、完了後そのままブラウザでGUIが
+  開きます。NEXUSはタスクトレイに常駐し（`nexus-tray.exe`）、
+  アイコンのクリックでGUI表示、右クリックメニューでモデル状態確認・
+  ログイン時自動起動の切替・終了ができます。サーバーはコンソール窓
+  なしでバックグラウンド動作し、自動起動はトレイメニューからいつでも
+  ON/OFFできます。`%LOCALAPPDATA%\NEXUS` のモデル・会話・設定は
+  インストール・アップグレード・アンインストールでも保持されます。
+  インストーラーは未署名のため、初回実行時にWindows SmartScreenの
+  警告が出る場合があります。その場合は「詳細情報」→「実行」で
+  進めてください。
 - **ワンクリック起動**：ショートカット「NEXUS」のダブルクリック、
   または `nexus server --open` で、サーバー起動とブラウザでのGUI表示
   まで一気に進みます。モデル引数は不要で、モデル未ロードでもGUIが
@@ -197,10 +222,12 @@ CPU / Vulkan バックエンド、GGUF対応）は従来通りで、モデルフ
   ダウンロードしてください。
 - セッションのリネーム、セッション内バックエンド切替、
   MCP・ログ表示のGUI操作は未実装です。
-- デスクトップアプリ化は未着手で、現行GUIはブラウザで開く形です。
+- GUIはブラウザで開く形です。トレイアプリは起動と状態表示の
+  ためのもので、別のチャットウィンドウではありません。
 
 ### 配布ファイル
 
-- `NEXUS-windows-x64.zip` — Windows x64 パッケージ（GUI同梱）
+- `NEXUS-Setup.exe` — Windows x64 インストーラー（トレイアプリ同梱）
+- `NEXUS-windows-x64.zip` — Windows x64 パッケージ（GUI・トレイアプリ同梱）
 - `checksums.txt` — SHA-256 チェックサム
 - `RELEASE_NOTES.md` — 本リリースノート
