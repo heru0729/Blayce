@@ -13,6 +13,7 @@ option(NEXUS_BUILD_TESTS "Build NEXUS Runtime unit tests" ON)
 option(NEXUS_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 option(NEXUS_BUILD_CLI "Build the nexus command line tool" ON)
 option(NEXUS_BUILD_SERVER "Build the local HTTP API server (Windows only)" ON)
+option(NEXUS_BUILD_TRAY "Build the Windows system-tray launcher (Windows only)" ON)
 option(NEXUS_ENABLE_VULKAN "Build the Vulkan backend when headers and volk are available" ON)
 option(NEXUS_BUILD_FUZZERS "Build Clang/libFuzzer harnesses" OFF)
 option(NEXUS_BUILD_CPP_SDK "Build the cross-platform C++ SDK target" ON)
@@ -45,6 +46,10 @@ add_subdirectory(shared)
 
 if(NEXUS_BUILD_SERVER AND WIN32)
     add_subdirectory(server)
+endif()
+
+if(NEXUS_BUILD_TRAY AND WIN32)
+    add_subdirectory(tray)
 endif()
 
 if(NEXUS_BUILD_CLI)
