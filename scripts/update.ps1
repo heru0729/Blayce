@@ -4,7 +4,7 @@ param(
     [string]$InstallDir = "",
     [string]$ArchivePath = "",
     [string]$ChecksumsPath = "",
-    [string]$ReleaseApi = "https://api.github.com/repos/heru0729/Blayce/releases/latest",
+    [string]$ReleaseApi = "https://api.github.com/repos/heru0729/NEXUS/releases/latest",
     [int]$WaitForPid = 0,
     [switch]$Force,
     [switch]$NoPath,

@@ -8,7 +8,7 @@ param(
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA "Programs\NEXUS"),
     [string]$ArchivePath = "",
     [string]$ChecksumsPath = "",
-    [string]$ReleaseApi = "https://api.github.com/repos/heru0729/Blayce/releases/latest",
+    [string]$ReleaseApi = "https://api.github.com/repos/heru0729/NEXUS/releases/latest",
     [switch]$NoPath,
     [switch]$NoDoctor,
     [switch]$NoShortcut,
