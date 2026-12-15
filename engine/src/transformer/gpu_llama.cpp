@@ -459,6 +459,10 @@ bool GpuLlama::Impl::create_buffer(GpuBuffer& result, VkDeviceSize size,
         error = "cannot create a zero-length GPU buffer";
         return false;
     }
+    if (result.buffer != VK_NULL_HANDLE) {
+        // Never leak the previous allocation by overwriting the handle.
+        destroy_buffer(result);
+    }
     VkBufferCreateInfo buffer_info{};
     buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     buffer_info.size = size;
@@ -995,18 +999,34 @@ bool GpuLlama::Impl::upload_buffer(GpuBuffer& destination, const void* source,
         error = "upload exceeds GPU buffer size";
         return false;
     }
-    if (!ensure_staging(size, error)) {
+    // Upload in bounded chunks. Growing the staging buffer to the largest
+    // tensor (the Q6_K output head is ~426 MiB on 7B Qwen2.5/DeepSeek)
+    // kept that much extra memory resident for the engine's lifetime and
+    // could itself exhaust a small device-local host-visible heap.
+    constexpr VkDeviceSize kUploadChunkBytes = 32U * 1024 * 1024;
+    if (!ensure_staging(std::min(size, kUploadChunkBytes), error)) {
         return false;
     }
-    std::memcpy(staging.mapped, source, static_cast<std::size_t>(size));
-    if (!begin_commands(error)) {
-        return false;
+    const auto* bytes = static_cast<const std::uint8_t*>(source);
+    for (VkDeviceSize offset = 0; offset < size;) {
+        const VkDeviceSize chunk =
+            std::min(kUploadChunkBytes, size - offset);
+        std::memcpy(staging.mapped, bytes + offset,
+                    static_cast<std::size_t>(chunk));
+        if (!begin_commands(error)) {
+            return false;
+        }
+        record_copy(staging.buffer, destination.buffer, chunk, 0, offset);
+        record_barrier(VK_ACCESS_TRANSFER_WRITE_BIT,
+                       VK_ACCESS_SHADER_READ_BIT,
+                       VK_PIPELINE_STAGE_TRANSFER_BIT,
+                       VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+        if (!submit_commands(error)) {
+            return false;
+        }
+        offset += chunk;
     }
-    record_copy(staging.buffer, destination.buffer, size, 0, 0);
-    record_barrier(VK_ACCESS_TRANSFER_WRITE_BIT,
-                   VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
-    return submit_commands(error);
+    return true;
 }
 
 bool GpuLlama::Impl::upload_vector(GpuBuffer& destination,
@@ -1180,7 +1200,15 @@ bool GpuLlama::Impl::create_kv_cache(std::string& error)
             return false;
         }
         kv_max_pages = static_cast<std::uint32_t>(max_pages);
-        kv_capacity_pages = std::min<std::uint32_t>(4U, kv_max_pages);
+        // Allocate the full pool up front. The placement budget already
+        // reserves the full-context KV, and growing mid-generation made
+        // the first forward past the initial pages the place where an
+        // over-committed heap (other processes holding VRAM) surfaced
+        // as VK_ERROR_OUT_OF_DEVICE_MEMORY with no recovery path.
+        // Allocating here surfaces it at load, where the engine retries
+        // with fewer GPU layers. Trimming after generation can still
+        // shrink the pool; regrowth peak is included in the budget.
+        kv_capacity_pages = kv_max_pages;
         kv_pages_used = 0;
         kv_free_pages.clear();
         for (std::uint32_t page = 0; page < kv_capacity_pages; ++page) {
@@ -2414,8 +2442,11 @@ void GpuLlama::Impl::destroy()
         for (auto& layer : layers) {
             destroy_buffer(layer.attn_norm);
             destroy_buffer(layer.attn_q.buffer);
+            destroy_buffer(layer.attn_q_bias);
             destroy_buffer(layer.attn_k.buffer);
+            destroy_buffer(layer.attn_k_bias);
             destroy_buffer(layer.attn_v.buffer);
+            destroy_buffer(layer.attn_v_bias);
             destroy_buffer(layer.attn_out.buffer);
             destroy_buffer(layer.ffn_norm);
             destroy_buffer(layer.ffn_gate.buffer);
@@ -2497,6 +2528,15 @@ void GpuLlama::Impl::destroy()
         }
         if (sampling_pipeline != VK_NULL_HANDLE) {
             vkDestroyPipeline(device, sampling_pipeline, nullptr);
+        }
+        if (rope_neox_pipeline != VK_NULL_HANDLE) {
+            vkDestroyPipeline(device, rope_neox_pipeline, nullptr);
+        }
+        if (rope_neox_batch_pipeline != VK_NULL_HANDLE) {
+            vkDestroyPipeline(device, rope_neox_batch_pipeline, nullptr);
+        }
+        if (add_bias_pipeline != VK_NULL_HANDLE) {
+            vkDestroyPipeline(device, add_bias_pipeline, nullptr);
         }
         if (descriptor_pool != VK_NULL_HANDLE) {
             vkDestroyDescriptorPool(device, descriptor_pool, nullptr);
@@ -2690,37 +2730,15 @@ std::uint64_t GpuLlama::estimate_runtime_bytes(
     if (batch > 0) {
         bytes += batch * token_activations;
     }
-    // Weights are uploaded through one staging buffer, which grows to the
-    // largest uploaded tensor. Missing this would under-reserve large F32 models.
-    std::uint64_t largest_weight = 0;
-    const auto consider = [&largest_weight](const Tensor& tensor) {
-        largest_weight = std::max<std::uint64_t>(
-            largest_weight, tensor.storage_bytes());
-    };
-    for (const auto& layer : model.weights().layers) {
-        consider(layer.attn_norm);
-        consider(layer.attn_q);
-        consider(layer.attn_k);
-        consider(layer.attn_v);
-        consider(layer.attn_output);
-        consider(layer.ffn_norm);
-        consider(layer.ffn_gate);
-        consider(layer.ffn_up);
-        consider(layer.ffn_down);
-    }
-    if (include_output_head) {
-        consider(model.weights().output_norm);
-        consider(model.weights().output);
-    }
-    // Upload/readback staging starts at 32 MiB and may grow to one tensor/logit
-    // row.
-    const std::uint64_t staging =
-        std::max<std::uint64_t>(
-            32ULL * 1024 * 1024,
-            std::max<std::uint64_t>(
-                largest_weight,
-                include_output_head ? vocabulary * sizeof(float) : 0));
-    bytes += staging;
+    // Weight uploads are chunked through a staging buffer capped at
+    // 32 MiB (see upload_buffer); readback staging is at most one logits
+    // row. The staging buffer is host-visible and may live in system RAM,
+    // but counting it against the VRAM budget is the safe side.
+    bytes += std::max<std::uint64_t>(
+        32ULL * 1024 * 1024,
+        include_output_head ? vocabulary * sizeof(float) : 0);
+    // GPU sampling mask: one bit per vocabulary entry.
+    bytes += ((vocabulary + 31U) / 32U) * sizeof(std::uint32_t);
     // Paged KV page table (128 positions per page is the default).
     bytes += ((static_cast<std::uint64_t>(context_length) + 127U) / 128U) *
              sizeof(std::uint32_t);

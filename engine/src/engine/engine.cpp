@@ -468,10 +468,18 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
             const std::uint64_t reserve = std::max<std::uint64_t>(
                 512ULL * 1024 * 1024,
                 device.device_local_memory_bytes / 10);
-            const std::uint64_t usable =
+            std::uint64_t usable =
                 device.device_local_memory_bytes > reserve
                     ? device.device_local_memory_bytes - reserve
                     : 0;
+            // Heap size alone cannot see other processes (desktop,
+            // browser, a resident engine). When the driver reports a
+            // memory budget, cap placement by it: on an 8 GiB card the
+            // full 7B placement estimates ~5.4 GiB, which fits the heap
+            // but still OOMs if ~2.5 GiB is already in use elsewhere.
+            if (device.device_local_budget_bytes != 0) {
+                usable = std::min(usable, device.device_local_budget_bytes);
+            }
             const std::uint64_t budgeted_usable =
                 options.memory_budget.vram_bytes == 0
                     ? usable
@@ -490,6 +498,13 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
                     detail::GpuLlama::estimate_layer_bytes(
                         *impl.model, 0, layers) +
                     kv_per_layer * layers + runtime_estimate(include_head);
+                if (options.gpu_kv_paging) {
+                    // Paged KV growth allocates the doubled pool before
+                    // freeing the old one, so peak KV is 1.5x the final
+                    // size. Budget the peak, not the steady state,
+                    // otherwise growth OOMs mid-generation.
+                    bytes += kv_per_layer * layers / 2;
+                }
                 if (include_head) {
                     bytes +=
                         detail::GpuLlama::estimate_output_head_bytes(*impl.model);
@@ -509,7 +524,8 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
                 estimated_gpu_bytes(config.layer_count, true);
             const std::uint64_t per_layer =
                 detail::GpuLlama::estimate_layer_bytes(*impl.model, 0, 1) +
-                kv_per_layer;
+                kv_per_layer +
+                (options.gpu_kv_paging ? kv_per_layer / 2 : 0);
 
             std::uint32_t selected_layers = 0;
             bool include_head = false;
@@ -576,47 +592,64 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
                          "one layer of this model");
                 }
             } else {
-                std::string reserve_error;
-                bool reserved = false;
+                // Reserve, then create. If creation still runs out of
+                // device memory (the estimate cannot see every other
+                // process, and WDDM budgets shift), halve the GPU layer
+                // count and retry as a hybrid placement instead of
+                // failing the load. Only non-OOM errors are fatal for an
+                // explicit Vulkan request.
+                std::string gpu_error;
+                std::string oom_note;
                 for (;;) {
+                    std::string reserve_error;
                     const std::uint64_t need =
                         estimated_gpu_bytes(selected_layers, include_head);
-                    if (impl.gpu_reservation.reserve(need, budgeted_usable,
-                                                     reserve_error)) {
-                        reserved = true;
+                    if (!impl.gpu_reservation.reserve(need, budgeted_usable,
+                                                      reserve_error)) {
+                        gpu_error = "GPU memory reservation failed: " +
+                                    reserve_error;
+                        if (selected_layers <= 1) {
+                            break;
+                        }
+                        selected_layers = std::max<std::uint32_t>(
+                            1U, selected_layers / 2U);
+                        include_head = false;
+                        continue;
+                    }
+                    impl.gpu = detail::GpuLlama::create(
+                        *impl.model, selected_layers, context, include_head,
+                        include_head ? impl.prefill_batch_size : 0,
+                        options.gpu_kv_paging, options.gpu_kv_page_size,
+                        gpu_error);
+                    if (impl.gpu) {
                         break;
                     }
-                    if (explicit_vulkan) {
-                        fail(ErrorCode::out_of_range,
-                             "GPU memory reservation failed: " + reserve_error);
-                    }
-                    if (selected_layers <= 1) {
+                    impl.gpu_reservation.release();
+                    const bool oom =
+                        gpu_error.find("OUT_OF_DEVICE_MEMORY") !=
+                        std::string::npos;
+                    if (!oom || selected_layers <= 1) {
                         break;
                     }
+                    oom_note = "GPU out of memory at " +
+                               std::to_string(selected_layers) +
+                               " layer(s); retrying with fewer";
+                    log_warn(oom_note + ": " + gpu_error);
                     selected_layers = std::max<std::uint32_t>(
                         1U, selected_layers / 2U);
                     include_head = false;
                 }
-                if (!reserved) {
-                    impl.info.backend_reason =
-                        "GPU memory reservation failed: " + reserve_error;
-                    log_warn("Vulkan placement fell back to CPU: " +
-                             reserve_error);
-                } else {
-                std::string gpu_error;
-                impl.gpu = detail::GpuLlama::create(
-                    *impl.model, selected_layers, context, include_head,
-                    include_head ? impl.prefill_batch_size : 0,
-                    options.gpu_kv_paging, options.gpu_kv_page_size,
-                    gpu_error);
                 if (!impl.gpu) {
-                    impl.gpu_reservation.release();
-                    if (explicit_vulkan) {
+                    const bool oom =
+                        gpu_error.find("OUT_OF_DEVICE_MEMORY") !=
+                        std::string::npos;
+                    if (explicit_vulkan && !oom) {
                         fail(ErrorCode::backend_unavailable,
                              "Vulkan initialization failed: " + gpu_error);
                     }
-                    log_warn("Vulkan initialization fell back to CPU: " +
-                             gpu_error);
+                    impl.info.backend_reason =
+                        "Vulkan placement fell back to CPU: " + gpu_error;
+                    log_warn(impl.info.backend_reason);
                 } else {
                     impl.gpu_layers = selected_layers;
                     impl.gpu_has_head = include_head;
@@ -661,14 +694,25 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
                             std::to_string(selected_layers) +
                             " layer(s) on GPU, remainder on CPU";
                     }
+                    if (!oom_note.empty()) {
+                        impl.info.backend_reason +=
+                            " (" + oom_note + ")";
+                    }
                     log_info("Vulkan inference enabled: " +
                              impl.info.gpu_name + ", layers=" +
                              std::to_string(selected_layers) + "/" +
                              std::to_string(config.layer_count) +
                              ", weights=" +
                              std::to_string(impl.info.gpu_weight_bytes) +
+                             " bytes, allocated=" +
+                             std::to_string(impl.info.gpu_allocated_bytes) +
+                             " bytes, heap=" +
+                             std::to_string(
+                                 device.device_local_memory_bytes) +
+                             " bytes, budget=" +
+                             std::to_string(
+                                 device.device_local_budget_bytes) +
                              " bytes");
-                }
                 }
             }
         }

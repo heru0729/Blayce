@@ -111,6 +111,7 @@ struct InstanceHandle {
     PFN_vkEnumeratePhysicalDevices enumerate = nullptr;
     PFN_vkGetPhysicalDeviceProperties get_properties = nullptr;
     PFN_vkGetPhysicalDeviceMemoryProperties get_memory = nullptr;
+    PFN_vkGetPhysicalDeviceMemoryProperties2 get_memory2 = nullptr;
     PFN_vkGetPhysicalDeviceQueueFamilyProperties get_queues = nullptr;
 };
 
@@ -158,6 +159,18 @@ bool create_instance(InstanceHandle& handle, std::string& error)
     handle.get_queues =
         loader().instance_fn<PFN_vkGetPhysicalDeviceQueueFamilyProperties>(
             handle.instance, "vkGetPhysicalDeviceQueueFamilyProperties");
+    // Optional: heap budget query (VK_EXT_memory_budget). Absence only
+    // means placement uses heap size minus a reserve.
+    handle.get_memory2 =
+        loader().instance_fn<PFN_vkGetPhysicalDeviceMemoryProperties2>(
+            handle.instance, "vkGetPhysicalDeviceMemoryProperties2");
+    if (handle.get_memory2 == nullptr) {
+        handle.get_memory2 = reinterpret_cast<
+            PFN_vkGetPhysicalDeviceMemoryProperties2>(
+            loader().instance_fn<PFN_vkVoidFunction>(
+                handle.instance,
+                "vkGetPhysicalDeviceMemoryProperties2KHR"));
+    }
     if (handle.destroy == nullptr || handle.enumerate == nullptr ||
         handle.get_properties == nullptr || handle.get_memory == nullptr ||
         handle.get_queues == nullptr) {
@@ -208,6 +221,28 @@ VulkanDeviceInfo query_device(const VkPhysicalDevice device,
     for (std::uint32_t i = 0; i < memory.memoryHeapCount; ++i) {
         if ((memory.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0) {
             result.device_local_memory_bytes += memory.memoryHeaps[i].size;
+        }
+    }
+    if (handle.get_memory2 != nullptr) {
+        VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{};
+        budget.sType =
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT;
+        VkPhysicalDeviceMemoryProperties2 memory2{};
+        memory2.sType =
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2;
+        memory2.pNext = &budget;
+        handle.get_memory2(device, &memory2);
+        for (std::uint32_t i = 0; i < memory.memoryHeapCount; ++i) {
+            if ((memory.memoryHeaps[i].flags &
+                 VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) == 0) {
+                continue;
+            }
+            // A zero budget means the driver did not fill the extension
+            // struct; leave the fields 0 so callers use the reserve path.
+            if (budget.heapBudget[i] != 0) {
+                result.device_local_budget_bytes += budget.heapBudget[i];
+                result.device_local_usage_bytes += budget.heapUsage[i];
+            }
         }
     }
 
