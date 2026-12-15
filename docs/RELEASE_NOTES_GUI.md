@@ -65,6 +65,16 @@ model files and user data keep their existing formats and locations.
 - **Mobile layout**: the sidebar becomes a drawer on narrow screens.
   When the server is unreachable, a banner says so explicitly — no
   dummy data is shown.
+- **DeepSeek-R1-Distill-Qwen support**: the `deepseek-r1-qwen`
+  tokenizer name and the DeepSeek chat template
+  (`<｜User｜>` / `<｜Assistant｜>`) are now recognised, so the catalog's
+  DeepSeek-R1-Distill-Qwen-7B loads and chats with its native format.
+- **Faster first reply**: the implicit default context is now capped
+  at 8192 instead of the model maximum (131072 on 7B-class models),
+  which previously inflated the KV-cache estimate and pushed GPU
+  placement into a slow hybrid/CPU split; the default system prompt
+  is shorter, and the GUI now shows generation tok/s plus time to
+  first token. Pass `--context` explicitly for longer contexts.
 
 ### Your data
 
@@ -178,6 +188,16 @@ CPU / Vulkan バックエンド、GGUF対応）は従来通りで、モデルフ
   言語中立です。
 - **スマホ表示**：狭い画面ではサイドバーがドロワー表示になります。
   サーバー未接続時はバナーで明示し、ダミーデータは表示しません。
+- **DeepSeek-R1-Distill-Qwen 対応**：`deepseek-r1-qwen` トークナイザ名と
+  DeepSeek チャットテンプレート（`<｜User｜>` / `<｜Assistant｜>`）を
+  認識するようになり、カタログの DeepSeek-R1-Distill-Qwen-7B が
+  読み込めて本来の形式で会話できます。
+- **初回応答の高速化**：既定コンテキストをモデル最大値（7B系で
+  131072）ではなく8192に制限しました。従来はKVキャッシュ見積もりが
+  膨らんでGPU配置が遅いハイブリッド／CPU寄りになっていました。
+  既定システムプロンプトも短縮し、GUIには生成 tok/s と初回応答までの
+  秒数を表示します。長いコンテキストが必要な場合は `--context` を
+  明示してください。
 
 ### データについて
 
