@@ -1,5 +1,8 @@
 # NEXUS PowerShell installer.
-# Installs the CLI build into %LOCALAPPDATA%\Programs\NEXUS without admin rights.
+# Installs NEXUS into %LOCALAPPDATA%\Programs\NEXUS without admin rights.
+# The Start Menu shortcut and logon autostart launch bin\nexus-tray.exe
+# (tray resident; opens the Web GUI). Autostart is on by default;
+# pass -NoAutoStart to skip it (or -AutoStart to force it on).
 [CmdletBinding()]
 param(
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA "Programs\NEXUS"),
@@ -10,6 +13,8 @@ param(
     [switch]$NoDoctor,
     [switch]$NoShortcut,
     [switch]$NoRegistry,
+    [switch]$AutoStart,
+    [switch]$NoAutoStart,
     [switch]$NoLaunch,
     [switch]$AllowUnsupported,
     [string]$Mode = "Standard",
@@ -377,6 +382,7 @@ function Test-PackageTree([string]$Root) {
     $required = @(
         "bin\nexus.exe",
         "bin\nexus-server.exe",
+        "bin\nexus-tray.exe",
         "bin\libstdc++-6.dll",
         "bin\libgcc_s_seh-1.dll",
         "bin\libwinpthread-1.dll",
@@ -432,7 +438,8 @@ function Test-PackageTree([string]$Root) {
               "not the GUI-first build.")
     }
     $unexpectedExe = Get-ChildItem -LiteralPath $Root -Recurse -File -Filter "*.exe" -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -notin @("nexus.exe", "nexus-server.exe") }
+        Where-Object { $_.Name -notin @("nexus.exe", "nexus-server.exe",
+                                        "nexus-tray.exe") }
     if ($unexpectedExe) {
         Fail "Package contains an unexpected executable: $($unexpectedExe[0].FullName)"
     }
@@ -500,7 +507,7 @@ function Register-UninstallEntry([string]$Root) {
     Set-ItemProperty -Path $key -Name "DisplayVersion" -Value $version
     Set-ItemProperty -Path $key -Name "Publisher" -Value "BLAYCE"
     Set-ItemProperty -Path $key -Name "InstallLocation" -Value $Root
-    Set-ItemProperty -Path $key -Name "DisplayIcon" -Value (Join-Path $Root "bin\nexus.exe")
+    Set-ItemProperty -Path $key -Name "DisplayIcon" -Value (Join-Path $Root "bin\nexus-tray.exe")
     Set-ItemProperty -Path $key -Name "UninstallString" `
         -Value ('"' + $powershell + '" -NoProfile -ExecutionPolicy Bypass -File "' + $uninstall + '"')
     Set-ItemProperty -Path $key -Name "NoModify" -Value 1 -Type DWord
@@ -511,16 +518,51 @@ function Create-StartMenuShortcut([string]$Root) {
     $programs = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\NEXUS"
     New-Item -ItemType Directory -Force -Path $programs | Out-Null
     $shell = New-Object -ComObject WScript.Shell
-    # Double-clicking "NEXUS" starts the server (reopening the last used
-    # model when one is remembered) and opens the Web GUI in the
-    # default browser; no model argument is needed.
+    # Double-clicking "NEXUS" launches the tray resident, which starts
+    # the local server (reopening the last used model when one is
+    # remembered) and opens the Web GUI in the default browser.
     $link = $shell.CreateShortcut((Join-Path $programs "NEXUS.lnk"))
-    $link.TargetPath = Join-Path $Root "bin\nexus.exe"
-    $link.Arguments = "server --open"
+    $link.TargetPath = Join-Path $Root "bin\nexus-tray.exe"
+    $link.Arguments = ""
     $link.WorkingDirectory = $Root
-    $link.Description = "NEXUS - start the Web GUI"
-    $link.IconLocation = Join-Path $Root "bin\nexus.exe"
+    $link.Description = "NEXUS - tray resident and Web GUI"
+    $link.IconLocation = Join-Path $Root "bin\nexus-tray.exe"
     $link.Save()
+}
+
+function Set-AutoStartEntry([string]$Root) {
+    $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+    New-Item -Path $key -Force | Out-Null
+    Set-ItemProperty -Path $key -Name "NEXUS" -Value (
+        '"' + (Join-Path $Root "bin\nexus-tray.exe") + '" --autostart')
+}
+
+function Remove-AutoStartEntry {
+    Remove-ItemProperty `
+        -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" `
+        -Name "NEXUS" -ErrorAction SilentlyContinue
+}
+
+# Stop a resident tray/server from this installation so its executables
+# are not locked while the old tree is moved aside for upgrade/rollback.
+function Stop-NexusResident([string]$Root) {
+    foreach ($name in @("nexus-tray", "nexus-server")) {
+        Get-Process -Name $name -ErrorAction SilentlyContinue |
+            Where-Object {
+                -not $_.Path -or
+                $_.Path.StartsWith($Root + "\",
+                    [StringComparison]::OrdinalIgnoreCase)
+            } |
+            ForEach-Object {
+                try {
+                    Stop-Process -Id $_.Id -Force -ErrorAction Stop
+                    $_.WaitForExit(5000) | Out-Null
+                } catch {
+                    Write-Warning ("Could not stop $name (PID $($_.Id)); " +
+                        "close it from the tray and retry if files are locked.")
+                }
+            }
+    }
 }
 
 function Invoke-Doctor([string]$Root) {
@@ -1045,6 +1087,10 @@ function Invoke-Install {
         $NoPath = $true
         $NoShortcut = $true
         $NoRegistry = $true
+        $NoAutoStart = $true
+    }
+    if ($AutoStart -and $NoAutoStart) {
+        Fail "Use only one of -AutoStart and -NoAutoStart."
     }
     Write-Step ("Install mode: {0}" -f $modeName)
     $root = [IO.Path]::GetFullPath($InstallDir)
@@ -1138,6 +1184,16 @@ function Invoke-Install {
     Show-HardwareSummary $hardware
     Show-OverallProgress "Package extracted and verified"
 
+    # Autostart default: on for a fresh install, preserved on upgrade
+    # (a user who removed the Run entry stays opted out), always
+    # overridable with -AutoStart / -NoAutoStart.
+    $hadInstall = Test-Path -LiteralPath $root
+    $hadAutoStart = $null -ne (Get-ItemProperty `
+        -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" `
+        -Name "NEXUS" -ErrorAction SilentlyContinue)
+    $enableAutoStart = (-not $NoRegistry -and -not $NoAutoStart -and
+        ($AutoStart -or -not $hadInstall -or $hadAutoStart))
+    Stop-NexusResident $root
     $backup = $null
     if (Test-Path -LiteralPath $root) {
         $backup = Join-Path $parent ("NEXUS.backup-" + [guid]::NewGuid().ToString("N"))
@@ -1177,6 +1233,11 @@ function Invoke-Install {
         }
         if (-not $NoShortcut) { Create-StartMenuShortcut $root }
         if (-not $NoRegistry) { Register-UninstallEntry $root }
+        if ($enableAutoStart) {
+            Set-AutoStartEntry $root
+        } elseif ($NoAutoStart -and -not $NoRegistry) {
+            Remove-AutoStartEntry
+        }
         if (-not $NoPath) { Set-UserPath $root }
         if (-not $NoDoctor) { Invoke-Doctor $root }
         Show-OverallProgress "Application installed"
@@ -1203,7 +1264,10 @@ function Invoke-Install {
     Write-Host ""
     Write-Host "NEXUS $newVersion installed successfully." -ForegroundColor Green
     Write-Host "  Install: $root"
-    Write-Host "  GUI:     double-click the NEXUS shortcut, or run: nexus server --open"
+    Write-Host "  GUI:     double-click the NEXUS shortcut (tray resident)"
+    if ($enableAutoStart) {
+        Write-Host "  Startup: NEXUS starts automatically at Windows logon"
+    }
     Write-Host "  Doctor:  nexus doctor"
     if ($NoPath) { Write-Host "  PATH was not changed (-NoPath)." }
     if ($modeName -ieq "Portable") {
@@ -1240,13 +1304,21 @@ function Invoke-Install {
 
     Show-OverallProgress "Complete"
     $suppressLaunch = $NoLaunch -or $env:NEXUS_INSTALL_NO_LAUNCH -eq "1"
-    if (-not $suppressLaunch -and [Environment]::UserInteractive) {
-        # Do not block the installer on a running server; point the user
-        # at the shortcut / one command that starts it and opens the GUI.
-        Write-Host ""
-        Write-Host "Start NEXUS by double-clicking the NEXUS shortcut," -ForegroundColor Green
-        Write-Host "or run:  nexus server --open"
-        Write-Host "The Web GUI opens in your browser; pick or download a model there."
+    if (-not $suppressLaunch -and [Environment]::UserInteractive -and
+        $modeName -ine "Portable") {
+        # Launch the tray resident now; it starts the server and opens
+        # the Web GUI. Start-Process does not block the installer.
+        try {
+            Start-Process -FilePath (Join-Path $root "bin\nexus-tray.exe") `
+                -WorkingDirectory $root
+            Write-Host ""
+            Write-Host "NEXUS is starting in the system tray;" -ForegroundColor Green
+            Write-Host "the Web GUI opens in your browser. Pick or download a model there."
+        } catch {
+            Write-Warning ("Could not launch the tray resident: " +
+                $_.Exception.Message +
+                " Start NEXUS from the Start Menu shortcut instead.")
+        }
     }
 }
 

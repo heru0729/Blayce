@@ -9,13 +9,28 @@ NEXUS is a local AI runtime and tooling platform built around an independent C++
 
 ## Release status
 
-**NEXUS 1.0.0 is published on GitHub Releases.** Install it with the PowerShell installer:
+**NEXUS 1.0.0 is published on GitHub Releases.** The recommended way to
+install is **`NEXUS-Setup.exe`** from the release: a per-user installer
+(no administrator rights) that installs to
+`%LOCALAPPDATA%\Programs\NEXUS`, adds a Start Menu shortcut, and can
+start NEXUS automatically at Windows logon. NEXUS then lives in the
+system tray (`nexus-tray.exe`), which keeps the local server running
+and opens the Web GUI in your browser.
+
+`NEXUS-Setup.exe` is not code-signed, so Windows SmartScreen may show
+「WindowsによってPCが保護されました」. Click **「詳細情報」(More
+info)** → **「実行」(Run anyway)** to continue, after checking the
+SHA-256 against `checksums.txt` from the same release.
+
+A PowerShell installer is also available:
 
 ```powershell
 irm https://blayce.f5.si/install.ps1 | iex
 ```
 
-The installer verifies the package manifest and SHA-256 checksums before installing.
+It verifies the package manifest and SHA-256 checksums before
+installing, and sets up the same shortcut and logon autostart
+(`-NoAutoStart` skips autostart).
 
 ## 1.0.0 scope
 
@@ -28,7 +43,7 @@ The installer verifies the package manifest and SHA-256 checksums before install
 | Local API server | Included |
 | Python / TypeScript / C++ SDKs | Included |
 | MCP integration | Included |
-| Windows x64 distribution | PowerShell installer (Standard / All / Portable modes) and portable ZIP workflow |
+| Windows x64 distribution | `NEXUS-Setup.exe` installer (tray resident + logon autostart), PowerShell installer (Standard / All / Portable modes), and portable ZIP |
 | Linux | CPU build and automated test coverage; official packaged distribution is not promised |
 | CUDA / HIP / Metal | Not included in 1.0.0 |
 | Multi-GPU, Vision, Audio | Not included in 1.0.0 |
@@ -38,15 +53,19 @@ The exact supported model architectures and known limitations are documented in 
 
 ## Install and run
 
-After the official Windows x64 package is published, install with PowerShell.
-The installer detects the hardware, offers Standard / All / Portable modes,
-and can download verified catalog models with SHA-256 checks in the same step:
+Run `NEXUS-Setup.exe` from the GitHub Release (see the SmartScreen note
+above), or install with PowerShell. The PowerShell installer detects
+the hardware, offers Standard / All / Portable modes, and can download
+verified catalog models with SHA-256 checks in the same step:
 
 ```powershell
 irm https://blayce.f5.si/install.ps1 | iex
 ```
 
-Then use:
+After installation NEXUS runs as a tray resident: double-click the
+Start Menu shortcut **NEXUS** (or log on to Windows with autostart
+enabled) and the Web GUI opens in your browser. Exit from the tray
+icon's menu. Developer/administrator commands remain available:
 
 ```powershell
 nexus server --open   # GUI opens in the browser; no model argument needed
@@ -114,9 +133,11 @@ nexus update
 nexus uninstall
 ```
 
-`nexus uninstall` removes the application, its user PATH entry, shortcuts, and
-uninstall registry entry. Models, conversations, and settings under
-`%LOCALAPPDATA%\NEXUS` are preserved by default.
+`nexus uninstall` (or uninstalling NEXUS from Windows Settings) stops
+the tray resident, removes the logon autostart entry, the application,
+its user PATH entry, shortcuts, and uninstall registry entry. Models,
+conversations, and settings under `%LOCALAPPDATA%\NEXUS` are preserved
+by default.
 
 ```powershell
 nexus uninstall --help

@@ -111,6 +111,7 @@ try {
     Check "new install exit 0" ($result.ExitCode -eq 0)
     Check "installed nexus.exe" (Test-Path (Join-Path $install "bin\nexus.exe"))
     Check "installed server" (Test-Path (Join-Path $install "bin\nexus-server.exe"))
+    Check "installed tray resident" (Test-Path (Join-Path $install "bin\nexus-tray.exe"))
     Check "installed Web GUI" ((Test-Path (Join-Path $install "bin\gui\index.html")) -and
         (Test-Path (Join-Path $install "bin\gui\app.js")) -and
         (Test-Path (Join-Path $install "bin\gui\styles.css")))
@@ -273,9 +274,24 @@ try {
     Check "user-data directory rejected" ($result.ExitCode -ne 0)
     Check "user-data directory preserved" (Test-Path (Join-Path $data "settings.ini"))
 
+    $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+    $previousRunValue = $null
+    if (Test-Path $runKey) {
+        $previousRunValue = (Get-ItemProperty -Path $runKey `
+            -Name "NEXUS" -ErrorAction SilentlyContinue).NEXUS
+    }
+    New-Item -Path $runKey -Force | Out-Null
+    Set-ItemProperty -Path $runKey -Name "NEXUS" -Value (
+        '"' + (Join-Path $install "bin\nexus-tray.exe") + '" --autostart')
     $result = Invoke-ShellScript $uninstaller @("-InstallDir", $install) "uninstall.log"
     Check "uninstall exit 0" ($result.ExitCode -eq 0)
     Check "install directory removed" (-not (Test-Path $install))
+    $runValueAfter = (Get-ItemProperty -Path $runKey -Name "NEXUS" `
+        -ErrorAction SilentlyContinue).NEXUS
+    Check "uninstall removed autostart Run entry" ($null -eq $runValueAfter)
+    if ($null -ne $previousRunValue) {
+        Set-ItemProperty -Path $runKey -Name "NEXUS" -Value $previousRunValue
+    }
     Check "user settings preserved" (Test-Path (Join-Path $data "settings.ini"))
     Check "conversation preserved" (Test-Path (Join-Path $data "conversations\keep.txt"))
 

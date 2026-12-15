@@ -52,6 +52,17 @@ jobs:
         run: |
           ./scripts/build-friend-kit.ps1 -BuildDirectory build-release -OutputDirectory dist
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # NEXUS-Setup.exe via Inno Setup (installer/NEXUS.iss). Runners
+      # normally preinstall Inno Setup 6; build-installer.ps1 falls back
+      # to the pinned official 6.7.4 download from jrsoftware.org when
+      # ISCC.exe is absent. It also appends the installer SHA-256 to
+      # dist/checksums.txt. Runs after the friend kit so the kit keeps
+      # the ZIP-only checksums it was built with.
+      - name: Build installer (NEXUS-Setup.exe)
+        shell: pwsh
+        run: |
+          ./scripts/build-installer.ps1 -PackageDirectory dist/package/NEXUS -OutputDirectory dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Prepare general release assets
         shell: pwsh
         run: |
@@ -81,7 +92,8 @@ jobs:
             $names | Sort-Object | Out-Host
             $unexpectedExe = $names | Where-Object {
               $_ -match "(?i)\.exe$" -and
-              $_ -notin @("NEXUS/bin/nexus.exe", "NEXUS/bin/nexus-server.exe")
+              $_ -notin @("NEXUS/bin/nexus.exe", "NEXUS/bin/nexus-server.exe",
+                          "NEXUS/bin/nexus-tray.exe")
             }
             if ($unexpectedExe) {
               throw "unexpected executable in package: $($unexpectedExe[0])"
@@ -89,6 +101,7 @@ jobs:
             foreach ($required in @(
               "NEXUS/bin/nexus.exe",
               "NEXUS/bin/nexus-server.exe",
+              "NEXUS/bin/nexus-tray.exe",
               "NEXUS/bin/gui/index.html",
               "NEXUS/bin/gui/app.js",
               "NEXUS/bin/gui/styles.css",
@@ -128,6 +141,7 @@ jobs:
           if-no-files-found: error
           path: |
             dist/general-release/NEXUS-windows-x64.zip
+            dist/general-release/NEXUS-Setup.exe
             dist/general-release/checksums.txt
             dist/general-release/RELEASE_NOTES.md
       - name: Upload development test artifacts
@@ -137,6 +151,7 @@ jobs:
           if-no-files-found: error
           path: |
             dist/NEXUS-windows-x64.zip
+            dist/NEXUS-Setup.exe
             dist/checksums.txt
             dist/NEXUS-*-friend-test-kit.zip
             dist/NEXUS-*-friend-test-kit.sha256
@@ -147,5 +162,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload $env:GITHUB_REF_NAME dist/general-release/NEXUS-windows-x64.zip dist/general-release/checksums.txt dist/general-release/RELEASE_NOTES.md --clobber
+          gh release upload $env:GITHUB_REF_NAME dist/general-release/NEXUS-windows-x64.zip dist/general-release/NEXUS-Setup.exe dist/general-release/checksums.txt dist/general-release/RELEASE_NOTES.md --clobber
           gh release edit $env:GITHUB_REF_NAME --notes-file dist/general-release/RELEASE_NOTES.md

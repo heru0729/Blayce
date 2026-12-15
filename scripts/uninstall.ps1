@@ -1,4 +1,8 @@
 # NEXUS uninstall script.
+# Stops the tray resident (and its server), removes the logon autostart
+# Run entry, shortcuts, PATH entry and uninstall registry entry, then
+# deletes the install directory. User data under %LOCALAPPDATA%\NEXUS
+# is preserved unless -PurgeUserData is explicitly supplied.
 [CmdletBinding()]
 param(
     [string]$InstallDir = "",
@@ -67,6 +71,40 @@ function Remove-Shortcuts {
     }
 }
 
+function Stop-NexusResident([string]$Root) {
+    foreach ($name in @("nexus-tray", "nexus-server")) {
+        Get-Process -Name $name -ErrorAction SilentlyContinue |
+            Where-Object {
+                -not $_.Path -or
+                $_.Path.StartsWith($Root + "\",
+                    [StringComparison]::OrdinalIgnoreCase)
+            } |
+            ForEach-Object {
+                try {
+                    Stop-Process -Id $_.Id -Force -ErrorAction Stop
+                    $_.WaitForExit(5000) | Out-Null
+                } catch {
+                    throw ("Could not stop $name (PID $($_.Id)). " +
+                        "Exit NEXUS from the system tray and retry.")
+                }
+            }
+    }
+}
+
+function Remove-AutoStartEntry([string]$Root) {
+    $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+    $value = (Get-ItemProperty -Path $key -Name "NEXUS" `
+        -ErrorAction SilentlyContinue).NEXUS
+    if (-not $value) { return }
+    # Only remove the entry when it points at this installation; an
+    # entry for a different NEXUS install is left alone.
+    $tray = Join-Path $Root "bin\nexus-tray.exe"
+    if ($value -like "*$tray*") {
+        Remove-ItemProperty -Path $key -Name "NEXUS" `
+            -ErrorAction SilentlyContinue
+    }
+}
+
 function Wait-ForParent([int]$ProcessId) {
     if ($ProcessId -le 0) { return }
     $deadline = (Get-Date).AddSeconds(30)
@@ -105,6 +143,7 @@ try {
     }
     $markers = @(
         (Join-Path $InstallDir "bin\nexus.exe"),
+        (Join-Path $InstallDir "bin\nexus-tray.exe"),
         (Join-Path $InstallDir "nexus.exe"),
         (Join-Path $InstallDir "VERSION")
     )
@@ -117,6 +156,8 @@ try {
     }
 
     Write-Step "Removing NEXUS from $InstallDir"
+    Stop-NexusResident $InstallDir
+    Remove-AutoStartEntry $InstallDir
     Remove-UserPath $InstallDir
     Remove-Shortcuts
     Remove-Item -LiteralPath "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\NEXUS" `
@@ -179,6 +220,13 @@ try {
     }
     if (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\NEXUS") {
         $remaining += "uninstall registry entry"
+    }
+    $runValue = (Get-ItemProperty `
+        -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" `
+        -Name "NEXUS" -ErrorAction SilentlyContinue).NEXUS
+    if ($runValue -and $runValue -like `
+            "*$(Join-Path $InstallDir 'bin\nexus-tray.exe')*") {
+        $remaining += "autostart Run entry"
     }
     $start = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\NEXUS"
     foreach ($path in @(
