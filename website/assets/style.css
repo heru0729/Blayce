@@ -538,9 +538,10 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 34px 0; }
   .reveal { opacity: 1; transform: none; }
 }
 
-/* AdMax ad slot */
-.admax-slot { text-align: center; margin: 28px auto 4px; max-width: 100%; }
+/* AdMax ad slot: reserve height (728x90 PC / 320x50 SP) to avoid layout shift */
+.admax-slot { text-align: center; margin: 28px auto 4px; max-width: 100%; min-height: 90px; }
 .admax-slot--top { margin: 18px auto 2px; }
+@media (max-width: 767px) { .admax-slot { min-height: 50px; } }
 .admax-slot div[id^="admax-banner-"] { margin: 0 auto; max-width: 100%; overflow: hidden; }
 .admax-slot div[id^="admax-banner-"] img,
 .admax-slot div[id^="admax-banner-"] iframe { max-width: 100%; }
@@ -569,7 +570,10 @@ body.tools-light .site-footer a { color: #4b5563; }
 body.tools-light .site-footer a:hover { color: #2563eb; }
 body.tools-light .footer-bottom { border-top-color: #e5e7eb; color: #6b7280; }
 body.tools-light .admax-fallback { color: #6b7280; }
-.tools-cat { margin: 34px 0 14px; font-size: 20px; }
+.tools-cat { margin: 34px 0 14px; font-size: 20px; scroll-margin-top: 84px; }
+.cat-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 4px; }
+.cat-nav a { display: inline-block; padding: 8px 14px; min-height: 40px; box-sizing: border-box; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 999px; color: #1f2937; font-size: 14px; line-height: 1.6; }
+.cat-nav a:hover { border-color: #93c5fd; color: #2563eb; }
 .related-tools { max-width: 860px; margin: 44px auto 0; }
 .related-tools h2 { font-size: 20px; margin-bottom: 12px; }
 .related-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }

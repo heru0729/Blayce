@@ -376,24 +376,39 @@ function toolsGrid(lang) {
   return `<div class="grid cols-3">${tools.map((tool) => toolCard(lang, tool)).join("")}</div>`;
 }
 
+const catId = (cat) => "cat-" + cat.en.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
+function categoryNav(lang, basePath) {
+  return `<nav class="cat-nav" aria-label="${t(lang, "Tool categories", "ツールカテゴリ")}">${toolCategories.map((cat) =>
+    `<a href="${basePath}#${catId(cat)}">${t(lang, cat.en, cat.ja)}</a>`).join("")}</nav>`;
+}
+
 function toolsGrouped(lang) {
   return toolCategories.map((cat) => {
     const items = cat.slugs.map((slug) => tools.find((tool) => tool.slug === slug)).filter(Boolean);
-    return `<h2 class="tools-cat">${t(lang, cat.en, cat.ja)}</h2><div class="grid cols-3">${items.map((tool) => toolCard(lang, tool)).join("")}</div>`;
+    return `<h2 class="tools-cat" id="${catId(cat)}">${t(lang, cat.en, cat.ja)}</h2><div class="grid cols-3">${items.map((tool) => toolCard(lang, tool)).join("")}</div>`;
   }).join("");
 }
 
 function relatedTools(lang, current) {
   const cat = toolCategories.find((c) => c.slugs.includes(current.slug));
-  const same = cat ? cat.slugs.filter((slug) => slug !== current.slug) : [];
+  // Rotate within the category so internal links are spread across all
+  // tools instead of always pointing at the first four in the list.
+  let same = [];
+  if (cat) {
+    const idx = cat.slugs.indexOf(current.slug);
+    same = [...cat.slugs.slice(idx + 1), ...cat.slugs.slice(0, idx)];
+  }
   const rest = tools.map((tool) => tool.slug).filter((slug) => slug !== current.slug && !same.includes(slug));
   const picks = [...same, ...rest].slice(0, 4).map((slug) => tools.find((tool) => tool.slug === slug));
+  const textimgCard = cat && cat.en === "Image Tools" ? `
+      <a href="https://textimg.net"><b>${t(lang, "TextImg — Add text to images", "TextImg — 画像に文字入れ")}</b><span>${t(lang, "Free browser tool by the same author: layers, effects, and voice input.", "同じ作者の無料ツール。レイヤー、エフェクト、声で文字入れ対応。")}</span></a>` : "";
   return `
 <section class="section" style="padding-top:0"><div class="container">
   <div class="related-tools">
     <h2>${t(lang, "Related tools", "関連ツール")}</h2>
     <div class="related-grid">${picks.map((tool) => `
-      <a href="${urlFor(lang, `tools/${tool.slug}`)}"><b>${esc(tool.title[lang].replace(/ — BLAYCE.*$/, ""))}</b><span>${esc(tool.card[lang])}</span></a>`).join("")}
+      <a href="${urlFor(lang, `tools/${tool.slug}`)}"><b>${esc(tool.title[lang].replace(/ — BLAYCE.*$/, ""))}</b><span>${esc(tool.card[lang])}</span></a>`).join("")}${textimgCard}
     </div>
   </div>
 </div></section>`;
@@ -420,7 +435,7 @@ function toolsIndexPage(lang) {
     "Small free tools that run entirely in your browser. Your input never leaves your device.",
     "ブラウザだけで動く無料の小さなツール集。入力したデータが端末の外に出ることはありません。")}</p>
 </div></section>
-<section class="section" style="padding-top:20px"><div class="container">${toolsGrouped(lang)}</div></section>`;
+<section class="section" style="padding-top:20px"><div class="container">${categoryNav(lang, "")}${toolsGrouped(lang)}</div></section>`;
 }
 
 function homePage(lang) {
@@ -440,6 +455,7 @@ function homePage(lang) {
       <h2>${t(lang, "Tools", "ツール集")}</h2>
       <p>${t(lang, "Small utilities that run entirely in your browser. Nothing you type is sent anywhere.", "ブラウザだけで完結する小さな道具たち。入力した内容がどこかに送信されることはありません。")}</p>
     </div>
+    ${categoryNav(lang, urlFor(lang, "tools"))}
     ${toolsGrid(lang)}
   </div>
 </section>
@@ -1140,16 +1156,11 @@ function build() {
     fs.writeFileSync(nfPath, notFound);
   }
 
-  const urls = [];
-  for (const lang of ["en", "ja"]) {
-    for (const page of pages) {
-      urls.push(`${BASE}${urlFor(lang, page.path)}`);
-    }
-  }
+  const lastmod = new Date().toISOString().slice(0, 10);
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${urls.map((url) => `  <url><loc>${url}</loc><lastmod>2026-12-12</lastmod></url>`).join("\n")}
+${pages.flatMap((page) => ["en", "ja"].map((lang) => `  <url><loc>${BASE}${urlFor(lang, page.path)}</loc><lastmod>${lastmod}</lastmod><xhtml:link rel="alternate" hreflang="en" href="${BASE}${urlFor("en", page.path)}"/><xhtml:link rel="alternate" hreflang="ja" href="${BASE}${urlFor("ja", page.path)}"/><xhtml:link rel="alternate" hreflang="x-default" href="${BASE}${urlFor("en", page.path)}"/></url>`)).join("\n")}
 </urlset>
 `;
   fs.writeFileSync(path.join(dist, "sitemap.xml"), sitemap);

@@ -311,7 +311,7 @@
       if (!fb) return;
       if (hasAd(slot)) {
         if (fb.style.display !== "none") fb.style.display = "none";
-      } else if (elapsed >= 21000) {
+      } else if (elapsed >= 8000) {
         if (fb.style.display !== "block") fb.style.display = "block";
       }
     });
