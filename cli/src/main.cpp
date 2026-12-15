@@ -1154,6 +1154,10 @@ int generate_command(int argc, char** argv)
             kind = ChatTemplateKind::llama3;
         } else if (template_name == "gemma") {
             kind = ChatTemplateKind::gemma;
+        } else if (template_name == "phi3") {
+            kind = ChatTemplateKind::phi3;
+        } else if (template_name == "deepseek") {
+            kind = ChatTemplateKind::deepseek;
         } else if (template_name != "auto") {
             std::cerr << "Unknown chat template: " << template_name << '\n';
             return 2;

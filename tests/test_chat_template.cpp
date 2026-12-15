@@ -17,6 +17,9 @@ TEST(ChatTemplateTest, DetectsKnownMetadata)
               ChatTemplateKind::llama3);
     EXPECT_EQ(detect_chat_template("<start_of_turn>user", "gemma", "").kind,
               ChatTemplateKind::gemma);
+    EXPECT_EQ(detect_chat_template("{{'<｜User｜>' + content}}", "qwen2", "")
+                  .kind,
+              ChatTemplateKind::deepseek);
     const auto unknown =
         detect_chat_template("{{ custom_template }}", "llama", "");
     EXPECT_EQ(unknown.kind, ChatTemplateKind::none);
@@ -53,7 +56,26 @@ TEST(ChatTemplateTest, FormatsSingleTurn)
     EXPECT_EQ(format_chat_prompt(ChatTemplateKind::gemma, "Be brief.", "Hi"),
               "<start_of_turn>user\nBe brief.\n\nHi<end_of_turn>\n"
               "<start_of_turn>model\n");
+    EXPECT_EQ(format_chat_prompt(ChatTemplateKind::deepseek, "Be brief.",
+                                 "Hi"),
+              "Be brief.<｜User｜>Hi<｜Assistant｜><think>\n");
+    EXPECT_EQ(format_chat_prompt(ChatTemplateKind::deepseek, "", "Hi"),
+              "<｜User｜>Hi<｜Assistant｜><think>\n");
     EXPECT_EQ(format_chat_prompt(ChatTemplateKind::none, "Be brief.", "Hi"),
               "Be brief.\n\nHi");
     EXPECT_EQ(format_chat_prompt(ChatTemplateKind::none, "", "Hi"), "Hi");
+}
+
+TEST(ChatTemplateTest, FormatsDeepSeekMultiTurn)
+{
+    const std::vector<ChatTurn> turns = {
+        {ChatRole::system, "Be brief."},
+        {ChatRole::user, "Hi"},
+        {ChatRole::assistant, "<think>\nreasoning\n</think>\nHello."},
+        {ChatRole::user, "Again"},
+    };
+    EXPECT_EQ(format_chat_messages(ChatTemplateKind::deepseek, turns, true),
+              "Be brief.<｜User｜>Hi<｜Assistant｜>\nHello."
+              "<｜end▁of▁sentence｜><｜User｜>Again"
+              "<｜Assistant｜><think>\n");
 }

@@ -27,7 +27,7 @@ working in UI, CLI output, documentation, or release notes.
   with the reason recorded in the engine info/log; an explicit Vulkan
   request fails rather than silently producing wrong GPU results.
 - `qwen2` runs on CPU and Vulkan (full-GPU and hybrid). The graph implements
-  GPT-2 byte-level BPE (`tokenizer.ggml.pre=qwen2` only), q/k/v attention bias,
+  GPT-2 byte-level BPE (`tokenizer.ggml.pre=qwen2` or `deepseek-r1-qwen`), q/k/v attention bias,
   NeoX half-split RoPE, and the standard RMSNorm/SwiGLU/GQA decoder. Other
   `tokenizer.ggml.pre` values and tied-output Qwen2 models are rejected.
 - The Vulkan path implements attention-bias broadcast and NeoX RoPE for both
@@ -38,7 +38,7 @@ working in UI, CLI output, documentation, or release notes.
 - Only models whose GGUF tokenizer is `tokenizer.ggml.model=llama`
   (SentencePiece BPE with scores/token_type; llama/gemma2/phi3, with
   `tokenizer.ggml.add_space_prefix` honoured) or `gpt2` with
-  `pre=qwen2` are accepted.
+  `pre=qwen2`/`deepseek-r1-qwen` are accepted.
 - CPU inference supports F32 and directly-computed Q8_0, Q4_0, Q4_1, Q5_0,
   Q5_1, Q4_K, Q5_K, Q6_K matmul weights.
 - GPU inference accepts the same formats and stores packed quantized weights;

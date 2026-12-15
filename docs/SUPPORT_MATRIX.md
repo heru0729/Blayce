@@ -9,8 +9,8 @@ Enabled CPU inference:
 
 - architectures `llama`, `qwen2`, `gemma2`, `phi3`
 - tokenizer metadata `tokenizer.ggml.model = llama` (SentencePiece BPE,
-  llama/gemma2/phi3) or `gpt2` with `tokenizer.ggml.pre = qwen2`
-  (byte-level BPE, qwen2)
+  llama/gemma2/phi3) or `gpt2` with `tokenizer.ggml.pre = qwen2` or `deepseek-r1-qwen`
+  (byte-level BPE, qwen2 / DeepSeek-R1-Distill-Qwen)
 - F32 **or directly-supported quantized matmul weights**
   - Q8_0, Q4_0, Q4_1, Q5_0, Q5_1
   - Q4_K, Q5_K, Q6_K
@@ -86,7 +86,7 @@ tokenizer/graph combination.
 |---|---|---|
 | `tokenizer.ggml.model=llama` + scores + token_type | yes | yes (llama/gemma2/phi3; honours `tokenizer.ggml.add_space_prefix`) |
 | same, with an extra unused `merges` array | yes (ignored) | yes |
-| `tokenizer.ggml.model=gpt2` + `pre=qwen2` + merges | yes | yes (qwen2) |
+| `tokenizer.ggml.model=gpt2` + `pre=qwen2`/`deepseek-r1-qwen` + merges | yes | yes (qwen2) |
 | `tokenizer.ggml.model=gpt2` with another `pre` value | no | no |
 | missing tokens/scores/token_type | no | no |
 

@@ -181,7 +181,7 @@ Inference readiness (`evaluate_inference_status`) checks:
   embedding tensors are F32 or a direct-compute quantized dtype
 - no bias or unexpected tensors, except `blk.N.attn_q/k/v.bias` for `qwen2`
 - For `llama`: tokenizer model `llama`, tokens/scores/token_type present and
-  consistent. For `qwen2`: tokenizer model `gpt2`, `pre=qwen2`, tokens/
+  consistent. For `qwen2`: tokenizer model `gpt2`, `pre=qwen2`/`deepseek-r1-qwen`, tokens/
   token_type consistent, and non-empty merges.
 - required architecture metadata and tensor names (Qwen2 also requires the
   three attention biases)
@@ -197,7 +197,7 @@ quantized weights are accepted.
 Two tokenizer models are implemented:
 
 - `llama`: SentencePiece BPE with scores/token_type.
-- `gpt2` with `tokenizer.ggml.pre=qwen2`: GPT-2 byte-level BPE with merges.
+- `gpt2` with `tokenizer.ggml.pre=qwen2`/`deepseek-r1-qwen`: GPT-2 byte-level BPE with merges.
 
 ### SentencePiece (`llama`)
 

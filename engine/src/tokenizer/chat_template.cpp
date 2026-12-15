@@ -32,6 +32,7 @@ std::string_view to_string(ChatTemplateKind kind) noexcept
     case ChatTemplateKind::llama3: return "llama3";
     case ChatTemplateKind::gemma: return "gemma";
     case ChatTemplateKind::phi3: return "phi3";
+    case ChatTemplateKind::deepseek: return "deepseek";
     }
     return "unknown";
 }
@@ -44,6 +45,13 @@ ChatTemplateInfo detect_chat_template(std::string_view metadata,
     if (contains(metadata, "[INST]") || contains(metadata, "[/INST]")) {
         result.kind = ChatTemplateKind::mistral;
         result.name = "Mistral";
+        result.detected = true;
+        return result;
+    }
+    if (contains(metadata, "<｜User｜>") ||
+        contains(metadata, "<｜Assistant｜>")) {
+        result.kind = ChatTemplateKind::deepseek;
+        result.name = "DeepSeek";
         result.detected = true;
         return result;
     }
@@ -160,6 +168,15 @@ std::string format_chat_prompt(ChatTemplateKind kind,
         result += "<|user|>\n";
         result.append(user_prompt);
         result += "<|end|>\n<|assistant|>\n";
+        return result;
+    case ChatTemplateKind::deepseek:
+        // BOS is added by the tokenizer/Engine, not spelled out here.
+        if (has_system) {
+            result.append(system_prompt);
+        }
+        result += "<｜User｜>";
+        result.append(user_prompt);
+        result += "<｜Assistant｜><think>\n";
         return result;
     case ChatTemplateKind::none:
         break;
@@ -309,6 +326,29 @@ std::string format_chat_messages(ChatTemplateKind kind,
         }
         break;
     }
+    case ChatTemplateKind::deepseek: {
+        if (!system.empty()) {
+            result += system;
+        }
+        for (const ChatTurn& turn : turns) {
+            if (is_user(turn)) {
+                result += "<｜User｜>";
+                result += turn.content;
+            } else if (is_assistant(turn)) {
+                // The reference template keeps only the part after
+                // </think> for past assistant turns.
+                std::string_view content = turn.content;
+                const std::size_t think_end = content.rfind("</think>");
+                if (think_end != std::string_view::npos) {
+                    content = content.substr(think_end + 8);
+                }
+                result += "<｜Assistant｜>";
+                result.append(content);
+                result += "<｜end▁of▁sentence｜>";
+            }
+        }
+        break;
+    }
     case ChatTemplateKind::none: {
         if (!system.empty()) {
             result += system;
@@ -350,6 +390,11 @@ std::string format_chat_messages(ChatTemplateKind kind,
         case ChatTemplateKind::phi3:
             if (last_role != ChatRole::assistant) {
                 result += "<|assistant|>\n";
+            }
+            break;
+        case ChatTemplateKind::deepseek:
+            if (last_role != ChatRole::assistant) {
+                result += "<｜Assistant｜><think>\n";
             }
             break;
         case ChatTemplateKind::none:

@@ -154,6 +154,22 @@ TEST(Gpt2TokenizerTest, ParsesSpecialTokensOnlyWhenRequested)
     EXPECT_EQ(tokenizer->decode(literal, DecodeOptions{}), "<|im_end|>");
 }
 
+TEST(Gpt2TokenizerTest, AcceptsDeepSeekR1QwenPreTokenizerName)
+{
+    // DeepSeek-R1-Distill-Qwen GGUF files declare
+    // tokenizer.ggml.pre=deepseek-r1-qwen for the same byte-level
+    // pre-tokenizer pattern as qwen2.
+    auto spec = make_tiny_gpt2_spec();
+    spec.pre = "deepseek-r1-qwen";
+    auto tokenizer = create_tokenizer(spec);
+    ASSERT_NE(tokenizer, nullptr);
+    const std::string text = "Hello, 日本語 123!";
+    EXPECT_EQ(encode(*tokenizer, text),
+              encode(*create_tokenizer(make_tiny_gpt2_spec()), text));
+    EXPECT_EQ(tokenizer->decode(encode(*tokenizer, text), DecodeOptions{}),
+              text);
+}
+
 TEST(Gpt2TokenizerTest, RejectsMissingMergesAndUnknownPreTokenizer)
 {
     auto spec = make_tiny_gpt2_spec();

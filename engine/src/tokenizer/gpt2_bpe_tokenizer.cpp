@@ -653,11 +653,15 @@ private:
             fail(ErrorCode::unsupported_tokenizer,
                  "GPT-2 tokenizer factory received model '" + spec_.model + "'");
         }
-        if (spec_.pre != "qwen2") {
+        // 'deepseek-r1-qwen' (DeepSeek-R1-Distill-Qwen) uses the same
+        // byte-level pre-tokenizer pattern as 'qwen2'; only the declared
+        // name differs.
+        if (spec_.pre != "qwen2" && spec_.pre != "deepseek-r1-qwen") {
             fail(ErrorCode::unsupported_tokenizer,
                  "tokenizer.ggml.pre '" + spec_.pre +
-                     "' is not supported (only the 'qwen2' byte-level "
-                     "pre-tokenizer is implemented)");
+                     "' is not supported (only the 'qwen2' / "
+                     "'deepseek-r1-qwen' byte-level pre-tokenizer is "
+                     "implemented)");
         }
         if (spec_.tokens.empty()) {
             fail(ErrorCode::unsupported_tokenizer, "tokenizer vocabulary is empty");

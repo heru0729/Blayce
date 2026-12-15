@@ -384,9 +384,10 @@ GgufModel::InferenceStatus evaluate_inference_status(const GgufFileInfo& info)
                           "(tokenizer.ggml.model=gpt2)"};
         }
         const auto pre = info.metadata_string("tokenizer.ggml.pre");
-        if (!pre || *pre != "qwen2") {
+        if (!pre || (*pre != "qwen2" && *pre != "deepseek-r1-qwen")) {
             return Status{false,
-                          "Qwen2 requires tokenizer.ggml.pre=qwen2 (only that "
+                          "Qwen2 requires tokenizer.ggml.pre=qwen2 or "
+                          "deepseek-r1-qwen (only that byte-level "
                           "pre-tokenizer is implemented)"};
         }
         const GgufValue* merges = info.find_metadata("tokenizer.ggml.merges");
