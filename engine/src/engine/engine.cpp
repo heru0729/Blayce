@@ -891,9 +891,13 @@ GenerationResult Engine::generate(std::string_view prompt,
     const auto gpu_sampling_supported = [&]() {
 #if defined(NEXUS_HAS_VULKAN)
         const auto& sampling = config.sampling;
+        // No vocabulary cap: the sampling shader keeps its top-k mask in a
+        // global buffer, so Qwen2.5/DeepSeek-sized vocabularies (~152k)
+        // stay on the GPU instead of reading back ~608 KiB of logits per
+        // token. Repetition penalty and top_k outside [1, 128] (non-greedy)
+        // still fall back to CPU sampling below.
         if (!impl_->gpu || !impl_->gpu_has_head ||
             impl_->gpu_layers != impl_->model->config().layer_count ||
-            impl_->model->config().vocabulary_size > 32768U ||
             !impl_->gpu->sampling_available()) {
             return false;
         }

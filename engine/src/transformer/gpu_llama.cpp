@@ -240,6 +240,10 @@ struct GpuLlama::Impl {
     GpuBuffer staging;
     GpuBuffer dummy;
     GpuBuffer sampling_result;
+    // One bit per vocabulary entry; scratch mask for the sampling shader's
+    // top-k extraction (binding 2). Sized ceil(vocabulary / 32) words, so
+    // large vocabularies (Qwen2.5/DeepSeek ~152k) need only ~19 KiB.
+    GpuBuffer sampling_mask;
     GpuBuffer batch_x;
     GpuBuffer batch_h;
     GpuBuffer batch_q;
@@ -408,7 +412,8 @@ struct GpuLlama::Impl {
     bool sampling_available() const
     {
         return sampling_pipeline != VK_NULL_HANDLE &&
-               sampling_result.buffer != VK_NULL_HANDLE;
+               sampling_result.buffer != VK_NULL_HANDLE &&
+               sampling_mask.buffer != VK_NULL_HANDLE;
     }
     bool sample_host_logits(const float* values, std::uint32_t count,
                             float temperature, std::int32_t top_k,
@@ -1645,8 +1650,13 @@ bool GpuLlama::Impl::initialize(const LlamaModel& model,
         return false;
     }
     if (sampling_pipeline != VK_NULL_HANDLE &&
-        !create_buffer(sampling_result, 2U * sizeof(std::uint32_t),
-                       VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true, error)) {
+        (!create_buffer(sampling_result, 2U * sizeof(std::uint32_t),
+                        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true, error) ||
+         !create_buffer(
+             sampling_mask,
+             VkDeviceSize(std::max(1U, (vocabulary + 31U) / 32U)) *
+                 sizeof(std::uint32_t),
+             VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false, error))) {
         return false;
     }
     if (!ensure_staging(VkDeviceSize(32) * 1024 * 1024, error)) {
@@ -2302,7 +2312,8 @@ bool GpuLlama::Impl::sample_logits(float temperature, std::int32_t top_k,
                                    std::int32_t& token, std::string& error)
 {
     if (sampling_pipeline == VK_NULL_HANDLE ||
-        sampling_result.buffer == VK_NULL_HANDLE) {
+        sampling_result.buffer == VK_NULL_HANDLE ||
+        sampling_mask.buffer == VK_NULL_HANDLE) {
         error = "GPU sampling is unavailable";
         return false;
     }
@@ -2314,9 +2325,17 @@ bool GpuLlama::Impl::sample_logits(float temperature, std::int32_t top_k,
         error = "GPU sampling has no logits buffer";
         return false;
     }
-    if (vocabulary > 32768U ||
-        (!greedy && (top_k <= 0 || top_k > 128))) {
-        error = "GPU sampling supports top_k in [1, 128] and vocab <= 32768";
+    // No vocabulary cap: the top-k mask lives in the sampling_mask storage
+    // buffer (one bit per entry), not shared memory. The mask is sized for
+    // this model's vocabulary at initialization; verify it still covers it
+    // so a mismatch fails cleanly instead of writing out of bounds.
+    if (sampling_mask.size <
+        VkDeviceSize((vocabulary + 31U) / 32U) * sizeof(std::uint32_t)) {
+        error = "GPU sampling mask buffer is smaller than the vocabulary";
+        return false;
+    }
+    if (!greedy && (top_k <= 0 || top_k > 128)) {
+        error = "GPU sampling supports top_k in [1, 128]";
         return false;
     }
     const PushSample push{vocabulary, static_cast<std::uint32_t>(top_k),
@@ -2324,9 +2343,10 @@ bool GpuLlama::Impl::sample_logits(float temperature, std::int32_t top_k,
     if (!begin_commands(error)) {
         return false;
     }
-    if (!record_dispatch(sampling_pipeline,
-                         {logits.buffer, sampling_result.buffer, dummy.buffer},
-                         &push, sizeof(push), 1, error)) {
+    if (!record_dispatch(
+            sampling_pipeline,
+            {logits.buffer, sampling_result.buffer, sampling_mask.buffer},
+            &push, sizeof(push), 1, error)) {
         return false;
     }
     record_barrier(VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_HOST_READ_BIT,
@@ -2423,6 +2443,7 @@ void GpuLlama::Impl::destroy()
         destroy_buffer(staging);
         destroy_buffer(dummy);
         destroy_buffer(sampling_result);
+        destroy_buffer(sampling_mask);
         destroy_buffer(batch_x);
         destroy_buffer(batch_h);
         destroy_buffer(batch_q);
