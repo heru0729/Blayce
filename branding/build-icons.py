@@ -17,6 +17,34 @@ PNG = BRAND / "png"
 PNG.mkdir(parents=True, exist_ok=True)
 SIZES = (16, 20, 24, 32, 40, 48, 64, 96, 128, 256, 512)
 
+# Inno Setup wizard images. The installer stretches each image to its
+# display area, so the masters are drawn at the area's aspect ratio
+# (WizardSmallImageFile ~55x58, WizardImageFile 164x314) and rendered at
+# 100%-400% so high-DPI displays stay sharp. installer/NEXUS.iss lists
+# every variant; keep the two in sync.
+INSTALLER_SCALES = (100, 150, 200, 250, 300, 400)
+INSTALLER_IMAGES = {
+    "installer-header": (55, 58),
+    "installer-welcome": (164, 314),
+}
+
+
+def installer_variant_name(stem: str, scale: int) -> str:
+    return f"{stem}-{scale}.png"
+
+
+def render_installer_images() -> None:
+    for stem, (width, height) in INSTALLER_IMAGES.items():
+        for scale in INSTALLER_SCALES:
+            target = BRAND / installer_variant_name(stem, scale)
+            subprocess.run(
+                ["rsvg-convert",
+                 "-w", str(round(width * scale / 100)),
+                 "-h", str(round(height * scale / 100)),
+                 "-o", str(target), str(BRAND / f"{stem}.svg")],
+                check=True,
+            )
+
 
 def render(svg: Path, size: int) -> Path:
     target = PNG / f"nexus-mark-{size}.png"
@@ -68,6 +96,7 @@ def main() -> None:
         (PNG / "nexus-mark-256.png").read_bytes())
     (docs_assets / "nexus-banner.png").write_bytes(
         (BRAND / "nexus-banner.png").read_bytes())
+    render_installer_images()
     print("brand assets written")
 
 
