@@ -150,6 +150,36 @@ and return `501`. Downloading a runtime-unsupported entry (Gemma/Phi)
 does not make it runnable. Real-machine verification of a full-size
 download is still pending.
 
+## Reasoning models and reasoning effort
+
+Models with a think block (DeepSeek-R1 family and similar) have their
+reasoning separated by the engine at the token level: `<think>` /
+`</think>` are special tokens that never appear in the output text, so
+the boundary does not exist in the text stream. Chat responses return
+the answer in `message.content` and the reasoning in
+`message.reasoning_content` (omitted when empty); streaming chunks use
+`delta.reasoning_content` alongside `delta.content`. Text completions
+put `reasoning_content` on the choice. Usage reports
+`completion_tokens_details.reasoning_tokens`, and the `nexus` stats
+object adds `reasoning_tokens` / `reasoning_truncated`.
+
+`reasoning_effort` caps how many tokens the model may spend thinking
+before `</think>` is forced and the answer begins:
+
+| Value | Reasoning-token cap |
+|---|---|
+| `auto` (default) | no reasoning-specific cap |
+| `none` | 0 (reasoning skipped) |
+| `low` (`minimal` accepted) | 128 |
+| `medium` | 512 |
+| `high` | 2048 |
+
+`max_reasoning_tokens` (0..32768, or -1 for the effort level)
+overrides the level with an exact cap. The overall `max_tokens` budget
+still applies. Models without think tokens ignore both fields.
+Unknown `reasoning_effort` values return `400`. The GUI sends its
+推論レベル setting (default `medium`) as `reasoning_effort`.
+
 ## Chat and multi-turn messages
 
 `POST /v1/chat/completions` accepts 1-128 messages with roles:

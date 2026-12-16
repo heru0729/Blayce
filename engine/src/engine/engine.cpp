@@ -225,6 +225,18 @@ std::string_view to_string(FinishReason reason) noexcept
     return "unknown";
 }
 
+std::string_view to_string(ReasoningEffort effort) noexcept
+{
+    switch (effort) {
+    case ReasoningEffort::automatic: return "automatic";
+    case ReasoningEffort::none: return "none";
+    case ReasoningEffort::low: return "low";
+    case ReasoningEffort::medium: return "medium";
+    case ReasoningEffort::high: return "high";
+    }
+    return "unknown";
+}
+
 std::string_view to_string(BackendPreference preference) noexcept
 {
     switch (preference) {
@@ -862,6 +874,10 @@ GenerationResult Engine::generate(std::string_view prompt,
     if (config.max_new_tokens == 0) {
         fail(ErrorCode::invalid_argument, "max_new_tokens must be > 0");
     }
+    if (config.max_reasoning_tokens < -1) {
+        fail(ErrorCode::invalid_argument,
+             "max_reasoning_tokens must be -1 or >= 0");
+    }
     for (const auto& stop : config.stop_sequences) {
         if (stop.empty()) {
             fail(ErrorCode::invalid_argument, "stop sequences must not be empty");
@@ -1106,7 +1122,43 @@ GenerationResult Engine::generate(std::string_view prompt,
             result.stats.prefill_ms;
     }
 
+    // Reasoning separation. <think>/</think> are special tokens whose
+    // text is suppressed below, so the boundary only exists at the
+    // token level; splitting the output text downstream cannot work
+    // (that was the GUI bug: thinking and answer arrived as one blob).
+    const auto find_token = [&](std::string_view text) {
+        const auto& tokens = impl_->tokenizer->spec().tokens;
+        for (std::size_t i = 0; i < tokens.size(); ++i) {
+            if (tokens[i] == text) {
+                return static_cast<std::int32_t>(i);
+            }
+        }
+        return std::int32_t{-1};
+    };
+    const std::int32_t think_open = find_token("<think>");
+    const std::int32_t think_close = find_token("</think>");
+    const bool reasoning_supported = think_close >= 0;
+    const std::int64_t reasoning_cap = config.max_reasoning_tokens >= 0
+        ? config.max_reasoning_tokens
+        : reasoning_token_cap(config.reasoning_effort);
+    bool in_reasoning = false;
+    if (reasoning_supported) {
+        // The chat template ends the prompt inside the think block
+        // ("<|Assistant|><think>\n" for DeepSeek), so generation starts
+        // in reasoning. The last think token in the prompt decides.
+        for (const std::int32_t token : prompt_tokens) {
+            if (token == think_open) {
+                in_reasoning = true;
+            } else if (token == think_close) {
+                in_reasoning = false;
+            }
+        }
+    }
+    std::uint32_t reasoning_tokens = 0;
+    bool reasoning_truncated = false;
+
     StopTextBuffer stream(config.stop_sequences);
+    StopTextBuffer reasoning_stream({});
     const std::int32_t eos = impl_->tokenizer->eos_token_id();
     std::uint32_t generated = 0;
     std::uint32_t position = static_cast<std::uint32_t>(prompt_tokens.size());
@@ -1116,11 +1168,43 @@ GenerationResult Engine::generate(std::string_view prompt,
         result.finish_reason = reason;
         finished = true;
     };
+    // Flush held-back bytes of both streams into the result and report
+    // them as one final event. Returns false when the callback cancels.
+    const auto flush_streams = [&](std::int32_t token_id,
+                                   std::uint32_t index, bool is_eos) {
+        const std::string tail = stream.flush();
+        const std::string reasoning_tail = reasoning_stream.flush();
+        result.text.append(tail);
+        result.reasoning_text.append(reasoning_tail);
+        GeneratedToken event;
+        event.id = token_id;
+        event.text = tail;
+        event.reasoning_text = reasoning_tail;
+        event.is_reasoning = !reasoning_tail.empty();
+        event.index = index;
+        event.is_eos = is_eos;
+        event.is_final = !is_eos;
+        if (callback && (!tail.empty() || !reasoning_tail.empty() ||
+                         is_eos)) {
+            return callback(event);
+        }
+        return true;
+    };
 
     while (!finished) {
         if (cancel != nullptr && cancel->load()) {
             finish_with(FinishReason::cancelled);
             break;
+        }
+
+        // Reasoning budget: once the cap is reached, force </think> so
+        // the model moves on to the answer. Cap 0 therefore skips
+        // reasoning entirely. The forced token is forwarded like a
+        // sampled one, so the answer continues from a valid state.
+        if (in_reasoning && reasoning_supported && reasoning_cap >= 0 &&
+            static_cast<std::int64_t>(reasoning_tokens) >= reasoning_cap) {
+            next_token = think_close;
+            reasoning_truncated = true;
         }
 
         const std::uint32_t index = generated;
@@ -1130,55 +1214,58 @@ GenerationResult Engine::generate(std::string_view prompt,
 
         const bool is_eos = next_token == eos && !config.ignore_eos;
         if (is_eos) {
-            const std::string tail = stream.flush();
-            result.text.append(tail);
-            GeneratedToken event;
-            event.id = next_token;
-            event.text = tail;
-            event.index = index;
-            event.is_eos = true;
-            if (callback) {
-                (void)callback(event);
-            }
+            (void)flush_streams(next_token, index, true);
             finish_with(FinishReason::eos);
             break;
         }
 
-        std::string raw_piece;
-        if (!(config.suppress_special_tokens &&
-              impl_->tokenizer->is_special(next_token))) {
-            raw_piece = impl_->tokenizer->token_to_piece(next_token);
-        }
-        auto fed = stream.feed(raw_piece);
-        result.text.append(fed.text);
-
         GeneratedToken event;
         event.id = next_token;
-        event.text = fed.text;
         event.index = index;
-        event.is_stop = fed.stopped;
+        bool stopped = false;
+        if (reasoning_supported && next_token == think_open) {
+            in_reasoning = true;
+            event.is_reasoning = true;
+        } else if (reasoning_supported && next_token == think_close) {
+            // Flush reasoning bytes held back for UTF-8 completion
+            // before the answer starts, keeping stream order.
+            const std::string reasoning_tail = reasoning_stream.flush();
+            result.reasoning_text.append(reasoning_tail);
+            event.reasoning_text = reasoning_tail;
+            event.is_reasoning = true;
+            in_reasoning = false;
+        } else {
+            std::string raw_piece;
+            if (!(config.suppress_special_tokens &&
+                  impl_->tokenizer->is_special(next_token))) {
+                raw_piece = impl_->tokenizer->token_to_piece(next_token);
+            }
+            if (in_reasoning) {
+                ++reasoning_tokens;
+                auto fed = reasoning_stream.feed(raw_piece);
+                result.reasoning_text.append(fed.text);
+                event.reasoning_text = fed.text;
+                event.is_reasoning = true;
+            } else {
+                auto fed = stream.feed(raw_piece);
+                result.text.append(fed.text);
+                event.text = fed.text;
+                stopped = fed.stopped;
+            }
+        }
+        event.is_stop = stopped;
         if (callback && !callback(event)) {
             result.cancelled = true;
             finish_with(FinishReason::cancelled);
             break;
         }
-        if (fed.stopped) {
+        if (stopped) {
+            (void)flush_streams(next_token, index, false);
             finish_with(FinishReason::stop_sequence);
             break;
         }
         if (generated >= config.max_new_tokens) {
-            const std::string tail = stream.flush();
-            if (!tail.empty()) {
-                result.text.append(tail);
-                GeneratedToken final_event;
-                final_event.id = next_token;
-                final_event.text = tail;
-                final_event.index = index;
-                final_event.is_final = true;
-                if (callback) {
-                    (void)callback(final_event);
-                }
-            }
+            (void)flush_streams(next_token, index, false);
             finish_with(FinishReason::max_tokens);
             break;
         }
@@ -1204,6 +1291,8 @@ GenerationResult Engine::generate(std::string_view prompt,
 
     const auto end = Clock::now();
     result.stats.generated_tokens = generated;
+    result.stats.reasoning_tokens = reasoning_tokens;
+    result.stats.reasoning_truncated = reasoning_truncated;
     result.stats.decode_ms = elapsed_ms(first_sample_end, end);
     result.stats.total_ms = elapsed_ms(start, end);
     if (generated > 1 && result.stats.decode_ms > 0.0) {

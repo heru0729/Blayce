@@ -137,6 +137,36 @@ struct EngineInfo {
     std::uint64_t gpu_downloaded_bytes = 0;
 };
 
+// Reasoning ("thinking") budget for models that emit a think block
+// (DeepSeek-R1 family and similar). The engine separates reasoning from
+// the answer text: GenerationResult::text / GeneratedToken::text hold
+// only the answer, reasoning goes to reasoning_text. This separation
+// happens at the token level because <think>/</think> are special
+// tokens whose text is suppressed from the normal output stream, so
+// text-level splitting downstream can never see the boundary.
+enum class ReasoningEffort {
+    automatic, // no reasoning-specific cap (max_new_tokens still applies)
+    none,      // skip reasoning: force </think> immediately
+    low,
+    medium,
+    high,
+};
+
+std::string_view to_string(ReasoningEffort effort) noexcept;
+
+// Reasoning-token cap for an effort level; -1 means no cap.
+constexpr std::int64_t reasoning_token_cap(ReasoningEffort effort) noexcept
+{
+    switch (effort) {
+    case ReasoningEffort::none: return 0;
+    case ReasoningEffort::low: return 128;
+    case ReasoningEffort::medium: return 512;
+    case ReasoningEffort::high: return 2048;
+    case ReasoningEffort::automatic: break;
+    }
+    return -1;
+}
+
 struct GenerationConfig {
     std::uint32_t max_new_tokens = 128;
     SamplingParams sampling;
@@ -144,11 +174,19 @@ struct GenerationConfig {
     bool ignore_eos = false;
     // Do not emit control/user-defined special token text (EOS still stops).
     bool suppress_special_tokens = true;
+    ReasoningEffort reasoning_effort = ReasoningEffort::automatic;
+    // Explicit reasoning-token cap overriding reasoning_effort.
+    // -1 uses the effort level; 0 skips reasoning entirely. Models
+    // without think tokens ignore both settings.
+    std::int64_t max_reasoning_tokens = -1;
 };
 
 struct GeneratedToken {
     std::int32_t id = -1;
+    // Answer text delta. Reasoning deltas arrive in reasoning_text.
     std::string text;
+    std::string reasoning_text;
+    bool is_reasoning = false;
     std::size_t index = 0; // zero-based sampled token index
     bool is_eos = false;
     bool is_stop = false;
@@ -162,6 +200,8 @@ using TokenCallback = std::function<bool(const GeneratedToken&)>;
 struct GenerationStats {
     std::uint32_t prompt_tokens = 0;
     std::uint32_t generated_tokens = 0; // sampled tokens, including EOS
+    std::uint32_t reasoning_tokens = 0; // generated tokens inside think block
+    bool reasoning_truncated = false;   // cap forced </think>
     // CPU prefix-cache outcome. prefill_tokens == prompt_tokens - cached.
     std::uint32_t cached_prompt_tokens = 0;
     std::uint32_t prefill_tokens = 0;
@@ -178,7 +218,9 @@ struct GenerationStats {
 };
 
 struct GenerationResult {
+    // Answer text only; reasoning (think block) is separated out.
     std::string text;
+    std::string reasoning_text;
     std::vector<std::int32_t> token_ids;
     FinishReason finish_reason = FinishReason::max_tokens;
     GenerationStats stats;

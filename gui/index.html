@@ -203,6 +203,16 @@
         </div>
       </div>
       <label class="field">
+        <span>推論レベル（思考モデル用）</span>
+        <select id="set-reasoning-effort">
+          <option value="none">なし（思考をスキップ）</option>
+          <option value="low">低（思考 最大128トークン）</option>
+          <option value="medium">中（思考 最大512トークン）</option>
+          <option value="high">高（思考 最大2048トークン）</option>
+        </select>
+        <span class="field-note">DeepSeek-R1系などの思考過程の長さを制限します。上限に達すると本文生成へ移ります。思考しないモデルでは無視されます。最大生成トークンの範囲内が上限です。</span>
+      </label>
+      <label class="field">
         <span>システムプロンプト（空欄 = 既定プロンプト）</span>
         <textarea id="set-system-prompt" rows="3" placeholder="空欄の場合は既定プロンプトが使われます。"></textarea>
       </label>

@@ -133,6 +133,69 @@ TEST(EngineTest, StreamsAndResetsCacheBetweenGenerations)
     EXPECT_EQ(second.token_ids, result.token_ids);
 }
 
+TEST(EngineTest, SeparatesReasoningAndForcesThinkCloseAtCap)
+{
+    TempModelFile file;
+    file.write(build_tiny_llama(6, false, 12345, false, true));
+    auto engine = Engine::load(file.path(), test_options());
+
+    // Prompt ends inside the think block (DeepSeek template shape).
+    // The model always samples "x", so only the cap can end reasoning.
+    auto config = greedy_config(5);
+    config.max_reasoning_tokens = 2;
+    std::string streamed_reasoning;
+    std::string streamed_text;
+    const auto result = engine->generate(
+        "a<think>", config,
+        [&](const GeneratedToken& token) {
+            streamed_reasoning += token.reasoning_text;
+            streamed_text += token.text;
+            return true;
+        });
+    EXPECT_EQ(result.reasoning_text, "xx");
+    EXPECT_EQ(result.text, "xx");
+    EXPECT_EQ(streamed_reasoning, "xx");
+    EXPECT_EQ(streamed_text, "xx");
+    EXPECT_EQ(result.stats.reasoning_tokens, 2U);
+    EXPECT_TRUE(result.stats.reasoning_truncated);
+    // x, x, forced </think> (id 5), x, x
+    EXPECT_EQ(result.token_ids,
+              (std::vector<std::int32_t>{6, 6, 5, 6, 6}));
+}
+
+TEST(EngineTest, ReasoningEffortNoneSkipsThinking)
+{
+    TempModelFile file;
+    file.write(build_tiny_llama(6, false, 12345, false, true));
+    auto engine = Engine::load(file.path(), test_options());
+
+    auto config = greedy_config(3);
+    config.reasoning_effort = ReasoningEffort::none;
+    const auto result = engine->generate("a<think>", config);
+    EXPECT_EQ(result.reasoning_text, "");
+    EXPECT_EQ(result.text, "xx");
+    EXPECT_EQ(result.stats.reasoning_tokens, 0U);
+    EXPECT_EQ(result.token_ids, (std::vector<std::int32_t>{5, 6, 6}));
+}
+
+TEST(EngineTest, ReasoningEffortCapsAndAutomaticIsUncapped)
+{
+    EXPECT_EQ(reasoning_token_cap(ReasoningEffort::none), 0);
+    EXPECT_EQ(reasoning_token_cap(ReasoningEffort::low), 128);
+    EXPECT_EQ(reasoning_token_cap(ReasoningEffort::medium), 512);
+    EXPECT_EQ(reasoning_token_cap(ReasoningEffort::high), 2048);
+    EXPECT_EQ(reasoning_token_cap(ReasoningEffort::automatic), -1);
+
+    TempModelFile file;
+    file.write(build_tiny_llama(6, false, 12345, false, true));
+    auto engine = Engine::load(file.path(), test_options());
+    const auto result = engine->generate("a<think>", greedy_config(3));
+    // No cap and the model never emits </think>: all reasoning.
+    EXPECT_EQ(result.reasoning_text, "xxx");
+    EXPECT_EQ(result.text, "");
+    EXPECT_FALSE(result.stats.reasoning_truncated);
+}
+
 TEST(EngineTest, ProducesNormalizedTokenEmbeddings)
 {
     TinyEngine tiny(6);

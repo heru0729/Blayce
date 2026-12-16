@@ -1080,6 +1080,23 @@ int generate_command(int argc, char** argv)
         } else if (option == "--seed") {
             config.sampling.seed =
                 std::stoull(require_value("--seed"));
+        } else if (option == "--reasoning-effort") {
+            const std::string effort = require_value("--reasoning-effort");
+            if (effort == "auto" || effort == "automatic") {
+                config.reasoning_effort = ReasoningEffort::automatic;
+            } else if (effort == "none") {
+                config.reasoning_effort = ReasoningEffort::none;
+            } else if (effort == "low" || effort == "minimal") {
+                config.reasoning_effort = ReasoningEffort::low;
+            } else if (effort == "medium") {
+                config.reasoning_effort = ReasoningEffort::medium;
+            } else if (effort == "high") {
+                config.reasoning_effort = ReasoningEffort::high;
+            } else {
+                std::cerr << "Unknown reasoning effort: " << effort
+                          << " (auto/none/low/medium/high)\n";
+                return 2;
+            }
         } else if (option == "--stop") {
             config.stop_sequences.emplace_back(require_value("--stop"));
         } else if (option == "--no-bos") {
@@ -1167,6 +1184,12 @@ int generate_command(int argc, char** argv)
     const auto result = engine->generate(
         generation_prompt, config,
         [&](const GeneratedToken& token) {
+            if (stream_output && !token.reasoning_text.empty()) {
+                std::cerr.write(
+                    token.reasoning_text.data(),
+                    static_cast<std::streamsize>(token.reasoning_text.size()));
+                std::cerr.flush();
+            }
             if (stream_output && !token.text.empty()) {
                 std::cout.write(token.text.data(),
                                 static_cast<std::streamsize>(token.text.size()));
@@ -1178,6 +1201,8 @@ int generate_command(int argc, char** argv)
         std::cout << "{"
                   << "\"model\":\"" << json_escape(info.model_path) << "\","
                   << "\"text\":\"" << json_escape(result.text) << "\","
+                  << "\"reasoning_text\":\""
+                  << json_escape(result.reasoning_text) << "\","
                   << "\"finish_reason\":\""
                   << to_string(result.finish_reason) << "\","
                   << "\"cancelled\":" << (result.cancelled ? "true" : "false")
@@ -1195,6 +1220,9 @@ int generate_command(int argc, char** argv)
     if (stream_output) {
         std::cout << '\n';
     } else {
+        if (!result.reasoning_text.empty()) {
+            std::cerr << result.reasoning_text << '\n';
+        }
         std::cout << result.text << '\n';
     }
     std::cerr << "finish: " << to_string(result.finish_reason)

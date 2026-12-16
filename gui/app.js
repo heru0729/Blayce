@@ -241,8 +241,12 @@ function buildExportMarkdown(conversation) {
   if (conversation.model) lines.push("- モデル: " + conversation.model);
   lines.push("- 書き出し: " + new Date().toISOString(), "");
   for (const message of conversation.messages) {
-    lines.push("## " + (message.role === "user" ? "あなた" : "NEXUS"), "",
-      message.content, "");
+    lines.push("## " + (message.role === "user" ? "あなた" : "NEXUS"), "");
+    if (message.reasoning) {
+      lines.push("<details><summary>思考過程</summary>", "",
+        message.reasoning, "", "</details>", "");
+    }
+    lines.push(message.content, "");
   }
   return lines.join("\n");
 }
@@ -392,6 +396,7 @@ const defaultSettings = {
   topP: 0.95,
   topK: 40,
   maxTokens: 1024,
+  reasoningEffort: "medium",
   customParams: false,
   checkUpdates: true,
   systemPrompt: "",
@@ -1600,22 +1605,36 @@ function renderEmptyState() {
 
 // アシスタント応答の描画。思考過程は折りたたみに分離し、
 // 生成中（閉じタグ未着）は開いた状態、完了後は閉じた状態で出す。
-function renderAssistantContent(content, modelName) {
-  const split = splitThinkContent(content, {
-    assumeThinking: isReasoningModelName(modelName),
-  });
-  if (!split.hasThink || !split.thinking) {
-    return renderMarkdown(split.body || String(content || ""));
+function renderAssistantContent(content, modelName, reasoning, thinkingOpen) {
+  // サーバーが reasoning_content で分離して返した場合はそれを使う。
+  // 旧サーバー/旧保存データでは本文中の </think> で分離する従来方式に
+  // フォールバックする（ただし特殊トークンは本文に含まれないため、
+  // 旧形式では境界が無く全文が思考扱いになることがある）。
+  let thinking = "";
+  let body = String(content || "");
+  let open = Boolean(thinkingOpen);
+  if (typeof reasoning === "string" && reasoning.trim() !== "") {
+    thinking = reasoning.trim();
+  } else {
+    const split = splitThinkContent(content, {
+      assumeThinking: isReasoningModelName(modelName),
+    });
+    if (!split.hasThink || !split.thinking) {
+      return renderMarkdown(split.body || body);
+    }
+    thinking = split.thinking;
+    body = split.body;
+    open = split.thinkingOpen;
   }
-  const label = split.thinkingOpen ? "思考過程（生成中…）" : "思考過程";
+  const label = open ? "思考過程（生成中…）" : "思考過程";
   let html = "<details class='think-block'" +
-    (split.thinkingOpen ? " open" : "") + ">" +
+    (open ? " open" : "") + ">" +
     "<summary>" + label + "</summary>" +
-    "<div class='think-body'>" + renderMarkdown(split.thinking) +
+    "<div class='think-body'>" + renderMarkdown(thinking) +
     "</div></details>";
-  if (split.body) {
+  if (body) {
     html += "<div class='message-text'>" +
-      renderMarkdown(split.body) + "</div>";
+      renderMarkdown(body) + "</div>";
   }
   return html;
 }
@@ -1625,6 +1644,7 @@ function messageCopyText(message) {
   if (!message || message.role !== "assistant" || message.error) {
     return message ? message.content : "";
   }
+  if (typeof message.reasoning === "string") return message.content;
   const split = splitThinkContent(message.content);
   return split.body || message.content;
 }
@@ -1707,7 +1727,8 @@ function messageElement(message, index) {
       (state.node && state.node.model) || "";
     body.innerHTML = message.error
       ? renderMarkdown(message.content)
-      : renderAssistantContent(message.content, modelName);
+      : renderAssistantContent(message.content, modelName,
+          message.reasoning, false);
   } else {
     body.textContent = message.content;
   }
@@ -1816,7 +1837,8 @@ async function sendMessage() {
 // 現在の会話履歴（末尾がユーザーメッセージ想定）に対して
 // アシスタント応答を1つ生成する。送信・再送信・再生成で共用。
 async function runGeneration(conversation) {
-  const assistantMessage = { role: "assistant", content: "" };
+  const assistantMessage = { role: "assistant", content: "",
+    reasoning: "" };
   conversation.messages.push(assistantMessage);
   const element = messageElement(
     assistantMessage, conversation.messages.length - 1);
@@ -1863,6 +1885,7 @@ async function runGeneration(conversation) {
         top_p: state.settings.topP,
         top_k: state.settings.topK,
         max_tokens: state.settings.maxTokens,
+        reasoning_effort: state.settings.reasoningEffort || "medium",
       }),
       signal: controller.signal,
     });
@@ -1890,11 +1913,16 @@ async function runGeneration(conversation) {
       }
       const choice = chunk.choices && chunk.choices[0];
       const delta = choice && choice.delta && choice.delta.content;
-      if (delta) {
-        assistantMessage.content += delta;
+      const reasoningDelta = choice && choice.delta &&
+        choice.delta.reasoning_content;
+      if (delta || reasoningDelta) {
+        if (reasoningDelta) assistantMessage.reasoning += reasoningDelta;
+        if (delta) assistantMessage.content += delta;
         bodyEl.innerHTML = renderAssistantContent(
           assistantMessage.content,
-          state.selectedModel || conversation.model || "");
+          state.selectedModel || conversation.model || "",
+          assistantMessage.reasoning,
+          !assistantMessage.content);
         scrollToBottom();
       }
       if (chunk.usage) usage = chunk.usage;
@@ -2081,6 +2109,9 @@ function openSettings() {
   els.setTopP.value = s.topP;
   els.setTopK.value = s.topK;
   els.setMaxTokens.value = s.maxTokens;
+  els.setReasoningEffort.value =
+    ["none", "low", "medium", "high"].includes(s.reasoningEffort)
+      ? s.reasoningEffort : "medium";
   els.setCustomParams.checked = Boolean(s.customParams);
   els.setCheckUpdates.checked = s.checkUpdates !== false;
   for (const [rangeEl, numberEl] of paramFieldPairs()) {
@@ -2134,6 +2165,10 @@ async function saveSettingsFromForm() {
     checkUpdates: els.setCheckUpdates.checked,
     maxTokens: Math.max(1,
       Math.trunc(number(els.setMaxTokens.value, defaultSettings.maxTokens))),
+    reasoningEffort:
+      ["none", "low", "medium", "high"].includes(
+        els.setReasoningEffort.value)
+        ? els.setReasoningEffort.value : "medium",
     systemPrompt: els.setSystemPrompt.value,
   };
   saveSettings();
@@ -2210,6 +2245,7 @@ function init() {
     setTopPRange: "set-top-p-range", setTopKRange: "set-top-k-range",
     setMaxTokensRange: "set-max-tokens-range",
     setCustomParams: "set-custom-params",
+    setReasoningEffort: "set-reasoning-effort",
     setCheckUpdates: "set-check-updates",
     updateBanner: "update-banner",
     updateBannerText: "update-banner-text",

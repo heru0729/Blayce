@@ -2024,6 +2024,56 @@ HttpResponse ApiServer::Impl::handle_update_apply()
     return response;
 }
 
+// Parses reasoning_effort / max_reasoning_tokens into the generation
+// config. Unknown values are a 400 so clients notice typos instead of
+// silently getting the default budget.
+bool parse_reasoning_fields(const JsonValue& body,
+                            nexus::runtime::GenerationConfig& config,
+                            HttpResponse& error)
+{
+    if (const JsonValue* value = body.find("reasoning_effort");
+        value != nullptr && !value->is_null()) {
+        if (!value->is_string()) {
+            error = json_error(400, "reasoning_effort must be a string");
+            return false;
+        }
+        const std::string effort = lower_ascii(value->string);
+        if (effort == "auto" || effort == "automatic") {
+            config.reasoning_effort =
+                nexus::runtime::ReasoningEffort::automatic;
+        } else if (effort == "none") {
+            config.reasoning_effort = nexus::runtime::ReasoningEffort::none;
+        } else if (effort == "low" || effort == "minimal") {
+            config.reasoning_effort = nexus::runtime::ReasoningEffort::low;
+        } else if (effort == "medium") {
+            config.reasoning_effort = nexus::runtime::ReasoningEffort::medium;
+        } else if (effort == "high") {
+            config.reasoning_effort = nexus::runtime::ReasoningEffort::high;
+        } else {
+            error = json_error(
+                400,
+                "reasoning_effort must be one of "
+                "auto/none/low/medium/high");
+            return false;
+        }
+    }
+    if (const JsonValue* value = body.find("max_reasoning_tokens");
+        value != nullptr && !value->is_null()) {
+        if (!value->is_number()) {
+            error = json_error(400, "max_reasoning_tokens must be a number");
+            return false;
+        }
+        const std::int64_t cap = value->as_int(-1);
+        if (cap < -1 || cap > 32768) {
+            error = json_error(
+                400, "max_reasoning_tokens must be -1 or 0..32768");
+            return false;
+        }
+        config.max_reasoning_tokens = cap;
+    }
+    return true;
+}
+
 bool ApiServer::Impl::parse_completion(
     const HttpRequest& request, bool chat, bool& stream, std::string& prompt,
     nexus::runtime::GenerationConfig& config, StructuredOutput& structured,
@@ -2384,6 +2434,9 @@ bool ApiServer::Impl::parse_completion(
             return false;
         }
     }
+    if (!parse_reasoning_fields(body, config, error)) {
+        return false;
+    }
     return true;
 }
 
@@ -2717,6 +2770,10 @@ HttpResponse ApiServer::Impl::handle_sessions(const HttpRequest& request,
         }
         nexus::runtime::GenerationConfig config;
         config.max_new_tokens = max_tokens;
+        HttpResponse reasoning_error;
+        if (!parse_reasoning_fields(body, config, reasoning_error)) {
+            return reasoning_error;
+        }
         nexus::runtime::GenerationResult result;
         const auto admission = acquire_generation();
         if (admission != GenerationAdmission::acquired) {
@@ -2763,6 +2820,10 @@ HttpResponse ApiServer::Impl::handle_sessions(const HttpRequest& request,
         JsonValue message = JsonValue::make_object();
         message.object["role"] = JsonValue::make_string("assistant");
         message.object["content"] = JsonValue::make_string(result.text);
+        if (!result.reasoning_text.empty()) {
+            message.object["reasoning_content"] =
+                JsonValue::make_string(result.reasoning_text);
+        }
         choice.object["message"] = std::move(message);
         choice.object["finish_reason"] =
             JsonValue::make_string(finish_reason(result.finish_reason));
@@ -2775,6 +2836,12 @@ HttpResponse ApiServer::Impl::handle_sessions(const HttpRequest& request,
             JsonValue::make_number(result.stats.generated_tokens);
         usage.object["total_tokens"] = JsonValue::make_number(
             result.stats.prompt_tokens + result.stats.generated_tokens);
+        if (result.stats.reasoning_tokens > 0) {
+            JsonValue details = JsonValue::make_object();
+            details.object["reasoning_tokens"] =
+                JsonValue::make_number(result.stats.reasoning_tokens);
+            usage.object["completion_tokens_details"] = std::move(details);
+        }
         root.object["usage"] = std::move(usage);
         root.object["context"] = JsonValue::make_object();
         root.object["context"].object["used"] =
@@ -3460,10 +3527,18 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
             message.object["tool_calls"] = std::move(tool_calls);
         } else {
             message.object["content"] = JsonValue::make_string(result.text);
+            if (!result.reasoning_text.empty()) {
+                message.object["reasoning_content"] =
+                    JsonValue::make_string(result.reasoning_text);
+            }
         }
         choice.object["message"] = std::move(message);
     } else {
         choice.object["text"] = JsonValue::make_string(result.text);
+        if (!result.reasoning_text.empty()) {
+            choice.object["reasoning_content"] =
+                JsonValue::make_string(result.reasoning_text);
+        }
     }
     choice.object["finish_reason"] = JsonValue::make_string(
         has_tool_calls ? "tool_calls" : finish_reason(result.finish_reason));
@@ -3476,8 +3551,18 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
         JsonValue::make_number(result.stats.generated_tokens);
     usage.object["total_tokens"] = JsonValue::make_number(
         result.stats.prompt_tokens + result.stats.generated_tokens);
+    if (result.stats.reasoning_tokens > 0) {
+        JsonValue details = JsonValue::make_object();
+        details.object["reasoning_tokens"] =
+            JsonValue::make_number(result.stats.reasoning_tokens);
+        usage.object["completion_tokens_details"] = std::move(details);
+    }
     root.object["usage"] = std::move(usage);
     JsonValue nexus = JsonValue::make_object();
+    nexus.object["reasoning_tokens"] =
+        JsonValue::make_number(result.stats.reasoning_tokens);
+    nexus.object["reasoning_truncated"] =
+        JsonValue::make_bool(result.stats.reasoning_truncated);
     nexus.object["prefill_ms"] =
         JsonValue::make_number(result.stats.prefill_ms);
     nexus.object["ttft_ms"] = JsonValue::make_number(result.stats.ttft_ms);
@@ -3612,7 +3697,7 @@ bool ApiServer::Impl::handle_streaming(const HttpRequest& request,
         const auto result = engine.generate(
             prompt, config,
             [&](const nexus::runtime::GeneratedToken& token) {
-                if (token.text.empty()) {
+                if (token.text.empty() && token.reasoning_text.empty()) {
                     return true;
                 }
                 JsonValue root = base_chunk(
@@ -3621,12 +3706,20 @@ bool ApiServer::Impl::handle_streaming(const HttpRequest& request,
                 choice.object["index"] = JsonValue::make_number(0);
                 if (chat) {
                     JsonValue delta = JsonValue::make_object();
+                    if (!token.reasoning_text.empty()) {
+                        delta.object["reasoning_content"] =
+                            JsonValue::make_string(token.reasoning_text);
+                    }
                     delta.object["content"] =
                         JsonValue::make_string(token.text);
                     choice.object["delta"] = std::move(delta);
                 } else {
                     choice.object["text"] =
                         JsonValue::make_string(token.text);
+                    if (!token.reasoning_text.empty()) {
+                        choice.object["reasoning_content"] =
+                            JsonValue::make_string(token.reasoning_text);
+                    }
                 }
                 choice.object["finish_reason"] = JsonValue::make_null();
                 JsonValue choices = JsonValue::make_array();
@@ -3664,8 +3757,18 @@ bool ApiServer::Impl::handle_streaming(const HttpRequest& request,
             JsonValue::make_number(result.stats.generated_tokens);
         usage.object["total_tokens"] = JsonValue::make_number(
             result.stats.prompt_tokens + result.stats.generated_tokens);
+        if (result.stats.reasoning_tokens > 0) {
+            JsonValue details = JsonValue::make_object();
+            details.object["reasoning_tokens"] =
+                JsonValue::make_number(result.stats.reasoning_tokens);
+            usage.object["completion_tokens_details"] = std::move(details);
+        }
         root.object["usage"] = std::move(usage);
         JsonValue nexus = JsonValue::make_object();
+        nexus.object["reasoning_tokens"] =
+            JsonValue::make_number(result.stats.reasoning_tokens);
+        nexus.object["reasoning_truncated"] =
+            JsonValue::make_bool(result.stats.reasoning_truncated);
         nexus.object["prefill_ms"] =
             JsonValue::make_number(result.stats.prefill_ms);
         nexus.object["ttft_ms"] =

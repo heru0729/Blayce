@@ -221,7 +221,8 @@ inline constexpr std::uint32_t kVocab = 8;
 inline std::vector<std::uint8_t> build_tiny_llama(std::uint32_t forced_token,
                                                   bool random_weights = false,
                                                   std::uint32_t seed = 12345,
-                                                  bool add_bias = false)
+                                                  bool add_bias = false,
+                                                  bool reasoning_tokens = false)
 {
     std::vector<MetaWriter> metadata;
     add_string(metadata, "general.architecture", "llama");
@@ -236,12 +237,24 @@ inline std::vector<std::uint8_t> build_tiny_llama(std::uint32_t forced_token,
     add_u32(metadata, "llama.rope.dimension_count", kRopeDim);
     add_f32(metadata, "llama.attention.layer_norm_rms_epsilon", 1.0e-5F);
     add_string(metadata, "tokenizer.ggml.model", "llama");
-    add_string_array(metadata, "tokenizer.ggml.tokens",
-                     {"<unk>", "<s>", "</s>", "▁a", "stop", "▁stop", "x", "▁x"});
+    if (reasoning_tokens) {
+        // Token 4/5 become the think boundary special tokens, like
+        // DeepSeek-R1/Qwen vocabularies where </think> never reaches
+        // the output text stream.
+        add_string_array(
+            metadata, "tokenizer.ggml.tokens",
+            {"<unk>", "<s>", "</s>", "▁a", "<think>", "</think>", "x", "▁x"});
+        add_i32_array(metadata, "tokenizer.ggml.token_type",
+                      {2, 3, 3, 1, 3, 3, 1, 1});
+    } else {
+        add_string_array(
+            metadata, "tokenizer.ggml.tokens",
+            {"<unk>", "<s>", "</s>", "▁a", "stop", "▁stop", "x", "▁x"});
+        add_i32_array(metadata, "tokenizer.ggml.token_type",
+                      {2, 3, 3, 1, 1, 1, 1, 1});
+    }
     add_f32_array(metadata, "tokenizer.ggml.scores",
                   {0.0F, 0.0F, 0.0F, -1.0F, -2.0F, -3.0F, -4.0F, -5.0F});
-    add_i32_array(metadata, "tokenizer.ggml.token_type",
-                  {2, 3, 3, 1, 1, 1, 1, 1});
     add_u32(metadata, "tokenizer.ggml.bos_token_id", 1);
     add_u32(metadata, "tokenizer.ggml.eos_token_id", 2);
     add_bool(metadata, "tokenizer.ggml.add_bos_token", true);
