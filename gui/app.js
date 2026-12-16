@@ -1767,15 +1767,91 @@ function replyToMessage(message) {
     els.composerInput.value.length, els.composerInput.value.length);
 }
 
-// 再送信: そのユーザーメッセージ以降を置き換えて新しい応答を得る。
-async function resendMessage(index) {
+// 編集保存時の会話切り捨て（純粋関数。Node単体確認用にexport）。
+// 空文字・範囲外・ユーザーメッセージ以外は null を返し、保存しない。
+function applyMessageEdit(messages, index, newContent) {
+  const text = String(newContent == null ? "" : newContent).trim();
+  if (!Array.isArray(messages) || !text) return null;
+  if (typeof index !== "number" || index < 0 ||
+      index >= messages.length) return null;
+  if (!messages[index] || messages[index].role !== "user") return null;
+  const next = messages.slice(0, index + 1);
+  next[index] = { ...messages[index], content: text };
+  return next;
+}
+
+// 編集: 保存するとそのメッセージ以降を切り捨て、編集後の内容で再生成する。
+async function saveEditedMessage(index, newContent) {
   const conversation = currentConversation();
-  if (!conversation || state.generating) return;
-  conversation.messages = conversation.messages.slice(0, index + 1);
+  if (!conversation || state.generating) return false;
+  const next = applyMessageEdit(conversation.messages, index, newContent);
+  if (!next) return false;
+  conversation.messages = next;
+  if (index === 0) conversation.title = next[0].content.slice(0, 40);
   conversation.updatedAt = Date.now();
   saveConversations();
+  renderConversationList();
   renderMessages();
   await runGeneration(conversation);
+  return true;
+}
+
+// ユーザーメッセージをその場で編集可能にする（テキストエリア＋
+// 保存/キャンセル）。キャンセルは再描画で元の表示に戻す。
+function startEditingMessage(wrapper, body, meta, message, index) {
+  if (state.generating) return;
+  wrapper.classList.add("is-editing");
+  if (meta) meta.hidden = true;
+  body.textContent = "";
+
+  const input = document.createElement("textarea");
+  input.className = "message-edit-input";
+  input.value = message.content;
+  input.setAttribute("aria-label", "メッセージを編集");
+
+  const actions = document.createElement("div");
+  actions.className = "message-edit-actions";
+  const cancelButton = document.createElement("button");
+  cancelButton.className = "ghost-btn";
+  cancelButton.textContent = "キャンセル";
+  const saveButton = document.createElement("button");
+  saveButton.className = "primary-btn";
+  saveButton.textContent = "保存";
+  actions.append(cancelButton, saveButton);
+  body.append(input, actions);
+
+  const syncSaveButton = () => {
+    saveButton.disabled = !input.value.trim();
+  };
+  const autoResize = () => {
+    input.style.height = "auto";
+    input.style.height = input.scrollHeight + "px";
+  };
+  input.addEventListener("input", () => {
+    syncSaveButton();
+    autoResize();
+  });
+  cancelButton.addEventListener("click", () => renderMessages());
+  const save = () => {
+    if (state.generating || !input.value.trim()) return;
+    saveEditedMessage(index, input.value);
+  };
+  saveButton.addEventListener("click", save);
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      renderMessages();
+    } else if (event.key === "Enter" &&
+        (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      save();
+    }
+  });
+
+  syncSaveButton();
+  autoResize();
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
 }
 
 // 再生成: そのアシスタント応答以降を捨てて生成し直す。
@@ -1816,8 +1892,8 @@ function messageElement(message, index) {
   meta.className = "message-meta message-actions";
   if (typeof index === "number") {
     if (message.role === "user") {
-      meta.appendChild(messageActionButton("再送信",
-        () => resendMessage(index)));
+      meta.appendChild(messageActionButton("編集",
+        () => startEditingMessage(wrapper, body, meta, message, index)));
     } else if (message.content) {
       meta.appendChild(messageActionButton("再生成",
         () => regenerateMessage(index)));
@@ -1913,7 +1989,7 @@ async function sendMessage() {
 }
 
 // 現在の会話履歴（末尾がユーザーメッセージ想定）に対して
-// アシスタント応答を1つ生成する。送信・再送信・再生成で共用。
+// アシスタント応答を1つ生成する。送信・編集保存・再生成で共用。
 async function runGeneration(conversation) {
   const assistantMessage = { role: "assistant", content: "",
     reasoning: "" };
@@ -2532,5 +2608,5 @@ if (typeof module !== "undefined" && module.exports) {
     splitThinkContent, isReasoningModelName, renderAssistantContent,
     normalizedReasoningEffort, modelSelectEntries,
     modelIdFromPath, messageCopyText, updateProgressText,
-    pendingUpdateOutcome };
+    pendingUpdateOutcome, applyMessageEdit };
 }
