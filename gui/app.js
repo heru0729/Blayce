@@ -364,6 +364,7 @@ function apiUrl(path) {
 // 応答が返ってきた時点でサーバー到達は確定しているので、
 // チャット等が動いているのに未接続バナーが残る状態を即座に解消する。
 function noteApiReachable() {
+  state.lastApiSuccessAt = Date.now();
   state.connectionFailures = 0;
   state.bannerDismissed = false;
   if (!state.connected) {
@@ -450,7 +451,15 @@ async function refreshStatusOnce() {
         typeof location !== "undefined" &&
         (location.protocol === "http:" || location.protocol === "https:")) {
       try {
-        const response = await fetch(location.origin + "/health");
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4000);
+        let response;
+        try {
+          response = await fetch(location.origin + "/health",
+            { signal: controller.signal });
+        } finally {
+          clearTimeout(timer);
+        }
         if (response.ok) {
           health = await response.json();
           connectionError = null;
@@ -461,60 +470,68 @@ async function refreshStatusOnce() {
       } catch (_e) { /* 同一オリジンも不達なら通常の未接続 */ }
     }
   }
-  state.health = health;
-  state.connected = health !== null;
-  if (state.connected) {
+  // ヒステリシス: チャット等のAPIが直近で成功している間は、
+  // /health の一時的な失敗だけで未接続表示に戻さない。
+  // （送信したら接続表示になった、という実報告への対策）
+  const recentlyReachable = state.lastApiSuccessAt &&
+    Date.now() - state.lastApiSuccessAt < 30000;
+  if (health !== null) {
+    state.health = health;
+  }
+  state.connected = health !== null || !!recentlyReachable;
+  if (health !== null) {
     state.connectionFailures = 0;
     state.bannerDismissed = false;
     state.lastConnectionError = "";
-  } else {
+  } else if (!recentlyReachable) {
     state.connectionFailures += 1;
     state.lastConnectionError =
       connectionError ? connectionError.message : "";
   }
 
+  // 接続表示は後続APIの完了を待たず即座に反映する。以前は全API完了後に
+  // 描画していたため、どれか1つがハングすると表示が永久に更新されず、
+  // statusRefreshInFlight も詰まって定期確認が止まっていた。
+  renderConnection(health !== null || recentlyReachable
+    ? null : connectionError);
+
   if (state.connected) {
-    try {
-      const models = await apiJson("/v1/models");
-      state.models = Array.isArray(models.data) ? models.data : [];
-    } catch (_e) {
-      state.models = [];
-    }
-    try {
-      state.node = await apiJson("/v1/node");
-    } catch (_e) {
-      state.node = null;
-    }
-    try {
-      const saved = await apiJson("/v1/saved-conversations");
-      state.savedSessions = Array.isArray(saved.data) ? saved.data : [];
-    } catch (_e) {
-      state.savedSessions = null; // 旧サーバー等でAPIが無い場合
-    }
-    try {
-      const catalog = await apiJson("/v1/catalog");
-      state.catalog = Array.isArray(catalog.data) ? catalog.data : [];
-      state.downloadSupported = catalog.download_supported !== false;
-      for (const model of state.catalog) {
-        if (model.download) state.downloads[model.id] = model.download;
+    // 後続APIは全てタイムアウト付き＋並行実行。1つ詰まっても
+    // 他と次回の定期確認を巻き込まない。
+    const secondary = async (path, apply, fallback) => {
+      try {
+        apply(await apiJsonWithTimeout(path, 5000));
+      } catch (_e) {
+        fallback();
       }
-      if (Object.values(state.downloads).some(isDownloadActive)) {
-        startDownloadPolling();
-      }
-    } catch (_e) {
-      state.catalog = null;
-    }
-    try {
-      const installed = await apiJson("/v1/installed-models");
-      state.installed = Array.isArray(installed.data) ? installed.data : [];
-    } catch (_e) {
-      state.installed = null;
-    }
-    try {
-      state.preferences = await apiJson("/v1/preferences");
-    } catch (_e) {
-      state.preferences = null;
-    }
+    };
+    await Promise.all([
+      secondary("/v1/models", (models) => {
+        state.models = Array.isArray(models.data) ? models.data : [];
+      }, () => { state.models = []; }),
+      secondary("/v1/node", (node) => {
+        state.node = node;
+      }, () => { state.node = null; }),
+      secondary("/v1/saved-conversations", (saved) => {
+        state.savedSessions = Array.isArray(saved.data) ? saved.data : [];
+      }, () => { state.savedSessions = null; }),
+      secondary("/v1/catalog", (catalog) => {
+        state.catalog = Array.isArray(catalog.data) ? catalog.data : [];
+        state.downloadSupported = catalog.download_supported !== false;
+        for (const model of state.catalog) {
+          if (model.download) state.downloads[model.id] = model.download;
+        }
+        if (Object.values(state.downloads).some(isDownloadActive)) {
+          startDownloadPolling();
+        }
+      }, () => { state.catalog = null; }),
+      secondary("/v1/installed-models", (installed) => {
+        state.installed = Array.isArray(installed.data) ? installed.data : [];
+      }, () => { state.installed = null; }),
+      secondary("/v1/preferences", (preferences) => {
+        state.preferences = preferences;
+      }, () => { state.preferences = null; }),
+    ]);
   } else {
     state.models = [];
     state.node = null;
@@ -524,7 +541,6 @@ async function refreshStatusOnce() {
     state.preferences = null;
   }
 
-  renderConnection(connectionError);
   renderModelSelect();
   renderModelStatusCard();
   renderModelsView();
@@ -595,7 +611,8 @@ function renderConnection(error) {
   }
   els.settingsHealth.textContent = "サーバー状態: " + (state.connected
     ? "接続中（モデル" +
-      (state.health.model_loaded ? "読み込み済み" : "未読み込み") + "）"
+      (state.health && state.health.model_loaded
+        ? "読み込み済み" : "未読み込み") + "）"
     : "未接続");
 }
 
@@ -1281,7 +1298,69 @@ function renderEmptyState() {
   }
 }
 
-function messageElement(message) {
+function quoteForReply(content) {
+  return String(content || "")
+    .split("\n")
+    .map((line) => "> " + line)
+    .join("\n") + "\n\n";
+}
+
+function messageActionButton(label, handler) {
+  const button = document.createElement("button");
+  button.className = "msg-action-btn";
+  button.textContent = label;
+  button.addEventListener("click", () => {
+    if (state.generating) return;
+    handler(button);
+  });
+  return button;
+}
+
+function deleteMessage(index) {
+  const conversation = currentConversation();
+  if (!conversation || state.generating) return;
+  conversation.messages.splice(index, 1);
+  conversation.updatedAt = Date.now();
+  saveConversations();
+  renderConversationList();
+  renderMessages();
+}
+
+function replyToMessage(message) {
+  const quote = quoteForReply(message.content);
+  const current = els.composerInput.value;
+  els.composerInput.value = current && !current.endsWith("\n\n")
+    ? current + "\n\n" + quote
+    : current + quote;
+  autoResizeComposer();
+  els.composerInput.focus();
+  els.composerInput.setSelectionRange(
+    els.composerInput.value.length, els.composerInput.value.length);
+}
+
+// 再送信: そのユーザーメッセージ以降を置き換えて新しい応答を得る。
+async function resendMessage(index) {
+  const conversation = currentConversation();
+  if (!conversation || state.generating) return;
+  conversation.messages = conversation.messages.slice(0, index + 1);
+  conversation.updatedAt = Date.now();
+  saveConversations();
+  renderMessages();
+  await runGeneration(conversation);
+}
+
+// 再生成: そのアシスタント応答以降を捨てて生成し直す。
+async function regenerateMessage(index) {
+  const conversation = currentConversation();
+  if (!conversation || state.generating) return;
+  conversation.messages = conversation.messages.slice(0, index);
+  conversation.updatedAt = Date.now();
+  saveConversations();
+  renderMessages();
+  await runGeneration(conversation);
+}
+
+function messageElement(message, index) {
   const wrapper = document.createElement("div");
   wrapper.className = "message message-" + message.role +
     (message.error ? " message-error" : "");
@@ -1296,51 +1375,61 @@ function messageElement(message) {
     body.textContent = message.content;
   }
   wrapper.append(role, body);
-  if (message.role === "assistant" && message.content) {
-    const meta = document.createElement("div");
-    meta.className = "message-meta";
-    const copy = document.createElement("button");
-    copy.className = "copy-btn";
-    copy.textContent = "コピー";
-    copy.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(message.content);
-        copy.textContent = "コピー済み";
-        setTimeout(() => { copy.textContent = "コピー"; }, 1500);
-      } catch (_e) {
-        copy.textContent = "コピー失敗";
-      }
-    });
-    meta.appendChild(copy);
-    if (message.usage) {
-      const stats = document.createElement("span");
-      const parts = [];
-      if (typeof message.usage.completion_tokens === "number") {
-        parts.push(message.usage.completion_tokens + " tok");
-      }
-      if (typeof message.usage.prompt_tokens === "number") {
-        parts.push("prompt " + message.usage.prompt_tokens + " tok");
-      }
-      const genStats = message.stats;
-      if (genStats &&
-          typeof genStats.generation_tokens_per_second === "number" &&
-          genStats.generation_tokens_per_second > 0) {
-        parts.push(genStats.generation_tokens_per_second.toFixed(1) +
-                   " tok/s（生成）");
-      } else if (message.elapsedMs && message.usage.completion_tokens) {
-        const rate = message.usage.completion_tokens /
-          (message.elapsedMs / 1000);
-        parts.push(rate.toFixed(1) + " tok/s（実測）");
-      }
-      if (genStats && typeof genStats.ttft_ms === "number" &&
-          genStats.ttft_ms > 0) {
-        parts.push("初回 " + (genStats.ttft_ms / 1000).toFixed(1) + "s");
-      }
-      stats.textContent = parts.join(" · ");
-      meta.appendChild(stats);
+
+  const meta = document.createElement("div");
+  meta.className = "message-meta message-actions";
+  if (typeof index === "number") {
+    if (message.role === "user") {
+      meta.appendChild(messageActionButton("再送信",
+        () => resendMessage(index)));
+    } else if (message.content) {
+      meta.appendChild(messageActionButton("再生成",
+        () => regenerateMessage(index)));
     }
-    wrapper.appendChild(meta);
+    if (message.content) {
+      meta.appendChild(messageActionButton("返信",
+        () => replyToMessage(message)));
+      meta.appendChild(messageActionButton("コピー", async (button) => {
+        try {
+          await navigator.clipboard.writeText(message.content);
+          button.textContent = "コピー済み";
+          setTimeout(() => { button.textContent = "コピー"; }, 1500);
+        } catch (_e) {
+          button.textContent = "コピー失敗";
+        }
+      }));
+    }
+    meta.appendChild(messageActionButton("削除",
+      () => deleteMessage(index)));
   }
+  if (message.role === "assistant" && message.usage) {
+    const stats = document.createElement("span");
+    const parts = [];
+    if (typeof message.usage.completion_tokens === "number") {
+      parts.push(message.usage.completion_tokens + " tok");
+    }
+    if (typeof message.usage.prompt_tokens === "number") {
+      parts.push("prompt " + message.usage.prompt_tokens + " tok");
+    }
+    const genStats = message.stats;
+    if (genStats &&
+        typeof genStats.generation_tokens_per_second === "number" &&
+        genStats.generation_tokens_per_second > 0) {
+      parts.push(genStats.generation_tokens_per_second.toFixed(1) +
+                 " tok/s（生成）");
+    } else if (message.elapsedMs && message.usage.completion_tokens) {
+      const rate = message.usage.completion_tokens /
+        (message.elapsedMs / 1000);
+      parts.push(rate.toFixed(1) + " tok/s（実測）");
+    }
+    if (genStats && typeof genStats.ttft_ms === "number" &&
+        genStats.ttft_ms > 0) {
+      parts.push("初回 " + (genStats.ttft_ms / 1000).toFixed(1) + "s");
+    }
+    stats.textContent = parts.join(" · ");
+    meta.appendChild(stats);
+  }
+  if (meta.childNodes.length > 0) wrapper.appendChild(meta);
   return wrapper;
 }
 
@@ -1348,9 +1437,9 @@ function renderMessages() {
   const conversation = currentConversation();
   els.messageList.innerHTML = "";
   if (conversation) {
-    for (const message of conversation.messages) {
-      els.messageList.appendChild(messageElement(message));
-    }
+    conversation.messages.forEach((message, index) => {
+      els.messageList.appendChild(messageElement(message, index));
+    });
   }
   renderEmptyState();
   scrollToBottom();
@@ -1383,10 +1472,16 @@ async function sendMessage() {
   autoResizeComposer();
   renderConversationList();
   renderMessages();
+  await runGeneration(conversation);
+}
 
+// 現在の会話履歴（末尾がユーザーメッセージ想定）に対して
+// アシスタント応答を1つ生成する。送信・再送信・再生成で共用。
+async function runGeneration(conversation) {
   const assistantMessage = { role: "assistant", content: "" };
   conversation.messages.push(assistantMessage);
-  const element = messageElement(assistantMessage);
+  const element = messageElement(
+    assistantMessage, conversation.messages.length - 1);
   element.querySelector(".message-body").classList.add("typing-caret");
   els.messageList.appendChild(element);
   renderEmptyState();
@@ -1498,6 +1593,9 @@ async function sendMessage() {
 
 function setGenerating(generating) {
   state.generating = generating;
+  if (els.messageList) {
+    els.messageList.classList.toggle("is-generating", generating);
+  }
   els.btnSend.hidden = generating;
   els.btnStop.hidden = !generating;
   els.composerInput.disabled = generating;
@@ -1878,5 +1976,5 @@ if (typeof module !== "undefined" && module.exports) {
     savedImportConversation, catalogSupportLabel, downloadPercent,
     isDownloadActive, downloadSpeedLabel, downloadEtaLabel,
     buildSystemPrompt, isJapaneseLanguage, effectiveBaseUrl,
-    parseVersion, compareVersions, isNewerVersion };
+    parseVersion, compareVersions, isNewerVersion, quoteForReply };
 }

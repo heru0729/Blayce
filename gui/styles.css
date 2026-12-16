@@ -439,3 +439,15 @@ code {
   transition: width 0.3s ease;
 }
 .download-error { color: var(--danger); }
+
+/* メッセージ操作（再送信/再生成/返信/コピー/削除） */
+.message-actions { gap: 4px; flex-wrap: wrap; }
+.message-user .message-actions { justify-content: flex-end; }
+.msg-action-btn {
+  color: var(--text-faint); font-size: 12px;
+  padding: 2px 8px; border-radius: 6px;
+}
+.msg-action-btn:hover { color: var(--text); background: var(--bg-hover); }
+#message-list.is-generating .message-actions {
+  opacity: 0.45; pointer-events: none;
+}
