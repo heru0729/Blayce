@@ -138,6 +138,12 @@ void remember_last_model(const std::string& model)
 
 int server_main(int argc, char** argv)
 {
+    // The tray redirects stdout/stderr to nexus-server.log. Without
+    // unit-buffering, std::cout lines (including "listening") sit in the
+    // CRT buffer when redirected to a file and the log looks like the
+    // server stopped right after the engine logger's last line.
+    std::cout << std::unitbuf;
+    std::cerr << std::unitbuf;
     try {
         std::string model;
         std::string host = "127.0.0.1";
@@ -343,9 +349,16 @@ int server_main(int argc, char** argv)
         // loaded model (preferences.ini last_model) when that file still
         // exists; otherwise start with no model loaded and let the GUI
         // guide the user to the catalog / installed models. An explicit
-        // --model that fails to load is still a hard startup error, but
-        // a stale remembered model only warns.
+        // --model that fails to load is still a hard startup error.
+        //
+        // The remembered model is loaded asynchronously AFTER the HTTP
+        // listener is up: loading it before listen meant a slow, hanging
+        // or crashing load (e.g. GPU OOM on a 7B model) left the whole
+        // server offline and the GUI stuck on "未接続" with no way to
+        // see what happened. Now /health and the GUI answer immediately
+        // and the load progress/failure shows in the model status.
         const bool explicit_model = !model.empty();
+        std::string remembered_model;
         if (!explicit_model) {
             const nexus::shared::Preferences preferences =
                 nexus::shared::load_preferences();
@@ -355,9 +368,9 @@ int server_main(int argc, char** argv)
                         nexus::runtime::path_from_utf8(
                             preferences.last_model),
                         error_code)) {
-                    model = preferences.last_model;
-                    std::cout << "Reopening last used model: " << model
-                              << '\n';
+                    remembered_model = preferences.last_model;
+                    std::cout << "Reopening last used model after startup: "
+                              << remembered_model << '\n';
                 } else {
                     std::cout << "Last used model no longer exists: "
                               << preferences.last_model
@@ -366,20 +379,10 @@ int server_main(int argc, char** argv)
             }
         }
         std::unique_ptr<nexus::runtime::Engine> engine;
-        if (!model.empty()) {
+        if (explicit_model) {
             std::cout << "Loading model: " << model << '\n';
-            try {
-                engine = nexus::runtime::Engine::load(
-                    nexus::runtime::path_from_utf8(model), options);
-            } catch (const std::exception& exception) {
-                if (explicit_model) {
-                    throw;
-                }
-                std::cerr << "warning: could not load last used model ("
-                          << exception.what()
-                          << "); starting with no model loaded\n";
-                model.clear();
-            }
+            engine = nexus::runtime::Engine::load(
+                nexus::runtime::path_from_utf8(model), options);
         }
         if (engine) {
             const nexus::runtime::EngineInfo info = engine->info();
@@ -430,6 +433,18 @@ int server_main(int argc, char** argv)
         }
         std::cout << "NEXUS API Server listening on http://" << host << ":"
                   << server.port() << '\n';
+        if (!remembered_model.empty()) {
+            std::string load_error;
+            if (server.load_model_async(remembered_model, load_error)) {
+                std::cout << "Loading last used model in background: "
+                          << remembered_model << '\n';
+            } else {
+                std::cerr << "warning: could not start loading last used "
+                             "model ("
+                          << load_error
+                          << "); starting with no model loaded\n";
+            }
+        }
         const std::string gui_host =
             (host == "0.0.0.0" || host == "::" || host == "[::]")
                 ? "127.0.0.1"

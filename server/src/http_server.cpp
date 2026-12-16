@@ -879,9 +879,13 @@ bool ApiServer::Impl::start(std::string& error)
         error = "socket creation failed";
         return false;
     }
-    BOOL reuse = TRUE;
-    setsockopt(listener, SOL_SOCKET, SO_REUSEADDR,
-               reinterpret_cast<const char*>(&reuse), sizeof(reuse));
+    // SO_REUSEADDR on Windows lets a second process bind the same
+    // address:port while the first is still listening, so an upgrade
+    // could leave two servers fighting over 8080 and requests landing
+    // on either. Exclusive use makes the second bind fail cleanly.
+    BOOL exclusive = TRUE;
+    setsockopt(listener, SOL_SOCKET, SO_EXCLUSIVEADDRUSE,
+               reinterpret_cast<const char*>(&exclusive), sizeof(exclusive));
     sockaddr_in address{};
     address.sin_family = AF_INET;
     address.sin_port = htons(settings.port);
@@ -3622,6 +3626,13 @@ ApiServer::~ApiServer() = default;
 bool ApiServer::start(std::string& error)
 {
     return impl_->start(error);
+}
+
+bool ApiServer::load_model_async(const std::string& path, std::string& error)
+{
+    error.clear();
+    impl_->start_model_load(path, error);
+    return error.empty();
 }
 
 void ApiServer::stop() noexcept

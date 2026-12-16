@@ -294,6 +294,7 @@ const state = {
   connected: false,
   connectionFailures: 0,
   bannerDismissed: false,
+  lastConnectionError: "",
   statusRefreshInFlight: false,
   statusRefreshQueued: false,
   health: null,
@@ -465,8 +466,11 @@ async function refreshStatusOnce() {
   if (state.connected) {
     state.connectionFailures = 0;
     state.bannerDismissed = false;
+    state.lastConnectionError = "";
   } else {
     state.connectionFailures += 1;
+    state.lastConnectionError =
+      connectionError ? connectionError.message : "";
   }
 
   if (state.connected) {
@@ -626,7 +630,17 @@ function renderModelSelect() {
 function renderModelStatusCard() {
   const body = els.modelStatusBody;
   if (!state.connected) {
-    body.innerHTML = "<span class='muted'>サーバー未接続</span>";
+    const target = effectiveBaseUrl() ||
+      (typeof location !== "undefined" ? location.origin : "");
+    body.innerHTML = "<span class='muted'>サーバー未接続</span>" +
+      (target
+        ? "<br><span class='muted'>接続先: " + escapeHtml(target) +
+          "</span>"
+        : "") +
+      (state.lastConnectionError
+        ? "<br><span class='muted'>" +
+          escapeHtml(state.lastConnectionError) + "</span>"
+        : "");
     return;
   }
   const node = state.node;

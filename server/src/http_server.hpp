@@ -121,6 +121,13 @@ public:
     ApiServer& operator=(const ApiServer&) = delete;
 
     bool start(std::string& error);
+    // Starts an asynchronous model load (same path as POST
+    // /v1/models/load). Used at startup so the HTTP listener and GUI come
+    // up immediately and a slow or failing remembered-model load cannot
+    // keep the whole server offline. Returns false with `error` when the
+    // load cannot be started; load progress/failure is then visible via
+    // the model status endpoints.
+    bool load_model_async(const std::string& path, std::string& error);
     void stop() noexcept;
     bool running() const noexcept;
     // Actual bound port (useful when Config::port == 0).

@@ -62,6 +62,10 @@ constexpr UINT ID_SERVER_STATUS = 1003;
 constexpr UINT ID_RESTART_SERVER = 1004;
 constexpr UINT ID_TOGGLE_AUTOSTART = 1005;
 constexpr UINT ID_QUIT = 1006;
+constexpr UINT ID_OPEN_LOG = 1007;
+// Unexpected child exits are retried automatically this many times
+// (with growing delays) before giving up to the manual restart menu.
+constexpr int kMaxAutoRestarts = 3;
 
 enum class ServerState {
     starting,
@@ -97,6 +101,8 @@ bool g_dialog_on_failure = false;
 
 DWORD g_last_gui_open_tick = 0;
 unsigned g_timer_ticks = 0;
+int g_auto_restarts = 0;
+unsigned g_restart_at_tick = 0; // 0 = no auto-restart scheduled
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -915,6 +921,7 @@ void show_context_menu()
                     L"サーバーを再起動");
     }
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, ID_OPEN_LOG, L"サーバーログを開く");
     AppendMenuW(menu,
                 MF_STRING | (autostart_enabled() ? MF_CHECKED : MF_UNCHECKED),
                 ID_TOGGLE_AUTOSTART, L"Windowsログイン時に自動起動");
@@ -975,6 +982,13 @@ void on_tray_click()
 void on_timer()
 {
     ++g_timer_ticks;
+    if (g_restart_at_tick != 0 && g_timer_ticks >= g_restart_at_tick &&
+        !g_quitting.load()) {
+        g_restart_at_tick = 0;
+        if (g_state.load() == ServerState::stopped) {
+            start_server_async(false, false);
+        }
+    }
     const ServerState state = g_state.load();
     if (state == ServerState::running_owned) {
         DWORD exit_code = 0;
@@ -988,12 +1002,27 @@ void on_timer()
             }
             g_state.store(ServerState::stopped);
             refresh_tooltip();
-            show_balloon(
-                L"NEXUS",
-                L"NEXUSサーバーが予期せず終了しました (終了コード " +
-                    std::to_wstring(exit_code) +
-                    L")。右クリックメニューから再起動できます。",
-                true);
+            if (g_auto_restarts < kMaxAutoRestarts) {
+                ++g_auto_restarts;
+                // 2s, 5s, 10s backoff via the 1s timer.
+                const unsigned delay =
+                    g_auto_restarts == 1 ? 2 : (g_auto_restarts == 2 ? 5 : 10);
+                g_restart_at_tick = g_timer_ticks + delay;
+                show_balloon(
+                    L"NEXUS",
+                    L"NEXUSサーバーが予期せず終了しました (終了コード " +
+                        std::to_wstring(exit_code) +
+                        L")。自動で再起動します…",
+                    true);
+            } else {
+                show_balloon(
+                    L"NEXUS",
+                    L"NEXUSサーバーが予期せず終了しました (終了コード " +
+                        std::to_wstring(exit_code) +
+                        L")。右クリックメニューから再起動できます。ログ: " +
+                        server_log_path(),
+                    true);
+            }
         }
     } else if (state == ServerState::running_external &&
                g_timer_ticks % 5 == 0) {
@@ -1053,6 +1082,12 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam,
             }
             break;
         }
+        case ID_OPEN_LOG: {
+            const std::wstring log_path = server_log_path();
+            ShellExecuteW(nullptr, L"open", log_path.c_str(), nullptr,
+                          nullptr, SW_SHOWNORMAL);
+            break;
+        }
         case ID_QUIT:
             quit();
             break;
@@ -1061,6 +1096,8 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam,
         }
         return 0;
     case WM_SERVER_READY: {
+        g_auto_restarts = 0;
+        g_restart_at_tick = 0;
         bool open = false;
         {
             std::lock_guard<std::mutex> lock(g_mutex);
@@ -1096,12 +1133,16 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam,
     case WM_EXTERNAL_GONE:
         if (g_state.load() == ServerState::running_external &&
             !g_quitting.load()) {
+            // The adopted server went away (e.g. an upgrade stopped it).
+            // Start our own instead of sitting stopped with the GUI
+            // showing 未接続.
             g_state.store(ServerState::stopped);
             refresh_tooltip();
             show_balloon(L"NEXUS",
-                         L"NEXUSサーバーが終了しました。右クリックメニュー"
-                         L"から再起動できます。",
+                         L"NEXUSサーバーが終了しました。自動で再起動"
+                         L"します…",
                          true);
+            start_server_async(false, false);
         }
         return 0;
     case WM_TIMER:

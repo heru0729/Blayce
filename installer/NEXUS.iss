@@ -90,32 +90,131 @@ Name: "desktopicon"; Description: "デスクトップにショートカットを
 ; The whole staged package: bin\ (nexus.exe, nexus-server.exe,
 ; nexus-tray.exe, MinGW DLLs, gui\), docs\, dev\, install/update/
 ; uninstall/verify scripts, README, LICENSE, VERSION, DISTRIBUTION.
-Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: ShouldInstallFiles
 
 [InstallDelete]
 ; Drop stale Web GUI files from a previous version before copying the new
 ; ones (Inno Setup never removes files that disappeared from a package).
 ; This only touches the install directory, never %LOCALAPPDATA%\NEXUS.
-Type: filesandordirs; Name: "{app}\bin\gui"
+Type: filesandordirs; Name: "{app}\bin\gui"; Check: ShouldInstallFiles
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\bin\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\bin\{#MyAppExeName}"; Comment: "NEXUS - タスクトレイ常駐＋Web GUIを開く"
-Name: "{group}\{#MyAppName}のアンインストール"; Filename: "{uninstallexe}"; Comment: "NEXUSをアンインストール"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\bin\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\bin\{#MyAppExeName}"; Comment: "NEXUS - タスクトレイ常駐＋Web GUIを開く"; Tasks: desktopicon
+Name: "{group}\{#MyAppName}"; Filename: "{app}\bin\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\bin\{#MyAppExeName}"; Comment: "NEXUS - タスクトレイ常駐＋Web GUIを開く"; Check: ShouldInstallFiles
+Name: "{group}\{#MyAppName}のアンインストール"; Filename: "{uninstallexe}"; Comment: "NEXUSをアンインストール"; Check: ShouldInstallFiles
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\bin\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\bin\{#MyAppExeName}"; Comment: "NEXUS - タスクトレイ常駐＋Web GUIを開く"; Tasks: desktopicon; Check: ShouldInstallFiles
 
 [Registry]
 ; Logon autostart for the tray resident. uninsdeletevalue removes it on
 ; uninstall; [Code] also removes it when the task is unchecked on upgrade.
-Root: HKCU; Subkey: "{#RunKey}"; ValueType: string; ValueName: "{#MyAppName}"; ValueData: """{app}\bin\{#MyAppExeName}"" --autostart"; Tasks: autostart; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "{#RunKey}"; ValueType: string; ValueName: "{#MyAppName}"; ValueData: """{app}\bin\{#MyAppExeName}"" --autostart"; Tasks: autostart; Flags: uninsdeletevalue; Check: ShouldInstallFiles
 
 [Run]
 ; Launch the tray after setup finishes; on first launch it opens the
 ; Web GUI in the default browser. Skipped for silent installs.
-Filename: "{app}\bin\{#MyAppExeName}"; Description: "NEXUSを起動（タスクトレイ常駐＋GUIを開く）"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\bin\{#MyAppExeName}"; Description: "NEXUSを起動（タスクトレイ常駐＋GUIを開く）"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent; Check: ShouldInstallFiles
 
 [Code]
 const
   RunKeyPath = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  { Per-user uninstall registration written by Inno Setup for AppId. }
+  UninstallKeyPath =
+    'Software\Microsoft\Windows\CurrentVersion\Uninstall\' +
+    '{9821DCAA-7938-496E-AC65-1EE7469DAC2F}_is1';
+  ModeRepair = 0;
+  ModeModify = 1;
+  ModeUninstall = 2;
+
+var
+  MaintenancePage: TInputOptionWizardPage;
+  MaintenanceMode: Integer;
+  ExistingInstall: Boolean;
+  ExistingVersion: String;
+  ExistingUninstallString: String;
+  ExitingForUninstall: Boolean;
+
+{ [Files]/[Icons]/[Registry]/[Run] entries are skipped in modify mode:
+  only the task settings (autostart, desktop shortcut) are applied. }
+function ShouldInstallFiles: Boolean;
+begin
+  Result := MaintenanceMode <> ModeModify;
+end;
+
+procedure DetectExistingInstall;
+begin
+  ExistingInstall := False;
+  ExistingVersion := '';
+  ExistingUninstallString := '';
+  if RegQueryStringValue(HKEY_CURRENT_USER, UninstallKeyPath,
+       'UninstallString', ExistingUninstallString) and
+     (ExistingUninstallString <> '') then
+  begin
+    ExistingInstall := True;
+    RegQueryStringValue(HKEY_CURRENT_USER, UninstallKeyPath,
+      'DisplayVersion', ExistingVersion);
+  end;
+end;
+
+procedure InitializeWizard;
+var
+  Caption: String;
+begin
+  MaintenanceMode := ModeRepair;
+  ExitingForUninstall := False;
+  DetectExistingInstall;
+  { Maintenance choice only for interactive runs over an existing
+    Inno Setup installation. Silent installs and fresh installs keep
+    the plain install flow. }
+  if ExistingInstall and not WizardSilent then
+  begin
+    Caption := 'NEXUSは既にインストールされています';
+    if ExistingVersion <> '' then
+      Caption := Caption + '（バージョン ' + ExistingVersion + '）';
+    Caption := Caption + '。実行する操作を選んでください。' + #13#10 +
+      'ユーザーデータ（モデル・会話・設定）はどの操作でも保持されます。';
+    MaintenancePage := CreateInputOptionPage(wpWelcome,
+      'メンテナンス', '修復 / 変更 / アンインストール',
+      Caption, True, False);
+    MaintenancePage.Add('修復（ファイルを再配置して再起動）');
+    MaintenancePage.Add('変更（自動起動・ショートカットの設定だけ変更）');
+    MaintenancePage.Add('アンインストール');
+    MaintenancePage.SelectedValueIndex := ModeRepair;
+  end;
+end;
+
+procedure CancelButtonClick(CurPageID: Integer; var Cancel,
+  Confirm: Boolean);
+begin
+  if ExitingForUninstall then
+    Confirm := False;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  ResultCode: Integer;
+  Uninstaller: String;
+begin
+  Result := True;
+  if (MaintenancePage <> nil) and (CurPageID = MaintenancePage.ID) then
+  begin
+    MaintenanceMode := MaintenancePage.SelectedValueIndex;
+    if MaintenanceMode = ModeUninstall then
+    begin
+      { Hand off to the existing uninstaller (which stops the resident
+        tray/server and keeps user data), then close this setup. }
+      Uninstaller := RemoveQuotes(ExistingUninstallString);
+      if Exec(Uninstaller, '', '', SW_SHOWNORMAL, ewNoWait,
+           ResultCode) then
+      begin
+        ExitingForUninstall := True;
+        Result := False;
+        WizardForm.Close;
+      end
+      else
+        MsgBox('アンインストーラーを起動できませんでした: ' +
+          Uninstaller, mbError, MB_OK);
+    end;
+  end;
+end;
 
 procedure KillImage(const ImageName: String; const Force: Boolean);
 var
@@ -176,20 +275,48 @@ begin
       UserDataDir + '. Choose a different directory.';
     Exit;
   end;
-  { Upgrade path: stop the resident tray/server before overwriting any
-    executable. On a fresh install this is a no-op. }
-  StopNexusProcesses;
+  { Upgrade/repair path: stop the resident tray/server before
+    overwriting any executable. On a fresh install this is a no-op.
+    Modify mode touches no files, so the resident app keeps running. }
+  if MaintenanceMode <> ModeModify then
+    StopNexusProcesses;
+end;
+
+procedure ApplyModifySettings;
+var
+  DesktopLink: String;
+begin
+  { Modify mode: [Registry]/[Icons] entries are skipped, so apply the
+    two task settings directly. }
+  if WizardIsTaskSelected('autostart') then
+    RegWriteStringValue(HKEY_CURRENT_USER, RunKeyPath, 'NEXUS',
+      '"' + ExpandConstant('{app}\bin\nexus-tray.exe') + '" --autostart')
+  else
+    DeleteAutostartValue;
+  DesktopLink := ExpandConstant('{autodesktop}\NEXUS.lnk');
+  if WizardIsTaskSelected('desktopicon') then
+    CreateShellLink(DesktopLink, 'NEXUS - タスクトレイ常駐＋Web GUIを開く',
+      ExpandConstant('{app}\bin\nexus-tray.exe'), '',
+      ExpandConstant('{app}'),
+      ExpandConstant('{app}\bin\nexus-tray.exe'), 0, SW_SHOWNORMAL)
+  else
+    DeleteFile(DesktopLink);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
   begin
-    { Unchecking autostart on upgrade must remove a Run value written by
-      a previous install; [Registry] only ever adds it. }
-    if not WizardIsTaskSelected('autostart') then
-      DeleteAutostartValue;
-    DeleteLegacyShortcuts;
+    if MaintenanceMode = ModeModify then
+      ApplyModifySettings
+    else
+    begin
+      { Unchecking autostart on upgrade must remove a Run value written
+        by a previous install; [Registry] only ever adds it. }
+      if not WizardIsTaskSelected('autostart') then
+        DeleteAutostartValue;
+      DeleteLegacyShortcuts;
+    end;
   end;
 end;
 
