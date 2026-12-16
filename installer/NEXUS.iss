@@ -61,8 +61,11 @@ MinVersion=10.0.22000
 OutputDir={#OutputDir}
 OutputBaseFilename=NEXUS-Setup
 SetupIconFile=..\assets\nexus.ico
-WizardImageFile=..\branding\installer-welcome.png
-WizardSmallImageFile=..\branding\installer-header.png
+; Multiple resolutions (100%-400%, rendered by branding/build-icons.py)
+; so high-DPI displays stay sharp; Inno Setup picks the closest fit.
+; The small image area is ~55x58, so its master is square-ish logo-only.
+WizardImageFile=..\branding\installer-welcome-100.png,..\branding\installer-welcome-150.png,..\branding\installer-welcome-200.png,..\branding\installer-welcome-250.png,..\branding\installer-welcome-300.png,..\branding\installer-welcome-400.png
+WizardSmallImageFile=..\branding\installer-header-100.png,..\branding\installer-header-150.png,..\branding\installer-header-200.png,..\branding\installer-header-250.png,..\branding\installer-header-300.png,..\branding\installer-header-400.png
 WizardStyle=modern
 UninstallDisplayName={#MyAppName}
 UninstallDisplayIcon={app}\bin\{#MyAppExeName}
