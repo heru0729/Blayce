@@ -783,27 +783,32 @@ ${rows.map(([name, status]) => `<tr><td>${esc(name)}</td><td><span class="badge 
 </tbody></table></div></div></section>`;
 }
 
+function releaseHeading(lang, version, date) {
+  const url = `https://github.com/heru0729/NEXUS/releases/tag/v${version}`;
+  return `<h2><a class="release-version-link" href="${url}" target="_blank" rel="noopener noreferrer">NEXUS ${version}</a> \u00b7 ${date} <a class="release-github-link" href="${url}" target="_blank" rel="noopener noreferrer">${t(lang, "View on GitHub \u2197", "GitHub\u3067\u898b\u308b \u2197")}</a></h2>`;
+}
+
 function changelogPage(lang) {
   return `
 <section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "CHANGELOG", "変更履歴")}</span><h1>${t(lang, "Release history.", "リリース履歴。")}</h1><p class="lead">${t(lang, "NEXUS 1.4.1 release history and current development changes.", "NEXUS 1.4.1のリリース履歴と現在の開発変更です。")}</p></div></section>
 <section class="section" style="padding-top:10px"><div class="container docs-content" style="max-width:820px">
-  <h2>${t(lang, "NEXUS 1.4.1", "NEXUS 1.4.1")} · 2026-12-16</h2>
+  ${releaseHeading(lang, "1.4.1", "2026-12-16")}
   <ul>
     <li>${t(lang, "Fixed in-app update dying before it could install: the installer now breaks away from the tray job object instead of being terminated with it, update steps are logged with an [update] prefix (plus a separate installer log), the server log is append-only, and a failed update is reported again on the next GUI start. Note: updating from v1.3.0 or earlier to this release still needs one manual run of NEXUS-Setup.exe, because the old code has the job-object problem; the Update now button works from this release onward.", "アプリ内アップデートがインストール前に終了してしまう問題を修正: インストーラーがトレイのJob Objectから離脱して起動するようになり、更新の各段階が[update]ログ（インストーラー用ログも別ファイル）に残ります。サーバーログは追記式になり、失敗した更新は次回GUI起動時に理由付きで再表示されます。なお、v1.3.0以前からこの版へは旧コードのJob Object問題のため一度だけNEXUS-Setup.exeの手動実行が必要で、「今すぐ更新」ボタンはこの版以降の更新で使えます。")}</li>
     <li>${t(lang, "Tray right-click menu expanded: restart / stop / start the server, check for updates, update now, open Settings and the server log, toggle auto-start, and quit — all without opening the GUI first.", "トレイの右クリックメニューを拡充: サーバーの再起動 / 停止 / 起動、アップデート確認、今すぐ更新、設定やサーバーログを開く、自動起動の切り替え、終了をGUIを開かずに操作できます。")}</li>
     <li>${t(lang, "Reasoning level none no longer renders the answer inside the thinking block, and the reasoning level selector moved from Settings into the chat composer bar.", "推論レベル「なし」で本文が思考過程ブロック側に表示される問題を修正。推論レベルの選択は設定画面からチャット入力バーへ移設しました。")}</li>
   </ul>
-  <h2>${t(lang, "NEXUS 1.4.0", "NEXUS 1.4.0")} · 2026-12-16</h2>
+  ${releaseHeading(lang, "1.4.0", "2026-12-16")}
   <ul>
     <li>${t(lang, "Reasoning is now separated at token level: DeepSeek-style think output is delivered as reasoning_content and folded in the GUI, while the reply body stays clean. Copy, reply quotes, and conversation history use the body only.", "思考過程をトークンレベルで分離しました。DeepSeek系のthink出力はreasoning_contentとして返され、GUIでは折りたたみ表示になります。本文はそのまま表示され、コピー・返信引用・会話履歴には本文のみを使います。")}</li>
     <li>${t(lang, "Reasoning effort levels (none / low / medium / high) cap thinking at 0 / 128 / 512 / 2048 tokens. Set it in the GUI, through the API reasoning_effort field, or with the CLI --reasoning-effort option.", "推論レベル（なし / 低 / 中 / 高）を追加し、思考トークン上限を0 / 128 / 512 / 2048で制御できます。GUI設定、APIのreasoning_effort、CLIの--reasoning-effortから指定できます。")}</li>
   </ul>
-  <h2>${t(lang, "NEXUS 1.3.0", "NEXUS 1.3.0")} · 2026-12-16</h2>
+  ${releaseHeading(lang, "1.3.0", "2026-12-16")}
   <ul>
     <li>${t(lang, "In-app update: when a newer release is available, the GUI banner now has an Update now button. It downloads the official NEXUS-Setup.exe, verifies its SHA-256 against the release checksums, and runs the installer silently; the GUI reopens when the update finishes. No trip to the release page is needed. A link to this changelog sits next to the button.", "アプリ内アップデート: 新しいリリースがある場合、GUIのバナーに「今すぐ更新」ボタンが表示されます。公式のNEXUS-Setup.exeをダウンロードし、リリースのチェックサムとSHA-256を照合してからインストーラーをサイレント実行します。完了後にGUIが自動で開きます。リリースページを経由する必要はありません。ボタンの隣にこの変更履歴へのリンクも併記しています。")}</li>
     <li>${t(lang, "The update download source is fixed to the official heru0729/NEXUS GitHub release; an installer whose checksum does not match is never run. Updates are refused while generation or a model download is in progress.", "アップデートのダウンロード先は公式heru0729/NEXUS GitHubリリースに固定されており、チェックサムが一致しないインストーラーは実行されません。生成中・モデルダウンロード中は更新を受け付けません。")}</li>
   </ul>
-  <h2>${t(lang, "NEXUS 1.2.0", "NEXUS 1.2.0")} · 2026-12-16</h2>
+  ${releaseHeading(lang, "1.2.0", "2026-12-16")}
   <ul>
     <li>${t(lang, "Model switching now unloads the previous model before loading the new one, so switching from one 7B model to another no longer leaves the new model mostly on CPU (hybrid) because the old model still held VRAM. GPU placement details are logged for diagnosis.", "モデル切替時に旧モデルを先に解放するようになり、7Bモデル同士の切替で旧モデルのVRAM予約が残って新モデルが大半CPU実行（hybrid）になる問題を修正。GPU配置の内訳をログに出力します。")}</li>
     <li>${t(lang, "GUI: the top model selector lists all installed models and loads the one you pick; DeepSeek-style think output is folded into a collapsible section; messages gain resend / reply (quote) / copy / delete, and assistant messages gain regenerate.", "GUI: 上部モデル選択欄にインストール済みモデルを全部表示し、選ぶとその場で読み込み。DeepSeek系の思考過程は折りたたみ表示に分離。メッセージに再送信 / 返信（引用） / コピー / 削除、アシスタントに再生成を追加。")}</li>
@@ -811,19 +816,19 @@ function changelogPage(lang) {
     <li>${t(lang, "Shorter default system prompt and unified sampling defaults (top_p 0.95, top_k 40, repetition penalty 1.1) so replies follow the conversation instead of reciting instructions.", "デフォルトシステムプロンプトを短縮し、sampling既定値を統一（top_p 0.95、top_k 40、repetition penalty 1.1）。指示の復唱ではなく会話に沿った応答になります。")}</li>
     <li>${t(lang, "Installer: over an older version, the maintenance page now offers Update (old to new) as the default choice, with a downgrade warning when a newer version is installed.", "インストーラー: 旧バージョンが入っている場合、メンテナンス画面に「更新（v旧→v新）」を既定選択肢として追加。新しいバージョンが入っている場合はダウングレード警告を表示します。")}</li>
   </ul>
-  <h2>${t(lang, "NEXUS 1.1.1", "NEXUS 1.1.1")} · 2026-12-16</h2>
+  ${releaseHeading(lang, "1.1.1", "2026-12-16")}
   <ul>
     <li>${t(lang, "Installer maintenance mode: when NEXUS is already installed, the installer first offers repair / modify / uninstall. Modify only applies the auto-start and desktop-shortcut settings; user data is preserved.", "インストーラーのメンテナンスモード: 既にインストール済みの場合は最初に修復 / 変更 / アンインストールを選べます。変更は自動起動・デスクトップショートカットの設定のみで、ユーザーデータは保持されます。")}</li>
     <li>${t(lang, "Server startup: the HTTP listener now starts before the remembered model loads (the model loads asynchronously), logs are flushed so the tray log shows the listening line, and the bind is exclusive on Windows. The tray auto-restarts an unexpectedly exited server and adds an open-log menu item; the GUI shows the connection target and last error while disconnected.", "サーバー起動の改善: 記憶モデルの読み込みより先にHTTPが立ち上がるようになり（モデルは非同期ロード）、ログがflushされてトレイログにlistening行が出ます。Windowsでは排他bindに変更。トレイは予期せず終了したサーバーを自動再起動し、ログを開くメニューを追加。GUIは未接続時に接続先と直近エラーを表示します。")}</li>
   </ul>
-  <h2>${t(lang, "NEXUS 1.1.0", "NEXUS 1.1.0")} · 2026-12-16</h2>
+  ${releaseHeading(lang, "1.1.0", "2026-12-16")}
   <ul>
     <li>${t(lang, "GUI: light theme matching the BLAYCE site, and a stuck \u201cnexus-server unreachable\u201d banner fix (saved connection URL self-healing, dismissible banner).", "GUI: BLAYCEサイトと統一したライトテーマ。「nexus-serverに接続できません」バナーが残る問題を修正（保存済み接続先の自己修復、閉じられるバナー）。")}</li>
     <li>${t(lang, "GUI update check: once at startup the GUI checks the latest GitHub release and shows a dismissible banner when a newer version exists. Can be turned off in Settings.", "GUIアップデート確認: 起動時に一度だけGitHubの最新リリースを確認し、新しいバージョンがあれば閉じられるバナーで知らせます。設定で無効化できます。")}</li>
     <li>${t(lang, "Model downloads resume from where they stopped, retry transient failures automatically, and show speed and ETA; free disk space is checked before starting.", "モデルダウンロードが途中から再開でき、一時的な失敗は自動リトライ。速度・残り時間表示と、開始前の空き容量チェックを追加。")}</li>
     <li>${t(lang, "Installer header image fixed (no longer squashed) with high-DPI variants; RAM estimate and budget error messages improved.", "インストーラー右上画像の潰れを修正し高DPI対応。RAM見積もりと予算超過エラーを改善。")}</li>
   </ul>
-  <h2>${t(lang, "NEXUS 1.0.0", "NEXUS 1.0.0")} · 2026-12-05</h2>
+  ${releaseHeading(lang, "1.0.0", "2026-12-05")}
   <h3>${t(lang, "Phase 4 real-model validation", "Phase 4 実モデル検証")}</h3>
   <ul>
     <li>${t(lang, "Real Mistral-7B-Instruct Q4_K_M measured on CPU, Full Vulkan, and Hybrid Vulkan; no model was downloaded.", "実Mistral-7B-Instruct Q4_K_MをCPU、Full Vulkan、Hybrid Vulkanで測定。モデルのダウンロードはなし。")}</li>

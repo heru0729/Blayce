@@ -471,6 +471,11 @@ pre .s { color: #86efac; }
 .docs-content h3 { margin-top: 28px; }
 .docs-content ul { color: var(--muted); padding-left: 22px; }
 .docs-content li { margin: 7px 0; }
+.docs-content h2 .release-version-link { color: inherit; }
+.docs-content h2 .release-version-link:hover { color: var(--accent-2); text-decoration: underline; text-underline-offset: 4px; }
+.docs-content h2 .release-github-link { margin-left: 10px; font-size: 0.85rem; font-weight: 600; color: var(--accent); white-space: nowrap; }
+.docs-content h2 .release-github-link:hover { color: var(--accent-2); text-decoration: underline; text-underline-offset: 3px; }
+
 
 /* product page */
 .product-hero { padding: 64px 0 40px; }
