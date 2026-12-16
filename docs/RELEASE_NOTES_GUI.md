@@ -1,52 +1,74 @@
-# NEXUS v1.1.1
+# NEXUS v1.2.0
 
 ## English
 
-NEXUS v1.1.1 is a patch release on top of v1.1.0. It adds an installer
-maintenance mode for existing installs and makes server startup more
-robust, so the GUI no longer sits on "unconnected" while the
-remembered model is still loading. The inference runtime — NEXUS's own
-C++20 engine with CPU / Vulkan backends and GGUF support — is
-unchanged, and your models, conversations, and settings under
+NEXUS v1.2.0 builds on v1.1.1 with model-switching, GUI, and reply
+quality fixes found in real use. Switching between two 7B models no
+longer leaves the new model mostly on CPU, the GUI model selector
+lists every installed model, DeepSeek-style think output is folded
+away, and replies follow the conversation instead of reciting the
+system prompt. Your models, conversations, and settings under
 `%LOCALAPPDATA%\NEXUS` are preserved across the upgrade.
 
 ### What's new
 
-- **Installer maintenance mode**: when NEXUS is already installed,
-  running `NEXUS-Setup.exe` now first offers **Repair / Modify /
-  Uninstall** and shows the installed version. Repair reinstalls the
-  files and restarts the tray-resident app. Modify only applies the
-  auto-start and desktop-shortcut settings without touching program
-  files or stopping the resident app. Uninstall hands off to the
-  existing uninstaller. Fresh installs and silent installs keep the
-  previous flow (install, tray starts, GUI opens), and user data is
-  preserved in every case.
-- **Server starts listening before the model loads**: previously the
-  remembered model had to finish loading before the HTTP server
-  accepted any connection, so a slow, hanging, or crashing load left
-  the GUI stuck on "unconnected" even though the process was alive.
-  The listener now comes up first and the remembered model loads
-  asynchronously; load progress and failures appear in the GUI model
-  status.
-- **Server log is flushed**: stdout/stderr are now unit-buffered, so
-  the tray log (`%LOCALAPPDATA%\NEXUS\logs\nexus-server.log`) shows
-  the listening line and startup progress in real time instead of
-  stopping at the last flushed block.
-- **Exclusive bind on Windows**: the server no longer sets
-  `SO_REUSEADDR`, which allowed a second server to bind the same port
-  while an old one was still alive and made it unpredictable which
-  process answered. It now uses exclusive address use.
-- **Tray auto-restart and log menu**: if the server exits
-  unexpectedly, the tray app restarts it automatically (up to three
-  tries with backoff), and if an adopted external server disappears
-  it starts its own again. The tray right-click menu gains an
-  "open server log" item.
-- **GUI connection diagnostics**: while disconnected, the model
-  status card now always shows the connection target and the most
-  recent error, so it is clear what the GUI is trying to reach.
+- **Model switching frees VRAM first**: previously the new model was
+  loaded while the previous engine was still alive, so switching
+  from one 7B model to another left only the leftover VRAM for the
+  new model — on an 8 GB card a DeepSeek-R1-Distill-Qwen-7B switch
+  could end up with only 5 of 28 layers on GPU and the rest on CPU,
+  which made generation several times slower. The previous model is
+  now unloaded before the new one loads, so the new model gets the
+  full GPU placement it would get on a fresh start. The trade-off:
+  during a switch no model is loaded, and if the new load fails the
+  GUI shows the error with no model loaded (you can load again from
+  the selector). GPU placement details (heap, reserve, usable
+  budget, per-layer cost, chosen layer count) are now always written
+  to the server log for diagnosis.
+- **Installed models in the top selector**: the model selector at
+  the top of the GUI now lists every installed model. The loaded
+  model is marked as in use; picking another installed model starts
+  loading it right there, with progress and cancel. CPU-only models
+  (Gemma 2 / Phi-3.5) and unsupported models are labelled as such.
+- **Think output folded**: DeepSeek-R1-style reasoning is separated
+  from the answer into a collapsible "thinking process" section —
+  open while generating, closed when done. Copy, reply-quote, and
+  the history sent on the next turn contain only the answer text.
+- **Message actions**: user messages gain resend (replaces that
+  point onward with a fresh reply), reply (quotes the message into
+  the input box), copy, and delete. Assistant messages gain
+  regenerate, reply, copy, and delete. Actions are disabled while
+  generating.
+- **Connection status no longer sticks**: the status refresh ran
+  six follow-up requests with no timeout, in series, and only
+  redrew the connection badge after all of them finished — one hung
+  request froze the badge on "unconnected" and blocked every later
+  check, even though chat itself worked. Follow-up requests now
+  have 5-second timeouts and run in parallel, the badge redraws as
+  soon as the health check answers, and a recent successful API
+  call keeps the status connected through a transient health
+  failure.
+- **Replies follow the conversation**: the default system prompt
+  had accumulated so many clauses that smaller models recited them
+  back instead of answering. It is now short ("You are NEXUS, a
+  helpful local AI assistant. Reply in the user's language, briefly
+  and directly."). Server sampling defaults are unified with the
+  GUI/engine defaults: top_p 0.95, top_k 40, and a repetition
+  penalty of 1.1 (send 1.0 in a request to disable it).
+- **Installer update choice**: when an older version is installed,
+  the installer maintenance page now offers **Update (v-old to
+  v-new)** as the default choice, alongside repair / modify /
+  uninstall. When a newer version is installed, it warns that
+  proceeding is a downgrade and defaults to the file-safe modify
+  option.
 
-### Carried over from v1.1.0 and v1.0.0
+### Carried over from v1.1.x and v1.0.0
 
+- Installer maintenance mode (repair / modify / uninstall over an
+  existing install), server listening before the remembered model
+  loads, flushed server log, exclusive bind on Windows, tray
+  auto-restart with an open-log menu item, and GUI connection
+  diagnostics.
 - GUI update check (once after startup, dismissible banner, can be
   turned off in Settings), light GUI theme matching the BLAYCE site,
   and the "nexus-server unreachable" banner fix.
@@ -81,7 +103,7 @@ unchanged, and your models, conversations, and settings under
 - Internet access for catalog downloads and the optional update
   check. Linux is covered by CPU builds and CI tests but has no
   official package in this release. CUDA / HIP / Metal / ARM64 /
-  multi-GPU are out of scope for v1.1.1.
+  multi-GPU are out of scope for v1.2.0.
 
 ### Security and privacy
 
@@ -103,11 +125,14 @@ unchanged, and your models, conversations, and settings under
   with the catalog files is still being validated on real hardware.
   For Phi-3.5, starting with a smaller context (for example
   `--context 4096`) is recommended.
-- The installer maintenance mode, the asynchronous remembered-model
-  load, and the tray auto-restart have passed automated tests and
-  CI, but final confirmation on a real Windows machine (run the
-  built installer over an existing install, watch the GUI connect
-  during model load) is still in progress.
+- The model-switch unload, the installer update choice, and the new
+  GUI message actions have passed automated tests and CI, but final
+  confirmation on a real Windows machine (switching between two 7B
+  models and checking GPU layer counts and tok/s in the log, running
+  the built installer over an older version) is still in progress.
+  Large-vocabulary models (DeepSeek-R1-Distill-Qwen, Qwen2.5) still
+  read logits back to the CPU for sampling; GPU sampling for large
+  vocabularies is future work.
 - Session rename, in-session backend switching, and MCP / log
   management in the GUI are not yet available.
 - The GUI runs in the browser; the tray app is a launcher and status
@@ -124,48 +149,65 @@ unchanged, and your models, conversations, and settings under
 
 ## 日本語
 
-NEXUS v1.1.1 は v1.1.0 の上に積むパッチリリースです。既存インストール
-向けのインストーラーメンテナンスモードを追加し、サーバー起動を
-堅牢化しました。記憶モデルの読み込み中でもGUIが「未接続」のままに
-なることはありません。推論Runtime（NEXUS独自のC++20エンジン、
-CPU / Vulkan バックエンド、GGUF対応）は従来通りで、
-`%LOCALAPPDATA%\NEXUS` のモデル・会話・設定はアップグレードでも
-保持されます。
+NEXUS v1.2.0 は v1.1.1 の上に、実使用で見つかったモデル切替・GUI・
+応答品質の問題修正を積んだリリースです。7Bモデル同士を切り替えても
+新モデルが大半CPU実行になることはなくなり、GUIのモデル選択欄には
+インストール済みモデルが全部並び、DeepSeek系の思考過程は折りたたみ
+表示に分離され、応答はシステムプロンプトの復唱ではなく会話に沿う
+ようになりました。`%LOCALAPPDATA%\NEXUS` のモデル・会話・設定は
+アップグレードでも保持されます。
 
 ### 新しい内容
 
-- **インストーラーのメンテナンスモード**：既にNEXUSがインストール
-  されている状態で `NEXUS-Setup.exe` を実行すると、最初に
-  **修復 / 変更 / アンインストール** を選ぶ画面が出て、インストール
-  済みバージョンも表示されます。修復はファイル再配置＋常駐アプリの
-  再起動を行います。変更はプログラムファイルに触らず、常駐も止めずに、
-  自動起動とデスクトップショートカットの設定だけを適用します。
-  アンインストールは既存のアンインストーラーへ引き継ぎます。
-  新規インストールとサイレントインストールは従来フロー
-  （インストール→トレイ常駐→GUIオープン）のままで、どの場合も
-  ユーザーデータは保持されます。
-- **モデル読み込みより先にサーバーが立ち上がる**：従来は記憶モデルの
-  読み込みが終わるまでHTTPサーバーが接続を受け付けなかったため、
-  読み込みが遅い・固まる・落ちると、プロセスが生きていてもGUIは
-  「未接続」のままでした。先にlistenして記憶モデルは非同期ロードに
-  変更し、進捗と失敗はGUIのモデル状態に表示されます。
-- **サーバーログのflush**：stdout/stderrをunitbuf化したので、トレイ
-  ログ（`%LOCALAPPDATA%\NEXUS\logs\nexus-server.log`）にlistening行や
-  起動進捗がリアルタイムで出ます。バッファに溜まって途中で止まって
-  見えることはありません。
-- **Windowsでの排他bind**：旧サーバーが生きている状態でも同じポートに
-  二重bindできて、どちらのプロセスが応答するか不定になる
-  `SO_REUSEADDR` をやめ、排他的なアドレス使用に変更しました。
-- **トレイの自動再起動とログメニュー**：サーバーが予期せず終了したら
-  トレイアプリが自動で再起動します（最大3回、間隔を伸ばしながら）。
-  採用した外部サーバーが消えた場合も自前で起動し直します。
-  右クリックメニューに「サーバーログを開く」を追加しました。
-- **GUIの接続診断表示**：未接続の間、モデル状態カードに接続先と
-  直近のエラーを常時表示するので、GUIがどこに繋ごうとしているかが
-  分かります。
+- **モデル切替時に先にVRAMを解放**：従来は旧エンジンが生きている
+  状態で新モデルをロードしていたため、7Bモデル同士の切替では残りの
+  VRAMしか使えず、8GBカードではDeepSeek-R1-Distill-Qwen-7Bへの切替で
+  GPUに5/28層しか載らず残りがCPU実行になり、生成が数倍遅くなる
+  ことがありました。旧モデルを先に解放するよう変更したので、新モデルは
+  起動直後と同じフルGPU配置になります。トレードオフとして、切替中は
+  モデル未ロード状態になり、新モデルの読み込みに失敗した場合はGUIに
+  エラーを表示して未ロードのままになります（選択欄から再読み込み
+  できます）。GPU配置の内訳（ヒープ・reserve・使用可能予算・1層あたり
+  のコスト・選択層数）は診断用に常時サーバーログへ出力されます。
+- **上部選択欄にインストール済みモデル全部**：GUI上部のモデル選択欄に
+  インストール済みモデルが全部表示されます。読み込み中のモデルには
+  「使用中」表示が付き、別のインストール済みモデルを選ぶとその場で
+  読み込みが始まります（進捗・キャンセル付き）。CPUのみのモデル
+  （Gemma 2 / Phi-3.5）や推論未対応モデルはその旨を表示します。
+- **思考過程の折りたたみ**：DeepSeek-R1系の思考過程を回答本文から
+  分離し、「思考過程」の折りたたみセクションに表示します。生成中は
+  開いた状態、完了後は閉じた状態が既定です。コピー・返信引用・
+  次ターンへ送る履歴には回答本文のみが含まれます。
+- **メッセージ操作**：ユーザーメッセージに再送信（その位置以降を
+  置き換えて新しい応答を取得）、返信（引用を入力欄へ差し込み）、
+  コピー、削除を追加。アシスタントメッセージには再生成、返信、
+  コピー、削除を追加しました。生成中は操作ボタンが無効化されます。
+- **接続表示が固まらない**：状態確認は後続の6リクエストをタイム
+  アウト無しで直列実行し、全部終わってから接続バッジを描画していた
+  ため、1つでも詰まるとバッジが「未接続」のまま固まり、以降の定期
+  確認も全部止まっていました（チャット自体は動くのに、です）。
+  後続リクエストに5秒タイムアウトを付けて並行化し、バッジはhealth
+  判定直後に描画、直近のAPI成功があれば一時的なhealth失敗で未接続に
+  戻らないようにしました。
+- **応答が会話に沿うように**：デフォルトシステムプロンプトに条項が
+  溜まりすぎて、小さいモデルが条項を復唱して答えなくなっていました。
+  「You are NEXUS, a helpful local AI assistant. Reply in the user's
+  language, briefly and directly.」まで短縮しました。サーバーの
+  sampling既定値もGUI/エンジン既定に統一し、top_p 0.95、top_k 40、
+  repetition penalty 1.1（リクエストで1.0を指定すれば無効化可能）に
+  しました。
+- **インストーラーの更新選択肢**：旧バージョンが入っている場合、
+  メンテナンス画面に**更新（v旧→v新）**が既定選択肢として出るように
+  なりました（修復 / 変更 / アンインストールも併記）。新しい
+  バージョンが入っている場合はダウングレードになる旨を警告し、
+  既定はファイルに触らない「変更」になります。
 
-### v1.1.0 / v1.0.0 から引き継ぐ内容
+### v1.1.x / v1.0.0 から引き継ぐ内容
 
+- インストーラーのメンテナンスモード（既存インストールへの
+  修復 / 変更 / アンインストール）、記憶モデルの読み込みより先に
+  サーバーが立ち上がる起動順序、サーバーログのflush、Windowsでの
+  排他bind、トレイの自動再起動とログメニュー、GUIの接続診断表示。
 - GUIアップデート確認（起動時に一度だけ、閉じられるバナー、設定で
   無効化可能）、BLAYCEサイトと統一したライトテーマ、
   「nexus-server に接続できません」バナーの修正。
@@ -200,7 +242,7 @@ CPU / Vulkan バックエンド、GGUF対応）は従来通りで、
 - カタログダウンロードと任意のアップデート確認にはインターネット
   接続が必要です。LinuxはCPUビルドとCIテストの対象ですが、本リリース
   の公式パッケージ配布はありません。CUDA / HIP / Metal / ARM64 /
-  マルチGPUも v1.1.1 の範囲外です。
+  マルチGPUも v1.2.0 の範囲外です。
 
 ### セキュリティとプライバシー
 
@@ -221,10 +263,13 @@ CPU / Vulkan バックエンド、GGUF対応）は従来通りで、
 - Gemma 2 と Phi-3.5 はCPU実行のみで、カタログファイルでの生成品質は
   実機検証を継続中です。Phi-3.5 は小さい context（例：
   `--context 4096`）から始めることを推奨します。
-- インストーラーのメンテナンスモード、記憶モデルの非同期ロード、
-  トレイの自動再起動は自動テストとCIを通過していますが、実Windows
-  マシンでの最終確認（既存インストールにビルド済みインストーラーを
-  実行する、モデル読み込み中にGUIが接続できるかを見る）は継続中です。
+- モデル切替時の先行解放、インストーラーの更新選択肢、新しいGUI
+  メッセージ操作は自動テストとCIを通過していますが、実Windows
+  マシンでの最終確認（7Bモデル同士を切り替えてログのGPU層数と
+  tok/sを見る、旧バージョン環境でビルド済みインストーラーを実行する）
+  は継続中です。大語彙モデル（DeepSeek-R1-Distill-Qwen、Qwen2.5）は
+  samplingのためにlogitsをCPUへ読み戻しており、大語彙向けGPU
+  サンプリングは今後の作業です。
 - セッションのリネーム、セッション内バックエンド切替、MCP・ログ表示の
   GUI操作は未実装です。
 - GUIはブラウザで開く形です。トレイアプリは起動と状態表示のための

@@ -26,7 +26,7 @@
 ;   and asks for confirmation. Silent and fresh installs skip the page.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.1.1"
+  #define MyAppVersion "1.2.0"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\dist\package\NEXUS"
