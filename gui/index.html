@@ -95,6 +95,15 @@
           <button id="btn-attach" class="ghost-btn attach-btn" title="テキストファイルを添付（1ファイル256KiBまで）" aria-label="ファイルを添付">📎 ファイル</button>
           <input id="file-input" type="file" multiple hidden
                  accept=".txt,.md,.json,.csv,.log,.js,.ts,.py,.cpp,.hpp,.h,.c,.rs,.go,.java,.html,.css,.xml,.yaml,.yml,.toml,.ini,text/*">
+          <div class="reasoning-control">
+            <button id="btn-reasoning" class="ghost-btn reasoning-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="推論レベル（思考モデルの思考の長さ）">推論: <span id="reasoning-label">中</span> ▾</button>
+            <div id="reasoning-menu" class="reasoning-menu" role="menu" aria-label="推論レベル" hidden>
+              <button type="button" role="menuitemradio" data-effort="none">なし<span class="reasoning-menu-note">思考をスキップ</span></button>
+              <button type="button" role="menuitemradio" data-effort="low">低<span class="reasoning-menu-note">思考 最大128トークン</span></button>
+              <button type="button" role="menuitemradio" data-effort="medium">中<span class="reasoning-menu-note">思考 最大512トークン</span></button>
+              <button type="button" role="menuitemradio" data-effort="high">高<span class="reasoning-menu-note">思考 最大2048トークン</span></button>
+            </div>
+          </div>
           <textarea id="composer-input" rows="1" placeholder="メッセージを入力（Enterで送信、Shift+Enterで改行）" aria-label="メッセージ入力"></textarea>
           <button id="btn-send" class="send-btn" aria-label="送信">送信</button>
           <button id="btn-stop" class="stop-btn" aria-label="生成を停止" hidden>■ 停止</button>
@@ -202,16 +211,7 @@
           <input id="set-max-tokens" class="param-number" type="number" step="1" min="1" aria-label="最大生成トークン（数値）" disabled>
         </div>
       </div>
-      <label class="field">
-        <span>推論レベル（思考モデル用）</span>
-        <select id="set-reasoning-effort">
-          <option value="none">なし（思考をスキップ）</option>
-          <option value="low">低（思考 最大128トークン）</option>
-          <option value="medium">中（思考 最大512トークン）</option>
-          <option value="high">高（思考 最大2048トークン）</option>
-        </select>
-        <span class="field-note">DeepSeek-R1系などの思考過程の長さを制限します。上限に達すると本文生成へ移ります。思考しないモデルでは無視されます。最大生成トークンの範囲内が上限です。</span>
-      </label>
+      <p class="field-note">推論レベル（思考の長さ）はチャット入力バーの「推論」ボタンで切り替えます。</p>
       <label class="field">
         <span>システムプロンプト（空欄 = 既定プロンプト）</span>
         <textarea id="set-system-prompt" rows="3" placeholder="空欄の場合は既定プロンプトが使われます。"></textarea>

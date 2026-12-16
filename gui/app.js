@@ -683,6 +683,7 @@ async function refreshStatusOnce() {
   }
 
   renderModelSelect();
+  syncReasoningControl();
   renderModelStatusCard();
   renderModelsView();
   renderInstalled();
@@ -1685,8 +1686,13 @@ function renderAssistantContent(content, modelName, reasoning, thinkingOpen) {
   let thinking = "";
   let body = String(content || "");
   let open = Boolean(thinkingOpen);
-  if (typeof reasoning === "string" && reasoning.trim() !== "") {
+  if (typeof reasoning === "string") {
+    // サーバー分離済み（空文字 = 思考なし。推論レベル「なし」や
+    // 非思考モデル）。空でもフォールバック分割に回すと、思考モデル名
+    // の assumeThinking で本文全体が思考扱いになってしまうため、
+    // 文字列が渡された時点で分離結果として確定させる。
     thinking = reasoning.trim();
+    if (!thinking) return renderMarkdown(body);
   } else {
     const split = splitThinkContent(content, {
       assumeThinking: isReasoningModelName(modelName),
@@ -2173,6 +2179,50 @@ function applyCustomParamsMode() {
   }
 }
 
+/* 推論レベルはチャット入力バーのセレクタで切り替える（ChatGPT風）。
+   状態は state.settings.reasoningEffort に一元化し、localStorageへ
+   即時保存する。設定画面側には置かない。 */
+const REASONING_LEVELS = ["none", "low", "medium", "high"];
+const REASONING_LABELS = {
+  none: "なし", low: "低", medium: "中", high: "高",
+};
+
+function normalizedReasoningEffort(value) {
+  return REASONING_LEVELS.includes(value) ? value : "medium";
+}
+
+function syncReasoningControl() {
+  if (!els.btnReasoning || !els.reasoningMenu) return;
+  const effort = normalizedReasoningEffort(state.settings.reasoningEffort);
+  if (els.reasoningLabel) {
+    els.reasoningLabel.textContent = REASONING_LABELS[effort];
+  }
+  for (const item of els.reasoningMenu.querySelectorAll("[data-effort]")) {
+    const selected = item.dataset.effort === effort;
+    item.classList.toggle("is-selected", selected);
+    item.setAttribute("aria-checked", selected ? "true" : "false");
+  }
+  // 思考モデルでないときは控えめ表示（選択自体は可能で、次に
+  // 思考モデルへ切り替えたときに効く）。
+  const reasoningModel = isReasoningModelName(state.selectedModel || "");
+  els.btnReasoning.classList.toggle("is-muted", !reasoningModel);
+  els.btnReasoning.title = reasoningModel
+    ? "推論レベル（思考の長さ）"
+    : "推論レベル（思考モデルでのみ有効）";
+}
+
+function setReasoningEffort(value) {
+  state.settings.reasoningEffort = normalizedReasoningEffort(value);
+  saveSettings();
+  syncReasoningControl();
+}
+
+function closeReasoningMenu() {
+  if (!els.reasoningMenu || els.reasoningMenu.hidden) return;
+  els.reasoningMenu.hidden = true;
+  els.btnReasoning.setAttribute("aria-expanded", "false");
+}
+
 function openSettings() {
   const s = state.settings;
   els.setBaseUrl.value = s.baseUrl;
@@ -2181,9 +2231,6 @@ function openSettings() {
   els.setTopP.value = s.topP;
   els.setTopK.value = s.topK;
   els.setMaxTokens.value = s.maxTokens;
-  els.setReasoningEffort.value =
-    ["none", "low", "medium", "high"].includes(s.reasoningEffort)
-      ? s.reasoningEffort : "medium";
   els.setCustomParams.checked = Boolean(s.customParams);
   els.setCheckUpdates.checked = s.checkUpdates !== false;
   for (const [rangeEl, numberEl] of paramFieldPairs()) {
@@ -2237,10 +2284,9 @@ async function saveSettingsFromForm() {
     checkUpdates: els.setCheckUpdates.checked,
     maxTokens: Math.max(1,
       Math.trunc(number(els.setMaxTokens.value, defaultSettings.maxTokens))),
-    reasoningEffort:
-      ["none", "low", "medium", "high"].includes(
-        els.setReasoningEffort.value)
-        ? els.setReasoningEffort.value : "medium",
+    // 推論レベルは入力バーのセレクタが管理するので現行値を保持する。
+    reasoningEffort: normalizedReasoningEffort(
+      state.settings.reasoningEffort),
     systemPrompt: els.setSystemPrompt.value,
   };
   saveSettings();
@@ -2317,7 +2363,9 @@ function init() {
     setTopPRange: "set-top-p-range", setTopKRange: "set-top-k-range",
     setMaxTokensRange: "set-max-tokens-range",
     setCustomParams: "set-custom-params",
-    setReasoningEffort: "set-reasoning-effort",
+    btnReasoning: "btn-reasoning",
+    reasoningMenu: "reasoning-menu",
+    reasoningLabel: "reasoning-label",
     setCheckUpdates: "set-check-updates",
     updateBanner: "update-banner",
     updateBannerText: "update-banner-text",
@@ -2402,6 +2450,30 @@ function init() {
     state.selectedModel = value.startsWith("model:")
       ? value.slice("model:".length) : value;
   });
+  els.btnReasoning.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const opening = els.reasoningMenu.hidden;
+    els.reasoningMenu.hidden = !opening;
+    els.btnReasoning.setAttribute("aria-expanded",
+      opening ? "true" : "false");
+  });
+  for (const item of els.reasoningMenu.querySelectorAll("[data-effort]")) {
+    item.addEventListener("click", () => {
+      setReasoningEffort(item.dataset.effort);
+      closeReasoningMenu();
+      els.composerInput.focus();
+    });
+  }
+  document.addEventListener("click", (event) => {
+    if (!els.reasoningMenu.hidden &&
+        !event.target.closest(".reasoning-control")) {
+      closeReasoningMenu();
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeReasoningMenu();
+  });
+  syncReasoningControl();
   els.btnSend.addEventListener("click", sendMessage);
   els.btnStop.addEventListener("click", () => {
     if (state.abortController) state.abortController.abort();
@@ -2457,7 +2529,8 @@ if (typeof module !== "undefined" && module.exports) {
     isDownloadActive, downloadSpeedLabel, downloadEtaLabel,
     buildSystemPrompt, isJapaneseLanguage, effectiveBaseUrl,
     parseVersion, compareVersions, isNewerVersion, quoteForReply,
-    splitThinkContent, isReasoningModelName, modelSelectEntries,
+    splitThinkContent, isReasoningModelName, renderAssistantContent,
+    normalizedReasoningEffort, modelSelectEntries,
     modelIdFromPath, messageCopyText, updateProgressText,
     pendingUpdateOutcome };
 }
