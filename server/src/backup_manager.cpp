@@ -273,6 +273,8 @@ BackupResult create_backup(const fs::path& data_directory,
             total_size += file.size_bytes;
         }
         manifest.object["files"] = std::move(files);
+        manifest.object["total_size_bytes"] =
+            JsonValue::make_number(static_cast<double>(total_size));
         JsonValue skipped_json = JsonValue::make_array();
         for (const std::string& entry : skipped) {
             skipped_json.array.push_back(JsonValue::make_string(entry));
