@@ -534,6 +534,27 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
                 }
             }
 
+            // Placement breakdown, always logged: hybrid placement is
+            // otherwise impossible to diagnose after the fact (which
+            // term ate the budget: reserve, KV, staging, or another
+            // engine's reservation?).
+            log_info(
+                "Vulkan placement: heap=" +
+                std::to_string(device.device_local_memory_bytes) +
+                " reserve=" + std::to_string(reserve) +
+                " usable=" + std::to_string(budgeted_usable) +
+                " other_reservations=" +
+                std::to_string(budgeted_usable > available_usable
+                                   ? budgeted_usable - available_usable
+                                   : 0) +
+                " available=" + std::to_string(available_usable) +
+                " full_need=" + std::to_string(full_need) +
+                " per_layer=" + std::to_string(per_layer) +
+                " kv_per_layer=" + std::to_string(kv_per_layer) +
+                " runtime_overhead=" + std::to_string(base_overhead) +
+                " selected_layers=" + std::to_string(selected_layers) +
+                "/" + std::to_string(config.layer_count) +
+                " include_head=" + (include_head ? "true" : "false"));
             if (selected_layers == 0) {
                 impl.info.backend_reason =
                     "Vulkan available but the VRAM budget cannot hold one layer";

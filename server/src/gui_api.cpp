@@ -29,12 +29,15 @@ constexpr std::uintmax_t kMaxSavedFileBytes = 8 * 1024 * 1024;
 // Japanese, and an explicit response-language setting takes precedence.
 // Kept short on purpose: this prompt is prefilled on the first message
 // of every conversation, so its length is user-visible latency.
+// Deliberately minimal: a clause-heavy prompt (greetings, code fences,
+// network disclaimers) was parroted back verbatim by 7B-class models
+// instead of answering the user (observed with Mistral-7B: a reply
+// restating the prompt's rules plus an unrelated Python example).
+// Identity + language + brevity is all a small local model reliably
+// follows; the GUI appends the response-language instruction.
 constexpr const char* kDefaultSystemPrompt =
-    "You are NEXUS, a local AI assistant. Answer concisely in the "
-    "user's language only, with no translations or glosses. For "
-    "greetings, reply in one short sentence. For code requests, return "
-    "one correct fenced code block. Never claim to have run code or "
-    "accessed the network.";
+    "You are NEXUS, a helpful local AI assistant. "
+    "Reply in the user's language, briefly and directly.";
 
 std::string trim_copy(std::string_view text)
 {

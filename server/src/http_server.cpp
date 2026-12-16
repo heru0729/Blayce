@@ -1671,7 +1671,23 @@ void ApiServer::Impl::start_model_load(const std::string& path,
         load_started = std::chrono::steady_clock::now();
         load_cancel.store(false);
     }
-    const bool previous_loaded = engine.loaded();
+    // Unload the current engine BEFORE loading the next model. Keeping
+    // it alive during the load meant its GPU memory reservation (about
+    // 6 GiB for a full-GPU 7B model with an 8192 context) was still
+    // counted against the VRAM budget, so the incoming model was placed
+    // as a slow hybrid with only a few GPU layers (observed: Mistral
+    // full-GPU, then DeepSeek-R1-Distill-Qwen at 5/28 layers,
+    // 3.8 tok/s) and stayed that way after the old engine was finally
+    // released. The trade-off: no model serves requests while the new
+    // one loads, and a failed load leaves no model loaded (the GUI
+    // shows the error and the user can load again). An in-flight
+    // generation keeps its snapshot alive until it finishes.
+    const bool previous_loaded = false;
+    if (engine.loaded()) {
+        engine.replace(nullptr);
+        std::lock_guard lock(model_mutex);
+        current_model_path.clear();
+    }
     nexus::runtime::EngineOptions options = load_options;
     options.cancel = &load_cancel;
     options.load_progress = [this](std::string_view stage) {
@@ -2270,17 +2286,30 @@ bool ApiServer::Impl::parse_completion(
     } else {
         config.sampling.temperature = 0.8F;
     }
+    // Defaults match the engine/GUI defaults (top_p 0.95, top_k 40).
+    // The previous server defaults (top_p 1.0, top_k 0 = unfiltered)
+    // made API clients that omit sampling fields sample from the full
+    // distribution, which noticeably degrades 7B-class output.
     const JsonValue* top_p = body.find("top_p");
     if (top_p != nullptr) {
-        config.sampling.top_p = static_cast<float>(top_p->as_number(1.0));
+        config.sampling.top_p = static_cast<float>(top_p->as_number(0.95));
     } else {
-        config.sampling.top_p = 1.0F;
+        config.sampling.top_p = 0.95F;
     }
     const JsonValue* top_k = body.find("top_k");
     if (top_k != nullptr) {
-        config.sampling.top_k = static_cast<std::int32_t>(top_k->as_int(0));
+        config.sampling.top_k = static_cast<std::int32_t>(top_k->as_int(40));
     } else {
-        config.sampling.top_k = 0;
+        config.sampling.top_k = 40;
+    }
+    // Mild repetition penalty by default: small models otherwise loop
+    // or restate the system prompt. Clients can opt out with 1.0.
+    const JsonValue* repetition_penalty = body.find("repetition_penalty");
+    if (repetition_penalty != nullptr) {
+        config.sampling.repetition_penalty =
+            static_cast<float>(repetition_penalty->as_number(1.1));
+    } else {
+        config.sampling.repetition_penalty = 1.1F;
     }
     const JsonValue* seed = body.find("seed");
     if (seed != nullptr) {
