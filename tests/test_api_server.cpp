@@ -1,3 +1,4 @@
+#include "app_update.hpp"
 #include "catalog_download.hpp"
 #include "gui_api.hpp"
 #include "http_server.hpp"
@@ -2268,6 +2269,193 @@ TEST(ServerGuiApiTest, UnloadedServerCatalogAndDownloadRoutes)
                               "/v1/catalog/qwen2.5-7b-instruct-q4km/download"))
                   .status,
               409);
+    std::error_code error_code;
+    std::filesystem::remove_all(dir, error_code);
+}
+
+TEST(ServerAppUpdateTest, ParsesReleaseChecksumsAndVersions)
+{
+    LatestRelease release;
+    std::string error;
+    ASSERT_TRUE(parse_latest_release(
+        R"({"tag_name":"v1.3.0","assets":[)"
+        R"({"name":"NEXUS-Setup.exe","size":12345},)"
+        R"({"name":"checksums.txt","size":200}]})",
+        release, error)) << error;
+    EXPECT_EQ(release.version, "1.3.0");
+    EXPECT_EQ(release.setup_size_bytes, 12345U);
+    EXPECT_EQ(setup_download_url(release.version),
+              "https://github.com/heru0729/NEXUS/releases/download/"
+              "v1.3.0/NEXUS-Setup.exe");
+    EXPECT_FALSE(parse_latest_release(
+        R"({"tag_name":"v1.3.0","assets":[{"name":"NEXUS-Setup.exe"}]})",
+        release, error));
+    EXPECT_FALSE(parse_latest_release(
+        R"({"tag_name":"../../evil","assets":[]})", release, error));
+
+    std::string sha;
+    const std::string digest(64, 'a');
+    ASSERT_TRUE(parse_checksums_entry(
+        "# NEXUS distribution: unified-cli\n" + digest +
+            "  NEXUS-Setup.exe\n" + std::string(64, 'b') +
+            "  NEXUS-windows-x64.zip\n",
+        "NEXUS-Setup.exe", sha));
+    EXPECT_EQ(sha, digest);
+    EXPECT_FALSE(parse_checksums_entry("not-a-digest  NEXUS-Setup.exe\n",
+                                       "NEXUS-Setup.exe", sha));
+
+    EXPECT_LT(compare_versions("1.2.0", "1.3.0"), 0);
+    EXPECT_EQ(compare_versions("1.2", "1.2.0"), 0);
+    EXPECT_GT(compare_versions("2.0.0", "1.9.9"), 0);
+    EXPECT_TRUE(valid_version("1.2.0"));
+    EXPECT_FALSE(valid_version("1.2.0-rc1"));
+    EXPECT_FALSE(valid_version("../1.2.0"));
+}
+
+namespace {
+
+// Fake official-release transport: serves the release JSON, the
+// checksums file, and the installer payload by URL, exactly like the
+// fixed endpoints AppUpdater constructs.
+HttpsFetchFunction fake_release_fetch(const std::string& version,
+                                      const std::string& payload,
+                                      const std::string& checksums_sha)
+{
+    return [version, payload, checksums_sha](
+               const std::string& url, const std::filesystem::path& part,
+               const std::atomic<bool>&,
+               const std::function<void(std::uint64_t)>& progress,
+               std::string& error) {
+        std::string body;
+        if (url == kLatestReleaseApiUrl) {
+            body = "{\"tag_name\":\"v" + version +
+                   "\",\"assets\":[{\"name\":\"NEXUS-Setup.exe\",\"size\":" +
+                   std::to_string(payload.size()) +
+                   "},{\"name\":\"checksums.txt\",\"size\":100}]}";
+        } else if (url == checksums_download_url(version)) {
+            body = checksums_sha + "  NEXUS-Setup.exe\n";
+        } else if (url == setup_download_url(version)) {
+            body = payload;
+        } else {
+            error = "unexpected URL in test: " + url;
+            return false;
+        }
+        std::ofstream output(part, std::ios::binary);
+        output << body;
+        if (progress) {
+            progress(body.size());
+        }
+        return true;
+    };
+}
+
+bool wait_update_state(AppUpdater& updater, UpdateState expected)
+{
+    for (int attempt = 0; attempt < 300; ++attempt) {
+        if (updater.status().state == expected) {
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return false;
+}
+
+AppUpdater::Options fast_update_options()
+{
+    AppUpdater::Options options;
+    options.retry_delay_ms = 1;
+    options.exit_delay_ms = 0;
+    return options;
+}
+
+} // namespace
+
+TEST(ServerAppUpdateTest, DownloadsVerifiesAndLaunchesInstaller)
+{
+    const std::filesystem::path dir = download_test_dir("update-ok");
+    const std::string payload = "fake installer payload";
+    const std::string sha = sha256_hex(payload.data(), payload.size());
+    std::filesystem::path launched;
+    bool exit_requested = false;
+    AppUpdater updater(
+        dir, "1.2.0", fake_release_fetch("1.3.0", payload, sha),
+        [&launched](const std::filesystem::path& path, std::string&) {
+            launched = path;
+            return true;
+        },
+        [&exit_requested] { exit_requested = true; },
+        fast_update_options());
+    EXPECT_EQ(updater.start().http_status, 202);
+    ASSERT_TRUE(wait_update_state(updater, UpdateState::installing));
+    EXPECT_EQ(launched.filename().string(), "NEXUS-Setup-1.3.0.exe");
+    EXPECT_TRUE(std::filesystem::exists(launched));
+    for (int attempt = 0; attempt < 100 && !exit_requested; ++attempt) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    EXPECT_TRUE(exit_requested);
+    EXPECT_EQ(updater.status().latest_version, "1.3.0");
+    std::error_code error_code;
+    std::filesystem::remove_all(dir, error_code);
+}
+
+TEST(ServerAppUpdateTest, HashMismatchNeverLaunches)
+{
+    const std::filesystem::path dir = download_test_dir("update-sha");
+    const std::string payload = "fake installer payload";
+    bool launched = false;
+    AppUpdater updater(
+        dir, "1.2.0",
+        fake_release_fetch("1.3.0", payload, std::string(64, '0')),
+        [&launched](const std::filesystem::path&, std::string&) {
+            launched = true;
+            return true;
+        },
+        [] {}, fast_update_options());
+    EXPECT_EQ(updater.start().http_status, 202);
+    ASSERT_TRUE(wait_update_state(updater, UpdateState::failed));
+    EXPECT_FALSE(launched);
+    EXPECT_FALSE(std::filesystem::exists(dir / "NEXUS-Setup-1.3.0.exe"));
+    EXPECT_FALSE(
+        std::filesystem::exists(dir / "NEXUS-Setup-1.3.0.exe.part"));
+    std::error_code error_code;
+    std::filesystem::remove_all(dir, error_code);
+}
+
+TEST(ServerAppUpdateTest, UpToDateAndBusyConflict)
+{
+    const std::filesystem::path dir = download_test_dir("update-current");
+    const std::string payload = "fake installer payload";
+    const std::string sha = sha256_hex(payload.data(), payload.size());
+    AppUpdater updater(
+        dir, "1.3.0", fake_release_fetch("1.3.0", payload, sha),
+        [](const std::filesystem::path&, std::string&) { return true; },
+        [] {}, fast_update_options());
+    EXPECT_EQ(updater.start().http_status, 202);
+    ASSERT_TRUE(wait_update_state(updater, UpdateState::up_to_date));
+
+    // A second start while one is in flight is a 409, not a parallel
+    // download of the installer.
+    std::atomic<bool> release_fetch{false};
+    AppUpdater busy(
+        dir, "1.2.0",
+        [&release_fetch](const std::string&,
+                         const std::filesystem::path& part,
+                         const std::atomic<bool>& cancel,
+                         const std::function<void(std::uint64_t)>&,
+                         std::string& error) {
+            while (!release_fetch.load() && !cancel.load()) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+            error = "released by test";
+            (void)part;
+            return false;
+        },
+        [](const std::filesystem::path&, std::string&) { return true; },
+        [] {}, fast_update_options());
+    EXPECT_EQ(busy.start().http_status, 202);
+    EXPECT_EQ(busy.start().http_status, 409);
+    release_fetch.store(true);
+    ASSERT_TRUE(wait_update_state(busy, UpdateState::failed));
     std::error_code error_code;
     std::filesystem::remove_all(dir, error_code);
 }

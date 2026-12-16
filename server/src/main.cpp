@@ -417,6 +417,14 @@ int server_main(int argc, char** argv)
         config.session_max_count = session_max_count;
         config.session_max_messages = session_max_messages;
         config.session_max_file_bytes = session_max_file_bytes;
+        // In-app update: once the silent installer is running, exit so
+        // file replacement is unobstructed. The installer also stops
+        // the resident tray/server itself and relaunches tray + GUI.
+        config.on_update_installer_launched = [] {
+            std::cout << "Update installer launched; exiting for the "
+                         "in-place update\n";
+            g_stop.store(true);
+        };
         if (no_gui) {
             config.gui_dir.clear();
         } else if (gui_dir_set) {

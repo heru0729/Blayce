@@ -6,6 +6,7 @@ add_library(nexus_api STATIC
     src/http_server.cpp
     src/gui_api.cpp
     src/catalog_download.cpp
+    src/app_update.cpp
 )
 target_link_libraries(nexus_api
     PUBLIC NEXUS::Runtime NEXUS::Shared

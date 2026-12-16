@@ -446,6 +446,8 @@ const state = {
   preferences: null,
   updateChecked: false,
   updateVersion: "",
+  updateApplying: false,
+  updatePollTimer: null,
 };
 
 function saveSettings() {
@@ -715,10 +717,121 @@ async function checkForUpdate() {
     els.updateBannerText.textContent =
       "新しいバージョン v" + latest + " があります（現在 v" + current + "）。";
     els.updateBannerLink.href = url;
+    els.updateBannerLink.hidden = true;
+    els.btnUpdateApply.disabled = false;
+    els.btnUpdateApply.hidden = false;
     els.updateBanner.hidden = false;
   } catch (_e) {
     /* オフライン等。エラー表示はしない。 */
   }
+}
+
+/* アプリ内アップデート: ページを経由せず、サーバーが公式リリースの
+   インストーラーをダウンロード・SHA-256検証してサイレント更新を
+   起動する。完了後はトレイとGUIが自動で開き直す。失敗時はエラーと
+   リリースページへのフォールバックリンクを表示する。 */
+function updateProgressText(status) {
+  const version = status.latest_version || state.updateVersion;
+  switch (status.state) {
+  case "checking":
+    return "更新を確認しています…";
+  case "downloading":
+    return "v" + version + " をダウンロード中… " +
+      (typeof status.percent === "number" ? status.percent : 0) + "%";
+  case "verifying":
+    return "ダウンロードを検証しています…";
+  case "launching":
+  case "installing":
+    return "インストーラーを起動しました。完了後に自動で開きます。";
+  case "up_to_date":
+    return "既に最新バージョンです。";
+  case "failed":
+    return "更新に失敗しました" +
+      (status.error ? "（" + status.error + "）" : "") +
+      "。リリースページから手動で更新できます。";
+  default:
+    return "";
+  }
+}
+
+function renderUpdateStatus(status) {
+  const text = updateProgressText(status);
+  if (text) els.updateBannerText.textContent = text;
+  const active = status.active === true ||
+    ["checking", "downloading", "verifying", "launching", "installing"]
+      .includes(status.state);
+  els.btnUpdateApply.disabled = active;
+  els.btnUpdateApply.hidden =
+    status.state === "installing" || status.state === "up_to_date";
+  // リリースページは失敗時のフォールバックとしてだけ出す。
+  els.updateBannerLink.hidden = status.state !== "failed";
+  els.updateBanner.hidden = false;
+  return active;
+}
+
+function stopUpdatePolling() {
+  if (state.updatePollTimer !== null) {
+    clearInterval(state.updatePollTimer);
+    state.updatePollTimer = null;
+  }
+}
+
+async function pollUpdateStatus() {
+  try {
+    const status = await apiJsonWithTimeout("/v1/update/status", 5000);
+    const active = renderUpdateStatus(status);
+    if (!active || status.state === "installing") {
+      // installing 到達後はサーバーが終了し、インストーラーが
+      // トレイ＋GUIを開き直す。ポーリングを続けると新サーバーの
+      // idle 状態を拾ってボタンが復活してしまうため、ここで止める。
+      stopUpdatePolling();
+      if (status.state === "installing") {
+        els.updateBannerText.textContent =
+          "インストーラーを起動しました。完了後に自動で開きます。";
+      } else {
+        state.updateApplying = false;
+      }
+    }
+  } catch (_e) {
+    /* インストーラー起動後はサーバーが終了するため、接続断は
+       「更新中」の正常な経過として扱い、表示を維持する。 */
+    if (state.updateApplying) {
+      els.updateBannerText.textContent =
+        "更新中です。完了後に自動で開きます。";
+      els.btnUpdateApply.hidden = true;
+      els.updateBanner.hidden = false;
+    }
+  }
+}
+
+async function applyUpdate() {
+  if (state.updateApplying) return;
+  const version = state.updateVersion;
+  const confirmed = window.confirm(
+    "NEXUS を v" + version + " に更新します。\n" +
+    "ダウンロードと検証のあと、アプリが再起動します。" +
+    "会話やモデルは保持されます。よろしいですか？");
+  if (!confirmed) return;
+  state.updateApplying = true;
+  els.btnUpdateApply.disabled = true;
+  els.updateBannerLink.hidden = true;
+  els.updateBannerText.textContent = "更新を開始しています…";
+  try {
+    const status = await apiJson("/v1/update/apply", { method: "POST" });
+    renderUpdateStatus(status);
+  } catch (error) {
+    state.updateApplying = false;
+    els.btnUpdateApply.disabled = false;
+    els.updateBannerText.textContent =
+      "更新を開始できませんでした（" + error.message +
+      "）。リリースページから手動で更新できます。";
+    els.updateBannerLink.hidden = false;
+    els.updateBanner.hidden = false;
+    return;
+  }
+  stopUpdatePolling();
+  state.updatePollTimer = setInterval(pollUpdateStatus, 1000);
+  pollUpdateStatus();
 }
 
 function renderConnection(error) {
@@ -2101,6 +2214,7 @@ function init() {
     updateBanner: "update-banner",
     updateBannerText: "update-banner-text",
     updateBannerLink: "update-banner-link",
+    btnUpdateApply: "btn-update-apply",
     btnSavedDeleteAll: "btn-saved-delete-all",
     setSystemPrompt: "set-system-prompt",
     setResponseLanguage: "set-response-language",
@@ -2130,6 +2244,7 @@ function init() {
     state.bannerDismissed = true;
     els.connectionBanner.hidden = true;
   });
+  els.btnUpdateApply.addEventListener("click", applyUpdate);
   $("btn-update-dismiss").addEventListener("click", () => {
     els.updateBanner.hidden = true;
     try {
@@ -2229,5 +2344,5 @@ if (typeof module !== "undefined" && module.exports) {
     buildSystemPrompt, isJapaneseLanguage, effectiveBaseUrl,
     parseVersion, compareVersions, isNewerVersion, quoteForReply,
     splitThinkContent, isReasoningModelName, modelSelectEntries,
-    modelIdFromPath, messageCopyText };
+    modelIdFromPath, messageCopyText, updateProgressText };
 }

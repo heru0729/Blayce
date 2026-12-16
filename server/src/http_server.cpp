@@ -1,5 +1,6 @@
 #include "http_server.hpp"
 
+#include "app_update.hpp"
 #include "catalog_download.hpp"
 #include "generation_queue.hpp"
 #include "gui_api.hpp"
@@ -699,6 +700,11 @@ struct ApiServer::Impl {
                                       : ModelState::unloaded)
     {
         downloader = std::make_unique<CatalogDownloader>(models_directory());
+        updater = std::make_unique<AppUpdater>(
+            gui_data_directory() / "updates",
+            std::string(nexus::runtime::kVersionString),
+            default_https_fetch(), default_installer_launcher(),
+            settings.on_update_installer_launched);
         if (!settings.session_dir.empty()) {
             load_sessions();
         }
@@ -721,6 +727,11 @@ struct ApiServer::Impl {
                                       : ModelState::unloaded)
     {
         downloader = std::make_unique<CatalogDownloader>(models_directory());
+        updater = std::make_unique<AppUpdater>(
+            gui_data_directory() / "updates",
+            std::string(nexus::runtime::kVersionString),
+            default_https_fetch(), default_installer_launcher(),
+            settings.on_update_installer_launched);
         if (!settings.session_dir.empty()) {
             load_sessions();
         }
@@ -770,6 +781,7 @@ struct ApiServer::Impl {
     HttpResponse handle_catalog_download(const HttpRequest& request,
                                          const std::string& catalog_id,
                                          bool cancel_action);
+    HttpResponse handle_update_apply();
 
     enum class GenerationAdmission { acquired, busy, shutdown, disconnected };
     GenerationAdmission acquire_generation();
@@ -828,6 +840,7 @@ struct ApiServer::Impl {
     Config settings;
     nexus::runtime::EngineOptions load_options;
     std::unique_ptr<CatalogDownloader> downloader;
+    std::unique_ptr<AppUpdater> updater;
     bool lifecycle_enabled = false;
     mutable std::mutex model_mutex;
     ModelState model_state = ModelState::unloaded;
@@ -1970,6 +1983,47 @@ HttpResponse ApiServer::Impl::handle_catalog_download(
     return response;
 }
 
+// POST /v1/update/apply: download the official latest-release
+// installer, verify its SHA-256 against the release checksums.txt,
+// and launch it as a silent in-place update. No request input is
+// honoured (the origin and file names are fixed in app_update), so
+// there is nothing for a caller to redirect. Refused while a
+// generation or catalog download is running, since the installer
+// stops this server; the GUI asks the user to confirm the restart.
+HttpResponse ApiServer::Impl::handle_update_apply()
+{
+    if (generation_queue.active() > 0) {
+        return json_error(
+            409,
+            "a generation is in progress; wait for it to finish "
+            "before updating",
+            "update_busy");
+    }
+    for (const auto& [id, download] : downloader->snapshot()) {
+        (void)id;
+        if (download.state == DownloadState::downloading ||
+            download.state == DownloadState::verifying) {
+            return json_error(
+                409,
+                "a catalog download is in progress; wait for it to "
+                "finish before updating",
+                "update_busy");
+        }
+    }
+    const AppUpdater::StartResult result = updater->start();
+    if (!result.error.empty() && result.http_status >= 400) {
+        return json_error(result.http_status, result.error,
+                          result.http_status == 409
+                              ? "update_in_progress"
+                              : result.http_status == 501
+                                    ? "not_implemented"
+                                    : "update_error");
+    }
+    HttpResponse response = json_ok(update_status_json(result.status));
+    response.status = result.http_status;
+    return response;
+}
+
 bool ApiServer::Impl::parse_completion(
     const HttpRequest& request, bool chat, bool& stream, std::string& prompt,
     nexus::runtime::GenerationConfig& config, StructuredOutput& structured,
@@ -2985,6 +3039,17 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
     if (request.method == "POST" &&
         request.path == "/v1/models/load/cancel") {
         return handle_model_cancel();
+    }
+    // In-app update (behind the same API-key auth as every route
+    // above). GET reports progress; POST starts the update.
+    if (request.method == "GET" && request.path == "/v1/update/status") {
+        JsonValue root = update_status_json(updater->status());
+        root.object["supported"] =
+            JsonValue::make_bool(updater->supported());
+        return json_ok(std::move(root));
+    }
+    if (request.method == "POST" && request.path == "/v1/update/apply") {
+        return handle_update_apply();
     }
     const bool generation_route =
         request.path == "/v1/completions" ||

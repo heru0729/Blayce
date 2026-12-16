@@ -24,6 +24,12 @@
 ;   choice), repair, modify (task settings only), or uninstall. When
 ;   the installed version is newer, repair is labelled as a downgrade
 ;   and asks for confirmation. Silent and fresh installs skip the page.
+; - In-app update runs pass /VERYSILENT /NEXUSUPDATE=1 (launched by
+;   nexus-server after downloading this installer from the official
+;   GitHub release and verifying its SHA-256 against checksums.txt).
+;   They never downgrade, preserve the autostart/desktop-shortcut
+;   settings instead of applying task defaults, and relaunch the tray
+;   (which opens the GUI) when done.
 
 #ifndef MyAppVersion
   #define MyAppVersion "1.2.0"
@@ -144,6 +150,12 @@ var
   { -1: installed is older, 0: same or unknown, 1: installed is newer. }
   ExistingVersionCmp: Integer;
   ExitingForUninstall: Boolean;
+  { /NEXUSUPDATE=1: silent in-place update launched by nexus-server. }
+  InAppUpdate: Boolean;
+  { Settings captured before setup touches anything, so an in-app
+    update can preserve them instead of applying task defaults. }
+  AutostartExisted: Boolean;
+  DesktopLinkExisted: Boolean;
 
 { [Files]/[Icons]/[Registry]/[Run] entries are skipped in modify mode:
   only the task settings (autostart, desktop shortcut) are applied. }
@@ -235,6 +247,43 @@ begin
     GetArrayLength(MaintenanceOptionModes) + 1);
   MaintenanceOptionModes[GetArrayLength(MaintenanceOptionModes) - 1] :=
     Mode;
+end;
+
+{ True when launched by nexus-server's in-app update
+  (/NEXUSUPDATE=1 on the command line). Parsed directly instead of
+  via {param:...} so it is reliable already in InitializeSetup. }
+function IsInAppUpdate: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/NEXUSUPDATE=1') = 0 then
+      Result := True;
+end;
+
+function InitializeSetup: Boolean;
+var
+  AutostartValue: String;
+begin
+  Result := True;
+  MaintenanceMode := ModeRepair;
+  InAppUpdate := IsInAppUpdate;
+  DetectExistingInstall;
+  AutostartExisted :=
+    RegQueryStringValue(HKEY_CURRENT_USER, RunKeyPath, 'NEXUS',
+      AutostartValue) and (AutostartValue <> '');
+  DesktopLinkExisted :=
+    FileExists(ExpandConstant('{autodesktop}\NEXUS.lnk'));
+  { An in-app update must never downgrade: nexus-server only launches
+    it for a newer release, so a newer installed version means the
+    state changed under it. Abort silently rather than guess. }
+  if InAppUpdate and ExistingInstall and (ExistingVersionCmp > 0) then
+  begin
+    Log('In-app update aborted: installed v' + ExistingVersion +
+      ' is newer than this installer v{#MyAppVersion}.');
+    Result := False;
+  end;
 end;
 
 procedure InitializeWizard;
@@ -429,11 +478,31 @@ begin
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ResultCode: Integer;
 begin
   if CurStep = ssPostInstall then
   begin
     if MaintenanceMode = ModeModify then
       ApplyModifySettings
+    else if InAppUpdate then
+    begin
+      { Silent in-app update: task defaults must not change the user's
+        settings. Restore the autostart entry / desktop shortcut
+        exactly when they existed before setup ran. }
+      if AutostartExisted then
+        RegWriteStringValue(HKEY_CURRENT_USER, RunKeyPath, 'NEXUS',
+          '"' + ExpandConstant('{app}\bin\nexus-tray.exe') +
+          '" --autostart');
+      if DesktopLinkExisted then
+        CreateShellLink(ExpandConstant('{autodesktop}\NEXUS.lnk'),
+          'NEXUS - タスクトレイ常駐＋Web GUIを開く',
+          ExpandConstant('{app}\bin\nexus-tray.exe'), '',
+          ExpandConstant('{app}'),
+          ExpandConstant('{app}\bin\nexus-tray.exe'), 0,
+          SW_SHOWNORMAL);
+      DeleteLegacyShortcuts;
+    end
     else
     begin
       { Unchecking autostart on upgrade must remove a Run value written
@@ -442,6 +511,14 @@ begin
         DeleteAutostartValue;
       DeleteLegacyShortcuts;
     end;
+  end
+  else if (CurStep = ssDone) and InAppUpdate and WizardSilent then
+  begin
+    { The [Run] postinstall launch is skipifsilent, so relaunch the
+      tray explicitly: a manual (non-autostart) tray launch opens the
+      Web GUI, completing the in-app update without a page visit. }
+    Exec(ExpandConstant('{app}\bin\nexus-tray.exe'), '',
+      ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode);
   end;
 end;
 

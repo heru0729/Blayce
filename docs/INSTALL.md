@@ -54,6 +54,18 @@ Silent install example:
 .\NEXUS-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ```
 
+In-app update: when the Web GUI shows a new-version banner, **今すぐ更新**
+(Update now) updates in place without visiting a download page. The
+server downloads `NEXUS-Setup.exe` from the official GitHub release,
+verifies its SHA-256 against the release `checksums.txt`, and launches
+it with `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NEXUSUPDATE=1`.
+The `/NEXUSUPDATE=1` marker makes the installer refuse to downgrade,
+preserve the autostart and Desktop-shortcut settings (instead of
+applying task defaults), and relaunch the tray — which opens the GUI —
+when the update finishes, even though silent installs normally skip
+the post-install launch. The banner also links to the changelog at
+https://blayce.f5.si/ja/changelog/ （更新内容を見る）.
+
 ## PowerShell installer (alternative, Windows 11 x64)
 
 NEXUS is also distributed as a portable ZIP with a PowerShell installer.

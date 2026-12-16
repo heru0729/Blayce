@@ -90,6 +90,25 @@ std::string sha256_file_hex(const std::filesystem::path& path,
 // Lowercase hex SHA-256 of an in-memory buffer (test vectors, small data).
 std::string sha256_hex(const void* data, std::size_t size);
 
+// Shared HTTPS fetch transport (WinHTTP on Windows; redirects followed
+// except https -> http downgrades). Fetches `url` into `part_path`,
+// reporting cumulative bytes (including any resumed prefix) through
+// `progress` and honouring `cancel` between chunks. When `part_path`
+// already holds a prefix of the file, the transport resumes it (Range
+// request + append) and falls back to a full restart when the server
+// does not honour ranges. Returns false with `error` set on failure;
+// the partial file is kept for the next attempt. Only https:// URLs
+// are accepted.
+using HttpsFetchFunction = std::function<bool(
+    const std::string& url, const std::filesystem::path& part_path,
+    const std::atomic<bool>& cancel,
+    const std::function<void(std::uint64_t)>& progress,
+    std::string& error)>;
+
+// The platform default transport, or an empty function when this build
+// has none (non-Windows). Tests inject fakes instead.
+HttpsFetchFunction default_https_fetch();
+
 struct CatalogDownloadOptions {
     // Total attempts including the first; transient failures retry
     // with a growing delay, resuming from the .part prefix.
@@ -99,18 +118,7 @@ struct CatalogDownloadOptions {
 
 class CatalogDownloader {
 public:
-    // Transport: fetch `url` into `part_path`, reporting cumulative bytes
-    // (including any resumed prefix) through `progress`, honouring
-    // `cancel` between chunks. When `part_path` already holds a prefix
-    // of the file, the transport should resume it (Range request +
-    // append) and fall back to a full restart when the server does not
-    // honour ranges. Returns false with `error` set on failure; the
-    // partial file is kept for the next attempt.
-    using FetchFunction = std::function<bool(
-        const std::string& url, const std::filesystem::path& part_path,
-        const std::atomic<bool>& cancel,
-        const std::function<void(std::uint64_t)>& progress,
-        std::string& error)>;
+    using FetchFunction = HttpsFetchFunction;
 
     using Options = CatalogDownloadOptions;
 

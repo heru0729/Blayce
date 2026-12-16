@@ -190,6 +190,8 @@ code {
   background: var(--accent-soft); border-color: #bfdbfe; color: var(--text);
 }
 .banner-update .icon-btn { color: var(--text-muted); }
+.banner-update a { color: var(--accent); margin-left: 8px; white-space: nowrap; }
+.banner-update .primary-btn { padding: 5px 14px; font-size: 13px; }
 
 .view { display: none; flex: 1; min-height: 0; flex-direction: column; }
 .view.is-active { display: flex; }

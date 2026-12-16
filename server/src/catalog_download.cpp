@@ -575,6 +575,15 @@ std::string sha256_file_hex(const fs::path& path,
     return to_hex(hash.finish());
 }
 
+HttpsFetchFunction default_https_fetch()
+{
+#if defined(_WIN32)
+    return winhttp_fetch;
+#else
+    return {};
+#endif
+}
+
 CatalogDownloader::CatalogDownloader(fs::path models_directory,
                                      FetchFunction fetch, Options options)
     : models_directory_(std::move(models_directory))
@@ -582,9 +591,7 @@ CatalogDownloader::CatalogDownloader(fs::path models_directory,
     , options_(options)
 {
     if (!fetch_) {
-#if defined(_WIN32)
-        fetch_ = winhttp_fetch;
-#endif
+        fetch_ = default_https_fetch();
     }
 }
 

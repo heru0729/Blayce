@@ -97,6 +97,8 @@ Model and session options:
 | GET | `/v1/installed-models` | `.gguf` files in the models directory with size, GGUF `general.architecture`, and `support` (`supported`/`unsupported`/`unknown`) |
 | GET | `/v1/preferences` | shared `response_language` preference plus selectable languages |
 | POST | `/v1/preferences` | `{"response_language":"ja"}`; saves to `preferences.ini` preserving other lines |
+| POST | `/v1/update/apply` | start the in-app update: 202 started, 409 already updating / generation or catalog download in progress, 501 unsupported platform. No request input is honoured |
+| GET | `/v1/update/status` | in-app update state: `idle`/`checking`/`downloading`/`verifying`/`launching`/`installing`/`up_to_date`/`failed`, with `current_version`, `latest_version`, `bytes_downloaded`, `total_bytes`, `percent`, `active`, `supported`, `error` |
 
 All endpoints except `/health` require `Authorization: Bearer <key>` when a key
 is configured. `stream=true` on either completion endpoint returns
@@ -104,6 +106,31 @@ is configured. `stream=true` on either completion endpoint returns
 final `data: [DONE]` frame. A client disconnect cancels generation. Direct
 `handle_request()` unit calls still return HTTP 501 for `stream=true` because
 they have no streaming sink.
+
+In-app update (`POST /v1/update/apply`) updates NEXUS in place
+without a page visit. The server fetches the latest-release metadata
+from the fixed official endpoint
+(`api.github.com/repos/heru0729/NEXUS/releases/latest`), then downloads
+`NEXUS-Setup.exe` and `checksums.txt` for exactly that version from
+the fixed official download origin
+(`github.com/heru0729/NEXUS/releases/download/v<version>/...`). Asset
+URLs from the API response are never used, and no request input can
+influence which URL is fetched or which file is executed. The
+installer lands in `%LOCALAPPDATA%\NEXUS\updates\` as a resumable
+`.part` file (transient failures retry up to 3 attempts), is verified
+against the SHA-256 recorded in `checksums.txt`, and is launched as a
+silent in-place update (`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+/NEXUSUPDATE=1`) only when the hash matches; a mismatch deletes the
+download and nothing is executed. The installer never downgrades,
+preserves user data and the autostart/desktop-shortcut settings,
+stops the resident tray/server before replacing files, and relaunches
+the tray (which opens the GUI) when done; the server also exits on
+its own once the installer is running. The endpoints sit behind the
+same API-key auth as every other route, a second apply while one is
+in progress returns `409`, and apply is refused with `409` while a
+generation or catalog download is running. Non-Windows builds return
+`501`. Real-machine verification of a full in-app update is only
+possible once a newer release than the running build exists.
 
 Catalog downloads fetch the exact catalog file over HTTPS (Windows
 WinHTTP; redirects are followed except https -> http downgrades, which

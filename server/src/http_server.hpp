@@ -101,6 +101,13 @@ public:
         // downloads. Empty uses <data dir>/models
         // (%LOCALAPPDATA%\NEXUS\models).
         std::string models_dir;
+        // Invoked after POST /v1/update/apply has downloaded, verified
+        // and launched the silent update installer, so the process can
+        // exit and stop blocking file replacement. The installer stops
+        // the resident tray/server itself and relaunches tray + GUI;
+        // empty keeps the server running (the installer still stops
+        // it before replacing files).
+        std::function<void()> on_update_installer_launched;
     };
 
     // The Engine must outlive the server. Only one generation runs at a time;
