@@ -9,7 +9,7 @@ inline constexpr int kVersionMajor = 1;
 inline constexpr int kVersionMinor = 4;
 inline constexpr int kVersionPatch = 1;
 
-inline constexpr std::string_view kVersionString = "1.4.1";
+inline constexpr std::string_view kVersionString = "2.0.0";
 inline constexpr std::string_view kEngineName = "NEXUS Runtime";
 
 // Compiler and C++ standard used to build this library instance.

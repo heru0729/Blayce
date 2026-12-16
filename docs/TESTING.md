@@ -7,9 +7,9 @@ CLI, API Server, SDKs, MCP, PowerShell distribution, and website.
 
 ## Release package identity
 
-- Package version: `1.4.1`
-- `NEXUS-windows-x64.zip` SHA-256:
-  `82744f3cbef98e8e0e94335444de0445c249536eab0af61fb7adf98c48d2e740`
+- Package version: `2.0.0`
+- `NEXUS-windows-x64.zip` SHA-256 is published in the release
+  `checksums.txt` (verify the downloaded ZIP against it).
 - `checksums.txt` carries `# NEXUS distribution: unified-cli` and
   `# package-format: 2`.
 - The ZIP bundles the SDK/MCP sources under `NEXUS/dev/` for the All install
@@ -26,14 +26,16 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-Current result: **311/311 CTest PASS** on the reference Windows 11 machine.
+Current result (v2.0.0): Linux Release CTest **261 passed / 36 skipped /
+0 failed of 297** (skips are GPU/device-dependent tests without a device);
+Windows CPU/Vulkan/ASAN and the release package are verified by CI.
 
 ## Administrator CLI
 
 `nexus` with no arguments prints usage plus Web GUI launch guidance.
 CLI coverage is the CTest smoke entries (`CliNoArgsHelp`, `CliStatus`,
 `CliDoctor`, `CliSessions`, etc.) plus CI CLI smoke steps. Version
-output is `nexus 1.4.1`.
+output is `nexus 2.0.0`.
 
 Manual checks: Japanese IME composition, physical DPI changes, Narrator,
 legacy Console, and SSH key differences.

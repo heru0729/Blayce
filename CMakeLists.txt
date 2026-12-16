@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(NEXUS
-    VERSION 1.4.1
+    VERSION 2.0.0
     DESCRIPTION "NEXUS local LLM platform: CLI + independent Runtime"
     LANGUAGES C CXX)
 

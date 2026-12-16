@@ -32,7 +32,7 @@
 ;   (which opens the GUI) when done.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.4.1"
+  #define MyAppVersion "2.0.0"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\dist\package\NEXUS"

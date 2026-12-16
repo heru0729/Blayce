@@ -128,7 +128,7 @@ jobs:
             $reader = New-Object IO.StreamReader($versionEntry.Open())
             try { $version = $reader.ReadToEnd().Trim() }
             finally { $reader.Dispose() }
-            if ($version -ne "1.4.1") {
+            if ($version -ne "2.0.0") {
               throw "unexpected package version: $version"
             }
           } finally {
