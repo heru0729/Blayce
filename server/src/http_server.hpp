@@ -18,6 +18,9 @@ struct HttpRequest {
     std::string path;
     std::map<std::string, std::string> headers; // lower-case names
     std::string body;
+    // Peer IPv4 address for socket requests; empty for in-process
+    // handle_request() calls, which are treated as loopback.
+    std::string remote_address;
 };
 
 struct HttpResponse {
@@ -108,6 +111,10 @@ public:
         // empty keeps the server running (the installer still stops
         // it before replacing files).
         std::function<void()> on_update_installer_launched;
+        // Data directory for usage-stats.json and backups/. Empty uses
+        // the preferences.ini directory (%LOCALAPPDATA%\NEXUS), which
+        // also holds conversations/ and models/.
+        std::string data_dir;
     };
 
     // The Engine must outlive the server. Only one generation runs at a time;

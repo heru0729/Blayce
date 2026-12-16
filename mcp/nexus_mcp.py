@@ -35,6 +35,7 @@ DEFAULT_TOOLS = (
     "nexus_health",
     "nexus_models",
     "nexus_model_status",
+    "nexus_stats",
 )
 
 
@@ -146,6 +147,15 @@ class NexusMCPServer:
                     "/v1/models/"
                     + urllib.parse.quote(str(args["model_id"]), safe="")
                     + "/status"),
+            ),
+            "nexus_stats": ToolSpec(
+                name="nexus_stats",
+                description=(
+                    "Read generation usage statistics (tokens and "
+                    "requests per model). Read-only."
+                ),
+                schema={"type": "object", "properties": {}},
+                handler=lambda args: self.http.request("GET", "/v1/stats"),
             ),
             "nexus_chat": ToolSpec(
                 name="nexus_chat",
@@ -355,6 +365,75 @@ def _parse_allowlist(value: str | None) -> set[str]:
     return {item.strip() for item in value.split(",") if item.strip()}
 
 
+def preferences_path() -> str:
+    """Same preferences.ini the server/GUI use.
+
+    NEXUS_SHARED_PREFERENCES wins, then NEXUS_HUB_DATA_DIR, then
+    %LOCALAPPDATA%\\NEXUS on Windows. Returns "" when no location is
+    known (non-Windows without overrides), meaning defaults apply.
+    """
+    explicit = os.environ.get("NEXUS_SHARED_PREFERENCES")
+    if explicit:
+        return explicit
+    data_dir = os.environ.get("NEXUS_HUB_DATA_DIR")
+    if data_dir:
+        return os.path.join(data_dir, "preferences.ini")
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if local_app_data:
+        return os.path.join(local_app_data, "NEXUS", "preferences.ini")
+    return ""
+
+
+def load_mcp_preferences(path: str | None = None) -> dict[str, bool]:
+    """Reads mcp_enabled / mcp_allow_chat from preferences.ini.
+
+    Defaults match the server: enabled, chat not allowed. A missing or
+    unreadable file yields the defaults; the GUI writes these keys via
+    POST /v1/mcp/config.
+    """
+    preferences = {"enabled": True, "allow_chat": False}
+    target = preferences_path() if path is None else path
+    if not target:
+        return preferences
+    try:
+        with open(target, encoding="utf-8", errors="replace") as handle:
+            lines = handle.readlines()
+    except OSError:
+        return preferences
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or stripped[0] in "#;":
+            continue
+        key, separator, value = stripped.partition("=")
+        if not separator:
+            continue
+        key = key.strip()
+        enabled = value.strip().lower() in ("1", "true", "yes", "on")
+        if key == "mcp_enabled":
+            preferences["enabled"] = enabled
+        elif key == "mcp_allow_chat":
+            preferences["allow_chat"] = enabled
+    return preferences
+
+
+def resolve_allowlist(env_value: str | None,
+                      preferences: Mapping[str, bool]) -> set[str]:
+    """Tool allowlist precedence.
+
+    An explicit NEXUS_MCP_ALLOW_TOOLS / --allow-tools wins. Otherwise
+    the GUI-managed preferences apply: disabled exposes no tools, and
+    allow_chat adds nexus_chat to the read-only defaults.
+    """
+    if env_value is not None and env_value.strip():
+        return _parse_allowlist(env_value)
+    if not preferences.get("enabled", True):
+        return set()
+    allowed = set(DEFAULT_TOOLS)
+    if preferences.get("allow_chat", False):
+        allowed.add("nexus_chat")
+    return allowed
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="NEXUS MCP stdio server")
     parser.add_argument(
@@ -371,7 +450,13 @@ def main(argv: list[str] | None = None) -> int:
         default=os.environ.get("NEXUS_MCP_ALLOW_TOOLS"))
     args = parser.parse_args(argv)
     http = NexusHTTP(args.base_url, args.api_key, args.timeout)
-    server = NexusMCPServer(http, _parse_allowlist(args.allow_tools))
+    preferences = load_mcp_preferences()
+    allowed = resolve_allowlist(args.allow_tools, preferences)
+    if not allowed:
+        print("nexus-mcp: disabled in NEXUS settings "
+              "(mcp_enabled=0); no tools are exposed",
+              file=sys.stderr, flush=True)
+    server = NexusMCPServer(http, allowed)
     print("nexus-mcp: stdio ready", file=sys.stderr, flush=True)
     for line in sys.stdin:
         line = line.strip()

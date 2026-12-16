@@ -6,8 +6,18 @@ TLS reverse proxy and a network access policy.
 
 ## Defaults
 
-- Bind address: `127.0.0.1`.
+- Bind address: `127.0.0.1`. LAN binding (`0.0.0.0`) is opt-in via the
+  GUI settings (`POST /v1/lan`, stored as `lan_enabled` in
+  `preferences.ini`) and applies on the next start; it is never enabled
+  by default or by a network request from another device.
 - Port: `8080`.
+- With LAN enabled and no `--api-key`, non-loopback clients must present
+  the generated LAN API key (`lan_api_key` in `preferences.ini`, shown
+  only to loopback callers by `GET /v1/lan`) on every `/v1` route.
+  Loopback clients keep working without a key. The static GUI files
+  and `/health` are reachable without a key so a browser can load the
+  page; no model or settings API is. Rotate the key with
+  `POST /v1/lan {"enabled":true,"regenerate_key":true}` if it leaks.
 - `/health` is open; all other routes require a bearer key when configured.
 - LAN bind without a key is always refused. `--allow-insecure-lan` is
   deprecated and does not bypass authentication.

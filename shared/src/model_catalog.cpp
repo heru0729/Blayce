@@ -29,6 +29,16 @@ const std::vector<CatalogModel>& builtin_catalog()
     // verified against their Hugging Face LFS pointer files on 2026-12-15,
     // so every entry now carries a downloadable file. Downloading a
     // runtime-unsupported entry still does not make it runnable.
+    // The five entries added on 2026-12-16 (Qwen2.5-3B-Instruct,
+    // Qwen2.5-Coder-3B-Instruct, DeepSeek-R1-Distill-Qwen-1.5B,
+    // Gemma-2-2b-it, Phi-3-mini-4k-instruct) were verified the same day
+    // against the Hugging Face API LFS metadata (size + SHA-256) and by
+    // range-fetching each GGUF header to confirm general.architecture and
+    // tokenizer.ggml.model/pre match an inference path this Runtime
+    // implements (qwen2/gpt2, gemma2/llama, phi3/llama). Qwen3 (arch
+    // qwen3) and Llama 3.1 (tokenizer.ggml.model=gpt2, pre=llama-bpe)
+    // were checked the same way and deliberately not added: the Runtime
+    // rejects both today.
     static const std::vector<CatalogModel> catalog{
         {
             "mistral-7b-instruct-v0.3-q4km",
@@ -227,6 +237,112 @@ const std::vector<CatalogModel>& builtin_catalog()
             "tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf",
             "https://huggingface.co/TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF/resolve/main/tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf",
             "9fecc3b3cd76bba89d504f29b616eedf7da85b96540e490ca5824d3f7d2776a0",
+        },
+        {
+            "qwen2.5-3b-instruct-q4km",
+            "Qwen2.5-3B-Instruct",
+            "Alibaba Cloud",
+            "Qwen",
+            3.09,
+            "Q4_K_M",
+            2104932768ULL,
+            32768,
+            "Qwen Research License",
+            "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF",
+            "GGUF architecture qwen2 with tokenizer.ggml.pre=qwen2 "
+            "(header verified 2026-12-16); NEXUS Qwen2 CPU/Vulkan "
+            "inference is implemented and validated on Qwen2.5-1.5B. "
+            "This exact file was not run here.",
+            "Untested in this environment; answer quality must be measured.",
+            true,
+            "qwen2.5-3b-instruct-q4_k_m.gguf",
+            "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
+            "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d",
+        },
+        {
+            "qwen2.5-coder-3b-instruct-q4km",
+            "Qwen2.5-Coder-3B-Instruct",
+            "Alibaba Cloud",
+            "Qwen",
+            3.09,
+            "Q4_K_M",
+            2104932800ULL,
+            32768,
+            "Qwen Research License",
+            "https://huggingface.co/Qwen/Qwen2.5-Coder-3B-Instruct-GGUF",
+            "GGUF architecture qwen2 with tokenizer.ggml.pre=qwen2 "
+            "(header verified 2026-12-16); NEXUS Qwen2 CPU/Vulkan "
+            "inference is implemented and validated on Qwen2.5-1.5B. "
+            "This exact file was not run here.",
+            "Code-focused model; answer quality must be measured.",
+            true,
+            "qwen2.5-coder-3b-instruct-q4_k_m.gguf",
+            "https://huggingface.co/Qwen/Qwen2.5-Coder-3B-Instruct-GGUF/resolve/main/qwen2.5-coder-3b-instruct-q4_k_m.gguf",
+            "724fb256bec1ff062b2f65e4569e871ad2e95ab2a3989723d1769c54294730b7",
+        },
+        {
+            "deepseek-r1-distill-qwen-1.5b-q4km",
+            "DeepSeek-R1-Distill-Qwen-1.5B",
+            "DeepSeek",
+            "DeepSeek",
+            1.78,
+            "Q4_K_M",
+            1117320800ULL,
+            131072,
+            "MIT",
+            "https://huggingface.co/bartowski/DeepSeek-R1-Distill-Qwen-1.5B-GGUF",
+            "GGUF architecture qwen2 with "
+            "tokenizer.ggml.pre=deepseek-r1-qwen (header verified "
+            "2026-12-16); NEXUS Qwen2 CPU/Vulkan inference is "
+            "implemented and validated on Qwen2.5-1.5B. This exact "
+            "file was not run here.",
+            "Reasoning model; answer quality must be measured.",
+            true,
+            "DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf",
+            "https://huggingface.co/bartowski/DeepSeek-R1-Distill-Qwen-1.5B-GGUF/resolve/main/DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf",
+            "1741e5b2d062b07acf048bf0d2c514dadf2a48f94e2b4aa0cfe069af3838ee2f",
+        },
+        {
+            "gemma-2-2b-it-q4km",
+            "Gemma-2-2b-it",
+            "Google",
+            "Gemma",
+            2.61,
+            "Q4_K_M",
+            1708582752ULL,
+            8192,
+            "Gemma Terms of Use",
+            "https://huggingface.co/bartowski/gemma-2-2b-it-GGUF",
+            "GGUF architecture gemma2 with SentencePiece tokenizer "
+            "(header verified 2026-12-16); NEXUS CPU Gemma2 inference "
+            "is implemented and validated on synthetic GGUF models. "
+            "Vulkan falls back to CPU. This exact file was not run here.",
+            "Untested in this environment; answer quality must be measured.",
+            true,
+            "gemma-2-2b-it-Q4_K_M.gguf",
+            "https://huggingface.co/bartowski/gemma-2-2b-it-GGUF/resolve/main/gemma-2-2b-it-Q4_K_M.gguf",
+            "e0aee85060f168f0f2d8473d7ea41ce2f3230c1bc1374847505ea599288a7787",
+        },
+        {
+            "phi-3-mini-4k-instruct-q4km",
+            "Phi-3-mini-4k-instruct",
+            "Microsoft",
+            "Phi",
+            3.82,
+            "Q4_K_M",
+            2393231360ULL,
+            4096,
+            "MIT",
+            "https://huggingface.co/bartowski/Phi-3-mini-4k-instruct-GGUF",
+            "GGUF architecture phi3 with SentencePiece tokenizer "
+            "(header verified 2026-12-16); NEXUS CPU Phi-3 inference "
+            "is implemented and validated on synthetic GGUF models. "
+            "Vulkan falls back to CPU. This exact file was not run here.",
+            "Untested in this environment; answer quality must be measured.",
+            true,
+            "Phi-3-mini-4k-instruct-Q4_K_M.gguf",
+            "https://huggingface.co/bartowski/Phi-3-mini-4k-instruct-GGUF/resolve/main/Phi-3-mini-4k-instruct-Q4_K_M.gguf",
+            "28a89b4ddb5766355f24e362ae4078b4c35b9ca9568df5fc9e6d9aeee4dee834",
         },
     };
     return catalog;

@@ -1,4 +1,5 @@
 #include "http_server.hpp"
+#include "server_settings.hpp"
 
 #include "nexus/runtime/engine.h"
 #include "nexus/runtime/error.h"
@@ -147,6 +148,8 @@ int server_main(int argc, char** argv)
     try {
         std::string model;
         std::string host = "127.0.0.1";
+        bool host_explicit = false;
+        bool context_explicit = false;
         std::uint16_t port = 8080;
         std::string api_key;
         std::string api_key_file;
@@ -180,6 +183,7 @@ int server_main(int argc, char** argv)
                 model = require_value(argc, argv, i, option);
             } else if (option == "--host") {
                 host = require_value(argc, argv, i, option);
+                host_explicit = true;
             } else if (option == "--port") {
                 port = static_cast<std::uint16_t>(
                     std::stoul(require_value(argc, argv, i, option)));
@@ -194,6 +198,7 @@ int server_main(int argc, char** argv)
             } else if (option == "--context") {
                 options.context_length = static_cast<std::uint32_t>(
                     std::stoul(require_value(argc, argv, i, option)));
+                context_explicit = true;
             } else if (option == "--threads") {
                 options.threads = static_cast<std::size_t>(
                     std::stoul(require_value(argc, argv, i, option)));
@@ -281,7 +286,8 @@ int server_main(int argc, char** argv)
                     << "                           model loaded)\n"
                     << "  --open                   open the Web GUI in the default\n"
                     << "                           browser after startup\n"
-                    << "  --host ADDR              default 127.0.0.1\n"
+                    << "  --host ADDR              default 127.0.0.1 (0.0.0.0 when LAN\n"
+                    << "                           access is enabled in GUI settings)\n"
                     << "  --port N                 default 8080 (0 = ephemeral)\n"
                     << "  --api-key TOKEN          require Authorization: Bearer\n"
                     << "  --api-key-file PATH      read the API key from a file\n"
@@ -309,6 +315,10 @@ int server_main(int argc, char** argv)
                     << "                           (default: ./gui or exe-dir/gui when present)\n"
                     << "  --no-gui                 disable Web GUI serving\n\n"
                     << "Endpoints: GET /health, GET /v1/models, GET /v1/node,\n"
+                    << "GET/POST /v1/lan, GET /v1/stats, POST /v1/backup/create,\n"
+                    << "GET /v1/backup/list, POST /v1/backup/config,\n"
+                    << "GET /v1/mcp/status, POST /v1/mcp/config,\n"
+                    << "GET/POST /v1/model-settings,\n"
                     << "GET /v1/catalog, POST/GET/DELETE /v1/catalog/{id}/download,\n"
                     << "GET /v1/installed-models,\n"
                     << "POST /v1/completions, POST /v1/chat/completions,\n"
@@ -375,6 +385,48 @@ int server_main(int argc, char** argv)
                     std::cout << "Last used model no longer exists: "
                               << preferences.last_model
                               << " (starting with no model loaded)\n";
+                }
+            }
+        }
+        // LAN access opt-in (GUI settings, preferences.ini lan_enabled).
+        // An explicit --host always wins; otherwise LAN binds 0.0.0.0
+        // and non-loopback clients must present the generated LAN API
+        // key (shown in the GUI). The default stays loopback-only.
+        {
+            const std::filesystem::path preferences_file =
+                nexus::shared::preferences_file_path();
+            nexus::server::ServerSettings server_settings =
+                nexus::server::load_server_settings(preferences_file);
+            if (server_settings.lan_enabled && !host_explicit) {
+                host = "0.0.0.0";
+                if (api_key.empty() &&
+                    server_settings.lan_api_key.empty()) {
+                    server_settings.lan_api_key =
+                        nexus::server::generate_api_key();
+                    std::string save_error;
+                    if (!nexus::server::save_server_settings(
+                            preferences_file, server_settings, save_error)) {
+                        std::cerr << "warning: could not save LAN API key: "
+                                  << save_error << '\n';
+                    }
+                }
+                std::cout << "LAN access is enabled: binding 0.0.0.0; "
+                             "other devices need the LAN API key from "
+                             "the GUI settings.\n";
+            }
+            // Stored per-model context for an explicit --model (the
+            // remembered-model path applies it inside the server).
+            if (explicit_model && !context_explicit) {
+                const std::string file_name = nexus::runtime::path_to_utf8(
+                    nexus::runtime::path_from_utf8(model).filename());
+                const auto contexts =
+                    nexus::server::load_model_contexts(preferences_file);
+                if (const auto found = contexts.find(file_name);
+                    found != contexts.end()) {
+                    options.context_length = found->second;
+                    std::cout << "Using stored context length "
+                              << found->second << " for " << file_name
+                              << '\n';
                 }
             }
         }

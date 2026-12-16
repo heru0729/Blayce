@@ -16,6 +16,8 @@ from nexus_mcp import (
     NexusMCPServer,
     SUPPORTED_PROTOCOL_VERSIONS,
     _parse_allowlist,
+    load_mcp_preferences,
+    resolve_allowlist,
 )
 
 
@@ -135,6 +137,34 @@ class MCPServerTest(unittest.TestCase):
         self.assertEqual(_parse_allowlist(None), set(DEFAULT_TOOLS))
         self.assertEqual(_parse_allowlist("nexus_health,nexus_chat"),
                          {"nexus_health", "nexus_chat"})
+
+    def test_preferences_from_ini(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "preferences.ini"
+            path.write_text(
+                "response_language=ja\n"
+                "mcp_enabled=0\n"
+                "mcp_allow_chat=1\n",
+                encoding="utf-8")
+            preferences = load_mcp_preferences(str(path))
+            self.assertEqual(preferences,
+                             {"enabled": False, "allow_chat": True})
+            # Disabled in settings: no tools without an explicit override.
+            self.assertEqual(resolve_allowlist(None, preferences), set())
+            self.assertEqual(
+                resolve_allowlist("nexus_health", preferences),
+                {"nexus_health"})
+            path.write_text("mcp_allow_chat=1\n", encoding="utf-8")
+            preferences = load_mcp_preferences(str(path))
+            self.assertEqual(preferences,
+                             {"enabled": True, "allow_chat": True})
+            self.assertEqual(resolve_allowlist(None, preferences),
+                             set(DEFAULT_TOOLS) | {"nexus_chat"})
+        missing = load_mcp_preferences("/nonexistent/preferences.ini")
+        self.assertEqual(missing, {"enabled": True, "allow_chat": False})
+        self.assertEqual(resolve_allowlist(None, missing),
+                         set(DEFAULT_TOOLS))
 
 
 class _StubHandler(BaseHTTPRequestHandler):
