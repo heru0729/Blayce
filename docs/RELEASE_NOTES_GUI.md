@@ -1,44 +1,66 @@
-# NEXUS v1.3.0
+# NEXUS v1.4.0
 
 ## English
 
-NEXUS v1.3.0 adds in-app updates. When a newer release is available,
-the GUI banner now offers an **Update now** button that downloads,
-verifies, and installs the update without a trip to the release page.
-Your models, conversations, and settings under `%LOCALAPPDATA%\NEXUS`
-are preserved across the upgrade.
+NEXUS v1.4.0 separates reasoning from the reply at the token level
+and adds reasoning effort levels. DeepSeek-style think output no
+longer mixes into the answer text: it is folded in the GUI, and you
+can cap how long the model spends thinking. Your models,
+conversations, and settings under `%LOCALAPPDATA%\NEXUS` are
+preserved across the upgrade.
 
 ### What's new
 
-- **In-app update**: when the update check finds a newer release,
-  the banner shows an **Update now** button next to a link to the
-  BLAYCE changelog. Confirming starts the update in place: the
-  official `NEXUS-Setup.exe` is downloaded with progress display
-  (resumable, with automatic retry), its SHA-256 is verified against
-  the release `checksums.txt`, and only then is the installer run
-  silently. When the update finishes, the tray app restarts and the
-  GUI reopens automatically. If anything fails, the banner shows the
-  error and falls back to a link to the GitHub release page.
-- **Fixed download source**: the update is always fetched from the
-  official `heru0729/NEXUS` GitHub release. The server accepts no
-  URL input for updates, and an installer whose checksum does not
-  match is deleted and never executed. Downgrades are refused.
-- **Safe timing**: an update cannot start while a reply is
-  generating or a model download is in progress; the request is
-  refused with an explanation instead of interrupting your work.
-  Your auto-start and desktop-shortcut settings are kept as they
-  are; the silent update does not reset them to installer defaults.
+- **Reasoning separated from the reply**: `<think>` / `</think>`
+  are special tokens that never appear in the output text, so the
+  boundary cannot be recovered by splitting the text. The engine
+  now detects the think tokens during generation and returns the
+  reasoning separately: chat responses carry it in
+  `message.reasoning_content`, streaming chunks in
+  `delta.reasoning_content`, and text completions on the choice.
+  The field is omitted when there is no reasoning, so existing API
+  clients keep working. Usage reports
+  `completion_tokens_details.reasoning_tokens`, and the `nexus`
+  stats object adds `reasoning_tokens` / `reasoning_truncated`.
+- **Folded thinking in the GUI**: reasoning is shown in a
+  collapsible "思考過程" section — open while it is being
+  generated, closed once the answer starts. Copy, reply quotes,
+  and the history sent on the next turn use the reply body only.
+  Reasoning is saved with the conversation; older saved data still
+  loads, and Markdown export includes the reasoning in a details
+  block.
+- **Reasoning effort levels**: a new 推論レベル setting in the GUI
+  (none / low / medium / high, default medium) caps thinking at
+  0 / 128 / 512 / 2048 tokens. At the cap, `</think>` is forced
+  and the answer begins; "none" skips reasoning entirely. The API
+  accepts `reasoning_effort` (`auto` / `none` / `low` / `medium` /
+  `high`, with `minimal` accepted for low; unknown values return
+  `400`) and an exact `max_reasoning_tokens` override. The overall
+  `max_tokens` budget still applies, and models without think
+  tokens ignore both fields. The CLI gains `--reasoning-effort`,
+  printing reasoning to stderr and exposing `reasoning_text` in
+  JSON output.
 
-### Carried over from v1.2.0 and earlier
+### Carried over from v1.3.0 and earlier
 
+- **In-app update**: when a newer release is available, the GUI
+  banner offers an **Update now** button next to a link to the
+  BLAYCE changelog. The official `NEXUS-Setup.exe` is downloaded
+  with progress display (resumable, automatic retry), its SHA-256
+  is verified against the release `checksums.txt`, and only then
+  is the installer run silently; the tray app restarts and the GUI
+  reopens when the update finishes. The download source is fixed
+  to the official `heru0729/NEXUS` GitHub release, downgrades are
+  refused, and updates cannot start while a reply is generating or
+  a model download is in progress. Auto-start and desktop-shortcut
+  settings are preserved.
 - Model switching unloads the previous model first, so switching
   between two 7B models no longer leaves the new model mostly on
   CPU because the old model still held VRAM. GPU placement details
   are written to the server log.
 - The top model selector lists every installed model and loads the
-  one you pick; DeepSeek-style think output is folded into a
-  collapsible section; messages have resend / reply / copy / delete
-  and assistant messages have regenerate.
+  one you pick; messages have resend / reply / copy / delete and
+  assistant messages have regenerate.
 - Connection status no longer sticks on "unconnected"; the default
   system prompt is short and sampling defaults are unified
   (top_p 0.95, top_k 40, repetition penalty 1.1).
@@ -67,7 +89,8 @@ are preserved across the upgrade.
   (`%LOCALAPPDATA%\NEXUS\preferences.ini`) are unchanged and are kept
   on upgrade, repair, modify, and uninstall by default.
 - GUI conversations and settings are stored in the browser's
-  localStorage.
+  localStorage. Conversations saved by earlier versions still load;
+  reasoning is stored alongside the reply when present.
 - Model weights are not bundled; download them from the GUI catalog
   or place a compatible GGUF file in the model folder.
 
@@ -80,7 +103,7 @@ are preserved across the upgrade.
 - Internet access for catalog downloads, the optional update check,
   and in-app updates. Linux is covered by CPU builds and CI tests
   but has no official package in this release. CUDA / HIP / Metal /
-  ARM64 / multi-GPU are out of scope for v1.3.0.
+  ARM64 / multi-GPU are out of scope for v1.4.0.
 
 ### Security and privacy
 
@@ -102,12 +125,17 @@ are preserved across the upgrade.
 
 ### Known limitations
 
+- Reasoning separation and the effort levels pass automated tests
+  with synthetic think-token models, but the feel on real hardware
+  with a real DeepSeek file — folded display during streaming,
+  "none" answering immediately, "low" cutting thinking short —
+  is still being verified. Models that spell out `<think>` as
+  ordinary text instead of special tokens still rely on the GUI's
+  tag-splitting fallback.
 - The in-app update path has passed automated tests (download,
   checksum verification, refusal on mismatch, installer launch
-  sequencing), but a complete real-machine update can only be
-  exercised once a release newer than v1.3.0 exists: updating
-  **from** v1.3.0 **to** that next release is the first full
-  end-to-end test. Until then, if an in-app update fails, download
+  sequencing). Updating **from** v1.3.0 **to** v1.4.0 is its first
+  full real-machine exercise; if an in-app update fails, download
   `NEXUS-Setup.exe` from the release page and run it over your
   existing install as before.
 - Gemma 2 and Phi-3.5 run on CPU only, and their generation
@@ -134,41 +162,58 @@ are preserved across the upgrade.
 
 ## 日本語
 
-NEXUS v1.3.0 はアプリ内アップデートを追加したリリースです。新しい
-リリースがある場合、GUIのバナーに表示される**「今すぐ更新」**
-ボタンから、リリースページを経由せずにダウンロード・検証・
-インストールまで完了できます。`%LOCALAPPDATA%\NEXUS` のモデル・
+NEXUS v1.4.0 は、思考過程をトークンレベルで本文と分離し、推論
+レベル機能を追加したリリースです。DeepSeek系のthink出力が回答文に
+混ざることはなくなり、GUIでは折りたたみ表示になります。モデルが
+考える長さにも上限を設定できます。`%LOCALAPPDATA%\NEXUS` のモデル・
 会話・設定はアップグレードでも保持されます。
 
 ### 新しい内容
 
-- **アプリ内アップデート**：アップデート確認で新しいリリースが
-  見つかると、バナーにBLAYCE変更履歴へのリンクと並んで
-  **「今すぐ更新」**ボタンが表示されます。確認ダイアログで進めると、
-  公式の `NEXUS-Setup.exe` を進捗表示付きでダウンロードし
+- **思考過程と本文の分離**：`<think>` / `</think>` は特殊トークンで
+  出力テキストには現れないため、テキスト分割では境界を復元
+  できません。エンジンが生成中にthinkトークンを検出し、思考を
+  分離して返すようになりました。チャット応答では
+  `message.reasoning_content`、ストリーミングでは
+  `delta.reasoning_content`、テキスト補完ではchoice側に入ります。
+  思考が無い場合はフィールド自体を省略するので、既存のAPI
+  クライアントはそのまま動作します。usageには
+  `completion_tokens_details.reasoning_tokens`、`nexus` 統計には
+  `reasoning_tokens` / `reasoning_truncated` を追加しました。
+- **GUIの折りたたみ表示**：思考過程は「思考過程」の折りたたみ
+  セクションに表示されます。生成中は開き、本文が始まると閉じます。
+  コピー・返信引用・次ターンへの履歴送信は本文のみが対象です。
+  思考は会話と一緒に保存され、旧バージョンの保存データも読み込め
+  ます。Markdown書き出しでは思考をdetailsブロックで含めます。
+- **推論レベル**：GUI設定に「推論レベル」（なし / 低 / 中 / 高、
+  既定は中）を追加し、思考トークン上限を 0 / 128 / 512 / 2048 で
+  制御できます。上限に達すると `</think>` を強制注入して本文生成へ
+  移り、「なし」は思考を完全にスキップします。APIは
+  `reasoning_effort`（`auto` / `none` / `low` / `medium` / `high`、
+  `minimal` も低として受付、不正値は `400`）と、正確な上限指定の
+  `max_reasoning_tokens` に対応します。全体の `max_tokens` 予算も
+  併せて効き、thinkトークンを持たないモデルでは無害に無視されます。
+  CLIには `--reasoning-effort` を追加し、思考はstderrへ、JSON出力
+  では `reasoning_text` フィールドに入ります。
+
+### v1.3.0 以前から引き継ぐ内容
+
+- **アプリ内アップデート**：新しいリリースがある場合、GUIのバナーに
+  BLAYCE変更履歴へのリンクと並んで**「今すぐ更新」**ボタンが表示
+  されます。公式の `NEXUS-Setup.exe` を進捗表示付きでダウンロードし
   （レジューム・自動リトライ付き）、リリースの `checksums.txt` と
   SHA-256を照合してから、インストーラーをサイレント実行します。
   更新が終わるとトレイアプリが再起動し、GUIが自動で開きます。
-  失敗した場合はバナーにエラーを表示し、GitHubリリースページへの
-  リンクにフォールバックします。
-- **ダウンロード先の固定**：アップデートは常に公式
-  `heru0729/NEXUS` GitHubリリースから取得します。サーバーは更新用の
-  URL入力を一切受け付けず、チェックサムが一致しないインストーラーは
-  削除され、実行されることはありません。ダウングレードも拒否されます。
-- **安全なタイミング**：応答の生成中やモデルダウンロード中は更新を
-  開始できず、作業を中断させる代わりに理由を表示して拒否します。
-  自動起動・デスクトップショートカットの設定はそのまま保持され、
-  サイレント更新でインストーラーの既定値に戻ることはありません。
-
-### v1.2.0 以前から引き継ぐ内容
-
+  ダウンロード先は公式 `heru0729/NEXUS` GitHubリリースに固定され、
+  ダウングレードは拒否されます。応答の生成中やモデルダウンロード中は
+  更新を開始できません。自動起動・デスクトップショートカットの設定は
+  保持されます。
 - モデル切替時に旧モデルを先に解放するようになり、7Bモデル同士の
   切替で旧モデルのVRAM予約が残って新モデルが大半CPU実行になる
   問題を修正。GPU配置の内訳はサーバーログに出力されます。
 - 上部モデル選択欄にインストール済みモデルを全部表示し、選ぶと
-  その場で読み込み。DeepSeek系の思考過程は折りたたみ表示に分離。
-  メッセージに再送信 / 返信 / コピー / 削除、アシスタントに
-  再生成を追加。
+  その場で読み込み。メッセージに再送信 / 返信 / コピー / 削除、
+  アシスタントに再生成を追加。
 - 接続表示が「未接続」のまま固まる問題を修正。デフォルトシステム
   プロンプトを短縮し、sampling既定値を統一（top_p 0.95、top_k 40、
   repetition penalty 1.1）。
@@ -198,6 +243,8 @@ NEXUS v1.3.0 はアプリ内アップデートを追加したリリースです�
   アップグレード・修復・変更・アンインストールでも既定では
   保持されます。
 - GUIの会話履歴と設定はブラウザの localStorage に保存されます。
+  旧バージョンで保存した会話も読み込め、思考がある場合は本文と
+  一緒に保存されます。
 - モデル重みは同梱されません。GUIカタログからダウンロードするか、
   互換GGUFファイルをモデルフォルダへ置いてください。
 
@@ -210,7 +257,7 @@ NEXUS v1.3.0 はアプリ内アップデートを追加したリリースです�
 - カタログダウンロード、任意のアップデート確認、アプリ内
   アップデートにはインターネット接続が必要です。LinuxはCPUビルドと
   CIテストの対象ですが、本リリースの公式パッケージ配布はありません。
-  CUDA / HIP / Metal / ARM64 / マルチGPUも v1.3.0 の範囲外です。
+  CUDA / HIP / Metal / ARM64 / マルチGPUも v1.4.0 の範囲外です。
 
 ### セキュリティとプライバシー
 
@@ -231,13 +278,18 @@ NEXUS v1.3.0 はアプリ内アップデートを追加したリリースです�
 
 ### 既知の制限
 
+- 思考分離と推論レベルは、think特殊トークン入り合成モデルでの
+  自動テストを通過していますが、実機でDeepSeek実ファイルを使った
+  体感（ストリーミング中の折りたたみ表示、「なし」で即本文になるか、
+  「低」で思考が短く切れるか）は検証を継続中です。`<think>` を
+  特殊トークンではなく通常テキストとして綴るモデルは、従来通り
+  GUI側のタグ分割フォールバックに依存します。
 - アプリ内アップデートの経路は自動テスト（ダウンロード、チェック
   サム検証、不一致時の拒否、インストーラー起動の順序）を通過して
-  いますが、実機での完全な更新実行は、v1.3.0 より新しいリリースが
-  出て初めて確認できます。つまり v1.3.0 **から**次版**へ**の更新が
-  最初の完全な実地テストになります。それまでの間にアプリ内更新が
-  失敗した場合は、従来通りリリースページから `NEXUS-Setup.exe` を
-  ダウンロードして既存インストールへ上書き実行してください。
+  います。v1.3.0 **から** v1.4.0 **へ**の更新が、その最初の完全な
+  実地テストになります。アプリ内更新が失敗した場合は、従来通り
+  リリースページから `NEXUS-Setup.exe` をダウンロードして既存
+  インストールへ上書き実行してください。
 - Gemma 2 と Phi-3.5 はCPU実行のみで、カタログファイルでの生成品質は
   実機検証を継続中です。Phi-3.5 は小さい context（例：
   `--context 4096`）から始めることを推奨します。
