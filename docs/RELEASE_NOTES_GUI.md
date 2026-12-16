@@ -1,60 +1,57 @@
-# NEXUS v1.1.0
+# NEXUS v1.1.1
 
 ## English
 
-NEXUS v1.1.0 is a quality-of-life update on top of v1.0.0. The Web GUI
-gets a light redesign and an update check, model downloads can resume
-and retry, and the installer artwork is fixed. The inference runtime —
-NEXUS's own C++20 engine with CPU / Vulkan backends and GGUF support —
-keeps its existing model formats, and your models, conversations, and
-settings under `%LOCALAPPDATA%\NEXUS` are preserved across the upgrade.
+NEXUS v1.1.1 is a patch release on top of v1.1.0. It adds an installer
+maintenance mode for existing installs and makes server startup more
+robust, so the GUI no longer sits on "unconnected" while the
+remembered model is still loading. The inference runtime — NEXUS's own
+C++20 engine with CPU / Vulkan backends and GGUF support — is
+unchanged, and your models, conversations, and settings under
+`%LOCALAPPDATA%\NEXUS` are preserved across the upgrade.
 
 ### What's new
 
-- **GUI update check**: once after the GUI starts and connects, it
-  checks the latest release of `heru0729/NEXUS` on GitHub. When a newer
-  version exists, a dismissible banner links to the release page;
-  closing it hides that version for good. The only thing sent is that
-  one ordinary HTTPS request — no conversations or settings leave your
-  PC. It can be turned off in Settings ("Check for updates"), and if
-  the check fails (for example offline) nothing is shown.
-- **Light GUI redesign**: the Web GUI now uses the same light theme as
-  the BLAYCE site — white background, blue accent, simple and readable
-  instead of the previous dark look. Layout and features are unchanged.
-- **"nexus-server unreachable" banner fix**: the banner could stay on
-  screen even while chat worked. Causes were a saved connection URL
-  whose origin no longer matched the page (for example
-  `localhost:8080` vs `127.0.0.1:8080`, which the browser blocks) and
-  overlapping status checks overwriting each other. Loopback URLs on
-  the same port are now treated as the same origin, a stale saved URL
-  repairs itself when the same origin answers, the banner disappears
-  as soon as a response arrives, it only appears after two consecutive
-  failures, and it can be dismissed.
-- **Resumable model downloads**: cancelling or losing a catalog
-  download no longer throws the partial file away. The button becomes
-  "Resume download" and the transfer continues with an HTTP Range
-  request; if the server ignores Range, it safely restarts from the
-  beginning. Transient failures retry automatically up to three times
-  with growing intervals (HTTP 4xx other than 408/429 are not
-  retried). The progress display now shows transfer speed and
-  estimated time remaining, and free disk space is checked before a
-  download starts, so it fails immediately with a clear error instead
-  of after gigabytes of transfer. Size and SHA-256 verification are
-  unchanged.
-- **Installer image fix**: the image in the top-right of the installer
-  wizard was a wide 150×57 logo squeezed into a near-square frame. It
-  is now a square logo composition, and both wizard images ship in
-  100%–400% sizes so they stay sharp on high-DPI displays.
-- **RAM estimate fix**: weights placed on the GPU were also counted
-  toward system RAM, so full-GPU loads could be rejected by
-  `--ram-budget-mib` on an inflated estimate. Only CPU-resident memory
-  is counted now. The budget-exceeded error shows a breakdown (CPU
-  weights / KV cache / workspace) in GiB with suggested remedies, and
-  the load log reports the backend, GPU layer count, and estimated
-  RAM.
+- **Installer maintenance mode**: when NEXUS is already installed,
+  running `NEXUS-Setup.exe` now first offers **Repair / Modify /
+  Uninstall** and shows the installed version. Repair reinstalls the
+  files and restarts the tray-resident app. Modify only applies the
+  auto-start and desktop-shortcut settings without touching program
+  files or stopping the resident app. Uninstall hands off to the
+  existing uninstaller. Fresh installs and silent installs keep the
+  previous flow (install, tray starts, GUI opens), and user data is
+  preserved in every case.
+- **Server starts listening before the model loads**: previously the
+  remembered model had to finish loading before the HTTP server
+  accepted any connection, so a slow, hanging, or crashing load left
+  the GUI stuck on "unconnected" even though the process was alive.
+  The listener now comes up first and the remembered model loads
+  asynchronously; load progress and failures appear in the GUI model
+  status.
+- **Server log is flushed**: stdout/stderr are now unit-buffered, so
+  the tray log (`%LOCALAPPDATA%\NEXUS\logs\nexus-server.log`) shows
+  the listening line and startup progress in real time instead of
+  stopping at the last flushed block.
+- **Exclusive bind on Windows**: the server no longer sets
+  `SO_REUSEADDR`, which allowed a second server to bind the same port
+  while an old one was still alive and made it unpredictable which
+  process answered. It now uses exclusive address use.
+- **Tray auto-restart and log menu**: if the server exits
+  unexpectedly, the tray app restarts it automatically (up to three
+  tries with backoff), and if an adopted external server disappears
+  it starts its own again. The tray right-click menu gains an
+  "open server log" item.
+- **GUI connection diagnostics**: while disconnected, the model
+  status card now always shows the connection target and the most
+  recent error, so it is clear what the GUI is trying to reach.
 
-### Carried over from v1.0.0
+### Carried over from v1.1.0 and v1.0.0
 
+- GUI update check (once after startup, dismissible banner, can be
+  turned off in Settings), light GUI theme matching the BLAYCE site,
+  and the "nexus-server unreachable" banner fix.
+- Resumable model downloads with automatic retry, speed/ETA display,
+  and a free-disk-space check before starting.
 - Tray-resident app and `NEXUS-Setup.exe` installer (no administrator
   rights; SmartScreen may warn because the installer is not
   code-signed — choose "More info", then "Run anyway").
@@ -69,7 +66,7 @@ settings under `%LOCALAPPDATA%\NEXUS` are preserved across the upgrade.
 - Models (`%LOCALAPPDATA%\NEXUS\models`), saved conversations
   (`%LOCALAPPDATA%\NEXUS\conversations`), and settings
   (`%LOCALAPPDATA%\NEXUS\preferences.ini`) are unchanged and are kept on
-  upgrade and uninstall by default.
+  upgrade, repair, modify, and uninstall by default.
 - GUI conversations and settings are stored in the browser's
   localStorage.
 - Model weights are not bundled; download them from the GUI catalog or
@@ -84,7 +81,7 @@ settings under `%LOCALAPPDATA%\NEXUS` are preserved across the upgrade.
 - Internet access for catalog downloads and the optional update
   check. Linux is covered by CPU builds and CI tests but has no
   official package in this release. CUDA / HIP / Metal / ARM64 /
-  multi-GPU are out of scope for v1.1.0.
+  multi-GPU are out of scope for v1.1.1.
 
 ### Security and privacy
 
@@ -106,12 +103,11 @@ settings under `%LOCALAPPDATA%\NEXUS` are preserved across the upgrade.
   with the catalog files is still being validated on real hardware.
   For Phi-3.5, starting with a smaller context (for example
   `--context 4096`) is recommended.
-- The new download resume path, the banner self-healing with a stale
-  saved URL, and the installer artwork have passed automated tests
-  and CI, but final confirmation on a real Windows machine (interrupt
-  and resume a real download, run the built installer) is still in
-  progress. If Range resume is not honored by the network path, the
-  download restarts from the beginning instead of failing.
+- The installer maintenance mode, the asynchronous remembered-model
+  load, and the tray auto-restart have passed automated tests and
+  CI, but final confirmation on a real Windows machine (run the
+  built installer over an existing install, watch the GUI connect
+  during model load) is still in progress.
 - Session rename, in-session backend switching, and MCP / log
   management in the GUI are not yet available.
 - The GUI runs in the browser; the tray app is a launcher and status
@@ -128,56 +124,53 @@ settings under `%LOCALAPPDATA%\NEXUS` are preserved across the upgrade.
 
 ## 日本語
 
-NEXUS v1.1.0 は v1.0.0 の上に積む使い勝手の改善リリースです。Web GUIの
-ライトテーマ刷新とアップデート確認、モデルダウンロードのレジュームと
-リトライ、インストーラー画像の修正が中心です。推論Runtime（NEXUS独自の
-C++20エンジン、CPU / Vulkan バックエンド、GGUF対応）のモデル形式は
-従来通りで、`%LOCALAPPDATA%\NEXUS` のモデル・会話・設定は
-アップグレードでも保持されます。
+NEXUS v1.1.1 は v1.1.0 の上に積むパッチリリースです。既存インストール
+向けのインストーラーメンテナンスモードを追加し、サーバー起動を
+堅牢化しました。記憶モデルの読み込み中でもGUIが「未接続」のままに
+なることはありません。推論Runtime（NEXUS独自のC++20エンジン、
+CPU / Vulkan バックエンド、GGUF対応）は従来通りで、
+`%LOCALAPPDATA%\NEXUS` のモデル・会話・設定はアップグレードでも
+保持されます。
 
 ### 新しい内容
 
-- **GUIアップデート確認**：GUI起動後、サーバー接続が取れた時点で一度だけ
-  GitHubの `heru0729/NEXUS` 最新リリースを確認します。新しいバージョンが
-  あれば、閉じられるバナーでリリースページへ案内し、閉じるとその
-  バージョンでは再表示しません。送信するのはその通常のHTTPSリクエスト
-  のみで、会話や設定がPCの外に出ることはありません。設定画面の
-  「アップデートを確認する」で無効化でき、オフライン等で確認に失敗した
-  場合は何も表示しません。
-- **GUIライトテーマ刷新**：Web GUIをBLAYCEサイトと同じライトテーマ
-  （白地・青アクセント）に変更しました。従来のダークな見た目から、
-  明るくシンプルで分かりやすい画面になっています。レイアウトと機能は
-  従来通りです。
-- **「nexus-server に接続できません」バナーの修正**：チャットが動いている
-  のにバナーが残ることがありました。原因は、保存済み接続先URLの
-  オリジンがページと食い違う場合（例：`localhost:8080` と
-  `127.0.0.1:8080` はブラウザが別オリジンとしてブロックします）と、
-  状態確認の競合で古い結果が上書きすることでした。同一ポートの
-  ループバックURLは同一オリジンとして扱い、古い保存済みURLは
-  同一オリジンが応答すれば自動で修復されます。バナーは応答が返った
-  瞬間に消え、2回連続で失敗した場合にだけ表示され、✕で閉じられます。
-- **モデルダウンロードのレジューム**：カタログダウンロードをキャンセル
-  したり途中で切れたりしても、途中までのファイルは保持されます。
-  ボタンが「続きからダウンロード」になり、HTTP Rangeで続きから再開
-  します。サーバーがRangeを受け付けない場合は安全に最初からやり直し
-  ます。一時的な失敗は間隔を伸ばしながら最大3回まで自動リトライします
-  （408/429以外のHTTP 4xxは再試行しません）。進捗には転送速度と残り
-  時間が表示され、開始前に空き容量を確認するので、数GB転送してから
-  落ちるのではなく、足りなければ即座に分かりやすいエラーになります。
-  サイズとSHA-256の検証は従来通りです。
-- **インストーラー画像の修正**：インストーラー右上の画像は、150×57の
-  横長ロゴがほぼ正方形の枠に潰されて表示されていました。正方形構図の
-  ロゴに作り直し、ウィザード画像は両方とも100%〜400%の複数サイズを
-  同梱するので、高DPI表示でもぼやけません。
-- **RAM見積もりの修正**：GPUに配置した重みまでシステムRAMに数えて
-  いたため、フルGPUロードが `--ram-budget-mib` で過大な見積もりに
-  よって弾かれることがありました。CPU常駐分だけを数えるよう修正
-  しました。予算超過エラーは内訳（CPU重み／KVキャッシュ／
-  ワークスペース）をGiB表記と対処法付きで表示し、ロード完了ログには
-  バックエンド・GPUレイヤー数・推定RAMが出ます。
+- **インストーラーのメンテナンスモード**：既にNEXUSがインストール
+  されている状態で `NEXUS-Setup.exe` を実行すると、最初に
+  **修復 / 変更 / アンインストール** を選ぶ画面が出て、インストール
+  済みバージョンも表示されます。修復はファイル再配置＋常駐アプリの
+  再起動を行います。変更はプログラムファイルに触らず、常駐も止めずに、
+  自動起動とデスクトップショートカットの設定だけを適用します。
+  アンインストールは既存のアンインストーラーへ引き継ぎます。
+  新規インストールとサイレントインストールは従来フロー
+  （インストール→トレイ常駐→GUIオープン）のままで、どの場合も
+  ユーザーデータは保持されます。
+- **モデル読み込みより先にサーバーが立ち上がる**：従来は記憶モデルの
+  読み込みが終わるまでHTTPサーバーが接続を受け付けなかったため、
+  読み込みが遅い・固まる・落ちると、プロセスが生きていてもGUIは
+  「未接続」のままでした。先にlistenして記憶モデルは非同期ロードに
+  変更し、進捗と失敗はGUIのモデル状態に表示されます。
+- **サーバーログのflush**：stdout/stderrをunitbuf化したので、トレイ
+  ログ（`%LOCALAPPDATA%\NEXUS\logs\nexus-server.log`）にlistening行や
+  起動進捗がリアルタイムで出ます。バッファに溜まって途中で止まって
+  見えることはありません。
+- **Windowsでの排他bind**：旧サーバーが生きている状態でも同じポートに
+  二重bindできて、どちらのプロセスが応答するか不定になる
+  `SO_REUSEADDR` をやめ、排他的なアドレス使用に変更しました。
+- **トレイの自動再起動とログメニュー**：サーバーが予期せず終了したら
+  トレイアプリが自動で再起動します（最大3回、間隔を伸ばしながら）。
+  採用した外部サーバーが消えた場合も自前で起動し直します。
+  右クリックメニューに「サーバーログを開く」を追加しました。
+- **GUIの接続診断表示**：未接続の間、モデル状態カードに接続先と
+  直近のエラーを常時表示するので、GUIがどこに繋ごうとしているかが
+  分かります。
 
-### v1.0.0 から引き継ぐ内容
+### v1.1.0 / v1.0.0 から引き継ぐ内容
 
+- GUIアップデート確認（起動時に一度だけ、閉じられるバナー、設定で
+  無効化可能）、BLAYCEサイトと統一したライトテーマ、
+  「nexus-server に接続できません」バナーの修正。
+- モデルダウンロードのレジューム、自動リトライ、速度・残り時間表示、
+  開始前の空き容量チェック。
 - トレイ常駐アプリと `NEXUS-Setup.exe` インストーラー（管理者権限不要。
   未署名のためSmartScreen警告が出る場合があります。その場合は
   「詳細情報」→「実行」で進めてください）。
@@ -192,7 +185,8 @@ C++20エンジン、CPU / Vulkan バックエンド、GGUF対応）のモデル�
 - モデル（`%LOCALAPPDATA%\NEXUS\models`）、保存済み会話
   （`%LOCALAPPDATA%\NEXUS\conversations`）、設定
   （`%LOCALAPPDATA%\NEXUS\preferences.ini`）は従来通りで、
-  アップグレード・アンインストールでも既定では保持されます。
+  アップグレード・修復・変更・アンインストールでも既定では
+  保持されます。
 - GUIの会話履歴と設定はブラウザの localStorage に保存されます。
 - モデル重みは同梱されません。GUIカタログからダウンロードするか、
   互換GGUFファイルをモデルフォルダへ置いてください。
@@ -206,7 +200,7 @@ C++20エンジン、CPU / Vulkan バックエンド、GGUF対応）のモデル�
 - カタログダウンロードと任意のアップデート確認にはインターネット
   接続が必要です。LinuxはCPUビルドとCIテストの対象ですが、本リリース
   の公式パッケージ配布はありません。CUDA / HIP / Metal / ARM64 /
-  マルチGPUも v1.1.0 の範囲外です。
+  マルチGPUも v1.1.1 の範囲外です。
 
 ### セキュリティとプライバシー
 
@@ -227,11 +221,10 @@ C++20エンジン、CPU / Vulkan バックエンド、GGUF対応）のモデル�
 - Gemma 2 と Phi-3.5 はCPU実行のみで、カタログファイルでの生成品質は
   実機検証を継続中です。Phi-3.5 は小さい context（例：
   `--context 4096`）から始めることを推奨します。
-- 新しいダウンロードレジューム、古い保存済みURLでのバナー自己修復、
-  インストーラー画像は自動テストとCIを通過していますが、実Windows
-  マシンでの最終確認（実ダウンロードの中断→再開、ビルド済み
-  インストーラーの実行）は継続中です。経路上でRange再開が効かない
-  場合は、失敗ではなく最初からの再ダウンロードにフォールバックします。
+- インストーラーのメンテナンスモード、記憶モデルの非同期ロード、
+  トレイの自動再起動は自動テストとCIを通過していますが、実Windows
+  マシンでの最終確認（既存インストールにビルド済みインストーラーを
+  実行する、モデル読み込み中にGUIが接続できるかを見る）は継続中です。
 - セッションのリネーム、セッション内バックエンド切替、MCP・ログ表示の
   GUI操作は未実装です。
 - GUIはブラウザで開く形です。トレイアプリは起動と状態表示のための
