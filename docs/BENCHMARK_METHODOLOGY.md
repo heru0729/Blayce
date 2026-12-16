@@ -33,6 +33,15 @@ nexus benchmark <model.gguf> --backend cpu --max-new-tokens 64
 nexus benchmark <model.gguf> --backend vulkan --max-new-tokens 64
 ```
 
+Repeated same-condition comparison (llama-bench pp512/tg128 style;
+1 warmup + 3 measured runs, median reported, prefix cache off by
+default so prefill is cold every run):
+
+```powershell
+nexus benchmark <model.gguf> --backend vulkan --context 8192 --prompt-tokens 512 --max-new-tokens 128 --runs 3
+nexus benchmark <model.gguf> --backend cpu --threads 8 --context 8192 --prompt-tokens 512 --max-new-tokens 128 --runs 3
+```
+
 CLI multi-turn prefix test:
 
 ```powershell

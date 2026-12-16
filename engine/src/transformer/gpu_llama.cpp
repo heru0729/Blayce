@@ -198,6 +198,10 @@ struct GpuLlama::Impl {
     VkPipeline add_bias_pipeline = VK_NULL_HANDLE;
     VkPipeline silu_mul_pipeline = VK_NULL_HANDLE;
     VkPipeline sampling_pipeline = VK_NULL_HANDLE;
+    // Pipeline currently bound in the command buffer being recorded;
+    // reset by begin_commands. Skips redundant vkCmdBindPipeline calls
+    // for consecutive same-pipeline dispatches (q/k/v, gate/up).
+    VkPipeline bound_pipeline = VK_NULL_HANDLE;
 
     GpuLlamaInfo info;
 
@@ -236,6 +240,10 @@ struct GpuLlama::Impl {
     GpuBuffer staging;
     GpuBuffer dummy;
     GpuBuffer sampling_result;
+    // One bit per vocabulary entry; scratch mask for the sampling shader's
+    // top-k extraction (binding 2). Sized ceil(vocabulary / 32) words, so
+    // large vocabularies (Qwen2.5/DeepSeek ~152k) need only ~19 KiB.
+    GpuBuffer sampling_mask;
     GpuBuffer batch_x;
     GpuBuffer batch_h;
     GpuBuffer batch_q;
@@ -313,15 +321,19 @@ struct GpuLlama::Impl {
 
     bool begin_commands(std::string& error);
     bool submit_commands(std::string& error);
+    // barrier_after=false is only for dispatches whose output is consumed
+    // by a later dispatch that is itself preceded by a barrier (or an
+    // explicit record_barrier), e.g. q/k before v in the same layer.
     bool record_dispatch(VkPipeline pipeline,
                          const std::vector<VkBuffer>& buffers,
                          const void* push_constant, std::uint32_t push_size,
-                         std::uint32_t groups, std::string& error);
+                         std::uint32_t groups, std::string& error,
+                         bool barrier_after = true);
     bool record_dispatch_2d(VkPipeline pipeline,
                             const std::vector<VkBuffer>& buffers,
                             const void* push_constant, std::uint32_t push_size,
                             std::uint32_t groups_x, std::uint32_t groups_y,
-                            std::string& error);
+                            std::string& error, bool barrier_after = true);
     void record_barrier(VkAccessFlags source_access,
                         VkAccessFlags destination_access,
                         VkPipelineStageFlags source_stage,
@@ -331,14 +343,16 @@ struct GpuLlama::Impl {
                      VkDeviceSize destination_offset);
 
     bool gemv(const GpuBuffer& a, const GpuMatrix& b, const GpuBuffer& c,
-              std::uint32_t n, std::uint32_t inner, std::string& error);
+              std::uint32_t n, std::uint32_t inner, std::string& error,
+              bool barrier_after = true);
     bool gemv_batch(const GpuBuffer& a, const GpuMatrix& b, const GpuBuffer& c,
                     std::uint32_t n, std::uint32_t inner,
-                    std::uint32_t token_count, std::string& error);
+                    std::uint32_t token_count, std::string& error,
+                    bool barrier_after = true);
     bool rms_norm(const GpuBuffer& input, const GpuBuffer& weight,
                   const GpuBuffer& output, std::string& error);
     bool rope(const GpuBuffer& data, std::uint32_t heads, std::uint32_t position,
-              std::string& error);
+              std::string& error, bool barrier_after = true);
     bool attention(const GpuBuffer& query, const GpuBuffer& keys,
                    const GpuBuffer& values, const GpuBuffer& output,
                    std::uint32_t layer, std::uint32_t position,
@@ -362,7 +376,7 @@ struct GpuLlama::Impl {
                         std::string& error);
     bool rope_batch(const GpuBuffer& data, std::uint32_t heads,
                     std::uint32_t token_count, std::uint32_t position_base,
-                    std::string& error);
+                    std::string& error, bool barrier_after = true);
     bool attention_batch(const GpuBuffer& query, const GpuBuffer& keys,
                          const GpuBuffer& values, const GpuBuffer& output,
                          std::uint32_t token_count, std::uint32_t position_base,
@@ -376,7 +390,7 @@ struct GpuLlama::Impl {
              std::uint32_t n, std::string& error);
     bool add_bias(const GpuBuffer& a, const GpuBuffer& bias,
                   const GpuBuffer& c, std::uint32_t rows, std::uint32_t cols,
-                  std::string& error);
+                  std::string& error, bool barrier_after = true);
     bool silu_mul(const GpuBuffer& gate_buffer, const GpuBuffer& up_buffer,
                   const GpuBuffer& output, std::string& error);
 
@@ -398,7 +412,8 @@ struct GpuLlama::Impl {
     bool sampling_available() const
     {
         return sampling_pipeline != VK_NULL_HANDLE &&
-               sampling_result.buffer != VK_NULL_HANDLE;
+               sampling_result.buffer != VK_NULL_HANDLE &&
+               sampling_mask.buffer != VK_NULL_HANDLE;
     }
     bool sample_host_logits(const float* values, std::uint32_t count,
                             float temperature, std::int32_t top_k,
@@ -443,6 +458,10 @@ bool GpuLlama::Impl::create_buffer(GpuBuffer& result, VkDeviceSize size,
     if (size == 0) {
         error = "cannot create a zero-length GPU buffer";
         return false;
+    }
+    if (result.buffer != VK_NULL_HANDLE) {
+        // Never leak the previous allocation by overwriting the handle.
+        destroy_buffer(result);
     }
     VkBufferCreateInfo buffer_info{};
     buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
@@ -840,6 +859,7 @@ bool GpuLlama::Impl::begin_commands(std::string& error)
         error = "vkBeginCommandBuffer failed: " + vk_result_string(vk);
         return false;
     }
+    bound_pipeline = VK_NULL_HANDLE;
     return true;
 }
 
@@ -872,10 +892,10 @@ bool GpuLlama::Impl::record_dispatch(VkPipeline pipeline,
                                      const void* push_constant,
                                      std::uint32_t push_size,
                                      std::uint32_t groups,
-                                     std::string& error)
+                                     std::string& error, bool barrier_after)
 {
     return record_dispatch_2d(pipeline, buffers, push_constant, push_size,
-                              groups, 1, error);
+                              groups, 1, error, barrier_after);
 }
 
 bool GpuLlama::Impl::record_dispatch_2d(VkPipeline pipeline,
@@ -884,7 +904,7 @@ bool GpuLlama::Impl::record_dispatch_2d(VkPipeline pipeline,
                                         std::uint32_t push_size,
                                         std::uint32_t groups_x,
                                         std::uint32_t groups_y,
-                                        std::string& error)
+                                        std::string& error, bool barrier_after)
 {
     if (groups_x == 0 || groups_y == 0) {
         error = "compute dispatch has zero workgroups";
@@ -901,16 +921,21 @@ bool GpuLlama::Impl::record_dispatch_2d(VkPipeline pipeline,
         error = "vkAllocateDescriptorSets failed: " + vk_result_string(vk);
         return false;
     }
+    if (buffers.empty() || buffers.size() > kBindingCount) {
+        error = "compute dispatch has an invalid buffer count";
+        return false;
+    }
+    // Write only the bindings the caller passes. Every call site passes
+    // exactly the bindings its shader statically uses, so unwritten
+    // bindings are never accessed; previously all five were rewritten
+    // (with a dummy) on every one of the ~560 dispatches per token.
     VkDescriptorBufferInfo buffer_info[kBindingCount]{};
     VkWriteDescriptorSet writes[kBindingCount]{};
-    for (std::uint32_t i = 0; i < kBindingCount; ++i) {
-        if (i < buffers.size() && buffers[i] != VK_NULL_HANDLE) {
-            buffer_info[i].buffer = buffers[i];
-            buffer_info[i].range = VK_WHOLE_SIZE;
-        } else {
-            buffer_info[i].buffer = dummy.buffer;
-            buffer_info[i].range = VK_WHOLE_SIZE;
-        }
+    const auto write_count = static_cast<std::uint32_t>(buffers.size());
+    for (std::uint32_t i = 0; i < write_count; ++i) {
+        buffer_info[i].buffer =
+            buffers[i] != VK_NULL_HANDLE ? buffers[i] : dummy.buffer;
+        buffer_info[i].range = VK_WHOLE_SIZE;
         writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[i].dstSet = set;
         writes[i].dstBinding = i;
@@ -918,18 +943,23 @@ bool GpuLlama::Impl::record_dispatch_2d(VkPipeline pipeline,
         writes[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
         writes[i].pBufferInfo = &buffer_info[i];
     }
-    vkUpdateDescriptorSets(device, kBindingCount, writes, 0, nullptr);
+    vkUpdateDescriptorSets(device, write_count, writes, 0, nullptr);
 
-    vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+    if (bound_pipeline != pipeline) {
+        vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+        bound_pipeline = pipeline;
+    }
     vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE,
                             pipeline_layout, 0, 1, &set, 0, nullptr);
     vkCmdPushConstants(command, pipeline_layout, VK_SHADER_STAGE_COMPUTE_BIT,
                        0, push_size, push_constant);
     vkCmdDispatch(command, groups_x, groups_y, 1);
-    record_barrier(VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT |
-                                                  VK_ACCESS_SHADER_WRITE_BIT,
-                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+    if (barrier_after) {
+        record_barrier(VK_ACCESS_SHADER_WRITE_BIT,
+                       VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT,
+                       VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                       VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+    }
     return true;
 }
 
@@ -969,18 +999,34 @@ bool GpuLlama::Impl::upload_buffer(GpuBuffer& destination, const void* source,
         error = "upload exceeds GPU buffer size";
         return false;
     }
-    if (!ensure_staging(size, error)) {
+    // Upload in bounded chunks. Growing the staging buffer to the largest
+    // tensor (the Q6_K output head is ~426 MiB on 7B Qwen2.5/DeepSeek)
+    // kept that much extra memory resident for the engine's lifetime and
+    // could itself exhaust a small device-local host-visible heap.
+    constexpr VkDeviceSize kUploadChunkBytes = 32U * 1024 * 1024;
+    if (!ensure_staging(std::min(size, kUploadChunkBytes), error)) {
         return false;
     }
-    std::memcpy(staging.mapped, source, static_cast<std::size_t>(size));
-    if (!begin_commands(error)) {
-        return false;
+    const auto* bytes = static_cast<const std::uint8_t*>(source);
+    for (VkDeviceSize offset = 0; offset < size;) {
+        const VkDeviceSize chunk =
+            std::min(kUploadChunkBytes, size - offset);
+        std::memcpy(staging.mapped, bytes + offset,
+                    static_cast<std::size_t>(chunk));
+        if (!begin_commands(error)) {
+            return false;
+        }
+        record_copy(staging.buffer, destination.buffer, chunk, 0, offset);
+        record_barrier(VK_ACCESS_TRANSFER_WRITE_BIT,
+                       VK_ACCESS_SHADER_READ_BIT,
+                       VK_PIPELINE_STAGE_TRANSFER_BIT,
+                       VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+        if (!submit_commands(error)) {
+            return false;
+        }
+        offset += chunk;
     }
-    record_copy(staging.buffer, destination.buffer, size, 0, 0);
-    record_barrier(VK_ACCESS_TRANSFER_WRITE_BIT,
-                   VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
-    return submit_commands(error);
+    return true;
 }
 
 bool GpuLlama::Impl::upload_vector(GpuBuffer& destination,
@@ -1154,7 +1200,15 @@ bool GpuLlama::Impl::create_kv_cache(std::string& error)
             return false;
         }
         kv_max_pages = static_cast<std::uint32_t>(max_pages);
-        kv_capacity_pages = std::min<std::uint32_t>(4U, kv_max_pages);
+        // Allocate the full pool up front. The placement budget already
+        // reserves the full-context KV, and growing mid-generation made
+        // the first forward past the initial pages the place where an
+        // over-committed heap (other processes holding VRAM) surfaced
+        // as VK_ERROR_OUT_OF_DEVICE_MEMORY with no recovery path.
+        // Allocating here surfaces it at load, where the engine retries
+        // with fewer GPU layers. Trimming after generation can still
+        // shrink the pool; regrowth peak is included in the budget.
+        kv_capacity_pages = kv_max_pages;
         kv_pages_used = 0;
         kv_free_pages.clear();
         for (std::uint32_t page = 0; page < kv_capacity_pages; ++page) {
@@ -1624,8 +1678,13 @@ bool GpuLlama::Impl::initialize(const LlamaModel& model,
         return false;
     }
     if (sampling_pipeline != VK_NULL_HANDLE &&
-        !create_buffer(sampling_result, 2U * sizeof(std::uint32_t),
-                       VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true, error)) {
+        (!create_buffer(sampling_result, 2U * sizeof(std::uint32_t),
+                        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true, error) ||
+         !create_buffer(
+             sampling_mask,
+             VkDeviceSize(std::max(1U, (vocabulary + 31U) / 32U)) *
+                 sizeof(std::uint32_t),
+             VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false, error))) {
         return false;
     }
     if (!ensure_staging(VkDeviceSize(32) * 1024 * 1024, error)) {
@@ -1641,15 +1700,16 @@ bool GpuLlama::Impl::initialize(const LlamaModel& model,
 
 bool GpuLlama::Impl::gemv(const GpuBuffer& a, const GpuMatrix& b,
                           const GpuBuffer& c, std::uint32_t n,
-                          std::uint32_t inner, std::string& error)
+                          std::uint32_t inner, std::string& error,
+                          bool barrier_after)
 {
-    return gemv_batch(a, b, c, n, inner, 1, error);
+    return gemv_batch(a, b, c, n, inner, 1, error, barrier_after);
 }
 
 bool GpuLlama::Impl::gemv_batch(const GpuBuffer& a, const GpuMatrix& b,
                                 const GpuBuffer& c, std::uint32_t n,
                                 std::uint32_t inner, std::uint32_t token_count,
-                                std::string& error)
+                                std::string& error, bool barrier_after)
 {
     if (b.quantized) {
         if (b.rows != n || b.cols != inner || b.rows == 0) {
@@ -1662,12 +1722,14 @@ bool GpuLlama::Impl::gemv_batch(const GpuBuffer& a, const GpuMatrix& b,
                                  static_cast<std::uint32_t>(row_bytes)};
         return record_dispatch_2d(gemv_quant_pipeline,
                                   {a.buffer, b.buffer.buffer, c.buffer}, &push,
-                                  sizeof(push), n, token_count, error);
+                                  sizeof(push), n, token_count, error,
+                                  barrier_after);
     }
     const PushGemv push{n, inner};
     return record_dispatch_2d(gemv_pipeline,
                               {a.buffer, b.buffer.buffer, c.buffer}, &push,
-                              sizeof(push), (n + 15) / 16, token_count, error);
+                              sizeof(push), (n + 15) / 16, token_count, error,
+                              barrier_after);
 }
 
 bool GpuLlama::Impl::rms_norm(const GpuBuffer& input, const GpuBuffer& weight,
@@ -1680,13 +1742,14 @@ bool GpuLlama::Impl::rms_norm(const GpuBuffer& input, const GpuBuffer& weight,
 }
 
 bool GpuLlama::Impl::rope(const GpuBuffer& data, std::uint32_t heads,
-                          std::uint32_t position, std::string& error)
+                          std::uint32_t position, std::string& error,
+                          bool barrier_after)
 {
     const PushRope push{heads, head_dim, rope_dim, position, rope_freq_base};
     const std::uint32_t pairs = heads * (rope_dim / 2);
     const VkPipeline selected = neox_rope ? rope_neox_pipeline : rope_pipeline;
     return record_dispatch(selected, {data.buffer}, &push, sizeof(push),
-                           (pairs + 63) / 64, error);
+                           (pairs + 63) / 64, error, barrier_after);
 }
 
 bool GpuLlama::Impl::attention(const GpuBuffer& query, const GpuBuffer& keys,
@@ -1743,7 +1806,8 @@ bool GpuLlama::Impl::add(const GpuBuffer& a, const GpuBuffer& b,
 
 bool GpuLlama::Impl::add_bias(const GpuBuffer& a, const GpuBuffer& bias,
                               const GpuBuffer& c, std::uint32_t rows,
-                              std::uint32_t cols, std::string& error)
+                              std::uint32_t cols, std::string& error,
+                              bool barrier_after)
 {
     if (add_bias_pipeline == VK_NULL_HANDLE) {
         error = "add-bias pipeline is unavailable";
@@ -1757,7 +1821,8 @@ bool GpuLlama::Impl::add_bias(const GpuBuffer& a, const GpuBuffer& bias,
     const std::uint32_t total = rows * cols;
     return record_dispatch(add_bias_pipeline,
                            {a.buffer, bias.buffer, c.buffer}, &push,
-                           sizeof(push), (total + 255) / 256, error);
+                           sizeof(push), (total + 255) / 256, error,
+                           barrier_after);
 }
 
 bool GpuLlama::Impl::silu_mul(const GpuBuffer& gate_buffer,
@@ -1784,7 +1849,7 @@ bool GpuLlama::Impl::rms_norm_batch(const GpuBuffer& input,
 bool GpuLlama::Impl::rope_batch(const GpuBuffer& data, std::uint32_t heads,
                                 std::uint32_t token_count,
                                 std::uint32_t position_base,
-                                std::string& error)
+                                std::string& error, bool barrier_after)
 {
     const PushRope push{heads, head_dim, rope_dim, position_base,
                         rope_freq_base};
@@ -1793,7 +1858,7 @@ bool GpuLlama::Impl::rope_batch(const GpuBuffer& data, std::uint32_t heads,
         neox_rope ? rope_neox_batch_pipeline : rope_batch_pipeline;
     return record_dispatch_2d(selected, {data.buffer}, &push,
                               sizeof(push), (pairs + 63) / 64, token_count,
-                              error);
+                              error, barrier_after);
 }
 
 bool GpuLlama::Impl::attention_batch(
@@ -1872,19 +1937,21 @@ bool GpuLlama::Impl::record_layers(std::uint32_t layer_begin,
     for (std::uint32_t layer = layer_begin; layer < layer_end; ++layer) {
         const auto& weights = layers[layer];
         if (!rms_norm(x, weights.attn_norm, h, error) ||
-            !gemv(h, weights.attn_q, q, hidden, hidden, error) ||
-            !gemv(h, weights.attn_k, k, kv_dim, hidden, error) ||
+            !gemv(h, weights.attn_q, q, hidden, hidden, error, false) ||
+            !gemv(h, weights.attn_k, k, kv_dim, hidden, error, false) ||
             !gemv(h, weights.attn_v, v, kv_dim, hidden, error)) {
             return false;
         }
         if (attention_bias &&
-            (!add_bias(q, weights.attn_q_bias, q, 1, hidden, error) ||
-             !add_bias(k, weights.attn_k_bias, k, 1, kv_dim, error) ||
+            (!add_bias(q, weights.attn_q_bias, q, 1, hidden, error, false) ||
+             !add_bias(k, weights.attn_k_bias, k, 1, kv_dim, error, false) ||
              !add_bias(v, weights.attn_v_bias, v, 1, kv_dim, error))) {
             return false;
         }
-        if (!rope(q, head_count, position, error) ||
-            !rope(k, head_count_kv, position, error)) {
+        // No barrier after either rope: the explicit compute->transfer
+        // barrier below orders both before the KV copies and attention.
+        if (!rope(q, head_count, position, error, false) ||
+            !rope(k, head_count_kv, position, error, false)) {
             return false;
         }
         record_barrier(VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
@@ -1902,7 +1969,7 @@ bool GpuLlama::Impl::record_layers(std::uint32_t layer_begin,
             !gemv(attn, weights.attn_out, h, hidden, hidden, error) ||
             !add(x, h, x, hidden, error) ||
             !rms_norm(x, weights.ffn_norm, h, error) ||
-            !gemv(h, weights.ffn_gate, gate, ffn_dim, hidden, error) ||
+            !gemv(h, weights.ffn_gate, gate, ffn_dim, hidden, error, false) ||
             !gemv(h, weights.ffn_up, up, ffn_dim, hidden, error) ||
             !silu_mul(gate, up, gate, error) ||
             !gemv(gate, weights.ffn_down, ffn, hidden, ffn_dim, error) ||
@@ -2125,40 +2192,62 @@ bool GpuLlama::Impl::forward_prefill_layers(const float* input,
         if (!rms_norm_batch(batch_x, weights.attn_norm, batch_h, token_count,
                             error) ||
             !gemv_batch(batch_h, weights.attn_q, batch_q, hidden, hidden,
-                        token_count, error) ||
+                        token_count, error, false) ||
             !gemv_batch(batch_h, weights.attn_k, batch_k, kv_dim, hidden,
-                        token_count, error) ||
+                        token_count, error, false) ||
             !gemv_batch(batch_h, weights.attn_v, batch_v, kv_dim, hidden,
                         token_count, error)) {
             return false;
         }
         if (attention_bias &&
             (!add_bias(batch_q, weights.attn_q_bias, batch_q, token_count,
-                       hidden, error) ||
+                       hidden, error, false) ||
              !add_bias(batch_k, weights.attn_k_bias, batch_k, token_count,
-                       kv_dim, error) ||
+                       kv_dim, error, false) ||
              !add_bias(batch_v, weights.attn_v_bias, batch_v, token_count,
                        kv_dim, error))) {
             return false;
         }
         if (!rope_batch(batch_q, head_count, token_count, start_position,
-                        error) ||
+                        error, false) ||
             !rope_batch(batch_k, head_count_kv, token_count, start_position,
-                        error)) {
+                        error, false)) {
             return false;
         }
         record_barrier(VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
                        VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                        VK_PIPELINE_STAGE_TRANSFER_BIT);
-        for (std::uint32_t row = 0; row < token_count; ++row) {
-            const VkDeviceSize source_offset = VkDeviceSize(row) * kv_dim *
-                                                sizeof(float);
-            const VkDeviceSize destination_offset =
-                kv_page_offset(start_position + row);
-            record_copy(batch_k.buffer, k_cache[layer].buffer, kv_bytes,
-                        source_offset, destination_offset);
-            record_copy(batch_v.buffer, v_cache[layer].buffer, kv_bytes,
-                        source_offset, destination_offset);
+        // Coalesce the per-row KV copies into one copy per cache when the
+        // destination positions are contiguous (always true for the flat
+        // cache, usually true within a page). Falls back to per-row
+        // copies across page boundaries.
+        const VkDeviceSize first_offset = kv_page_offset(start_position);
+        bool contiguous = true;
+        for (std::uint32_t row = 1; row < token_count; ++row) {
+            if (kv_page_offset(start_position + row) !=
+                first_offset + VkDeviceSize(row) * kv_bytes) {
+                contiguous = false;
+                break;
+            }
+        }
+        if (contiguous) {
+            const VkDeviceSize total_bytes =
+                VkDeviceSize(token_count) * kv_bytes;
+            record_copy(batch_k.buffer, k_cache[layer].buffer, total_bytes,
+                        0, first_offset);
+            record_copy(batch_v.buffer, v_cache[layer].buffer, total_bytes,
+                        0, first_offset);
+        } else {
+            for (std::uint32_t row = 0; row < token_count; ++row) {
+                const VkDeviceSize source_offset =
+                    VkDeviceSize(row) * kv_dim * sizeof(float);
+                const VkDeviceSize destination_offset =
+                    kv_page_offset(start_position + row);
+                record_copy(batch_k.buffer, k_cache[layer].buffer, kv_bytes,
+                            source_offset, destination_offset);
+                record_copy(batch_v.buffer, v_cache[layer].buffer, kv_bytes,
+                            source_offset, destination_offset);
+            }
         }
         record_barrier(VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
                        VK_PIPELINE_STAGE_TRANSFER_BIT,
@@ -2171,7 +2260,7 @@ bool GpuLlama::Impl::forward_prefill_layers(const float* input,
             !rms_norm_batch(batch_x, weights.ffn_norm, batch_h, token_count,
                             error) ||
             !gemv_batch(batch_h, weights.ffn_gate, batch_gate, ffn_dim, hidden,
-                        token_count, error) ||
+                        token_count, error, false) ||
             !gemv_batch(batch_h, weights.ffn_up, batch_up, ffn_dim, hidden,
                         token_count, error) ||
             !silu_mul_batch(batch_gate, batch_up, batch_gate,
@@ -2251,7 +2340,8 @@ bool GpuLlama::Impl::sample_logits(float temperature, std::int32_t top_k,
                                    std::int32_t& token, std::string& error)
 {
     if (sampling_pipeline == VK_NULL_HANDLE ||
-        sampling_result.buffer == VK_NULL_HANDLE) {
+        sampling_result.buffer == VK_NULL_HANDLE ||
+        sampling_mask.buffer == VK_NULL_HANDLE) {
         error = "GPU sampling is unavailable";
         return false;
     }
@@ -2263,9 +2353,17 @@ bool GpuLlama::Impl::sample_logits(float temperature, std::int32_t top_k,
         error = "GPU sampling has no logits buffer";
         return false;
     }
-    if (vocabulary > 32768U ||
-        (!greedy && (top_k <= 0 || top_k > 128))) {
-        error = "GPU sampling supports top_k in [1, 128] and vocab <= 32768";
+    // No vocabulary cap: the top-k mask lives in the sampling_mask storage
+    // buffer (one bit per entry), not shared memory. The mask is sized for
+    // this model's vocabulary at initialization; verify it still covers it
+    // so a mismatch fails cleanly instead of writing out of bounds.
+    if (sampling_mask.size <
+        VkDeviceSize((vocabulary + 31U) / 32U) * sizeof(std::uint32_t)) {
+        error = "GPU sampling mask buffer is smaller than the vocabulary";
+        return false;
+    }
+    if (!greedy && (top_k <= 0 || top_k > 128)) {
+        error = "GPU sampling supports top_k in [1, 128]";
         return false;
     }
     const PushSample push{vocabulary, static_cast<std::uint32_t>(top_k),
@@ -2273,9 +2371,10 @@ bool GpuLlama::Impl::sample_logits(float temperature, std::int32_t top_k,
     if (!begin_commands(error)) {
         return false;
     }
-    if (!record_dispatch(sampling_pipeline,
-                         {logits.buffer, sampling_result.buffer, dummy.buffer},
-                         &push, sizeof(push), 1, error)) {
+    if (!record_dispatch(
+            sampling_pipeline,
+            {logits.buffer, sampling_result.buffer, sampling_mask.buffer},
+            &push, sizeof(push), 1, error)) {
         return false;
     }
     record_barrier(VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_HOST_READ_BIT,
@@ -2343,8 +2442,11 @@ void GpuLlama::Impl::destroy()
         for (auto& layer : layers) {
             destroy_buffer(layer.attn_norm);
             destroy_buffer(layer.attn_q.buffer);
+            destroy_buffer(layer.attn_q_bias);
             destroy_buffer(layer.attn_k.buffer);
+            destroy_buffer(layer.attn_k_bias);
             destroy_buffer(layer.attn_v.buffer);
+            destroy_buffer(layer.attn_v_bias);
             destroy_buffer(layer.attn_out.buffer);
             destroy_buffer(layer.ffn_norm);
             destroy_buffer(layer.ffn_gate.buffer);
@@ -2372,6 +2474,7 @@ void GpuLlama::Impl::destroy()
         destroy_buffer(staging);
         destroy_buffer(dummy);
         destroy_buffer(sampling_result);
+        destroy_buffer(sampling_mask);
         destroy_buffer(batch_x);
         destroy_buffer(batch_h);
         destroy_buffer(batch_q);
@@ -2425,6 +2528,15 @@ void GpuLlama::Impl::destroy()
         }
         if (sampling_pipeline != VK_NULL_HANDLE) {
             vkDestroyPipeline(device, sampling_pipeline, nullptr);
+        }
+        if (rope_neox_pipeline != VK_NULL_HANDLE) {
+            vkDestroyPipeline(device, rope_neox_pipeline, nullptr);
+        }
+        if (rope_neox_batch_pipeline != VK_NULL_HANDLE) {
+            vkDestroyPipeline(device, rope_neox_batch_pipeline, nullptr);
+        }
+        if (add_bias_pipeline != VK_NULL_HANDLE) {
+            vkDestroyPipeline(device, add_bias_pipeline, nullptr);
         }
         if (descriptor_pool != VK_NULL_HANDLE) {
             vkDestroyDescriptorPool(device, descriptor_pool, nullptr);
@@ -2618,37 +2730,15 @@ std::uint64_t GpuLlama::estimate_runtime_bytes(
     if (batch > 0) {
         bytes += batch * token_activations;
     }
-    // Weights are uploaded through one staging buffer, which grows to the
-    // largest uploaded tensor. Missing this would under-reserve large F32 models.
-    std::uint64_t largest_weight = 0;
-    const auto consider = [&largest_weight](const Tensor& tensor) {
-        largest_weight = std::max<std::uint64_t>(
-            largest_weight, tensor.storage_bytes());
-    };
-    for (const auto& layer : model.weights().layers) {
-        consider(layer.attn_norm);
-        consider(layer.attn_q);
-        consider(layer.attn_k);
-        consider(layer.attn_v);
-        consider(layer.attn_output);
-        consider(layer.ffn_norm);
-        consider(layer.ffn_gate);
-        consider(layer.ffn_up);
-        consider(layer.ffn_down);
-    }
-    if (include_output_head) {
-        consider(model.weights().output_norm);
-        consider(model.weights().output);
-    }
-    // Upload/readback staging starts at 32 MiB and may grow to one tensor/logit
-    // row.
-    const std::uint64_t staging =
-        std::max<std::uint64_t>(
-            32ULL * 1024 * 1024,
-            std::max<std::uint64_t>(
-                largest_weight,
-                include_output_head ? vocabulary * sizeof(float) : 0));
-    bytes += staging;
+    // Weight uploads are chunked through a staging buffer capped at
+    // 32 MiB (see upload_buffer); readback staging is at most one logits
+    // row. The staging buffer is host-visible and may live in system RAM,
+    // but counting it against the VRAM budget is the safe side.
+    bytes += std::max<std::uint64_t>(
+        32ULL * 1024 * 1024,
+        include_output_head ? vocabulary * sizeof(float) : 0);
+    // GPU sampling mask: one bit per vocabulary entry.
+    bytes += ((vocabulary + 31U) / 32U) * sizeof(std::uint32_t);
     // Paged KV page table (128 positions per page is the default).
     bytes += ((static_cast<std::uint64_t>(context_length) + 127U) / 128U) *
              sizeof(std::uint32_t);

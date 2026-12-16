@@ -96,6 +96,9 @@ Common options:
 | `--gpu-layers N` | 0 = automatic; positive = requested GPU layers |
 | `--prefill-batch N` | prompt chunk size (0 = token-by-token) |
 | `--kv-page-size N` | CPU KV positions per page |
+| `--kv-cache-dtype f32\|f16` | CPU KV storage precision (default f32; f16 halves CPU KV, changes numerics) |
+| `--draft-model FILE` | speculative-decoding draft model (greedy + CPU only) |
+| `--draft-tokens N` | draft tokens per speculative round (1..32, default 4) |
 | `--gpu-kv-paging 0\|1` | Vulkan paged KV |
 | `--gpu-kv-page-size N` | Vulkan KV positions per page |
 | `--gpu-kv-trim 0\|1` | compact GPU KV after generation |

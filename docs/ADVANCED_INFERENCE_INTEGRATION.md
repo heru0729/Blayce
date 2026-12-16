@@ -35,8 +35,8 @@ current Runtime.
 
 | Capability | Why not |
 |---|---|
-| KV quantization | No F16/Q8/Q4 KV storage; no accuracy/AMD data |
-| Speculative decoding | Needs draft model/N-gram verification and a measured win |
+| KV quantization | Opt-in F16 CPU KV storage exists; GPU F16 and Q8/Q4 KV do not, and real-model accuracy data is missing |
+| Speculative decoding | Opt-in greedy CPU draft+verify exists; non-greedy/GPU paths and a measured real-model win are missing |
 | GPU prefix reuse | Missing Vulkan KV rewind |
 | Warmup API | No explicit lifecycle command yet |
 | Stateful API sessions | Server is stateless; context compression is client-side |

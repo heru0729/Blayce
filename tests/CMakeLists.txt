@@ -12,6 +12,7 @@ add_executable(nexus_runtime_tests
     test_gemma_phi.cpp
     test_sampling.cpp
     test_kv_cache.cpp
+    test_speculative.cpp
     test_transformer_math.cpp
     test_engine.cpp
     test_llama_layer.cpp

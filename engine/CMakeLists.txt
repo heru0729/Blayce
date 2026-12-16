@@ -22,6 +22,7 @@ add_library(nexus_runtime STATIC
     src/tokenizer/chat_template.cpp
     src/sampling/sampler.cpp
     src/kv_cache/kv_cache.cpp
+    src/speculative/speculative.cpp
     src/transformer/attention.cpp
     src/transformer/llama_model.cpp
     src/engine/engine.cpp

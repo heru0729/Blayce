@@ -1078,6 +1078,38 @@ const Tensor& LlamaModel::forward_prefill(
     return workspace.logits;
 }
 
+void LlamaModel::forward_batch_logits(const std::int32_t* tokens,
+                                      std::uint32_t token_count,
+                                      std::uint32_t start_position,
+                                      KVCache& cache,
+                                      LlamaBatchWorkspace& workspace,
+                                      const ExecutionContext& ctx,
+                                      float* out_logits) const
+{
+    if (out_logits == nullptr) {
+        fail(ErrorCode::invalid_argument,
+             "batch logits output buffer is null");
+    }
+    // forward_prefill leaves the final hidden state of every row in
+    // workspace.x; the output head is then applied to all rows at once
+    // (one batched matmul instead of token_count matvecs).
+    (void)forward_prefill(tokens, token_count, start_position, cache,
+                          workspace, ctx, false);
+    const auto hidden = static_cast<std::int64_t>(config_.embedding_length);
+    const auto vocab = static_cast<std::int64_t>(config_.vocabulary_size);
+    Tensor x = row_view(workspace.x, token_count, hidden);
+    Tensor h = row_view(workspace.h, token_count, hidden);
+    cpu::rms_norm(x, weights_.output_norm, h, config_.rms_epsilon, ctx);
+    Tensor logits = Tensor::wrap(
+        Shape{static_cast<std::int64_t>(token_count), vocab}, DType::f32,
+        out_logits,
+        static_cast<std::size_t>(token_count) *
+            static_cast<std::size_t>(vocab) * sizeof(float));
+    project_weight(h, weights_.output, logits, ctx);
+    add_bias_rows(logits, weights_.output_bias, token_count);
+    apply_final_softcap(logits, config_.final_logit_softcapping);
+}
+
 void LlamaModel::project(const Tensor& input, const Tensor& weight,
                          Tensor& output, const ExecutionContext& ctx) const
 {

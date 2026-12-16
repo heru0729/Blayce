@@ -152,7 +152,85 @@ TEST(GpuSamplingTest, TopPKeepsAllWhenTopKMassIsBelowThreshold)
     EXPECT_GT(distinct, 1U);
 }
 
-TEST(GpuSamplingTest, RejectsUnsupportedVocabularyOrTopK)
+TEST(GpuSamplingTest, MatchesCpuSamplerWithLargeVocabulary)
+{
+    if (!query_preferred_vulkan_device().available) {
+        GTEST_SKIP() << "Vulkan device unavailable";
+    }
+
+    // Qwen2.5-sized vocabulary: far beyond the former 32768-entry shared
+    // memory mask limit. Peaks sit past word 1024 of the mask so a mask
+    // that is too small or not cleared between calls changes the result.
+    constexpr std::uint32_t kLargeVocab = 151936;
+    TempModelFile file;
+    file.write(build_tiny_llama(6, false, 12345, false, false, kLargeVocab));
+    auto source = GgufModel::open(file.path());
+    auto model = LlamaModel::load(source);
+    ASSERT_NE(model, nullptr);
+    ASSERT_EQ(model->config().vocabulary_size, kLargeVocab);
+
+    std::string error;
+    auto gpu = GpuLlama::create(*model, model->config().layer_count,
+                                model->config().context_length, true, 0, true,
+                                128, error);
+    ASSERT_NE(gpu, nullptr) << error;
+    ASSERT_TRUE(gpu->sampling_available());
+
+    // Well-separated peaks over a negligible background: with 152k entries
+    // a dense pattern (e.g. sin) puts hundreds of logits within float-exp
+    // error of each other, and GPU/CPU top-k order then legitimately
+    // differs. Here every ranked entry is 0.05 apart and dominates the
+    // mass, so exact token equality is a meaningful check. Peak indices
+    // start past the old 32768 limit and stride across the whole mask.
+    std::vector<float> logits(kLargeVocab, -20.0F);
+    for (std::uint32_t rank = 0; rank < 200U; ++rank) {
+        logits[33000U + rank * 597U] = 5.0F - static_cast<float>(rank) * 0.05F;
+    }
+
+    struct Case {
+        float temperature;
+        std::int32_t top_k;
+        float top_p;
+        std::uint64_t seed;
+    };
+    const Case cases[] = {
+        {0.0F, 40, 0.95F, 11},  {0.8F, 40, 0.95F, 12},
+        {1.0F, 128, 1.0F, 13},  {0.7F, 10, 0.9F, 14},
+        {0.8F, 40, 0.95F, 15}, // repeat: mask must be cleared per call
+    };
+
+    for (const Case& test : cases) {
+        SamplingParams params;
+        params.temperature = test.temperature;
+        params.top_k = test.top_k;
+        params.top_p = test.top_p;
+        params.repetition_penalty = 1.0F;
+        params.repetition_last_n = 0;
+        params.seed = test.seed;
+
+        Sampler sampler(params);
+        const bool greedy = test.temperature <= 0.0F;
+        const double target = greedy ? 0.0 : sampler.next_uniform();
+        const std::vector<float> probabilities =
+            filter_logits(logits, {}, params);
+        const std::int32_t expected =
+            select_from_probabilities(probabilities, target);
+
+        std::int32_t actual = -1;
+        ASSERT_TRUE(gpu->sample_host_logits(
+            logits.data(), kLargeVocab, test.temperature, test.top_k,
+            test.top_p, static_cast<float>(target), greedy, actual, error))
+            << error;
+        EXPECT_EQ(actual, expected)
+            << "temperature=" << test.temperature << " top_k=" << test.top_k
+            << " top_p=" << test.top_p << " seed=" << test.seed;
+        if (greedy) {
+            EXPECT_EQ(actual, 33000);
+        }
+    }
+}
+
+TEST(GpuSamplingTest, RejectsUnsupportedTopK)
 {
     if (!query_preferred_vulkan_device().available) {
         GTEST_SKIP() << "Vulkan device unavailable";

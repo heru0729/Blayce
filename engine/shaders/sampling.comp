@@ -3,7 +3,12 @@
 // GPU sampling for one vocabulary slice. A single workgroup performs greedy
 // argmax or temperature + top-k + top-p sampling with a caller-provided
 // uniform. Logits are converted to probabilities in place (non-greedy); the
-// selected token id is written to the output buffer.
+// selected token id is written to the output buffer. Binding 2 is a scratch
+// bit mask with one bit per vocabulary entry (ceil(vocab / 32) words,
+// allocated by the host); it marks the entries already extracted by the
+// top-k loop. Keeping the mask in a global buffer instead of shared memory
+// removes the former 32768-entry vocabulary limit, so large vocabularies
+// (Qwen2.5 151936, DeepSeek 152064) sample on the GPU as well.
 layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
 
 layout(binding = 0) buffer Logits { float logits[]; };
@@ -11,6 +16,7 @@ layout(binding = 1) writeonly buffer Out {
     uint token;
     uint status;
 } result;
+layout(binding = 2) buffer Mask { uint mask[]; };
 
 layout(push_constant) uniform Push {
     uint vocab;
@@ -21,12 +27,10 @@ layout(push_constant) uniform Push {
     float target;
 } pc;
 
-const uint kMaskWords = 1024u; // supports up to 32768 tokens
 const uint kMaxTopK = 128u;
 
 shared float s_prob[256];
 shared uint s_idx[256];
-shared uint s_mask[kMaskWords];
 shared float s_top_prob[kMaxTopK];
 shared uint s_top_idx[kMaxTopK];
 shared uint s_status;
@@ -70,12 +74,12 @@ float reduce_sum(float value)
 
 bool mask_contains(uint index)
 {
-    return (s_mask[index >> 5u] & (1u << (index & 31u))) != 0u;
+    return (mask[index >> 5u] & (1u << (index & 31u))) != 0u;
 }
 
 void mark_index(uint index)
 {
-    s_mask[index >> 5u] |= (1u << (index & 31u));
+    atomicOr(mask[index >> 5u], 1u << (index & 31u));
 }
 
 void main()
@@ -86,12 +90,21 @@ void main()
         s_status = 0u;
         s_finite = 0u;
     }
-    for (uint i = tid; i < kMaskWords; i += 256u) {
-        s_mask[i] = 0u;
+    // The mask is only used by the non-greedy top-k extraction; greedy
+    // argmax never touches binding 2.
+    if (pc.greedy == 0u) {
+        const uint mask_words = (vocab + 31u) >> 5u;
+        for (uint i = tid; i < mask_words; i += 256u) {
+            mask[i] = 0u;
+        }
+        // barrier() alone only orders shared memory; the mask lives in a
+        // storage buffer, so order it explicitly before other invocations
+        // read it in the top-k loop.
+        memoryBarrierBuffer();
     }
     barrier();
 
-    if (vocab == 0u || vocab > kMaskWords * 32u) {
+    if (vocab == 0u) {
         if (tid == 0u) {
             result.token = 0u;
             result.status = 3u; // unsupported vocabulary size
@@ -162,6 +175,8 @@ void main()
         const float value = logits[i];
         logits[i] = exp((value - max_value) / pc.temperature) / total;
     }
+    // The top-k loop reads probabilities written by other invocations.
+    memoryBarrierBuffer();
     barrier();
 
     uint keep = min(pc.top_k, vocab);
@@ -199,6 +214,9 @@ void main()
                 mark_index(winner);
             }
         }
+        // Make the mask mark visible to every invocation before the next
+        // rank scan reads it.
+        memoryBarrierBuffer();
         barrier();
     }
 

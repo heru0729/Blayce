@@ -140,6 +140,17 @@ BackendPreference parse_backend_preference(std::string_view value)
     throw std::invalid_argument("backend must be auto, cpu, or vulkan");
 }
 
+KvCacheDType parse_kv_cache_dtype(std::string_view value)
+{
+    if (value == "f32") {
+        return KvCacheDType::f32;
+    }
+    if (value == "f16") {
+        return KvCacheDType::f16;
+    }
+    throw std::invalid_argument("kv-cache-dtype must be f32 or f16");
+}
+
 fs::path default_models_directory()
 {
 #if defined(_WIN32)
@@ -183,6 +194,9 @@ int print_usage()
         << "                               Alias for generate (non-interactive)\n"
         << "                               --prefill-batch N (0=sequential, default 32)\n"
         << "                               --kv-page-size N (KV positions per page, default 16)\n"
+        << "                               --kv-cache-dtype f32|f16 (CPU KV storage, default f32)\n"
+        << "                               --draft-model FILE --draft-tokens N\n"
+        << "                               (speculative decoding, greedy+CPU only)\n"
         << "                               --gpu-kv-paging 0|1 (Vulkan paged KV, default 1)\n"
         << "                               --gpu-kv-page-size N (Vulkan KV page size, default 128)\n"
         << "                               --gpu-kv-trim 0|1 (compact GPU KV after generation)\n"
@@ -192,6 +206,8 @@ int print_usage()
         << "                               --prompt - or --stdin reads the prompt from stdin\n"
         << "  benchmark <file.gguf> [options]\n"
         << "                               Measure load, TTFT, prompt/generation speed, RAM, CPU\n"
+        << "                               --runs N --warmup N --prompt-tokens N (ppN style)\n"
+        << "                               prefix cache is off unless --prefix-cache\n"
         << "  hardware                     Show real CPU and memory information\n"
         << "  gpu info                     Show Vulkan device and compute status\n"
         << "  gpu plan [options]           Simulate multi-GPU layer/tensor placement\n"
@@ -1051,6 +1067,15 @@ int generate_command(int argc, char** argv)
         } else if (option == "--kv-page-size") {
             engine_options.kv_page_size =
                 static_cast<std::uint32_t>(std::stoul(require_value("--kv-page-size")));
+        } else if (option == "--kv-cache-dtype") {
+            engine_options.kv_cache_dtype =
+                parse_kv_cache_dtype(require_value("--kv-cache-dtype"));
+        } else if (option == "--draft-model") {
+            engine_options.speculative_draft_model_path =
+                path_from_utf8(require_value("--draft-model"));
+        } else if (option == "--draft-tokens") {
+            engine_options.speculative_draft_tokens =
+                static_cast<std::uint32_t>(std::stoul(require_value("--draft-tokens")));
         } else if (option == "--gpu-kv-paging") {
             engine_options.gpu_kv_paging =
                 std::stoul(require_value("--gpu-kv-paging")) != 0;
@@ -1252,8 +1277,16 @@ int benchmark_command(int argc, char** argv)
     }
     const fs::path model_path = path_from_utf8(argv[0]);
     std::string prompt = "Once upon a time";
+    bool prompt_explicit = false;
     EngineOptions engine_options;
     std::uint32_t max_new_tokens = 64;
+    std::uint32_t runs = 1;
+    // -1: default (1 warmup when runs > 1, otherwise none).
+    std::int64_t warmup_runs = -1;
+    std::uint32_t prompt_tokens_target = 0;
+    // Benchmarks measure cold prefill by default; prefix-cache hits would
+    // make repeated runs incomparable. --prefix-cache opts back in.
+    bool prefix_cache = false;
 
     for (int i = 1; i < argc; ++i) {
         const std::string_view option = argv[i];
@@ -1265,6 +1298,20 @@ int benchmark_command(int argc, char** argv)
         };
         if (option == "--prompt") {
             prompt = require_value("--prompt");
+            prompt_explicit = true;
+        } else if (option == "--runs") {
+            runs = static_cast<std::uint32_t>(
+                std::stoul(require_value("--runs")));
+        } else if (option == "--warmup") {
+            warmup_runs = static_cast<std::int64_t>(
+                std::stoll(require_value("--warmup")));
+        } else if (option == "--prompt-tokens") {
+            prompt_tokens_target = static_cast<std::uint32_t>(
+                std::stoul(require_value("--prompt-tokens")));
+        } else if (option == "--prefix-cache") {
+            prefix_cache = true;
+        } else if (option == "--no-prefix-cache") {
+            prefix_cache = false;
         } else if (option == "--max-new-tokens") {
             max_new_tokens =
                 static_cast<std::uint32_t>(std::stoul(require_value("--max-new-tokens")));
@@ -1286,6 +1333,15 @@ int benchmark_command(int argc, char** argv)
         } else if (option == "--kv-page-size") {
             engine_options.kv_page_size =
                 static_cast<std::uint32_t>(std::stoul(require_value("--kv-page-size")));
+        } else if (option == "--kv-cache-dtype") {
+            engine_options.kv_cache_dtype =
+                parse_kv_cache_dtype(require_value("--kv-cache-dtype"));
+        } else if (option == "--draft-model") {
+            engine_options.speculative_draft_model_path =
+                path_from_utf8(require_value("--draft-model"));
+        } else if (option == "--draft-tokens") {
+            engine_options.speculative_draft_tokens =
+                static_cast<std::uint32_t>(std::stoul(require_value("--draft-tokens")));
         } else if (option == "--gpu-kv-paging") {
             engine_options.gpu_kv_paging =
                 std::stoul(require_value("--gpu-kv-paging")) != 0;
@@ -1310,6 +1366,22 @@ int benchmark_command(int argc, char** argv)
         std::cerr << "--max-new-tokens must be > 0\n";
         return 2;
     }
+    if (runs == 0) {
+        std::cerr << "--runs must be > 0\n";
+        return 2;
+    }
+    if (warmup_runs < -1) {
+        std::cerr << "--warmup must be >= 0\n";
+        return 2;
+    }
+    if (prompt_explicit && prompt_tokens_target != 0) {
+        std::cerr << "--prompt and --prompt-tokens are mutually exclusive\n";
+        return 2;
+    }
+    const std::uint32_t warmups =
+        warmup_runs >= 0 ? static_cast<std::uint32_t>(warmup_runs)
+                         : (runs > 1 ? 1U : 0U);
+    engine_options.prefix_cache = prefix_cache;
 
     const auto wall_start = std::chrono::steady_clock::now();
     const ProcessMemoryInfo memory_before = query_process_memory();
@@ -1327,7 +1399,95 @@ int benchmark_command(int argc, char** argv)
     config.sampling.repetition_last_n = 0;
     config.sampling.seed = 0;
 
-    const auto result = engine->generate(prompt, config);
+    if (prompt_tokens_target != 0) {
+        // Build a synthetic prompt with (as close as the tokenizer allows)
+        // exactly prompt_tokens_target tokens, llama-bench ppN style.
+        // Pick a repeat unit this tokenizer can represent (" the" is one
+        // token in BPE/SentencePiece vocabularies; tiny test vocabularies
+        // may only cover single letters).
+        std::string unit = " the";
+        for (const char* candidate :
+             {" the", " a", "a ", "x ", "1 ", "a"}) {
+            try {
+                // Test the repeated form: some vocabularies encode a
+                // single unit but not its repetition.
+                std::string probe;
+                for (int i = 0; i < 4; ++i) {
+                    probe += candidate;
+                }
+                if (!probe.empty() && probe.back() == ' ') {
+                    probe.pop_back();
+                }
+                (void)engine->tokenizer().encode(
+                    probe, EncodeOptions{false, false});
+                unit = candidate;
+                break;
+            } catch (const std::exception&) {
+                continue;
+            }
+        }
+        std::size_t repeats = prompt_tokens_target;
+        for (int attempt = 0; attempt < 16; ++attempt) {
+            prompt.clear();
+            prompt.reserve(repeats * unit.size());
+            for (std::size_t i = 0; i < repeats; ++i) {
+                prompt += unit;
+            }
+            if (!prompt.empty() && prompt.back() == ' ') {
+                prompt.pop_back();
+            }
+            const auto encoded = engine->tokenizer().encode(
+                prompt, EncodeOptions{engine->info().add_bos, false});
+            if (encoded.size() == prompt_tokens_target) {
+                break;
+            }
+            if (encoded.size() < prompt_tokens_target) {
+                repeats += prompt_tokens_target - encoded.size();
+            } else {
+                const std::size_t excess = encoded.size() - prompt_tokens_target;
+                if (excess >= repeats) {
+                    break;
+                }
+                repeats -= excess;
+            }
+        }
+    }
+
+    for (std::uint32_t i = 0; i < warmups; ++i) {
+        (void)engine->generate(prompt, config);
+    }
+    std::vector<GenerationResult> results;
+    results.reserve(runs);
+    for (std::uint32_t i = 0; i < runs; ++i) {
+        results.push_back(engine->generate(prompt, config));
+    }
+    const auto median_of = [](std::vector<double> values) {
+        std::sort(values.begin(), values.end());
+        const std::size_t mid = values.size() / 2;
+        return values.size() % 2 != 0
+                   ? values[mid]
+                   : (values[mid - 1] + values[mid]) / 2.0;
+    };
+    std::vector<double> prefill_rates;
+    std::vector<double> decode_rates;
+    std::vector<double> ttft_values;
+    for (const auto& entry : results) {
+        prefill_rates.push_back(entry.stats.prompt_tokens_per_second);
+        decode_rates.push_back(entry.stats.generation_tokens_per_second);
+        ttft_values.push_back(entry.stats.ttft_ms);
+    }
+    const double median_prefill_rate = median_of(prefill_rates);
+    const double median_decode_rate = median_of(decode_rates);
+    const double median_ttft_ms = median_of(ttft_values);
+    // Detailed section below describes the run closest to median decode.
+    const GenerationResult& result = *std::min_element(
+        results.begin(), results.end(),
+        [&](const GenerationResult& a, const GenerationResult& b) {
+            return std::abs(a.stats.generation_tokens_per_second -
+                            median_decode_rate) <
+                   std::abs(b.stats.generation_tokens_per_second -
+                            median_decode_rate);
+        });
     const auto wall_end = std::chrono::steady_clock::now();
     const ProcessMemoryInfo memory_after = query_process_memory();
     const ProcessCpuTime cpu_after = query_process_cpu_time();
@@ -1340,8 +1500,13 @@ int benchmark_command(int argc, char** argv)
         (cpu_before.user_seconds + cpu_before.kernel_seconds);
 
     const auto& info = engine->info();
-    std::cout << "NEXUS benchmark (measured once; no estimated values)\n"
-              << "model: " << info.model_path << '\n'
+    if (runs == 1 && warmups == 0) {
+        std::cout << "NEXUS benchmark (measured once; no estimated values)\n";
+    } else {
+        std::cout << "NEXUS benchmark (measured " << runs << " runs after "
+                  << warmups << " warmup; median reported)\n";
+    }
+    std::cout << "model: " << info.model_path << '\n'
               << "architecture: " << info.architecture
               << " | storage: " << info.storage_summary << '\n'
               << "backend: " << info.backend_name << " (" << info.simd << ")\n"
@@ -1370,7 +1535,35 @@ int benchmark_command(int argc, char** argv)
                       ? std::string("none")
                       : human_bytes(info.memory_budget_ram_bytes))
               << ")\n";
-    std::cout << "prompt: \"" << prompt << "\"\n"
+    if (prompt_tokens_target != 0) {
+        std::cout << "prompt: <synthetic " << result.stats.prompt_tokens
+                  << " tokens>\n";
+    } else {
+        std::cout << "prompt: \"" << prompt << "\"\n";
+    }
+    std::cout << "runs: " << runs << " | warmup: " << warmups
+              << " | prefix cache: " << (prefix_cache ? "on" : "off")
+              << " | cached prompt tokens: "
+              << result.stats.cached_prompt_tokens << '\n';
+    if (runs > 1) {
+        for (std::size_t i = 0; i < results.size(); ++i) {
+            std::cout << "run " << (i + 1) << ": pp"
+                      << results[i].stats.prompt_tokens << ' '
+                      << std::fixed << std::setprecision(3)
+                      << results[i].stats.prompt_tokens_per_second
+                      << " tokens/s | tg"
+                      << results[i].stats.generated_tokens << ' '
+                      << results[i].stats.generation_tokens_per_second
+                      << " tokens/s | TTFT " << results[i].stats.ttft_ms
+                      << " ms\n";
+        }
+        std::cout << "median: pp" << result.stats.prompt_tokens << ' '
+                  << median_prefill_rate << " tokens/s | tg"
+                  << result.stats.generated_tokens << ' '
+                  << median_decode_rate << " tokens/s | TTFT "
+                  << median_ttft_ms << " ms\n\n";
+    }
+    std::cout
               << "sampling: greedy (temperature 0)\n\n"
               << std::fixed << std::setprecision(3)
               << "model load time: " << info.load_time_ms << " ms\n"
@@ -1384,8 +1577,27 @@ int benchmark_command(int argc, char** argv)
               << "generation: " << result.stats.generation_tokens_per_second
               << " tokens/s\n"
               << "generated tokens: " << result.stats.generated_tokens
-              << " (finish: " << to_string(result.finish_reason) << ")\n\n"
+              << " (finish: " << to_string(result.finish_reason) << ")\n";
+    if (!info.speculative_draft_model_path.empty()) {
+        const double acceptance =
+            result.stats.speculative_drafted_tokens == 0
+                ? 0.0
+                : static_cast<double>(
+                      result.stats.speculative_accepted_tokens) /
+                      result.stats.speculative_drafted_tokens;
+        std::cout << "speculative: draft " << info.speculative_draft_model_path
+                  << " | " << info.speculative_draft_tokens
+                  << " tokens/round | rounds "
+                  << result.stats.speculative_rounds << " | drafted "
+                  << result.stats.speculative_drafted_tokens
+                  << " | accepted "
+                  << result.stats.speculative_accepted_tokens
+                  << " | acceptance " << acceptance << "\n";
+    }
+    std::cout << "\n"
               << "KV cache: " << human_bytes(result.stats.kv_cache_bytes) << " capacity\n"
+              << "KV cache dtype: " << to_string(info.kv_cache_dtype)
+              << " (CPU storage; GPU KV is f32)\n"
               << "KV cache pages: " << info.kv_page_size
               << " positions/page, " << info.kv_page_allocations
               << " allocations, " << info.kv_page_reuses << " reuses\n"

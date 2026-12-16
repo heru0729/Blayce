@@ -74,7 +74,9 @@ void parallel_rows(std::size_t rows, const ExecutionContext& ctx, Fn&& fn)
         return;
     }
     const std::size_t threads = ctx.thread_pool->size();
-    const std::size_t grain = std::max<std::size_t>(1, rows / (threads * 4));
+    // Two chunks per thread balances load without drowning small matrices
+    // (k/v projections) in task-queue synchronization.
+    const std::size_t grain = std::max<std::size_t>(1, rows / (threads * 2));
     ctx.thread_pool->parallel_for(0, rows, grain,
                                   [&fn](std::size_t begin, std::size_t end) {
                                       fn(begin, end);
@@ -240,7 +242,7 @@ void matmul_quantized(const Tensor& a, const Tensor& b, Tensor& out,
         } else {
             const std::size_t threads = ctx.thread_pool->size();
             const std::size_t grain =
-                std::max<std::size_t>(1, n / (threads * 4));
+                std::max<std::size_t>(1, n / (threads * 2));
             ctx.thread_pool->parallel_for(
                 0, n, grain,
                 [&compute_columns](std::size_t begin, std::size_t end) {
@@ -287,7 +289,7 @@ void matmul_quantized(const Tensor& a, const Tensor& b, Tensor& out,
         } else {
             const std::size_t threads = ctx.thread_pool->size();
             const std::size_t grain =
-                std::max<std::size_t>(1, n / (threads * 4));
+                std::max<std::size_t>(1, n / (threads * 2));
             ctx.thread_pool->parallel_for(
                 0, n, grain,
                 [&compute_columns](std::size_t begin, std::size_t end) {
@@ -321,7 +323,7 @@ void matmul_quantized(const Tensor& a, const Tensor& b, Tensor& out,
         compute(0, total);
     } else {
         const std::size_t threads = ctx.thread_pool->size();
-        const std::size_t grain = std::max<std::size_t>(1, total / (threads * 4));
+        const std::size_t grain = std::max<std::size_t>(1, total / (threads * 2));
         ctx.thread_pool->parallel_for(0, total, grain,
                                       [&compute](std::size_t begin,
                                                  std::size_t end) {

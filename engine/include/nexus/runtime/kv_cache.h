@@ -4,11 +4,26 @@
 #include "nexus/runtime/tensor.h"
 
 #include <cstdint>
+#include <string_view>
 #include <vector>
 
 namespace nexus::runtime {
 
-// Paged F32 key/value cache for one inference session.
+// Storage precision for KV rows. f32 is the exact default; f16 halves the
+// resident KV footprint and attention bandwidth at the cost of rounding
+// every stored key/value element to IEEE half precision (relative error
+// up to 2^-11 per element, overflow to infinity beyond ~65504). It is
+// opt-in: enabling it changes model numerics, so callers must choose it
+// explicitly (EngineOptions::kv_cache_dtype).
+enum class KvCacheDType {
+    f32,
+    f16,
+};
+
+std::string_view to_string(KvCacheDType dtype) noexcept;
+
+// Paged key/value cache for one inference session (F32 by default, F16
+// storage when KvCacheDType::f16 is selected).
 //
 // Storage is split into fixed-size pages of `page_size` positions. A page
 // holds keys and values for every layer:
@@ -46,12 +61,15 @@ public:
 
     KVCache(std::uint32_t layer_count, std::uint32_t kv_head_count,
             std::uint32_t head_dim, std::uint32_t capacity, MemoryPool& pool,
-            std::uint32_t page_size = default_page_size);
-    KVCache(std::uint32_t layer_count, std::uint32_t kv_head_count,
-            std::uint32_t head_dim, std::uint32_t capacity);
+            std::uint32_t page_size = default_page_size,
+            KvCacheDType dtype = KvCacheDType::f32);
     KVCache(std::uint32_t layer_count, std::uint32_t kv_head_count,
             std::uint32_t head_dim, std::uint32_t capacity,
-            std::uint32_t page_size);
+            KvCacheDType dtype = KvCacheDType::f32);
+    KVCache(std::uint32_t layer_count, std::uint32_t kv_head_count,
+            std::uint32_t head_dim, std::uint32_t capacity,
+            std::uint32_t page_size,
+            KvCacheDType dtype = KvCacheDType::f32);
 
     std::uint32_t layer_count() const noexcept { return layer_count_; }
     std::uint32_t kv_head_count() const noexcept { return kv_head_count_; }
@@ -60,6 +78,12 @@ public:
     std::uint32_t capacity() const noexcept { return capacity_; }
     std::uint32_t page_size() const noexcept { return page_size_; }
     std::uint32_t page_capacity() const noexcept { return page_capacity_; }
+    KvCacheDType dtype() const noexcept { return dtype_; }
+    // Bytes per stored element: 4 for f32, 2 for f16.
+    std::uint32_t element_bytes() const noexcept
+    {
+        return dtype_ == KvCacheDType::f16 ? 2U : 4U;
+    }
 
     // Number of positions currently considered valid. Attention must not read
     // beyond length() (except written-but-not-yet-committed positions, which the
@@ -82,14 +106,32 @@ public:
     // will allocate pages again on demand.
     void release() noexcept;
 
+    // Direct F32 row pointers. Only valid for KvCacheDType::f32 caches;
+    // throws Error(invalid_state) for f16 caches, whose rows have no F32
+    // representation in storage. Use read_key()/read_value() there.
     const float* key(std::uint32_t layer, std::uint32_t position) const;
     const float* value(std::uint32_t layer, std::uint32_t position) const;
 
+    // Copies one row into dst[kv_dim()] as F32, converting from the storage
+    // precision. Works for both dtypes; unmapped positions read as zero.
+    void read_key(std::uint32_t layer, std::uint32_t position,
+                  float* dst) const;
+    void read_value(std::uint32_t layer, std::uint32_t position,
+                    float* dst) const;
+
     // Row pointer for the first position of a logical page. Returns a shared
     // zero row when the page is not mapped. Callers add offset * kv_dim() for
-    // positions inside the page.
+    // positions inside the page. F32 caches only (see key()).
     const float* key_page(std::uint32_t layer, std::uint32_t logical_page) const;
     const float* value_page(std::uint32_t layer, std::uint32_t logical_page) const;
+
+    // F16 equivalents of key_page()/value_page(): raw IEEE half bits,
+    // offset * kv_dim() elements per position inside the page. Returns a
+    // shared zero row when the page is not mapped. F16 caches only.
+    const std::uint16_t* key_page_f16(std::uint32_t layer,
+                                      std::uint32_t logical_page) const;
+    const std::uint16_t* value_page_f16(std::uint32_t layer,
+                                        std::uint32_t logical_page) const;
 
     std::uint64_t memory_bytes() const noexcept;   // physical pages in use
     std::uint64_t capacity_bytes() const noexcept; // full page table reservation
@@ -107,6 +149,11 @@ private:
     std::uint32_t acquire_page();
     std::uint32_t mapped_page(std::uint32_t logical_page) const;
     std::size_t page_bytes() const noexcept;
+    void check_f32_access(const char* what) const;
+    void check_f16_access(const char* what) const;
+    // Element offset of one row inside a physical page.
+    std::size_t row_offset(std::uint32_t layer, bool is_value,
+                           std::uint32_t offset_in_page) const noexcept;
 
     std::uint32_t layer_count_ = 0;
     std::uint32_t kv_head_count_ = 0;
@@ -123,6 +170,8 @@ private:
     std::vector<std::uint32_t> page_table_;
     std::vector<std::uint32_t> free_pages_;
     std::vector<float> zero_row_;
+    std::vector<std::uint16_t> zero_row_f16_;
+    KvCacheDType dtype_ = KvCacheDType::f32;
 
     std::uint64_t allocated_bytes_ = 0;
     std::uint64_t allocation_count_ = 0;

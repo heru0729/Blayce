@@ -77,8 +77,9 @@ working in UI, CLI output, documentation, or release notes.
 - Vulkan Flash Attention uses tiled online softmax; context 8192 was validated.
   The legacy attention fallback is limited to context 4096 by shared memory.
 - Batched prefill is implemented for CPU and Vulkan. GPU KV remains flat and
-  preallocated; paged KV is CPU-only. GPU sampling supports vocab <= 32768 and
-  top-k 1-128, otherwise CPU sampling is used.
+  preallocated; paged KV is CPU-only. GPU sampling supports any vocabulary
+  size (the top-k mask is a global buffer) with top-k 1-128 for non-greedy
+  sampling; repetition penalty or top-k outside that range uses CPU sampling.
 - CUDA/HIP/Intel GPU kernels do not exist in this build.
 - GPU matmul/GEMV uses a bandwidth-oriented reference kernel, not a tiled
   high-throughput GEMM. The 512³ reference shader measured 313 GFLOP/s, far
@@ -88,10 +89,10 @@ working in UI, CLI output, documentation, or release notes.
 
 ## Not implemented in the Phase 12 audit
 
-- KV cache quantization: CPU and GPU KV remain F32. There is no Q8/Q4 KV
-  storage, so no measured KV memory saving is reported.
-- Speculative decoding: no draft model, verification pass, or acceptance
-  sampling exists. No speedup is claimed.
+- KV cache quantization beyond opt-in F16 CPU storage (see below): GPU KV
+  remains F32 and there is no Q8/Q4 KV storage.
+- Speculative decoding beyond the opt-in greedy CPU path (see below): no
+  acceptance sampling for non-greedy decoding. No speedup is claimed.
 - Vision: there is no image encoder, multimodal projector (`mmproj`) loader,
   selection. The API returns HTTP 400 for multimodal content arrays instead of
   treating them as text. No vision GGUF/mmproj is present locally.
@@ -104,9 +105,16 @@ working in UI, CLI output, documentation, or release notes.
 
 - GGUF weights are mmap-backed and read-only. CPU inference does not copy the
   whole model.
-- CPU KV cache is F32 and paged; pages are allocated on demand and reused
-  across generations. GPU KV is F32, paged by default, and trimmed to the used
-  pages after generation unless `gpu_kv_trim_after_generation=false`.
+- CPU KV cache is paged and F32 by default; pages are allocated on demand and
+  reused across generations. Opt-in F16 CPU KV storage
+  (`kv_cache_dtype` / `--kv-cache-dtype f16`) halves the CPU KV footprint but
+  changes numerics and is not yet validated on real models. GPU KV is F32,
+  paged by default, and trimmed to the used pages after generation unless
+  `gpu_kv_trim_after_generation=false`.
+- Speculative decoding is opt-in, greedy-only, and CPU-only (draft model with
+  the same tokenizer; see `docs/SPECULATIVE_DECODING.md`). Non-greedy
+  speculative sampling, GPU draft/verification, and reasoning-cap support are
+  not implemented, and real-model speedup is unmeasured.
 - GPU weights and GPU KV cache are device-local; quantized weights keep their
   packed storage and F32 activations/workspaces add a few tens of MiB.
 - Full GPU is practical only when the model plus its estimated full-context KV

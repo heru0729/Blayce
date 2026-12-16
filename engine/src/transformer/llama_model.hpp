@@ -195,6 +195,16 @@ public:
                                   KVCache& cache, LlamaBatchWorkspace& workspace,
                                   const ExecutionContext& ctx,
                                   bool produce_logits) const;
+    // Like forward_prefill, but writes logits for every input position
+    // into out_logits[token_count * vocabulary_size] (row i = distribution
+    // after tokens[i]). This is the target-side verification forward for
+    // speculative decoding: one batched pass judges a whole draft.
+    void forward_batch_logits(const std::int32_t* tokens,
+                              std::uint32_t token_count,
+                              std::uint32_t start_position, KVCache& cache,
+                              LlamaBatchWorkspace& workspace,
+                              const ExecutionContext& ctx,
+                              float* out_logits) const;
     void forward_layers(Tensor& x, std::uint32_t layer_begin,
                         std::uint32_t layer_end, std::uint32_t position,
                         KVCache& cache, LlamaWorkspace& workspace,

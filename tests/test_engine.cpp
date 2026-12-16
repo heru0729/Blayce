@@ -1,6 +1,10 @@
 #include "llama_test_model.hpp"
 
+#include "nexus/runtime/cpu_backend.h"
 #include "nexus/runtime/engine.h"
+#include "nexus/runtime/kv_cache.h"
+#include "nexus/runtime/memory_pool.h"
+#include "transformer/llama_model.hpp"
 #include "nexus/runtime/error.h"
 #include "nexus/runtime/gguf.h"
 #include "nexus/runtime/vulkan.h"
@@ -13,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <iostream>
 #include <memory>
 #include <string>
 #include <vector>
@@ -647,3 +652,107 @@ TEST(EngineTest, HybridVulkanPrefixCacheReusesPrefixWithoutChangingOutput)
     EXPECT_EQ(cached.token_ids, expected.token_ids);
 }
 
+
+// F16 KV storage is opt-in because it changes numerics. This test is the
+// numerical validation: same synthetic random-weight model, same token
+// sequence, F32 cache vs F16 cache, comparing logits at every position.
+TEST(EngineTest, F16KvCacheLogitsStayCloseToF32)
+{
+    TempModelFile file;
+    file.write(build_tiny_llama(0, true, 987654));
+    auto source = GgufModel::open(file.path());
+    auto model = detail::LlamaModel::load(source);
+    const auto& config = model->config();
+    CpuBackend backend(1);
+    const auto ctx = backend.context();
+    MemoryPool pool(64);
+
+    const std::vector<std::int32_t> tokens{1, 3, 6, 3, 7, 6, 3, 7,
+                                           6, 3, 7, 6, 3, 7, 6};
+    const auto run = [&](KvCacheDType dtype) {
+        KVCache cache(config.layer_count, config.head_count_kv,
+                      config.head_dim, config.context_length, pool,
+                      KVCache::default_page_size, dtype);
+        auto workspace =
+            model->allocate_workspace(pool, config.context_length);
+        std::vector<float> all_logits;
+        for (std::size_t position = 0; position < tokens.size();
+             ++position) {
+            const Tensor& logits = model->forward_token(
+                tokens[position], static_cast<std::uint32_t>(position),
+                cache, workspace, ctx);
+            all_logits.insert(all_logits.end(), logits.f32_data(),
+                              logits.f32_data() + logits.numel());
+        }
+        return all_logits;
+    };
+
+    const std::vector<float> f32_logits = run(KvCacheDType::f32);
+    const std::vector<float> f16_logits = run(KvCacheDType::f16);
+    ASSERT_EQ(f32_logits.size(), f16_logits.size());
+    double max_abs_error = 0.0;
+    double max_rel_error = 0.0;
+    std::size_t argmax_mismatches = 0;
+    const std::size_t vocab = config.vocabulary_size;
+    for (std::size_t row = 0; row < tokens.size(); ++row) {
+        std::size_t f32_best = 0;
+        std::size_t f16_best = 0;
+        for (std::size_t i = 0; i < vocab; ++i) {
+            const double expected = f32_logits[row * vocab + i];
+            const double actual = f16_logits[row * vocab + i];
+            max_abs_error =
+                std::max(max_abs_error, std::abs(actual - expected));
+            if (std::abs(expected) > 0.1) {
+                max_rel_error = std::max(
+                    max_rel_error,
+                    std::abs(actual - expected) / std::abs(expected));
+            }
+            if (f32_logits[row * vocab + i] >
+                f32_logits[row * vocab + f32_best]) {
+                f32_best = i;
+            }
+            if (f16_logits[row * vocab + i] >
+                f16_logits[row * vocab + f16_best]) {
+                f16_best = i;
+            }
+        }
+        if (f32_best != f16_best) {
+            ++argmax_mismatches;
+        }
+    }
+    std::cerr << "F16 KV numeric check: max_abs_error=" << max_abs_error
+              << " max_rel_error=" << max_rel_error
+              << " argmax_mismatches=" << argmax_mismatches << " over "
+              << tokens.size() << " positions\n";
+    // Bounds are set from the measured synthetic-model error with wide
+    // margin; they exist to catch a broken conversion path (which would
+    // produce errors orders of magnitude larger), not to claim real-model
+    // quality. See docs/SPECULATIVE_DECODING.md.
+    EXPECT_LT(max_abs_error, 0.005)
+        << "max |f16-f32| logits error " << max_abs_error;
+    EXPECT_LT(max_rel_error, 0.01)
+        << "max relative logits error " << max_rel_error;
+    EXPECT_EQ(argmax_mismatches, 0U)
+        << "greedy argmax diverged at " << argmax_mismatches
+        << " positions (max abs error " << max_abs_error << ")";
+}
+
+TEST(EngineTest, F16KvCacheOptionHalvesReportedCapacity)
+{
+    TempModelFile file;
+    file.write(build_tiny_llama(6));
+
+    auto f32_engine = Engine::load(file.path(), test_options());
+    EngineOptions options = test_options();
+    options.kv_cache_dtype = KvCacheDType::f16;
+    auto f16_engine = Engine::load(file.path(), options);
+
+    EXPECT_EQ(f16_engine->info().kv_cache_dtype, KvCacheDType::f16);
+    EXPECT_EQ(f16_engine->info().kv_cache_bytes * 2,
+              f32_engine->info().kv_cache_bytes);
+    // Deterministic forced-token model: output must be unchanged.
+    const auto f32_result = f32_engine->generate("a", greedy_config(4));
+    const auto f16_result = f16_engine->generate("a", greedy_config(4));
+    EXPECT_EQ(f16_result.token_ids, f32_result.token_ids);
+    EXPECT_EQ(f16_result.text, f32_result.text);
+}
