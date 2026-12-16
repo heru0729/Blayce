@@ -7,10 +7,15 @@ add_library(nexus_api STATIC
     src/gui_api.cpp
     src/catalog_download.cpp
     src/app_update.cpp
+    src/server_settings.cpp
+    src/usage_stats.cpp
+    src/backup_manager.cpp
 )
 target_link_libraries(nexus_api
     PUBLIC NEXUS::Runtime NEXUS::Shared
     PRIVATE ws2_32
+    # LAN address enumeration (GetAdaptersAddresses).
+    PRIVATE $<$<PLATFORM_ID:Windows>:iphlpapi>
     # Catalog downloads use the OS WinHTTP stack; no external dependency.
     PRIVATE $<$<PLATFORM_ID:Windows>:winhttp>
 )

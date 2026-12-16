@@ -35,9 +35,18 @@ Default allowlist:
 - `nexus_health` — read `/health`
 - `nexus_models` — read `/v1/models`
 - `nexus_model_status` — read `/v1/models/{id}/status`
+- `nexus_stats` — read `/v1/stats` (usage statistics)
+
+The GUI-managed settings (`GET /v1/mcp/status`, `POST /v1/mcp/config`)
+are stored as `mcp_enabled` / `mcp_allow_chat` in `preferences.ini`
+(`%LOCALAPPDATA%\NEXUS\preferences.ini`, or `NEXUS_SHARED_PREFERENCES`
+/ `NEXUS_HUB_DATA_DIR` when set) and read at launch: `mcp_enabled=0`
+exposes no tools, and `mcp_allow_chat=1` adds `nexus_chat`.
+`NEXUS_MCP_ALLOW_TOOLS` / `--allow-tools` still overrides the
+allowlist when set.
 
 `nexus_chat` is implemented but **not allowlisted by default** because it
-invokes the loaded model. Enable it explicitly:
+invokes the loaded model. Enable it in the GUI settings or explicitly:
 
 ```powershell
 $env:NEXUS_MCP_ALLOW_TOOLS = "nexus_health,nexus_models,nexus_model_status,nexus_chat"
@@ -59,7 +68,7 @@ execution remains caller-controlled through the NEXUS tool-call API.
 | `NEXUS_BASE_URL` | `http://127.0.0.1:8080` | Local API endpoint |
 | `NEXUS_API_KEY` | empty | Bearer token |
 | `NEXUS_MCP_TIMEOUT` | `30` | HTTP timeout in seconds |
-| `NEXUS_MCP_ALLOW_TOOLS` | three read-only tools | Comma-separated allowlist |
+| `NEXUS_MCP_ALLOW_TOOLS` | GUI settings / read-only tools | Comma-separated allowlist override |
 
 CLI equivalents: `--base-url`, `--api-key`, `--timeout`, `--allow-tools`.
 

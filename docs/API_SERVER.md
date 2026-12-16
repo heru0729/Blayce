@@ -39,7 +39,11 @@ opens a browser when startup fails. The installed Start Menu shortcut
   --context 4096 --threads 8 --backend auto
 ```
 
-- Default host is `127.0.0.1`.
+- Default host is `127.0.0.1`. LAN access is opt-in from the GUI
+  settings (`POST /v1/lan`): when enabled and no `--host` is given, the
+  server binds `0.0.0.0` on the next start and non-loopback clients
+  must present the generated LAN API key. See "LAN access, statistics,
+  backups, and MCP" below.
 - Prefer `--api-key-file PATH` or `NEXUS_API_KEY` over `--api-key` so the secret
   does not appear in shell history or process listings.
 - LAN bind always requires an API key; `--allow-insecure-lan` is deprecated
@@ -90,7 +94,7 @@ Model and session options:
 | GET | `/v1/saved-conversations` | list saved conversation files (read-only) |
 | GET | `/v1/saved-conversations/{file}` | parsed saved conversation messages (read-only) |
 | DELETE | `/v1/saved-conversations` | delete all saved conversation `.txt` files in the conversations directory; returns `{"deleted": N, "failed": M}` |
-| GET | `/v1/catalog` | builtin model catalog (10 entries); `runtime_supported` marks llama/qwen2 inference support, `recommended` marks Qwen2.5-7B-Instruct, each entry merges its `download` state |
+| GET | `/v1/catalog` | builtin model catalog (15 entries); `runtime_supported` marks llama/qwen2 inference support, `recommended` marks Qwen2.5-7B-Instruct, each entry merges its `download` state |
 | POST | `/v1/catalog/{id}/download` | start a catalog download: 202 started, 200 already installed, 409 another download active, 404 unknown id, 501 unsupported platform |
 | GET | `/v1/catalog/{id}/download` | download state: `idle`/`downloading`/`verifying`/`completed`/`failed`/`cancelled`/`already_installed`, with `bytes_downloaded`, `total_bytes`, `percent`, `error`, `path` |
 | DELETE | `/v1/catalog/{id}/download` | cooperative cancel of the active download (202; 409 when none active). `POST .../download/cancel` is an alias |
@@ -100,6 +104,16 @@ Model and session options:
 | POST | `/v1/update/apply` | start the in-app update: 202 started, 409 already updating / generation or catalog download in progress, 501 unsupported platform. No request input is honoured |
 | GET | `/v1/update/status` | in-app update state: `idle`/`checking`/`downloading`/`verifying`/`launching`/`installing`/`up_to_date`/`failed`, with `current_version`, `latest_version`, `bytes_downloaded`, `total_bytes`, `percent`, `active`, `supported`, `error` |
 | GET | `/v1/update/check` | latest-release metadata only (no download): `current_version`, `latest_version`, `update_available`, `supported`; 409 while an update is in progress, 502 when the check fails. Used by the tray menu |
+| GET | `/v1/lan` | LAN access state: `enabled`, `active`, `restart_required`, `addresses[]`, `api_key_required`, and `api_key` (loopback callers only) |
+| POST | `/v1/lan` | `{"enabled":true}` opt in to LAN binding (generates an API key; `{"regenerate_key":true}` rotates it). Takes effect on restart |
+| GET | `/v1/stats` | persistent usage statistics: `since`, total prompt/completion/reasoning tokens, per-model requests/tokens/`active_seconds` |
+| POST | `/v1/backup/create` | back up conversations, preferences, statistics, and sessions into `%LOCALAPPDATA%\NEXUS\backups\backup-<timestamp>` |
+| GET | `/v1/backup/list` | backup generations (newest first), `interval_hours`, `max_generations`, `directory` |
+| POST | `/v1/backup/config` | `{"interval_hours":24}` automatic backup interval; `0` disables |
+| GET | `/v1/mcp/status` | MCP enable state, `allow_chat`, tool list with `allowed` flags, `config_path` |
+| POST | `/v1/mcp/config` | `{"enabled":true,"allow_chat":false}`; applies when an MCP client next launches `mcp/nexus_mcp.py` |
+| GET | `/v1/model-settings` | stored per-model settings (`model`, `context_length`) |
+| POST | `/v1/model-settings` | `{"model":"<file.gguf>","context_length":8192}` (`0` clears); applied at next load of that model |
 
 All endpoints except `/health` require `Authorization: Bearer <key>` when a key
 is configured. `stream=true` on either completion endpoint returns
@@ -193,10 +207,20 @@ Unknown `reasoning_effort` values return `400`. The GUI sends its
 
 `POST /v1/chat/completions` accepts 1-128 messages with roles:
 
-- `system`: string content; multiple system messages are joined.
-- `user`: non-empty string content.
-- `assistant`: string content or null; may include `tool_calls`.
-- `tool`: string content plus `tool_call_id`; optional `name`.
+- `system` (or the newer `developer`): text content; multiple system
+  messages are joined.
+- `user`: non-empty text content.
+- `assistant`: text content or null; may include `tool_calls` (or a
+  legacy `function_call`).
+- `tool`: text content plus `tool_call_id`; optional `name`. Legacy
+  `function` messages with `name` are also accepted.
+
+Content may be a string or an array of content parts
+(`{"type":"text","text":"..."}`); image and other part types return
+`400` because this Runtime is text-only. `max_completion_tokens` is
+accepted as the current name for `max_tokens` (preferred when both are
+sent), and `n` other than 1 is rejected with `400` instead of being
+silently ignored.
 
 Assistant tool calls use the OpenAI-shaped history form:
 
@@ -244,11 +268,24 @@ supported on `/v1/chat/completions`.
 
 - Up to 32 tools; names must match `[A-Za-z0-9_-]{1,64}`.
 - Tool parameter schemas use the supported JSON Schema subset below.
-- `tool_choice`: `auto` (default), `none`, `required`, or
-  `{"type":"function","function":{"name":"..."}}`.
+- `tool_choice`: `auto` (default), `none`, `required`,
+  `{"type":"function","function":{"name":"..."}}`, or the flat
+  `{"type":"function","name":"..."}`.
+- Legacy `functions` + `function_call` are accepted and mapped onto the
+  same protocol; combining them with `tools`/`tool_choice` is a `400`.
 - `max_tool_calls` is 1-8. `parallel_tool_calls=false` sets the limit to one.
 - `tools` and `response_format` cannot be combined in this build.
-- Tool calling with `stream=true` is rejected with 400.
+- Tool calling with `stream=true` is supported: generation is buffered
+  (a tool call is only valid as a whole), then emitted as OpenAI
+  `delta.tool_calls` chunks with `finish_reason="tool_calls"`. Prose
+  answers are delivered as one content delta. A validation failure is
+  sent as an SSE `error` event.
+- Model output is accepted in the documented
+  `{"tool_calls":[...]}` envelope, as a bare
+  `{"name":...,"arguments":...}` object, with an OpenAI-style
+  `function` wrapper per call, or in the Qwen/Hermes native
+  `<tool_call>{...}</tool_call>` block format (prose around the blocks
+  is returned as message `content`).
 
 A successful model request returns:
 
@@ -411,6 +448,64 @@ can replace it:
   Vulkan. A switch target whose model context is smaller than the explicit
   server context fails explicitly, and a large-to-large zero-downtime switch
   needs enough VRAM for both models. Unload first when that is not available.
+
+## LAN access, statistics, backups, and MCP
+
+These settings persist as extra `key=value` lines in `preferences.ini`
+(`lan_enabled`, `lan_api_key`, `backup_interval_hours`, `mcp_enabled`,
+`mcp_allow_chat`, `model_context.<file>`); the shared preferences
+writer preserves them, and older builds simply ignore them.
+
+**LAN access** is off by default and the server binds `127.0.0.1` only.
+`POST /v1/lan {"enabled":true}` records the opt-in and generates an API
+key; the bind change applies on the next server start
+(`restart_required` in the response reports a pending change, `active`
+reports whether the current listener accepts LAN connections). When
+LAN is enabled and no `--host`/`--api-key` is configured, startup binds
+`0.0.0.0` and non-loopback clients must send
+`Authorization: Bearer <lan api key>` on every `/v1` route; loopback
+clients (the local GUI) keep working without a key. A configured
+`--api-key` is still required from everyone. `GET /v1/lan` returns the
+machine's non-loopback IPv4 `addresses` and discloses `api_key` only
+to loopback callers. The static GUI files and `/health` remain
+reachable without a key so a phone browser can load the page; the API
+behind it stays key-protected. This is plain HTTP on your LAN — use a
+TLS reverse proxy for untrusted networks (see
+[`API_SERVER_SECURITY.md`](API_SERVER_SECURITY.md)).
+
+**Usage statistics** (`GET /v1/stats`) accumulate in
+`%LOCALAPPDATA%\NEXUS\usage-stats.json` after every completed
+generation (chat, completions, streaming, sessions): prompt,
+completion, and reasoning tokens plus request count and generation
+`active_seconds` per model, with totals and a `since` timestamp.
+
+**Backups** copy saved conversations (`conversations/*.txt`),
+`preferences.ini`, `usage-stats.json`, and session JSON files (when
+`--session-dir` is set) into
+`%LOCALAPPDATA%\NEXUS\backups\backup-YYYYMMDD-HHMMSS\` with a
+`manifest.json`. Model files are never copied, files over 64 MiB are
+skipped and noted in the manifest, and creating a backup never deletes
+user data. Automatic backups run every `backup_interval_hours`
+(default 24, `0` disables; first check one minute after startup) and
+old generations are pruned beyond 10 — only backup directories with a
+manifest are ever removed. Restore by copying files back while NEXUS
+is stopped.
+
+**MCP management** (`GET /v1/mcp/status`, `POST /v1/mcp/config`)
+controls the stdio MCP server in `mcp/nexus_mcp.py`: `enabled` is the
+master switch (default on, matching previous behavior) and
+`allow_chat` exposes the `nexus_chat` tool (default off). The MCP
+server reads the same `preferences.ini` keys at launch;
+`NEXUS_MCP_ALLOW_TOOLS` still overrides the allowlist when set. Tools:
+`nexus_health`, `nexus_models`, `nexus_model_status`, `nexus_stats`
+(read-only), and `nexus_chat` when allowed.
+
+**Per-model settings** (`GET`/`POST /v1/model-settings`) store a
+context length per model file name, applied whenever that model is
+loaded (GUI load, remembered-model reopen, or explicit `--model`
+without `--context`). `POST /v1/models/load` also accepts an optional
+`context_length`, which is applied and remembered. Sampling
+preferences stay in the GUI; only load-time settings need the server.
 
 ## Limits
 

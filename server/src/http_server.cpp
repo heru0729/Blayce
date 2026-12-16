@@ -1,12 +1,15 @@
 #include "http_server.hpp"
 
 #include "app_update.hpp"
+#include "backup_manager.hpp"
 #include "catalog_download.hpp"
 #include "generation_queue.hpp"
 #include "gui_api.hpp"
 #include "json.hpp"
 #include "json_schema.hpp"
+#include "server_settings.hpp"
 #include "tool_calling.hpp"
+#include "usage_stats.hpp"
 
 #include "nexus/runtime/chat_template.h"
 #include "nexus/runtime/error.h"
@@ -40,6 +43,7 @@
 #if defined(_WIN32)
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <iphlpapi.h>
 #include <windows.h>
 #else
 #error "NEXUS API server currently requires Windows Winsock"
@@ -232,6 +236,66 @@ bool is_loopback_host(const std::string& host)
 {
     return host == "127.0.0.1" || host == "localhost" ||
            host == "::1" || host == "[::1]";
+}
+
+// Non-loopback IPv4 addresses of this machine, for the LAN settings UI.
+// Link-local (169.254.0.0/16) addresses are skipped: they are almost
+// never the address another device should use.
+std::vector<std::string> enumerate_lan_addresses()
+{
+    std::vector<std::string> addresses;
+#if defined(_WIN32)
+    ULONG size = 16 * 1024;
+    std::vector<unsigned char> buffer(size);
+    auto* adapters = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data());
+    ULONG result = GetAdaptersAddresses(
+        AF_INET, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST |
+                     GAA_FLAG_SKIP_DNS_SERVER,
+        nullptr, adapters, &size);
+    if (result == ERROR_BUFFER_OVERFLOW) {
+        buffer.assign(size, 0);
+        adapters = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data());
+        result = GetAdaptersAddresses(
+            AF_INET, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST |
+                         GAA_FLAG_SKIP_DNS_SERVER,
+            nullptr, adapters, &size);
+    }
+    if (result == NO_ERROR) {
+        for (auto* adapter = adapters; adapter != nullptr;
+             adapter = adapter->Next) {
+            if (adapter->OperStatus != IfOperStatusUp ||
+                adapter->IfType == IF_TYPE_SOFTWARE_LOOPBACK) {
+                continue;
+            }
+            for (auto* unicast = adapter->FirstUnicastAddress;
+                 unicast != nullptr; unicast = unicast->Next) {
+                const auto* address = reinterpret_cast<const sockaddr_in*>(
+                    unicast->Address.lpSockaddr);
+                if (address == nullptr ||
+                    address->sin_family != AF_INET) {
+                    continue;
+                }
+                char text[INET_ADDRSTRLEN] = {};
+                if (inet_ntop(AF_INET, &address->sin_addr, text,
+                              sizeof(text)) == nullptr) {
+                    continue;
+                }
+                const std::string value = text;
+                if (is_loopback_address(value) ||
+                    value.rfind("169.254.", 0) == 0 ||
+                    value == "0.0.0.0") {
+                    continue;
+                }
+                if (std::find(addresses.begin(), addresses.end(), value) ==
+                    addresses.end()) {
+                    addresses.push_back(value);
+                }
+            }
+        }
+    }
+#endif
+    std::sort(addresses.begin(), addresses.end());
+    return addresses;
 }
 
 HttpResponse json_error(int status, std::string message,
@@ -712,6 +776,7 @@ struct ApiServer::Impl {
             std::max<std::size_t>(1, settings.max_generation_inflight),
             settings.generation_queue_capacity,
             settings.generation_queue_timeout_ms);
+        init_v2();
     }
 
     Impl(std::unique_ptr<nexus::runtime::Engine> engine_value,
@@ -739,6 +804,7 @@ struct ApiServer::Impl {
             std::max<std::size_t>(1, settings.max_generation_inflight),
             settings.generation_queue_capacity,
             settings.generation_queue_timeout_ms);
+        init_v2();
     }
 
     ~Impl()
@@ -758,7 +824,7 @@ struct ApiServer::Impl {
     void stop() noexcept;
     void accept_loop();
     void worker_loop();
-    void serve_client(SOCKET client);
+    void serve_client(SOCKET client, const std::string& remote_address);
     bool allow_request();
     HttpResponse handle(const HttpRequest& request);
     bool parse_completion(const HttpRequest& request, bool chat, bool& stream,
@@ -771,7 +837,8 @@ struct ApiServer::Impl {
     HttpResponse handle_model_load(const HttpRequest& request);
     HttpResponse handle_model_unload();
     HttpResponse handle_model_cancel();
-    void start_model_load(const std::string& path, std::string& error);
+    void start_model_load(const std::string& path, std::string& error,
+                          std::uint32_t context_override = 0);
     std::filesystem::path models_directory() const;
     std::filesystem::path preferences_path() const;
     // Records a successfully loaded model as preferences.ini last_model
@@ -783,6 +850,24 @@ struct ApiServer::Impl {
                                          bool cancel_action);
     HttpResponse handle_update_apply();
     HttpResponse handle_update_check();
+    // v2 settings/statistics/backup/MCP APIs (server_settings.hpp,
+    // usage_stats.hpp, backup_manager.hpp).
+    void init_v2();
+    std::filesystem::path data_directory() const;
+    std::filesystem::path conversations_directory() const;
+    bool save_server_settings_locked(std::string& error);
+    JsonValue lan_status_json(const HttpRequest& request);
+    HttpResponse handle_lan(const HttpRequest& request);
+    HttpResponse handle_backup_create();
+    JsonValue backup_list_json();
+    HttpResponse handle_backup_config(const HttpRequest& request);
+    JsonValue mcp_status_json();
+    HttpResponse handle_mcp_config(const HttpRequest& request);
+    HttpResponse handle_model_settings(const HttpRequest& request);
+    void record_usage(const nexus::runtime::GenerationResult& result);
+    void backup_loop();
+    void start_backup_thread();
+    void stop_backup_thread();
 
     enum class GenerationAdmission { acquired, busy, shutdown, disconnected };
     GenerationAdmission acquire_generation();
@@ -853,9 +938,13 @@ struct ApiServer::Impl {
     SOCKET listener = INVALID_SOCKET;
     std::thread accept_thread;
     std::vector<std::thread> workers;
+    struct ClientConnection {
+        SOCKET socket = INVALID_SOCKET;
+        std::string remote_address;
+    };
     std::mutex queue_mutex;
     std::condition_variable queue_cv;
-    std::deque<SOCKET> client_queue;
+    std::deque<ClientConnection> client_queue;
     std::size_t active_workers = 0;
     bool shutting_down = false;
     std::mutex rate_mutex;
@@ -867,6 +956,15 @@ struct ApiServer::Impl {
     std::atomic<std::uint64_t> http_duration_us_total{0};
     std::atomic<bool> running{false};
     std::uint16_t bound_port = 0;
+    // v2 state. server_settings mirrors the preferences.ini keys and is
+    // guarded by settings_mutex (mutable: authorized() is const).
+    mutable std::mutex settings_mutex;
+    ServerSettings server_settings;
+    std::unique_ptr<UsageStats> usage_stats;
+    std::thread backup_thread;
+    std::atomic<bool> backup_stop{false};
+    bool backup_thread_started = false;
+    std::mutex backup_mutex; // serializes manual + automatic backups
     std::chrono::steady_clock::time_point started_at;
     std::atomic<std::uint64_t> request_counter{0};
 };
@@ -960,7 +1058,12 @@ bool ApiServer::Impl::start(std::string& error)
         settings.max_requests_per_second == 0
             ? 0
             : std::max<std::size_t>(1, settings.max_requests_per_second));
+    {
+        std::lock_guard lock(settings_mutex);
+        server_settings = load_server_settings(preferences_path());
+    }
     running.store(true);
+    start_backup_thread();
     workers.reserve(settings.worker_threads);
     for (std::size_t i = 0; i < settings.worker_threads; ++i) {
         workers.emplace_back([this]() { worker_loop(); });
@@ -978,7 +1081,8 @@ void ApiServer::Impl::stop() noexcept
         closesocket(listener);
         listener = INVALID_SOCKET;
     }
-    std::deque<SOCKET> pending;
+    stop_backup_thread();
+    std::deque<ClientConnection> pending;
     {
         std::lock_guard lock(queue_mutex);
         shutting_down = true;
@@ -986,8 +1090,8 @@ void ApiServer::Impl::stop() noexcept
     }
     generation_queue.shutdown();
     queue_cv.notify_all();
-    for (SOCKET client : pending) {
-        closesocket(client);
+    for (const ClientConnection& client : pending) {
+        closesocket(client.socket);
     }
     if (accept_thread.joinable()) {
         accept_thread.join();
@@ -1015,6 +1119,12 @@ void ApiServer::Impl::accept_loop()
             }
             continue;
         }
+        char peer[INET_ADDRSTRLEN] = {};
+        const std::string remote_address =
+            inet_ntop(AF_INET, &client_address.sin_addr, peer,
+                      sizeof(peer)) != nullptr
+                ? std::string(peer)
+                : std::string{};
         bool accepted = false;
         {
             std::lock_guard lock(queue_mutex);
@@ -1022,7 +1132,7 @@ void ApiServer::Impl::accept_loop()
                 settings.worker_threads + settings.max_queue;
             if (!shutting_down &&
                 active_workers + client_queue.size() < capacity) {
-                client_queue.push_back(client);
+                client_queue.push_back({client, remote_address});
                 accepted = true;
             }
         }
@@ -1039,7 +1149,7 @@ void ApiServer::Impl::accept_loop()
 void ApiServer::Impl::worker_loop()
 {
     for (;;) {
-        SOCKET client = INVALID_SOCKET;
+        ClientConnection client;
         {
             std::unique_lock lock(queue_mutex);
             queue_cv.wait(lock, [this]() {
@@ -1052,8 +1162,8 @@ void ApiServer::Impl::worker_loop()
             client_queue.pop_front();
             ++active_workers;
         }
-        serve_client(client);
-        closesocket(client);
+        serve_client(client.socket, client.remote_address);
+        closesocket(client.socket);
         {
             std::lock_guard lock(queue_mutex);
             --active_workers;
@@ -1082,7 +1192,8 @@ bool ApiServer::Impl::allow_request()
     return true;
 }
 
-void ApiServer::Impl::serve_client(SOCKET client)
+void ApiServer::Impl::serve_client(SOCKET client,
+                                   const std::string& remote_address)
 {
     if (!allow_request()) {
         send_error_and_close(
@@ -1137,7 +1248,10 @@ void ApiServer::Impl::serve_client(SOCKET client)
     HttpResponse response;
     bool streamed = false;
     bool stream_started = false;
-    if (!parse_http_request(raw, settings.max_body_bytes, request, error)) {
+    const bool parsed =
+        parse_http_request(raw, settings.max_body_bytes, request, error);
+    request.remote_address = remote_address;
+    if (!parsed) {
         response = json_error(
             error.find("exceeds") != std::string::npos ? 413 : 400, error);
     } else {
@@ -1183,14 +1297,26 @@ void ApiServer::Impl::serve_client(SOCKET client)
 
 bool ApiServer::Impl::authorized(const HttpRequest& request) const
 {
-    if (settings.api_key.empty()) {
+    // A configured --api-key is required from everyone (unchanged
+    // behavior). Without one, LAN access still requires the generated
+    // LAN key, but only from non-loopback clients, so the local GUI
+    // keeps working without a key exactly as before.
+    std::string required_key = settings.api_key;
+    if (required_key.empty() &&
+        !is_loopback_address(request.remote_address)) {
+        std::lock_guard lock(settings_mutex);
+        if (server_settings.lan_enabled) {
+            required_key = server_settings.lan_api_key;
+        }
+    }
+    if (required_key.empty()) {
         return true;
     }
     const auto header = request.headers.find("authorization");
     if (header == request.headers.end()) {
         return false;
     }
-    const std::string expected = "Bearer " + settings.api_key;
+    const std::string expected = "Bearer " + required_key;
     if (header->second.size() != expected.size()) {
         return false;
     }
@@ -1656,7 +1782,8 @@ HttpResponse ApiServer::Impl::handle_model_status(
 }
 
 void ApiServer::Impl::start_model_load(const std::string& path,
-                                       std::string& error)
+                                       std::string& error,
+                                       std::uint32_t context_override)
 {
     if (!lifecycle_enabled) {
         error = "model lifecycle is not enabled for this server instance";
@@ -1702,6 +1829,19 @@ void ApiServer::Impl::start_model_load(const std::string& path,
         current_model_path.clear();
     }
     nexus::runtime::EngineOptions options = load_options;
+    // Per-model context: an explicit load request wins, then the stored
+    // /v1/model-settings value for this file, then the startup default.
+    if (context_override > 0) {
+        options.context_length = context_override;
+    } else {
+        const std::string file_name = nexus::runtime::path_to_utf8(
+            nexus::runtime::path_from_utf8(path).filename());
+        const auto contexts = load_model_contexts(preferences_path());
+        if (const auto found = contexts.find(file_name);
+            found != contexts.end()) {
+            options.context_length = found->second;
+        }
+    }
     options.cancel = &load_cancel;
     options.load_progress = [this](std::string_view stage) {
         std::lock_guard lock(model_mutex);
@@ -1786,8 +1926,31 @@ HttpResponse ApiServer::Impl::handle_model_load(const HttpRequest& request)
     if (!std::filesystem::is_regular_file(path, error_code)) {
         return json_error(400, "model file does not exist");
     }
+    std::uint32_t context_override = 0;
+    if (const JsonValue* context = body.find("context_length");
+        context != nullptr && !context->is_null()) {
+        if (!context->is_number()) {
+            return json_error(400, "context_length must be a number");
+        }
+        const std::int64_t value = context->as_int(-1);
+        if (value != 0 && (value < 512 || value > 262144)) {
+            return json_error(400,
+                              "context_length must be 0 or 512..262144");
+        }
+        context_override = static_cast<std::uint32_t>(value);
+        if (context_override > 0) {
+            std::string save_error;
+            const std::string file_name =
+                nexus::runtime::path_to_utf8(path.filename());
+            if (!save_model_context(preferences_path(), file_name,
+                                    context_override, save_error)) {
+                std::cerr << "warning: could not save model context: "
+                          << save_error << '\n';
+            }
+        }
+    }
     std::string error;
-    start_model_load(path_value->string, error);
+    start_model_load(path_value->string, error, context_override);
     if (!error.empty()) {
         return json_error(409, error, "model_load_error");
     }
@@ -2048,6 +2211,499 @@ HttpResponse ApiServer::Impl::handle_update_check()
     return json_ok(std::move(root));
 }
 
+
+// ------------------------------------------------------------------
+// v2 APIs: LAN access, usage statistics, backups, MCP management, and
+// per-model settings. Settings persist in preferences.ini through
+// server_settings; statistics in usage-stats.json; backups under
+// <data dir>/backups. All routes sit behind the same authorization as
+// the rest of /v1 (see authorized()).
+// ------------------------------------------------------------------
+
+void ApiServer::Impl::init_v2()
+{
+    server_settings = load_server_settings(preferences_path());
+    usage_stats = std::make_unique<UsageStats>(data_directory() /
+                                               "usage-stats.json");
+}
+
+std::filesystem::path ApiServer::Impl::data_directory() const
+{
+    return settings.data_dir.empty()
+               ? preferences_path().parent_path()
+               : nexus::runtime::path_from_utf8(settings.data_dir);
+}
+
+std::filesystem::path ApiServer::Impl::conversations_directory() const
+{
+    return settings.conversations_dir.empty()
+               ? gui_data_directory() / "conversations"
+               : nexus::runtime::path_from_utf8(settings.conversations_dir);
+}
+
+bool ApiServer::Impl::save_server_settings_locked(std::string& error)
+{
+    // Caller holds settings_mutex.
+    return save_server_settings(preferences_path(), server_settings, error);
+}
+
+JsonValue ApiServer::Impl::lan_status_json(const HttpRequest& request)
+{
+    ServerSettings snapshot;
+    {
+        std::lock_guard lock(settings_mutex);
+        snapshot = server_settings;
+    }
+    const bool bound_lan = !is_loopback_host(settings.host);
+    JsonValue root = JsonValue::make_object();
+    root.object["object"] = JsonValue::make_string("lan.settings");
+    root.object["enabled"] = JsonValue::make_bool(snapshot.lan_enabled);
+    // Whether the current listener actually accepts LAN connections.
+    // Toggling `enabled` takes effect on the next server start.
+    root.object["active"] = JsonValue::make_bool(bound_lan);
+    root.object["restart_required"] =
+        JsonValue::make_bool(snapshot.lan_enabled != bound_lan);
+    root.object["bind_host"] = JsonValue::make_string(settings.host);
+    root.object["port"] = JsonValue::make_number(
+        static_cast<double>(bound_port != 0 ? bound_port : settings.port));
+    JsonValue addresses = JsonValue::make_array();
+    for (const std::string& address : enumerate_lan_addresses()) {
+        addresses.array.push_back(JsonValue::make_string(address));
+    }
+    root.object["addresses"] = std::move(addresses);
+    root.object["api_key_required"] = JsonValue::make_bool(
+        snapshot.lan_enabled && !snapshot.lan_api_key.empty());
+    // The key itself is only disclosed to loopback callers (the local
+    // GUI); a LAN client that already authenticated does not need it,
+    // and one that has not cannot reach this route.
+    if (is_loopback_address(request.remote_address) &&
+        !snapshot.lan_api_key.empty()) {
+        root.object["api_key"] =
+            JsonValue::make_string(snapshot.lan_api_key);
+    }
+    return root;
+}
+
+HttpResponse ApiServer::Impl::handle_lan(const HttpRequest& request)
+{
+    if (request.method == "GET") {
+        return json_ok(lan_status_json(request));
+    }
+    std::string parse_error;
+    const JsonValue body = JsonValue::parse(request.body, parse_error, 64);
+    if (!parse_error.empty() || !body.is_object()) {
+        return json_error(400, "request body must be a JSON object");
+    }
+    const JsonValue* enabled = body.find("enabled");
+    if (enabled == nullptr || !enabled->is_bool()) {
+        return json_error(400, "enabled must be a boolean");
+    }
+    const bool regenerate =
+        body.find("regenerate_key") != nullptr &&
+        body.find("regenerate_key")->as_bool(false);
+    {
+        std::lock_guard lock(settings_mutex);
+        server_settings.lan_enabled = enabled->boolean;
+        if (enabled->boolean &&
+            (server_settings.lan_api_key.empty() || regenerate)) {
+            server_settings.lan_api_key = generate_api_key();
+        }
+        std::string error;
+        if (!save_server_settings_locked(error)) {
+            return json_error(500, error);
+        }
+    }
+    JsonValue root = lan_status_json(request);
+    root.object["note"] = JsonValue::make_string(
+        "LAN binding changes take effect after restarting NEXUS; "
+        "non-loopback clients must send Authorization: Bearer <api_key>");
+    return json_ok(std::move(root));
+}
+
+HttpResponse ApiServer::Impl::handle_backup_create()
+{
+    std::lock_guard backup_lock(backup_mutex);
+    const BackupResult result =
+        create_backup(data_directory(), conversations_directory(),
+                      settings.session_dir.empty()
+                          ? std::filesystem::path{}
+                          : nexus::runtime::path_from_utf8(
+                                settings.session_dir));
+    if (!result.ok) {
+        return json_error(500, result.error, "backup_error");
+    }
+    JsonValue root = JsonValue::make_object();
+    root.object["object"] = JsonValue::make_string("backup");
+    root.object["name"] = JsonValue::make_string(result.info.name);
+    root.object["created"] = JsonValue::make_string(result.info.created);
+    root.object["size_bytes"] = JsonValue::make_number(
+        static_cast<double>(result.info.size_bytes));
+    root.object["file_count"] = JsonValue::make_number(
+        static_cast<double>(result.info.file_count));
+    root.object["pruned"] =
+        JsonValue::make_number(static_cast<double>(result.pruned));
+    root.object["directory"] = JsonValue::make_string(
+        nexus::runtime::path_to_utf8(backups_directory(data_directory())));
+    return json_ok(std::move(root));
+}
+
+JsonValue ApiServer::Impl::backup_list_json()
+{
+    double interval = 0.0;
+    {
+        std::lock_guard lock(settings_mutex);
+        interval = server_settings.backup_interval_hours;
+    }
+    JsonValue backups = JsonValue::make_array();
+    for (const BackupInfo& info : list_backups(data_directory())) {
+        JsonValue item = JsonValue::make_object();
+        item.object["name"] = JsonValue::make_string(info.name);
+        item.object["created"] = JsonValue::make_string(info.created);
+        item.object["size_bytes"] =
+            JsonValue::make_number(static_cast<double>(info.size_bytes));
+        item.object["file_count"] =
+            JsonValue::make_number(static_cast<double>(info.file_count));
+        backups.array.push_back(std::move(item));
+    }
+    JsonValue root = JsonValue::make_object();
+    root.object["object"] = JsonValue::make_string("backup.list");
+    root.object["backups"] = std::move(backups);
+    root.object["interval_hours"] = JsonValue::make_number(interval);
+    root.object["max_generations"] =
+        JsonValue::make_number(static_cast<double>(kBackupMaxGenerations));
+    root.object["directory"] = JsonValue::make_string(
+        nexus::runtime::path_to_utf8(backups_directory(data_directory())));
+    return root;
+}
+
+HttpResponse ApiServer::Impl::handle_backup_config(
+    const HttpRequest& request)
+{
+    std::string parse_error;
+    const JsonValue body = JsonValue::parse(request.body, parse_error, 64);
+    if (!parse_error.empty() || !body.is_object()) {
+        return json_error(400, "request body must be a JSON object");
+    }
+    const JsonValue* interval = body.find("interval_hours");
+    if (interval == nullptr || !interval->is_number() ||
+        interval->number < 0.0 || interval->number > 24.0 * 365.0) {
+        return json_error(
+            400, "interval_hours must be a number between 0 and 8760 "
+                 "(0 disables automatic backups)");
+    }
+    {
+        std::lock_guard lock(settings_mutex);
+        server_settings.backup_interval_hours = interval->number;
+        std::string error;
+        if (!save_server_settings_locked(error)) {
+            return json_error(500, error);
+        }
+    }
+    return json_ok(backup_list_json());
+}
+
+JsonValue ApiServer::Impl::mcp_status_json()
+{
+    ServerSettings snapshot;
+    {
+        std::lock_guard lock(settings_mutex);
+        snapshot = server_settings;
+    }
+    // Mirrors mcp/nexus_mcp.py: read-only tools by default, nexus_chat
+    // only when allow_chat is on. The stdio server reads the same
+    // preferences.ini keys when an MCP client launches it.
+    struct ToolInfo {
+        const char* name;
+        const char* description;
+        bool chat;
+    };
+    constexpr ToolInfo kTools[] = {
+        {"nexus_health", "Read NEXUS API health. Read-only.", false},
+        {"nexus_models", "List the model loaded by the local NEXUS server.",
+         false},
+        {"nexus_model_status",
+         "Read loaded/loading state for one NEXUS model.", false},
+        {"nexus_stats", "Read generation usage statistics. Read-only.",
+         false},
+        {"nexus_chat",
+         "Send one user prompt to the loaded local NEXUS model.", true},
+    };
+    JsonValue tools = JsonValue::make_array();
+    for (const ToolInfo& tool : kTools) {
+        JsonValue item = JsonValue::make_object();
+        item.object["name"] = JsonValue::make_string(tool.name);
+        item.object["description"] =
+            JsonValue::make_string(tool.description);
+        item.object["allowed"] = JsonValue::make_bool(
+            snapshot.mcp_enabled && (!tool.chat || snapshot.mcp_allow_chat));
+        tools.array.push_back(std::move(item));
+    }
+    JsonValue root = JsonValue::make_object();
+    root.object["object"] = JsonValue::make_string("mcp.status");
+    root.object["enabled"] = JsonValue::make_bool(snapshot.mcp_enabled);
+    root.object["allow_chat"] =
+        JsonValue::make_bool(snapshot.mcp_allow_chat);
+    root.object["transport"] = JsonValue::make_string("stdio");
+    root.object["tools"] = std::move(tools);
+    root.object["config_path"] = JsonValue::make_string(
+        nexus::runtime::path_to_utf8(preferences_path()));
+    root.object["note"] = JsonValue::make_string(
+        "Changes apply the next time an MCP client launches "
+        "mcp/nexus_mcp.py; NEXUS_MCP_ALLOW_TOOLS still overrides the "
+        "tool allowlist when set.");
+    return root;
+}
+
+HttpResponse ApiServer::Impl::handle_mcp_config(const HttpRequest& request)
+{
+    std::string parse_error;
+    const JsonValue body = JsonValue::parse(request.body, parse_error, 64);
+    if (!parse_error.empty() || !body.is_object()) {
+        return json_error(400, "request body must be a JSON object");
+    }
+    const JsonValue* enabled = body.find("enabled");
+    const JsonValue* allow_chat = body.find("allow_chat");
+    if (enabled == nullptr && allow_chat == nullptr) {
+        return json_error(400, "enabled and/or allow_chat is required");
+    }
+    if ((enabled != nullptr && !enabled->is_bool()) ||
+        (allow_chat != nullptr && !allow_chat->is_bool())) {
+        return json_error(400, "enabled and allow_chat must be booleans");
+    }
+    {
+        std::lock_guard lock(settings_mutex);
+        if (enabled != nullptr) {
+            server_settings.mcp_enabled = enabled->boolean;
+        }
+        if (allow_chat != nullptr) {
+            server_settings.mcp_allow_chat = allow_chat->boolean;
+        }
+        std::string error;
+        if (!save_server_settings_locked(error)) {
+            return json_error(500, error);
+        }
+    }
+    return json_ok(mcp_status_json());
+}
+
+HttpResponse ApiServer::Impl::handle_model_settings(
+    const HttpRequest& request)
+{
+    if (request.method == "GET") {
+        JsonValue models = JsonValue::make_array();
+        for (const auto& [model, context] :
+             load_model_contexts(preferences_path())) {
+            JsonValue item = JsonValue::make_object();
+            item.object["model"] = JsonValue::make_string(model);
+            item.object["context_length"] =
+                JsonValue::make_number(context);
+            models.array.push_back(std::move(item));
+        }
+        JsonValue root = JsonValue::make_object();
+        root.object["object"] = JsonValue::make_string("model.settings");
+        root.object["models"] = std::move(models);
+        return json_ok(std::move(root));
+    }
+    std::string parse_error;
+    const JsonValue body = JsonValue::parse(request.body, parse_error, 64);
+    if (!parse_error.empty() || !body.is_object()) {
+        return json_error(400, "request body must be a JSON object");
+    }
+    const JsonValue* model = body.find("model");
+    if (model == nullptr || !model->is_string() || model->string.empty() ||
+        model->string.size() > 512 ||
+        model->string.find('/') != std::string::npos ||
+        model->string.find('\\') != std::string::npos) {
+        return json_error(400, "model must be a model file name");
+    }
+    const JsonValue* context = body.find("context_length");
+    std::uint32_t context_length = 0;
+    if (context != nullptr && !context->is_null()) {
+        if (!context->is_number()) {
+            return json_error(400, "context_length must be a number");
+        }
+        const std::int64_t value = context->as_int(-1);
+        if (value != 0 && (value < 512 || value > 262144)) {
+            return json_error(
+                400, "context_length must be 0 (clear) or 512..262144");
+        }
+        context_length = static_cast<std::uint32_t>(value);
+    }
+    std::string error;
+    if (!save_model_context(preferences_path(), model->string,
+                            context_length, error)) {
+        return json_error(500, error);
+    }
+    JsonValue root = JsonValue::make_object();
+    root.object["object"] = JsonValue::make_string("model.settings");
+    root.object["model"] = JsonValue::make_string(model->string);
+    root.object["context_length"] = JsonValue::make_number(context_length);
+    root.object["note"] = JsonValue::make_string(
+        "Applied the next time this model is loaded.");
+    return json_ok(std::move(root));
+}
+
+void ApiServer::Impl::record_usage(
+    const nexus::runtime::GenerationResult& result)
+{
+    if (!usage_stats) {
+        return;
+    }
+    double active_seconds = result.stats.total_ms / 1000.0;
+    if (!(active_seconds > 0.0)) {
+        active_seconds =
+            (result.stats.prefill_ms + result.stats.decode_ms) / 1000.0;
+    }
+    usage_stats->record(model_id(), result.stats.prompt_tokens,
+                        result.stats.generated_tokens,
+                        result.stats.reasoning_tokens, active_seconds);
+}
+
+void ApiServer::Impl::start_backup_thread()
+{
+    if (backup_thread_started) {
+        return;
+    }
+    backup_stop.store(false);
+    backup_thread = std::thread([this]() { backup_loop(); });
+    backup_thread_started = true;
+}
+
+void ApiServer::Impl::stop_backup_thread()
+{
+    if (!backup_thread_started) {
+        return;
+    }
+    backup_stop.store(true);
+    if (backup_thread.joinable()) {
+        backup_thread.join();
+    }
+    backup_thread_started = false;
+}
+
+void ApiServer::Impl::backup_loop()
+{
+    // First check after a minute so startup is never slowed by a
+    // backup; then check every minute against the configured interval.
+    auto last_backup = std::chrono::system_clock::time_point{};
+    {
+        const std::vector<BackupInfo> existing =
+            list_backups(data_directory());
+        if (!existing.empty()) {
+            std::error_code ec;
+            const auto written = std::filesystem::last_write_time(
+                backups_directory(data_directory()) /
+                    nexus::runtime::path_from_utf8(existing.front().name),
+                ec);
+            if (!ec) {
+                last_backup =
+                    std::chrono::time_point_cast<
+                        std::chrono::system_clock::duration>(
+                        written -
+                        std::filesystem::file_time_type::clock::now() +
+                        std::chrono::system_clock::now());
+            }
+        }
+    }
+    for (int waited = 0; !backup_stop.load(); ++waited) {
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        if (waited < 59) {
+            continue;
+        }
+        waited = 0;
+        double interval_hours = 0.0;
+        {
+            std::lock_guard lock(settings_mutex);
+            interval_hours = server_settings.backup_interval_hours;
+        }
+        if (interval_hours <= 0.0) {
+            continue;
+        }
+        const auto now = std::chrono::system_clock::now();
+        const double elapsed_hours =
+            std::chrono::duration<double>(now - last_backup).count() /
+            3600.0;
+        if (last_backup != std::chrono::system_clock::time_point{} &&
+            elapsed_hours < interval_hours) {
+            continue;
+        }
+        std::lock_guard backup_lock(backup_mutex);
+        const BackupResult result = create_backup(
+            data_directory(), conversations_directory(),
+            settings.session_dir.empty()
+                ? std::filesystem::path{}
+                : nexus::runtime::path_from_utf8(settings.session_dir));
+        if (result.ok) {
+            last_backup = now;
+            std::cout << "Automatic backup created: " << result.info.name
+                      << '\n';
+        } else {
+            std::cerr << "warning: automatic backup failed: "
+                      << result.error << '\n';
+            // Retry at the next interval instead of every minute.
+            last_backup = now;
+        }
+    }
+}
+
+
+namespace {
+
+// Extracts plain text from an OpenAI message `content` value: a string,
+// null/missing (empty text), or an array of content parts. Text parts
+// ("text" / "input_text" / "output_text") are concatenated; image and
+// other part types are a clear 400 instead of being silently dropped,
+// since this Runtime is text-only.
+bool message_text(const JsonValue* content, std::string& text,
+                  std::string& error)
+{
+    text.clear();
+    if (content == nullptr || content->is_null()) {
+        return true;
+    }
+    if (content->is_string()) {
+        text = content->string;
+        return true;
+    }
+    if (!content->is_array()) {
+        error = "message content must be a string or an array of "
+                "content parts";
+        return false;
+    }
+    for (const JsonValue& part : content->array) {
+        if (!part.is_object()) {
+            error = "content parts must be objects";
+            return false;
+        }
+        const JsonValue* type = part.find("type");
+        if (type == nullptr || !type->is_string()) {
+            error = "content parts require a type";
+            return false;
+        }
+        if (type->string == "text" || type->string == "input_text" ||
+            type->string == "output_text") {
+            const JsonValue* value = part.find("text");
+            if (value == nullptr || !value->is_string()) {
+                error = "text content parts require a text string";
+                return false;
+            }
+            text += value->string;
+        } else if (type->string == "refusal") {
+            const JsonValue* value = part.find("refusal");
+            if (value != nullptr && value->is_string()) {
+                text += value->string;
+            }
+        } else {
+            error = "unsupported content part type: " + type->string +
+                    " (this model is text-only)";
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
 // Parses reasoning_effort / max_reasoning_tokens into the generation
 // config. Unknown values are a 400 so clients notice typos instead of
 // silently getting the default budget.
@@ -2124,10 +2780,16 @@ bool ApiServer::Impl::parse_completion(
     }
     const JsonValue* stream_value = body.find("stream");
     stream = stream_value != nullptr && stream_value->as_bool(false);
-    if (tools.enabled && stream) {
-        error = json_error(
-            400, "tool calling requires stream=false in this build");
-        return false;
+    // Streaming with tools is supported: the generation is buffered and
+    // emitted as OpenAI tool_calls deltas once it completes (see
+    // handle_streaming), because a tool call can only be validated as a
+    // whole. `n` other than 1 is rejected instead of silently ignored.
+    if (const JsonValue* n = body.find("n");
+        n != nullptr && !n->is_null()) {
+        if (!n->is_number() || n->as_int(1) != 1) {
+            error = json_error(400, "only n=1 is supported");
+            return false;
+        }
     }
     if (const JsonValue* response_format = body.find("response_format");
         response_format != nullptr) {
@@ -2202,41 +2864,45 @@ bool ApiServer::Impl::parse_completion(
                 error = json_error(400, "message role must be a string");
                 return false;
             }
-            if (role->string == "system") {
-                if (content == nullptr || !content->is_string()) {
-                    error = json_error(400,
-                                       "system message content must be a string");
+            if (role->string == "system" || role->string == "developer") {
+                // `developer` is the newer OpenAI name for the system
+                // role; local chat templates only have system.
+                std::string text;
+                std::string content_error;
+                if (!message_text(content, text, content_error)) {
+                    error = json_error(400, content_error);
                     return false;
                 }
-                if (!system_prompt.empty()) {
+                if (!system_prompt.empty() && !text.empty()) {
                     system_prompt += "\n\n";
                 }
-                system_prompt += content->string;
+                system_prompt += text;
                 continue;
             }
             if (role->string == "user") {
-                if (content == nullptr || !content->is_string() ||
-                    content->string.empty()) {
+                std::string text;
+                std::string content_error;
+                if (!message_text(content, text, content_error)) {
+                    error = json_error(400, content_error);
+                    return false;
+                }
+                if (text.empty()) {
                     error = json_error(
-                        400, "user message content must be a non-empty string");
+                        400, "user message content must be non-empty");
                     return false;
                 }
                 turns.push_back({nexus::runtime::ChatRole::user,
-                                 content->string});
+                                 std::move(text)});
                 has_user_or_tool = true;
                 continue;
             }
             if (role->string == "assistant") {
-                if (content != nullptr && !content->is_null() &&
-                    !content->is_string()) {
-                    error = json_error(
-                        400, "assistant content must be a string or null");
+                std::string text;
+                std::string content_error;
+                if (!message_text(content, text, content_error)) {
+                    error = json_error(400, content_error);
                     return false;
                 }
-                std::string text =
-                    content != nullptr && content->is_string()
-                        ? content->string
-                        : std::string{};
                 const JsonValue* tool_calls = message.find("tool_calls");
                 if (tool_calls != nullptr) {
                     if (!tool_calls->is_array() || tool_calls->array.empty() ||
@@ -2299,6 +2965,36 @@ bool ApiServer::Impl::parse_completion(
                     }
                     text += envelope.dump();
                 }
+                if (tool_calls == nullptr) {
+                    // Legacy assistant function_call history entry.
+                    if (const JsonValue* function_call =
+                            message.find("function_call");
+                        function_call != nullptr &&
+                        function_call->is_object()) {
+                        const JsonValue* name =
+                            function_call->find("name");
+                        if (name != nullptr && name->is_string() &&
+                            !name->string.empty()) {
+                            JsonValue item = JsonValue::make_object();
+                            item.object["name"] =
+                                JsonValue::make_string(name->string);
+                            if (const JsonValue* arguments =
+                                    function_call->find("arguments");
+                                arguments != nullptr) {
+                                item.object["arguments"] = *arguments;
+                            }
+                            JsonValue envelope = JsonValue::make_object();
+                            JsonValue calls = JsonValue::make_array();
+                            calls.array.push_back(std::move(item));
+                            envelope.object["tool_calls"] =
+                                std::move(calls);
+                            if (!text.empty()) {
+                                text += "\n";
+                            }
+                            text += envelope.dump();
+                        }
+                    }
+                }
                 if (text.empty()) {
                     error = json_error(
                         400, "assistant message needs content or tool_calls");
@@ -2308,24 +3004,38 @@ bool ApiServer::Impl::parse_completion(
                                  std::move(text)});
                 continue;
             }
-            if (role->string == "tool") {
+            if (role->string == "tool" || role->string == "function") {
                 const JsonValue* call_id = message.find("tool_call_id");
-                if (content == nullptr || !content->is_string() ||
-                    call_id == nullptr || !call_id->is_string() ||
-                    call_id->string.empty()) {
+                std::string text;
+                std::string content_error;
+                if (!message_text(content, text, content_error)) {
+                    error = json_error(400, content_error);
+                    return false;
+                }
+                // Legacy `function` messages carry `name` instead of
+                // `tool_call_id`; accept either identifier.
+                const JsonValue* name_value = message.find("name");
+                const bool has_id = call_id != nullptr &&
+                                    call_id->is_string() &&
+                                    !call_id->string.empty();
+                const bool has_name = name_value != nullptr &&
+                                      name_value->is_string() &&
+                                      !name_value->string.empty();
+                if (!has_id && !has_name) {
                     error = json_error(
                         400,
-                        "tool messages require string content and tool_call_id");
+                        "tool messages require tool_call_id (or name for "
+                        "legacy function messages)");
                     return false;
                 }
                 std::string marker = "Tool result";
-                if (const JsonValue* name = message.find("name");
-                    name != nullptr && name->is_string() &&
-                    !name->string.empty()) {
-                    marker += " from " + name->string;
+                if (has_name) {
+                    marker += " from " + name_value->string;
                 }
-                marker += " (call_id=" + call_id->string + "):\n" +
-                          content->string;
+                if (has_id) {
+                    marker += " (call_id=" + call_id->string + ")";
+                }
+                marker += ":\n" + text;
                 turns.push_back({nexus::runtime::ChatRole::user,
                                  std::move(marker)});
                 has_user_or_tool = true;
@@ -2393,7 +3103,12 @@ bool ApiServer::Impl::parse_completion(
         }
     }
 
-    const JsonValue* max_tokens = body.find("max_tokens");
+    // max_completion_tokens is the current OpenAI name; max_tokens is
+    // the legacy alias. Prefer the current name when both are sent.
+    const JsonValue* max_tokens = body.find("max_completion_tokens");
+    if (max_tokens == nullptr || max_tokens->is_null()) {
+        max_tokens = body.find("max_tokens");
+    }
     if (max_tokens != nullptr) {
         if (!max_tokens->is_number()) {
             error = json_error(400, "max_tokens must be a number");
@@ -2816,6 +3531,7 @@ HttpResponse ApiServer::Impl::handle_sessions(const HttpRequest& request,
         } catch (const std::exception& exception) {
             return json_error(500, exception.what());
         }
+        record_usage(result);
         session->messages.push_back({"user", prompt});
         session->messages.push_back({"assistant", result.text});
         session->context_used =
@@ -3144,6 +3860,36 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
     }
     if (request.method == "GET" && request.path == "/v1/update/check") {
         return handle_update_check();
+    }
+    // v2 settings/statistics/backup/MCP APIs. None need a loaded model.
+    if (request.path == "/v1/lan" &&
+        (request.method == "GET" || request.method == "POST")) {
+        return handle_lan(request);
+    }
+    if (request.method == "GET" && request.path == "/v1/stats") {
+        return json_ok(usage_stats ? usage_stats->to_json()
+                                   : JsonValue::make_object());
+    }
+    if (request.method == "POST" &&
+        request.path == "/v1/backup/create") {
+        return handle_backup_create();
+    }
+    if (request.method == "GET" && request.path == "/v1/backup/list") {
+        return json_ok(backup_list_json());
+    }
+    if (request.method == "POST" &&
+        request.path == "/v1/backup/config") {
+        return handle_backup_config(request);
+    }
+    if (request.method == "GET" && request.path == "/v1/mcp/status") {
+        return json_ok(mcp_status_json());
+    }
+    if (request.method == "POST" && request.path == "/v1/mcp/config") {
+        return handle_mcp_config(request);
+    }
+    if (request.path == "/v1/model-settings" &&
+        (request.method == "GET" || request.method == "POST")) {
+        return handle_model_settings(request);
     }
     const bool generation_route =
         request.path == "/v1/completions" ||
@@ -3491,6 +4237,7 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
         return json_error(500, exception.what());
     }
 
+    record_usage(result);
     if (structured.mode != StructuredOutput::Mode::none) {
         std::string json_error_text;
         const JsonValue parsed =
@@ -3546,7 +4293,10 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
         JsonValue message = JsonValue::make_object();
         message.object["role"] = JsonValue::make_string("assistant");
         if (has_tool_calls) {
-            message.object["content"] = JsonValue::make_null();
+            message.object["content"] =
+                parsed_tools.content.empty()
+                    ? JsonValue::make_null()
+                    : JsonValue::make_string(parsed_tools.content);
             JsonValue tool_calls = JsonValue::make_array();
             for (const auto& call : parsed_tools.calls) {
                 tool_calls.array.push_back(tool_call_json(call));
@@ -3724,6 +4474,12 @@ bool ApiServer::Impl::handle_streaming(const HttpRequest& request,
         const auto result = engine.generate(
             prompt, config,
             [&](const nexus::runtime::GeneratedToken& token) {
+                if (tools.enabled) {
+                    // Buffered: a tool call is only valid as a whole, so
+                    // nothing is streamed until generation completes and
+                    // the envelope validates (see below).
+                    return true;
+                }
                 if (token.text.empty() && token.reasoning_text.empty()) {
                     return true;
                 }
@@ -3762,6 +4518,74 @@ bool ApiServer::Impl::handle_streaming(const HttpRequest& request,
         if (cancel.load()) {
             return true;
         }
+        record_usage(result);
+
+        std::string stream_finish_reason =
+            finish_reason(result.finish_reason);
+        if (tools.enabled) {
+            const ParsedToolResponse parsed_tools = parse_tool_response(
+                result.text, tools,
+                "call-" + std::to_string(counter) + "-");
+            if (!parsed_tools.error.empty()) {
+                JsonValue root = JsonValue::make_object();
+                JsonValue error = JsonValue::make_object();
+                error.object["message"] =
+                    JsonValue::make_string(parsed_tools.error);
+                error.object["type"] =
+                    JsonValue::make_string("tool_call_error");
+                root.object["error"] = std::move(error);
+                if (send_event(root)) {
+                    send_done();
+                }
+                return true;
+            }
+            if (parsed_tools.is_tool_call) {
+                stream_finish_reason = "tool_calls";
+                JsonValue root = base_chunk("chat.completion.chunk");
+                JsonValue choice = JsonValue::make_object();
+                choice.object["index"] = JsonValue::make_number(0);
+                JsonValue delta = JsonValue::make_object();
+                if (!parsed_tools.content.empty()) {
+                    delta.object["content"] =
+                        JsonValue::make_string(parsed_tools.content);
+                }
+                JsonValue tool_calls = JsonValue::make_array();
+                for (std::size_t index = 0;
+                     index < parsed_tools.calls.size(); ++index) {
+                    JsonValue call =
+                        tool_call_json(parsed_tools.calls[index]);
+                    call.object["index"] = JsonValue::make_number(
+                        static_cast<double>(index));
+                    tool_calls.array.push_back(std::move(call));
+                }
+                delta.object["tool_calls"] = std::move(tool_calls);
+                choice.object["delta"] = std::move(delta);
+                choice.object["finish_reason"] = JsonValue::make_null();
+                JsonValue choices = JsonValue::make_array();
+                choices.array.push_back(std::move(choice));
+                root.object["choices"] = std::move(choices);
+                if (!send_event(root)) {
+                    return true;
+                }
+            } else if (!parsed_tools.content.empty()) {
+                // Tools were offered but the model answered in prose;
+                // deliver it as one content delta.
+                JsonValue root = base_chunk("chat.completion.chunk");
+                JsonValue choice = JsonValue::make_object();
+                choice.object["index"] = JsonValue::make_number(0);
+                JsonValue delta = JsonValue::make_object();
+                delta.object["content"] =
+                    JsonValue::make_string(parsed_tools.content);
+                choice.object["delta"] = std::move(delta);
+                choice.object["finish_reason"] = JsonValue::make_null();
+                JsonValue choices = JsonValue::make_array();
+                choices.array.push_back(std::move(choice));
+                root.object["choices"] = std::move(choices);
+                if (!send_event(root)) {
+                    return true;
+                }
+            }
+        }
 
         JsonValue root = base_chunk(
             chat ? "chat.completion.chunk" : "text_completion");
@@ -3772,8 +4596,8 @@ bool ApiServer::Impl::handle_streaming(const HttpRequest& request,
         } else {
             choice.object["text"] = JsonValue::make_string("");
         }
-        choice.object["finish_reason"] = JsonValue::make_string(
-            finish_reason(result.finish_reason));
+        choice.object["finish_reason"] =
+            JsonValue::make_string(stream_finish_reason);
         JsonValue choices = JsonValue::make_array();
         choices.array.push_back(std::move(choice));
         root.object["choices"] = std::move(choices);

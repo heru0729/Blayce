@@ -414,9 +414,12 @@ TEST(ServerApiTest, ToolCallingValidatesAndNeverAutoExecutes)
     const std::string base =
         R"({"messages":[{"role":"user","content":"a"}],"max_tokens":1)";
 
+    // Streaming tool calls are supported over the socket (buffered
+    // tool_calls deltas); the in-process handle_request path has no
+    // streaming sink and reports 501 like any other stream request.
     auto response = call("/v1/chat/completions",
                          base + "," + tool + R"(,"stream":true})");
-    EXPECT_EQ(response.status, 400);
+    EXPECT_EQ(response.status, 501);
 
     // Multimodal content arrays are rejected explicitly instead of being
     // silently treated as text. NEXUS has no image encoder or projector.
@@ -427,7 +430,8 @@ TEST(ServerApiTest, ToolCallingValidatesAndNeverAutoExecutes)
             {"type":"image_url","image_url":{"url":"data:image/png;base64,AAAA"}}
         ]}],"max_tokens":1})");
     EXPECT_EQ(response.status, 400);
-    EXPECT_NE(response.body.find("string"), std::string::npos) << response.body;
+    EXPECT_NE(response.body.find("text-only"), std::string::npos)
+        << response.body;
 
     response = call("/v1/chat/completions",
                     base + "," + tool +
@@ -2240,7 +2244,7 @@ TEST(ServerGuiApiTest, UnloadedServerCatalogAndDownloadRoutes)
         server.handle_request(request("GET", "/v1/catalog"));
     ASSERT_EQ(catalog.status, 200);
     const JsonValue catalog_body = parse(catalog);
-    ASSERT_EQ(catalog_body.find("data")->array.size(), 10U);
+    ASSERT_EQ(catalog_body.find("data")->array.size(), 15U);
     bool saw_recommended = false;
     for (const JsonValue& entry : catalog_body.find("data")->array) {
         EXPECT_NE(entry.find("download"), nullptr);

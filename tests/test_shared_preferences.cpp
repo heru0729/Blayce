@@ -597,7 +597,7 @@ TEST(SharedCatalogTest, DownloadableEntriesCarryVerifiedFiles)
     }
     // Every catalog entry is downloadable through the catalog API.
     EXPECT_EQ(downloadable, catalog.size());
-    EXPECT_EQ(catalog.size(), 10U);
+    EXPECT_EQ(catalog.size(), 15U);
     const auto find_id = [&](std::string_view id) -> const CatalogModel& {
         for (const auto& model : catalog) {
             if (model.id == id) {
