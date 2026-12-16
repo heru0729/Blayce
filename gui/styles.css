@@ -506,3 +506,35 @@ code {
 }
 .message-edit-actions .ghost-btn,
 .message-edit-actions .primary-btn { padding: 4px 14px; font-size: 13px; }
+
+/* v2: 会話検索・ピン留め・名前変更・プリセット・サーバーパネル */
+.conversation-search {
+  width: 100%; background: var(--bg-panel);
+  border: 1px solid var(--border-strong); border-radius: 8px;
+  padding: 8px 10px; outline: none; font-size: 14px;
+}
+.conversation-search:focus { border-color: var(--accent); }
+.side-export-row {
+  display: flex; gap: 6px; flex-wrap: wrap; padding: 2px 2px 0;
+}
+.side-export-row .ghost-btn { font-size: 12px; padding: 5px 9px; }
+.conversation-action {
+  flex: 0 0 auto; width: 26px; height: 26px; border-radius: 6px;
+  color: var(--text-faint); display: none; place-items: center;
+  font-size: 13px;
+}
+.conversation-item:hover .conversation-action,
+.conversation-item.is-pinned .conversation-action { display: grid; }
+.conversation-action:hover { background: var(--bg-panel); color: var(--text); }
+.conversation-rename-input {
+  flex: 1; min-width: 0; background: var(--bg-panel);
+  border: 1px solid var(--accent); border-radius: 6px;
+  padding: 4px 8px; outline: none; font-size: 14px;
+}
+.preset-save-row { margin-bottom: 14px; align-items: center; }
+.preset-save-row input[type="text"] { min-width: 160px; }
+.panel-list {
+  margin: 0 0 12px; padding-left: 1.2em;
+  font-size: 13px; color: var(--text-muted); word-break: break-all;
+}
+.panel-list li { margin-bottom: 4px; }
