@@ -1682,7 +1682,6 @@ void ApiServer::Impl::start_model_load(const std::string& path,
     // one loads, and a failed load leaves no model loaded (the GUI
     // shows the error and the user can load again). An in-flight
     // generation keeps its snapshot alive until it finishes.
-    const bool previous_loaded = false;
     if (engine.loaded()) {
         engine.replace(nullptr);
         std::lock_guard lock(model_mutex);
@@ -1697,14 +1696,13 @@ void ApiServer::Impl::start_model_load(const std::string& path,
         }
     };
     load_thread = std::thread(
-        [this, path, options, previous_loaded]() {
+        [this, path, options]() {
             try {
                 auto loaded = nexus::runtime::Engine::load(
                     nexus::runtime::path_from_utf8(path), options);
                 if (load_cancel.load()) {
                     std::lock_guard lock(model_mutex);
-                    model_state = previous_loaded ? ModelState::loaded
-                                                  : ModelState::unloaded;
+                    model_state = ModelState::unloaded;
                     load_stage = "cancelled";
                     load_error = "model load cancelled";
                     return;
@@ -1727,8 +1725,7 @@ void ApiServer::Impl::start_model_load(const std::string& path,
             } catch (const nexus::runtime::Error& exception) {
                 std::lock_guard lock(model_mutex);
                 if (exception.code() == nexus::runtime::ErrorCode::cancelled) {
-                    model_state = previous_loaded ? ModelState::loaded
-                                                  : ModelState::unloaded;
+                    model_state = ModelState::unloaded;
                     load_stage = "cancelled";
                 } else {
                     model_state = ModelState::error;
