@@ -251,6 +251,10 @@ const state = {
   conversations: loadConversations(),
   currentId: null,
   connected: false,
+  connectionFailures: 0,
+  bannerDismissed: false,
+  statusRefreshInFlight: false,
+  statusRefreshQueued: false,
   health: null,
   node: null,
   models: [],
@@ -280,9 +284,50 @@ function currentConversation() {
 
 /* ================= API ================= */
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+// 保存済みbaseUrlがこのページと実質同じサーバーを指す場合は空として扱う。
+// localhost と 127.0.0.1 の食い違いは別オリジンになり、サーバー側に
+// CORS許可が無いとブラウザが応答をブロックして「接続できません」が
+// 残り続けるため、同一ポートのループバック同士は同一オリジンに寄せる。
+function effectiveBaseUrl() {
+  const raw = (state.settings.baseUrl || "").trim().replace(/\/+$/, "");
+  if (!raw) return "";
+  try {
+    const url = new URL(raw);
+    if (typeof location !== "undefined" &&
+        (location.protocol === "http:" || location.protocol === "https:")) {
+      if (url.origin === location.origin) return "";
+      const pagePort = location.port ||
+        (location.protocol === "https:" ? "443" : "80");
+      const basePort = url.port || (url.protocol === "https:" ? "443" : "80");
+      if (LOOPBACK_HOSTS.has(url.hostname) &&
+          LOOPBACK_HOSTS.has(location.hostname) &&
+          basePort === pagePort) {
+        return "";
+      }
+    }
+    return raw;
+  } catch (_e) {
+    return raw;
+  }
+}
+
 function apiUrl(path) {
-  const base = state.settings.baseUrl.replace(/\/+$/, "");
-  return base + path;
+  return effectiveBaseUrl() + path;
+}
+
+// 応答が返ってきた時点でサーバー到達は確定しているので、
+// チャット等が動いているのに未接続バナーが残る状態を即座に解消する。
+function noteApiReachable() {
+  state.connectionFailures = 0;
+  state.bannerDismissed = false;
+  if (!state.connected) {
+    state.connected = true;
+    if (els.connectionBanner) renderConnection(null);
+  } else if (els.connectionBanner && !els.connectionBanner.hidden) {
+    els.connectionBanner.hidden = true;
+  }
 }
 
 async function apiFetch(path, options = {}) {
@@ -290,7 +335,21 @@ async function apiFetch(path, options = {}) {
   if (state.settings.apiKey) {
     headers["Authorization"] = "Bearer " + state.settings.apiKey;
   }
-  return fetch(apiUrl(path), { ...options, headers });
+  const response = await fetch(apiUrl(path), { ...options, headers });
+  // 401等でもサーバー自体には到達している（未接続ではない）
+  noteApiReachable();
+  return response;
+}
+
+// 状態確認用: ハングしたfetchが積み上がらないようタイムアウト付き。
+async function apiJsonWithTimeout(path, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await apiJson(path, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function apiJson(path, options = {}) {
@@ -316,15 +375,56 @@ const els = {};
 /* ================= 接続状態 ================= */
 
 async function refreshStatus() {
+  // 同時実行を直列化する。遅い古い確認が後から完了して
+  // 新しい接続状態を上書きする（バナーが残る）競合を防ぐ。
+  if (state.statusRefreshInFlight) {
+    state.statusRefreshQueued = true;
+    return state.connected;
+  }
+  state.statusRefreshInFlight = true;
+  try {
+    return await refreshStatusOnce();
+  } finally {
+    state.statusRefreshInFlight = false;
+    if (state.statusRefreshQueued) {
+      state.statusRefreshQueued = false;
+      refreshStatus();
+    }
+  }
+}
+
+async function refreshStatusOnce() {
   let health = null;
   let connectionError = null;
   try {
-    health = await apiJson("/health");
+    health = await apiJsonWithTimeout("/health", 4000);
   } catch (error) {
     connectionError = error;
+    // 古い接続先設定が残っている場合の自己修復:
+    // 設定先で失敗しても同一オリジンで応答すれば設定を空に戻す。
+    if (effectiveBaseUrl() &&
+        typeof location !== "undefined" &&
+        (location.protocol === "http:" || location.protocol === "https:")) {
+      try {
+        const response = await fetch(location.origin + "/health");
+        if (response.ok) {
+          health = await response.json();
+          connectionError = null;
+          state.settings.baseUrl = "";
+          saveSettings();
+          if (els.setBaseUrl) els.setBaseUrl.value = "";
+        }
+      } catch (_e) { /* 同一オリジンも不達なら通常の未接続 */ }
+    }
   }
   state.health = health;
   state.connected = health !== null;
+  if (state.connected) {
+    state.connectionFailures = 0;
+    state.bannerDismissed = false;
+  } else {
+    state.connectionFailures += 1;
+  }
 
   if (state.connected) {
     try {
@@ -400,9 +500,12 @@ function renderConnection(error) {
   } else {
     badge.textContent = "未接続";
     badge.className = "badge badge-error";
-    els.connectionBanner.hidden = false;
+    // 一時的な失敗（起動直後・モデル読み込み中など）で騒がない:
+    // 2回連続で失敗してから表示し、閉じたら次の成功まで再表示しない。
+    els.connectionBanner.hidden =
+      state.bannerDismissed || state.connectionFailures < 2;
     els.connectionBannerDetail.textContent =
-      " 接続先: " + (state.settings.baseUrl || location.origin) +
+      " 接続先: " + (effectiveBaseUrl() || location.origin) +
       (error ? "（" + error.message + "）" : "") +
       " nexus-server が起動しているか確認してください。";
   }
@@ -1498,6 +1601,8 @@ async function saveSettingsFromForm() {
     }
   }
   closeSettings();
+  state.connectionFailures = 0;
+  state.bannerDismissed = false;
   refreshStatus();
 }
 
@@ -1580,6 +1685,10 @@ function init() {
   $("btn-refresh").addEventListener("click", refreshStatus);
   $("btn-banner-retry").addEventListener("click", refreshStatus);
   $("btn-banner-settings").addEventListener("click", openSettings);
+  $("btn-banner-dismiss").addEventListener("click", () => {
+    state.bannerDismissed = true;
+    els.connectionBanner.hidden = true;
+  });
   $("btn-open-settings").addEventListener("click", openSettings);
   $("btn-close-settings").addEventListener("click", closeSettings);
   $("btn-settings-cancel").addEventListener("click", closeSettings);
@@ -1649,5 +1758,5 @@ if (typeof module !== "undefined" && module.exports) {
     attachmentBlock, sanitizeFilename, buildExportMarkdown, buildExportText,
     savedImportConversation, catalogSupportLabel, downloadPercent,
     isDownloadActive,
-    buildSystemPrompt, isJapaneseLanguage };
+    buildSystemPrompt, isJapaneseLanguage, effectiveBaseUrl };
 }
