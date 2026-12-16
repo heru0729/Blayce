@@ -140,6 +140,17 @@ BackendPreference parse_backend_preference(std::string_view value)
     throw std::invalid_argument("backend must be auto, cpu, or vulkan");
 }
 
+KvCacheDType parse_kv_cache_dtype(std::string_view value)
+{
+    if (value == "f32") {
+        return KvCacheDType::f32;
+    }
+    if (value == "f16") {
+        return KvCacheDType::f16;
+    }
+    throw std::invalid_argument("kv-cache-dtype must be f32 or f16");
+}
+
 fs::path default_models_directory()
 {
 #if defined(_WIN32)
@@ -183,6 +194,9 @@ int print_usage()
         << "                               Alias for generate (non-interactive)\n"
         << "                               --prefill-batch N (0=sequential, default 32)\n"
         << "                               --kv-page-size N (KV positions per page, default 16)\n"
+        << "                               --kv-cache-dtype f32|f16 (CPU KV storage, default f32)\n"
+        << "                               --draft-model FILE --draft-tokens N\n"
+        << "                               (speculative decoding, greedy+CPU only)\n"
         << "                               --gpu-kv-paging 0|1 (Vulkan paged KV, default 1)\n"
         << "                               --gpu-kv-page-size N (Vulkan KV page size, default 128)\n"
         << "                               --gpu-kv-trim 0|1 (compact GPU KV after generation)\n"
@@ -1053,6 +1067,15 @@ int generate_command(int argc, char** argv)
         } else if (option == "--kv-page-size") {
             engine_options.kv_page_size =
                 static_cast<std::uint32_t>(std::stoul(require_value("--kv-page-size")));
+        } else if (option == "--kv-cache-dtype") {
+            engine_options.kv_cache_dtype =
+                parse_kv_cache_dtype(require_value("--kv-cache-dtype"));
+        } else if (option == "--draft-model") {
+            engine_options.speculative_draft_model_path =
+                path_from_utf8(require_value("--draft-model"));
+        } else if (option == "--draft-tokens") {
+            engine_options.speculative_draft_tokens =
+                static_cast<std::uint32_t>(std::stoul(require_value("--draft-tokens")));
         } else if (option == "--gpu-kv-paging") {
             engine_options.gpu_kv_paging =
                 std::stoul(require_value("--gpu-kv-paging")) != 0;
@@ -1310,6 +1333,15 @@ int benchmark_command(int argc, char** argv)
         } else if (option == "--kv-page-size") {
             engine_options.kv_page_size =
                 static_cast<std::uint32_t>(std::stoul(require_value("--kv-page-size")));
+        } else if (option == "--kv-cache-dtype") {
+            engine_options.kv_cache_dtype =
+                parse_kv_cache_dtype(require_value("--kv-cache-dtype"));
+        } else if (option == "--draft-model") {
+            engine_options.speculative_draft_model_path =
+                path_from_utf8(require_value("--draft-model"));
+        } else if (option == "--draft-tokens") {
+            engine_options.speculative_draft_tokens =
+                static_cast<std::uint32_t>(std::stoul(require_value("--draft-tokens")));
         } else if (option == "--gpu-kv-paging") {
             engine_options.gpu_kv_paging =
                 std::stoul(require_value("--gpu-kv-paging")) != 0;
@@ -1545,8 +1577,27 @@ int benchmark_command(int argc, char** argv)
               << "generation: " << result.stats.generation_tokens_per_second
               << " tokens/s\n"
               << "generated tokens: " << result.stats.generated_tokens
-              << " (finish: " << to_string(result.finish_reason) << ")\n\n"
+              << " (finish: " << to_string(result.finish_reason) << ")\n";
+    if (!info.speculative_draft_model_path.empty()) {
+        const double acceptance =
+            result.stats.speculative_drafted_tokens == 0
+                ? 0.0
+                : static_cast<double>(
+                      result.stats.speculative_accepted_tokens) /
+                      result.stats.speculative_drafted_tokens;
+        std::cout << "speculative: draft " << info.speculative_draft_model_path
+                  << " | " << info.speculative_draft_tokens
+                  << " tokens/round | rounds "
+                  << result.stats.speculative_rounds << " | drafted "
+                  << result.stats.speculative_drafted_tokens
+                  << " | accepted "
+                  << result.stats.speculative_accepted_tokens
+                  << " | acceptance " << acceptance << "\n";
+    }
+    std::cout << "\n"
               << "KV cache: " << human_bytes(result.stats.kv_cache_bytes) << " capacity\n"
+              << "KV cache dtype: " << to_string(info.kv_cache_dtype)
+              << " (CPU storage; GPU KV is f32)\n"
               << "KV cache pages: " << info.kv_page_size
               << " positions/page, " << info.kv_page_allocations
               << " allocations, " << info.kv_page_reuses << " reuses\n"

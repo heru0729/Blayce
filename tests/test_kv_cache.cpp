@@ -1,3 +1,4 @@
+#include "nexus/runtime/dtype.h"
 #include "nexus/runtime/error.h"
 #include "nexus/runtime/kv_cache.h"
 #include "nexus/runtime/memory_pool.h"
@@ -5,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -226,4 +228,80 @@ TEST(KVCacheTest, ExceptionsDoNotLeakPages)
     }
     EXPECT_EQ(pool.stats().live_allocations, 0U);
     EXPECT_EQ(pool.stats().live_bytes, 0U);
+}
+
+TEST(KVCacheTest, F16StorageHalvesBytesAndRoundTripsWithinHalfPrecision)
+{
+    MemoryPool pool(64);
+    KVCache f32_cache(2, 2, 4, 16, pool, 4, KvCacheDType::f32);
+    KVCache f16_cache(2, 2, 4, 16, pool, 4, KvCacheDType::f16);
+    EXPECT_EQ(f16_cache.dtype(), KvCacheDType::f16);
+    EXPECT_EQ(f16_cache.element_bytes(), 2U);
+    EXPECT_EQ(f16_cache.capacity_bytes() * 2, f32_cache.capacity_bytes());
+
+    // Values spanning typical K/V magnitudes, including subnormals and
+    // values that are not exactly representable in half precision.
+    const std::array<float, 8> key{0.0F, 1.0F, -1.5F, 0.1F,
+                                   3.14159F, -0.0001F, 100.0F, 65504.0F};
+    const std::array<float, 8> value{-2.5F, 0.333333F, 1.0e-5F, -0.0F,
+                                     42.0F, -7.75F, 0.5F, -123.456F};
+    f16_cache.write(1, 5, key.data(), value.data());
+    EXPECT_EQ(f16_cache.memory_bytes() * 2,
+              2ULL * 2 * 4 * 8 * sizeof(float));
+
+    std::array<float, 8> read_key{};
+    std::array<float, 8> read_value{};
+    f16_cache.read_key(1, 5, read_key.data());
+    f16_cache.read_value(1, 5, read_value.data());
+    for (std::size_t i = 0; i < key.size(); ++i) {
+        // Stored value must be exactly the half rounding of the input.
+        EXPECT_FLOAT_EQ(read_key[i], half_to_float(float_to_half(key[i])));
+        EXPECT_FLOAT_EQ(read_value[i],
+                        half_to_float(float_to_half(value[i])));
+        // Relative error bound for normal-range values: 2^-11.
+        if (std::abs(key[i]) > 0.001F) {
+            EXPECT_LE(std::abs(read_key[i] - key[i]) / std::abs(key[i]),
+                      0.0005F);
+        }
+    }
+    // Unwritten positions read as zero through the converting API.
+    f16_cache.read_key(0, 0, read_key.data());
+    EXPECT_FLOAT_EQ(read_key[0], 0.0F);
+}
+
+TEST(KVCacheTest, F16RejectsDirectF32RowAccess)
+{
+    KVCache cache(1, 1, 2, 4, KvCacheDType::f16);
+    const std::array<float, 2> row{1.0F, 2.0F};
+    cache.write(0, 0, row.data(), row.data());
+    EXPECT_THROW(cache.key(0, 0), Error);
+    EXPECT_THROW(cache.value(0, 0), Error);
+    EXPECT_THROW(cache.key_page(0, 0), Error);
+    EXPECT_THROW(cache.value_page(0, 0), Error);
+    // The f16 page accessors expose the raw half bits.
+    const std::uint16_t* page = cache.key_page_f16(0, 0);
+    EXPECT_EQ(page[0], float_to_half(1.0F));
+    EXPECT_EQ(page[1], float_to_half(2.0F));
+
+    KVCache f32_cache(1, 1, 2, 4);
+    EXPECT_THROW(f32_cache.key_page_f16(0, 0), Error);
+    EXPECT_THROW(f32_cache.value_page_f16(0, 0), Error);
+}
+
+TEST(KVCacheTest, F16PagesReuseAndClearLikeF32)
+{
+    MemoryPool pool(64);
+    KVCache cache(1, 1, 2, 8, pool, 4, KvCacheDType::f16);
+    const std::array<float, 2> row{3.0F, 4.0F};
+    cache.write(0, 0, row.data(), row.data());
+    const std::uint64_t bytes = cache.memory_bytes();
+    cache.reset();
+    cache.write(0, 1, row.data(), row.data());
+    EXPECT_EQ(cache.memory_bytes(), bytes);
+    EXPECT_EQ(cache.page_stats().reuse_count, 1U);
+    std::array<float, 2> read{};
+    cache.read_key(0, 0, read.data());
+    EXPECT_FLOAT_EQ(read[0], 0.0F); // cleared on reuse
+    cache.read_key(0, 1, read.data());
+    EXPECT_FLOAT_EQ(read[0], 3.0F);
 }

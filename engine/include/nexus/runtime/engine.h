@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nexus/runtime/chat_template.h"
+#include "nexus/runtime/kv_cache.h"
 #include "nexus/runtime/sampling.h"
 #include "nexus/runtime/tokenizer.h"
 
@@ -58,6 +59,21 @@ struct EngineOptions {
     // Positions per physical KV-cache page. Pages are allocated on first write
     // and reused after reset(). 0 selects KVCache::default_page_size.
     std::uint32_t kv_page_size = 0;
+    // CPU KV storage precision. f32 (default) is exact; f16 halves the
+    // CPU KV footprint but rounds stored keys/values to half precision,
+    // which changes model numerics, so it is opt-in only. The Vulkan KV
+    // cache stays F32 regardless (GPU F16 KV is future work); in hybrid
+    // placements only the CPU layers use this setting.
+    KvCacheDType kv_cache_dtype = KvCacheDType::f32;
+    // Speculative decoding (greedy only, CPU only, default disabled):
+    // a smaller draft model with the same vocabulary proposes
+    // speculative_draft_tokens tokens per round and the target model
+    // verifies them in one batched forward. Accepted output is exactly
+    // the target model's greedy sequence (up to batched-vs-single
+    // floating-point tie differences); a wrong draft only costs time.
+    // Empty path disables it. See docs/SPECULATIVE_DECODING.md.
+    std::filesystem::path speculative_draft_model_path;
+    std::uint32_t speculative_draft_tokens = 4;
     // Vulkan KV paging. If the paged shaders are unavailable or this is false,
     // the GPU uses the flat preallocated KV cache.
     bool gpu_kv_paging = true;
@@ -105,6 +121,10 @@ struct EngineInfo {
     std::uint64_t kv_cache_allocated_bytes = 0;
     std::uint64_t kv_cache_peak_bytes = 0;
     std::uint32_t kv_page_size = 0;
+    KvCacheDType kv_cache_dtype = KvCacheDType::f32;
+    // Speculative decoding state: empty draft path = disabled.
+    std::string speculative_draft_model_path;
+    std::uint32_t speculative_draft_tokens = 0;
     std::uint64_t kv_page_allocations = 0;
     std::uint64_t kv_page_reuses = 0;
     std::uint64_t kv_internal_fragmentation_slots = 0;
@@ -204,6 +224,13 @@ struct GenerationStats {
     bool reasoning_truncated = false;   // cap forced </think>
     // CPU prefix-cache outcome. prefill_tokens == prompt_tokens - cached.
     std::uint32_t cached_prompt_tokens = 0;
+    // Speculative decoding counters (0 when disabled). drafted counts
+    // draft proposals, accepted counts proposals the target confirmed;
+    // rounds counts batched verification forwards. Acceptance rate is
+    // accepted/drafted.
+    std::uint32_t speculative_drafted_tokens = 0;
+    std::uint32_t speculative_accepted_tokens = 0;
+    std::uint32_t speculative_rounds = 0;
     std::uint32_t prefill_tokens = 0;
     std::uint64_t kv_cache_bytes = 0;
 

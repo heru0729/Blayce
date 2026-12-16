@@ -1,5 +1,6 @@
 #include "attention.hpp"
 
+#include "nexus/runtime/dtype.h"
 #include "nexus/runtime/error.h"
 
 #include <algorithm>
@@ -91,7 +92,13 @@ void apply_rope(float* data, std::uint32_t head_count, std::uint32_t head_dim,
     }
 }
 
-void attention_last_token(const float* query, std::uint32_t position,
+namespace {
+
+// F16 storage converts each key/value element on the fly; the arithmetic
+// (dot product, softmax, weighted sum) stays F32 either way, so the only
+// numerical difference from the F32 cache is the stored-row rounding.
+template <bool F16>
+void attention_last_token_impl(const float* query, std::uint32_t position,
                           std::uint32_t layer, const KVCache& cache,
                           std::uint32_t head_count, std::uint32_t head_count_kv,
                           std::uint32_t head_dim, float scale, float* scores,
@@ -142,18 +149,27 @@ void attention_last_token(const float* query, std::uint32_t position,
         while (pos <= position) {
             const std::uint32_t page = pos / page_size;
             const std::uint32_t offset_begin = pos - page * page_size;
-            const float* key_base = cache.key_page(layer, page);
+            const auto* key_base = F16 ? nullptr : cache.key_page(layer, page);
+            const std::uint16_t* key_base_f16 =
+                F16 ? cache.key_page_f16(layer, page) : nullptr;
             const std::uint32_t count =
                 std::min(page_size - offset_begin, position - pos + 1U);
             for (std::uint32_t offset = 0; offset < count; ++offset) {
-                const float* key =
-                    key_base +
+                const std::size_t key_offset =
                     static_cast<std::size_t>(offset_begin + offset) *
                         kv_stride +
                     static_cast<std::size_t>(kv_head) * head_dim;
                 float dot = 0.0F;
-                for (std::size_t i = 0; i < row; ++i) {
-                    dot += query_head[i] * key[i];
+                if constexpr (F16) {
+                    const std::uint16_t* key = key_base_f16 + key_offset;
+                    for (std::size_t i = 0; i < row; ++i) {
+                        dot += query_head[i] * half_to_float(key[i]);
+                    }
+                } else {
+                    const float* key = key_base + key_offset;
+                    for (std::size_t i = 0; i < row; ++i) {
+                        dot += query_head[i] * key[i];
+                    }
                 }
                 float score = dot * scale;
                 if (softcap > 0.0F) {
@@ -188,22 +204,53 @@ void attention_last_token(const float* query, std::uint32_t position,
         while (pos <= position) {
             const std::uint32_t page = pos / page_size;
             const std::uint32_t offset_begin = pos - page * page_size;
-            const float* value_base = cache.value_page(layer, page);
+            const auto* value_base =
+                F16 ? nullptr : cache.value_page(layer, page);
+            const std::uint16_t* value_base_f16 =
+                F16 ? cache.value_page_f16(layer, page) : nullptr;
             const std::uint32_t count =
                 std::min(page_size - offset_begin, position - pos + 1U);
             for (std::uint32_t offset = 0; offset < count; ++offset) {
                 const float weight = scores[pos + offset] * inverse;
-                const float* value =
-                    value_base +
+                const std::size_t value_offset =
                     static_cast<std::size_t>(offset_begin + offset) *
                         kv_stride +
                     static_cast<std::size_t>(kv_head) * head_dim;
-                for (std::size_t i = 0; i < row; ++i) {
-                    out_head[i] += weight * value[i];
+                if constexpr (F16) {
+                    const std::uint16_t* value =
+                        value_base_f16 + value_offset;
+                    for (std::size_t i = 0; i < row; ++i) {
+                        out_head[i] += weight * half_to_float(value[i]);
+                    }
+                } else {
+                    const float* value = value_base + value_offset;
+                    for (std::size_t i = 0; i < row; ++i) {
+                        out_head[i] += weight * value[i];
+                    }
                 }
             }
             pos += count;
         }
+    }
+}
+
+
+} // namespace
+
+void attention_last_token(const float* query, std::uint32_t position,
+                          std::uint32_t layer, const KVCache& cache,
+                          std::uint32_t head_count, std::uint32_t head_count_kv,
+                          std::uint32_t head_dim, float scale, float* scores,
+                          float* out, const AttentionOptions& options)
+{
+    if (cache.dtype() == KvCacheDType::f16) {
+        attention_last_token_impl<true>(query, position, layer, cache,
+                                        head_count, head_count_kv, head_dim,
+                                        scale, scores, out, options);
+    } else {
+        attention_last_token_impl<false>(query, position, layer, cache,
+                                         head_count, head_count_kv, head_dim,
+                                         scale, scores, out, options);
     }
 }
 

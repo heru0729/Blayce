@@ -5,6 +5,7 @@
 #include "nexus/runtime/error.h"
 #include "nexus/runtime/kv_cache.h"
 #include "nexus/runtime/log.h"
+#include "nexus/runtime/speculative.h"
 #include "../transformer/llama_model.hpp"
 #if defined(NEXUS_HAS_VULKAN)
 #include "../transformer/gpu_llama.hpp"
@@ -265,6 +266,17 @@ struct Engine::Impl {
     MemoryPool workspace_pool{64};
     detail::LlamaWorkspace workspace;
     detail::LlamaBatchWorkspace batch_workspace;
+    // Speculative decoding draft model (null when disabled). The draft
+    // runs on CPU with its own KV cache; the target verifies drafts with
+    // verify_workspace in one batched forward per round.
+    std::shared_ptr<GgufModel> draft_gguf;
+    std::unique_ptr<detail::LlamaModel> draft_model;
+    std::unique_ptr<KVCache> draft_cache;
+    detail::LlamaWorkspace draft_workspace;
+    detail::LlamaBatchWorkspace draft_batch_workspace;
+    detail::LlamaBatchWorkspace verify_workspace;
+    std::uint32_t speculative_draft_tokens = 0;
+    std::vector<float> verify_logits;
     std::uint32_t prefill_batch_size = 0;
     bool gpu_kv_trim_after_generation = true;
     bool prefix_cache = true;
@@ -416,7 +428,8 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
         config.layer_count, config.head_count_kv, config.head_dim, context,
         impl.workspace_pool,
         options.kv_page_size == 0 ? KVCache::default_page_size
-                                  : options.kv_page_size);
+                                  : options.kv_page_size,
+        options.kv_cache_dtype);
     impl.workspace =
         impl.model->allocate_workspace(impl.workspace_pool, context);
     checkpoint();
@@ -431,6 +444,77 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
             impl.batch_workspace = impl.model->allocate_batch_workspace(
                 impl.workspace_pool, impl.prefill_batch_size, context);
         }
+    }
+
+    if (!options.speculative_draft_model_path.empty()) {
+        // Speculative decoding is CPU-only in this version: the batched
+        // verification forward and the draft model both run through the
+        // CPU graph. Refuse an explicit Vulkan request instead of
+        // silently ignoring either setting.
+        if (options.backend == BackendPreference::vulkan) {
+            fail(ErrorCode::invalid_argument,
+                 "speculative decoding currently requires the CPU backend; "
+                 "remove speculative_draft_model_path or use "
+                 "BackendPreference::cpu/automatic");
+        }
+        if (options.speculative_draft_tokens == 0 ||
+            options.speculative_draft_tokens > 32) {
+            fail(ErrorCode::invalid_argument,
+                 "speculative_draft_tokens must be in [1, 32]");
+        }
+        report("loading_draft_model");
+        checkpoint();
+        impl.draft_gguf =
+            GgufModel::open(options.speculative_draft_model_path);
+        impl.draft_model = detail::LlamaModel::load(impl.draft_gguf);
+        const auto& draft_config = impl.draft_model->config();
+        if (draft_config.vocabulary_size != config.vocabulary_size) {
+            fail(ErrorCode::invalid_argument,
+                 "draft model vocabulary size " +
+                     std::to_string(draft_config.vocabulary_size) +
+                     " does not match target vocabulary size " +
+                     std::to_string(config.vocabulary_size) +
+                     "; speculative decoding needs the same tokenizer");
+        }
+        {
+            // Same vocabulary size is not enough: token ids must mean the
+            // same text in both models.
+            auto draft_tokenizer = create_tokenizer(*impl.draft_gguf);
+            if (draft_tokenizer->spec().tokens !=
+                impl.tokenizer->spec().tokens) {
+                fail(ErrorCode::invalid_argument,
+                     "draft model tokenizer tokens differ from the target "
+                     "model; speculative decoding needs the same tokenizer");
+            }
+        }
+        if (draft_config.context_length < context) {
+            fail(ErrorCode::invalid_argument,
+                 "draft model context length " +
+                     std::to_string(draft_config.context_length) +
+                     " is smaller than the target context " +
+                     std::to_string(context));
+        }
+        impl.speculative_draft_tokens = options.speculative_draft_tokens;
+        impl.draft_cache = std::make_unique<KVCache>(
+            draft_config.layer_count, draft_config.head_count_kv,
+            draft_config.head_dim, context, impl.workspace_pool,
+            options.kv_page_size == 0 ? KVCache::default_page_size
+                                      : options.kv_page_size,
+            options.kv_cache_dtype);
+        impl.draft_workspace =
+            impl.draft_model->allocate_workspace(impl.workspace_pool, context);
+        impl.draft_batch_workspace =
+            impl.draft_model->allocate_batch_workspace(
+                impl.workspace_pool, std::min<std::uint32_t>(32, context),
+                context);
+        impl.verify_workspace = impl.model->allocate_batch_workspace(
+            impl.workspace_pool,
+            std::min(context, impl.speculative_draft_tokens + 1), context);
+        impl.verify_logits.assign(
+            static_cast<std::size_t>(impl.speculative_draft_tokens + 1) *
+                config.vocabulary_size,
+            0.0F);
+        checkpoint();
     }
 
 #if defined(NEXUS_HAS_VULKAN)
@@ -454,7 +538,7 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
         log_warn(impl.info.backend_reason);
     }
     if (options.backend != BackendPreference::cpu &&
-        config.vulkan_supported) {
+        config.vulkan_supported && impl.draft_model == nullptr) {
         const VulkanDeviceInfo device = query_preferred_vulkan_device();
         const bool explicit_vulkan =
             options.backend == BackendPreference::vulkan;
@@ -760,6 +844,23 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
     impl.info.kv_cache_peak_bytes =
         impl.cache->peak_memory_bytes() + impl.info.gpu_kv_cache_bytes;
     impl.info.kv_page_size = kv_pages.page_size;
+    impl.info.kv_cache_dtype = options.kv_cache_dtype;
+    if (impl.draft_model != nullptr) {
+        impl.info.speculative_draft_model_path =
+            options.speculative_draft_model_path.string();
+        impl.info.speculative_draft_tokens = impl.speculative_draft_tokens;
+        const std::string speculative_note =
+            "speculative decoding with draft model '" +
+            impl.info.speculative_draft_model_path + "' (" +
+            std::to_string(impl.speculative_draft_tokens) +
+            " draft tokens/round, greedy only, CPU placement)";
+        if (impl.info.backend_reason.empty()) {
+            impl.info.backend_reason =
+                "CPU backend selected; " + speculative_note;
+        } else {
+            impl.info.backend_reason += "; " + speculative_note;
+        }
+    }
     impl.info.kv_page_allocations = kv_pages.allocation_count;
     impl.info.kv_page_reuses = kv_pages.reuse_count;
     impl.info.kv_internal_fragmentation_slots =
@@ -778,7 +879,7 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
     {
         const std::uint64_t cpu_kv_per_layer =
             static_cast<std::uint64_t>(2) * context * config.head_count_kv *
-            config.head_dim * sizeof(float);
+            config.head_dim * impl.cache->element_bytes();
         const std::uint64_t cpu_layers =
             config.layer_count - std::min(impl.gpu_layers, config.layer_count);
         const std::uint64_t cpu_kv_bytes = cpu_kv_per_layer * cpu_layers;
@@ -795,8 +896,18 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
                      impl.model->weight_bytes());
         const std::uint64_t cpu_weight_bytes =
             impl.model->weight_bytes() - gpu_weight_bytes;
+        std::uint64_t draft_ram_bytes = 0;
+        if (impl.draft_model != nullptr) {
+            draft_ram_bytes = impl.draft_model->weight_bytes() +
+                              impl.draft_cache->capacity_bytes() +
+                              workspace_bytes(impl.draft_workspace) +
+                              batch_workspace_bytes(
+                                  impl.draft_batch_workspace) +
+                              batch_workspace_bytes(impl.verify_workspace) +
+                              impl.verify_logits.size() * sizeof(float);
+        }
         impl.info.estimated_ram_bytes =
-            cpu_weight_bytes + cpu_kv_bytes + workspace_ram;
+            cpu_weight_bytes + cpu_kv_bytes + workspace_ram + draft_ram_bytes;
         if (options.memory_budget.ram_bytes != 0 &&
             impl.info.estimated_ram_bytes > options.memory_budget.ram_bytes) {
             const auto gib = [](std::uint64_t bytes) {
@@ -932,6 +1043,35 @@ GenerationResult Engine::generate(std::string_view prompt,
     const auto start = Clock::now();
 
     Sampler sampler(config.sampling); // validates sampling settings
+    const bool speculative_enabled = impl_->draft_model != nullptr;
+    if (speculative_enabled) {
+        // Exactness argument only holds for greedy argmax verification.
+        // Reject combinations we cannot verify exactly instead of
+        // silently falling back or emitting unverified draft tokens.
+        if (config.sampling.temperature > 0.0F) {
+            fail(ErrorCode::invalid_argument,
+                 "speculative decoding currently supports greedy decoding "
+                 "only (temperature 0); non-greedy speculative sampling "
+                 "is not implemented yet");
+        }
+        if (config.sampling.repetition_penalty != 1.0F &&
+            config.sampling.repetition_last_n != 0) {
+            fail(ErrorCode::invalid_argument,
+                 "speculative decoding does not support repetition "
+                 "penalty yet; set repetition_penalty=1 or "
+                 "repetition_last_n=0");
+        }
+        if (config.reasoning_effort != ReasoningEffort::automatic ||
+            config.max_reasoning_tokens >= 0) {
+            fail(ErrorCode::invalid_argument,
+                 "speculative decoding does not support a reasoning "
+                 "token cap yet (forced </think> injection)");
+        }
+        if (impl_->gpu_layers != 0) {
+            fail(ErrorCode::internal,
+                 "speculative decoding requires CPU placement");
+        }
+    }
     const auto gpu_sampling_supported = [&]() {
 #if defined(NEXUS_HAS_VULKAN)
         const auto& sampling = config.sampling;
@@ -1015,6 +1155,11 @@ GenerationResult Engine::generate(std::string_view prompt,
     }
     // Any exception below leaves no reusable prefix; the next call resets.
     impl_->reusable_tokens.clear();
+    if (impl_->draft_cache != nullptr) {
+        // The draft cache is rebuilt from the prompt on the first round;
+        // it does not participate in prefix-cache reuse.
+        impl_->draft_cache->reset();
+    }
     if (cached_prefix == 0) {
         impl_->cache->reset();
 #if defined(NEXUS_HAS_VULKAN)
@@ -1239,6 +1384,109 @@ GenerationResult Engine::generate(std::string_view prompt,
         return true;
     };
 
+    // Speculative decoding state. Invariants at the top of the loop:
+    // `position` is the index of next_token in the full sequence, the
+    // target KV cache holds every committed token before the first
+    // not-yet-forwarded one, and speculative_queue holds verified tokens
+    // after next_token that have not been emitted yet.
+    std::vector<std::int32_t> speculative_queue;
+    std::size_t speculative_queue_index = 0;
+    std::uint32_t draft_length = 0; // valid draft-KV prefix length
+    const auto speculative_round = [&](std::int32_t last_token) {
+        const std::uint32_t capacity = cache.capacity();
+        const std::uint32_t remaining = config.max_new_tokens - generated;
+        std::uint32_t draft_count = impl_->speculative_draft_tokens;
+        draft_count = std::min(draft_count, remaining);
+        if (position + 1 >= capacity) {
+            draft_count = 0;
+        } else {
+            draft_count = std::min(draft_count, capacity - position - 1);
+        }
+        draft_count = std::min(
+            draft_count, impl_->verify_workspace.batch_capacity - 1);
+        if (draft_count == 0) {
+            // No room to speculate; one ordinary target step.
+            const Tensor& step_logits =
+                impl_->forward(last_token, position, true);
+            ++position;
+            speculative_queue.assign(
+                1, greedy_argmax(std::span<const float>(
+                       step_logits.f32_data(), step_logits.numel())));
+            speculative_queue_index = 0;
+            return;
+        }
+        // Sync the draft KV cache to the committed prefix before
+        // last_token. Usually already synced; the first round forwards
+        // the prompt, and after an all-accepted round the last accepted
+        // draft token still needs forwarding in the draft model.
+        if (draft_length < position) {
+            std::uint32_t offset = draft_length;
+            while (offset < position) {
+                const std::uint32_t count = std::min(
+                    impl_->draft_batch_workspace.batch_capacity,
+                    position - offset);
+                (void)impl_->draft_model->forward_prefill(
+                    history.data() + offset, count, offset,
+                    *impl_->draft_cache, impl_->draft_batch_workspace,
+                    impl_->backend->context(), false);
+                offset += count;
+            }
+        } else if (draft_length > position) {
+            impl_->draft_cache->set_length(position);
+        }
+        // Draft proposal: k sequential small-model forwards.
+        std::vector<std::int32_t> draft_tokens;
+        draft_tokens.reserve(draft_count);
+        std::int32_t draft_current = last_token;
+        for (std::uint32_t i = 0; i < draft_count; ++i) {
+            const Tensor& draft_logits = impl_->draft_model->forward_token(
+                draft_current, position + i, *impl_->draft_cache,
+                impl_->draft_workspace, impl_->backend->context());
+            draft_current = greedy_argmax(std::span<const float>(
+                draft_logits.f32_data(), draft_logits.numel()));
+            draft_tokens.push_back(draft_current);
+        }
+        // Target verification: one batched forward over
+        // [last_token, draft...] judges every draft token at once.
+        std::vector<std::int32_t> verify_inputs;
+        verify_inputs.reserve(draft_count + 1);
+        verify_inputs.push_back(last_token);
+        verify_inputs.insert(verify_inputs.end(), draft_tokens.begin(),
+                             draft_tokens.end());
+        const std::uint32_t vocabulary =
+            impl_->model->config().vocabulary_size;
+        impl_->model->forward_batch_logits(
+            verify_inputs.data(), draft_count + 1, position, *impl_->cache,
+            impl_->verify_workspace, impl_->backend->context(),
+            impl_->verify_logits.data());
+        const SpeculativeVerification verification = verify_greedy_draft(
+            draft_tokens,
+            std::span<const float>(
+                impl_->verify_logits.data(),
+                static_cast<std::size_t>(draft_count + 1) * vocabulary),
+            vocabulary);
+        result.stats.speculative_drafted_tokens += draft_count;
+        result.stats.speculative_accepted_tokens +=
+            verification.draft_accepted;
+        result.stats.speculative_rounds += 1;
+        // KV lengths: the target cache now physically holds
+        // [last_token, draft...], but only the accepted prefix plus
+        // last_token is committed; the correction/bonus token is
+        // forwarded by the next round at its own position, overwriting
+        // the rejected draft row. The draft cache holds
+        // [last_token, draft[0..k-2]]; after a mismatch the committed
+        // prefix ends at the correction position, after all-accept it
+        // is one token short (draft[k-1] not yet forwarded there).
+        impl_->cache->set_length(position + verification.draft_accepted +
+                                 1);
+        draft_length = position + verification.draft_accepted +
+                       (verification.all_accepted ? 0U : 1U);
+        impl_->draft_cache->set_length(draft_length);
+        position += verification.draft_accepted + 1;
+        speculative_queue = verification.tokens;
+        speculative_queue_index = 0;
+    };
+
     while (!finished) {
         if (cancel != nullptr && cancel->load()) {
             finish_with(FinishReason::cancelled);
@@ -1325,15 +1573,23 @@ GenerationResult Engine::generate(std::string_view prompt,
         if (position >= cache.capacity()) {
             fail(ErrorCode::internal, "generation exceeded context capacity");
         }
-        logits = &impl_->forward(next_token, position,
-                                 !gpu_sampling_supported);
-        ++position;
-        if (gpu_sampling_supported) {
-            gpu_sample(next_token);
+        if (speculative_enabled) {
+            if (speculative_queue_index >= speculative_queue.size()) {
+                speculative_round(next_token);
+            }
+            next_token =
+                speculative_queue[speculative_queue_index++];
         } else {
-            next_token = sampler.sample(
-                std::span<const float>(logits->f32_data(), logits->numel()),
-                history_span());
+            logits = &impl_->forward(next_token, position,
+                                     !gpu_sampling_supported);
+            ++position;
+            if (gpu_sampling_supported) {
+                gpu_sample(next_token);
+            } else {
+                next_token = sampler.sample(
+                    std::span<const float>(logits->f32_data(), logits->numel()),
+                    history_span());
+            }
         }
     }
 
