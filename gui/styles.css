@@ -231,6 +231,23 @@ code {
 .copy-btn { color: var(--text-faint); font-size: 12px; padding: 2px 6px; border-radius: 6px; }
 .copy-btn:hover { color: var(--text); background: var(--bg-hover); }
 .message-error .message-body { color: var(--danger); }
+/* 思考過程（DeepSeek-R1系など）: 本文と分離した折りたたみ */
+.think-block {
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--bg-hover); padding: 8px 14px; margin: 0 0 0.8em;
+}
+.think-block summary {
+  cursor: pointer; color: var(--text-muted);
+  font-size: 13px; font-weight: 600; user-select: none;
+}
+.think-block summary:hover { color: var(--text); }
+.think-body {
+  margin-top: 8px; color: var(--text-muted); font-size: 14px;
+  border-top: 1px dashed var(--border-strong); padding-top: 8px;
+}
+.think-body p { margin: 0 0 0.6em; }
+.think-body p:last-child { margin-bottom: 0; }
+.model-select-wrap select:disabled { opacity: 0.6; }
 .typing-caret::after {
   content: "▍"; color: var(--text-muted);
   animation: blink 1s steps(1) infinite;

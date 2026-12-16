@@ -97,6 +97,68 @@ function renderMarkdown(source) {
   return html.join("\n");
 }
 
+/* DeepSeek-R1系などの思考過程を本文と分離する（純粋関数）。
+   チャットテンプレートがプロンプト末尾に <think> を置くモデルでは、
+   生成テキストに開きタグは含まれず「思考…</think>回答」の形になるため、
+   対応する開きタグの無い </think> より前も思考として扱う。
+   ストリーミング中で閉じタグ未着の場合、開きタグがあればその先を、
+   無ければ assumeThinking（思考モデルと分かっている場合）のときだけ
+   全文を思考として扱い、thinkingOpen=true を返す。 */
+function splitThinkContent(content, options) {
+  const text = String(content || "");
+  const assumeThinking = Boolean(options && options.assumeThinking);
+  const thinkingParts = [];
+  const bodyParts = [];
+  let hasThink = false;
+  let thinkingOpen = false;
+  let rest = text;
+  for (;;) {
+    const openIndex = rest.indexOf("<think>");
+    const closeIndex = rest.indexOf("</think>");
+    if (closeIndex !== -1 &&
+        (openIndex === -1 || closeIndex < openIndex)) {
+      thinkingParts.push(rest.slice(0, closeIndex));
+      hasThink = true;
+      rest = rest.slice(closeIndex + "</think>".length);
+      continue;
+    }
+    if (openIndex !== -1) {
+      bodyParts.push(rest.slice(0, openIndex));
+      const afterOpen = rest.slice(openIndex + "<think>".length);
+      const endIndex = afterOpen.indexOf("</think>");
+      hasThink = true;
+      if (endIndex === -1) {
+        thinkingParts.push(afterOpen);
+        thinkingOpen = true;
+        rest = "";
+        break;
+      }
+      thinkingParts.push(afterOpen.slice(0, endIndex));
+      rest = afterOpen.slice(endIndex + "</think>".length);
+      continue;
+    }
+    break;
+  }
+  bodyParts.push(rest);
+  if (!hasThink && assumeThinking && text.trim() !== "") {
+    return { thinking: text.trim(), body: "", hasThink: true,
+             thinkingOpen: true };
+  }
+  return {
+    thinking: thinkingParts.map((part) => part.trim())
+      .filter(Boolean).join("\n\n"),
+    body: bodyParts.map((part) => part.trim()).filter(Boolean)
+      .join("\n\n"),
+    hasThink,
+    thinkingOpen,
+  };
+}
+
+// モデル名から思考モデル（生成が思考過程から始まる）かを推定する。
+function isReasoningModelName(name) {
+  return /deepseek[-_ ]?r1|\br1\b|qwq|thinking/i.test(String(name || ""));
+}
+
 /* SSEストリームの増分パーサ。push()に文字列チャンクを渡すと、
    完成したイベントのdata文字列配列を返す。 */
 function createSseParser() {
@@ -215,6 +277,74 @@ function catalogSupportLabel(model) {
   return model.runtime_supported ? "推論対応" : "閲覧のみ";
 }
 
+function modelIdFromPath(path) {
+  const parts = String(path || "").split(/[\\/]/).filter(Boolean);
+  return parts.length > 0 ? parts[parts.length - 1] : "";
+}
+
+/* 上部モデル選択欄の項目を組み立てる（純粋関数）。
+   models は /v1/models（読み込み中/済み/失敗の最大1件）、
+   installed は /v1/installed-models（未対応サーバーでは null）。
+   インストール済みは全部入れ、未インストールのカタログは入れない。 */
+function modelSelectEntries(models, installed, loadingId) {
+  const current = (Array.isArray(models) ? models : [])
+    .find((model) => model && model.id) || null;
+  const entries = [];
+  if (Array.isArray(installed)) {
+    for (const file of installed) {
+      if (!file || !file.file_name) continue;
+      const status = loadingId && loadingId === file.file_name
+        ? "loading"
+        : (current && current.id === file.file_name
+          ? (current.status || "") : "");
+      const notes = [];
+      if (status === "loaded") notes.push("使用中");
+      else if (status === "loading") notes.push("読み込み中");
+      else if (status === "error") notes.push("読み込み失敗");
+      if (file.support === "unsupported") notes.push("推論未対応");
+      else if (file.support === "unknown") notes.push("対応不明");
+      else if (file.architecture === "gemma2" ||
+               file.architecture === "phi3") notes.push("CPUのみ");
+      entries.push({
+        id: file.file_name,
+        path: file.path || "",
+        status,
+        disabled: file.support === "unsupported",
+        label: file.file_name +
+          (notes.length > 0 ? "（" + notes.join("・") + "）" : ""),
+      });
+    }
+  }
+  if (loadingId && !entries.some((entry) => entry.id === loadingId)) {
+    entries.unshift({
+      id: loadingId,
+      path: "",
+      status: "loading",
+      disabled: false,
+      label: loadingId + "（読み込み中）",
+    });
+  }
+  if (current && !entries.some((entry) => entry.id === current.id)) {
+    const notes = [];
+    if (current.status === "loaded") notes.push("使用中");
+    else if (current.status === "loading") notes.push("読み込み中");
+    else if (current.status === "error") notes.push("読み込み失敗");
+    entries.unshift({
+      id: current.id,
+      path: "",
+      status: current.status || "",
+      disabled: false,
+      label: current.id +
+        (notes.length > 0 ? "（" + notes.join("・") + "）" : ""),
+    });
+  }
+  return {
+    entries,
+    currentId: current ? current.id : "",
+    currentStatus: current ? (current.status || "") : "",
+  };
+}
+
 // ダウンロード進捗の表示用パーセント（サーバーの percent が無い場合の計算）。
 function downloadPercent(status) {
   if (!status) return 0;
@@ -304,6 +434,8 @@ const state = {
   generating: false,
   abortController: null,
   loadPollTimer: null,
+  loadingModelPath: "",
+  loadingModelId: "",
   attachments: [],
   savedSessions: null,
   catalog: null,
@@ -620,28 +752,66 @@ function renderConnection(error) {
 
 function renderModelSelect() {
   const select = els.modelSelect;
-  const previous = state.selectedModel;
+  if (!select) return;
   select.innerHTML = "";
-  if (state.models.length === 0) {
+  const addPlaceholder = (text) => {
     const option = document.createElement("option");
     option.value = "";
-    option.textContent = state.connected
-      ? "モデル未読み込み" : "サーバー未接続";
+    option.textContent = text;
     select.appendChild(option);
+    return option;
+  };
+  if (!state.connected) {
+    addPlaceholder("サーバー未接続");
+    select.value = "";
+    select.disabled = true;
     state.selectedModel = "";
+    if (els.btnSend) { els.btnSend.disabled = false; els.btnSend.title = ""; }
     return;
   }
-  for (const model of state.models) {
+  const { entries, currentId, currentStatus } =
+    modelSelectEntries(state.models, state.installed,
+      state.loadingModelId);
+  if (entries.length === 0) {
+    addPlaceholder("モデル未読み込み");
+    select.value = "";
+    select.disabled = true;
+    state.selectedModel = "";
+    if (els.btnSend) { els.btnSend.disabled = false; els.btnSend.title = ""; }
+    return;
+  }
+  // 読み込み済み/読み込み中のモデルが無いときは、選択を促す
+  // プレースホルダを先頭に置く（選ぶとその場で読み込み開始）。
+  const hasActive = currentStatus === "loaded" ||
+    currentStatus === "loading" || Boolean(state.loadingModelPath);
+  if (!hasActive) {
+    addPlaceholder("モデル未読み込み（選択して読み込み）");
+  }
+  for (const entry of entries) {
     const option = document.createElement("option");
-    option.value = model.id;
-    option.textContent = model.id +
-      (model.status && model.status !== "loaded"
-        ? "（" + model.status + "）" : "");
+    option.value = entry.path ? "path:" + entry.path
+      : "model:" + entry.id;
+    option.textContent = entry.label;
+    option.title = entry.path || entry.id;
+    option.disabled = entry.disabled;
     select.appendChild(option);
   }
-  const ids = state.models.map((m) => m.id);
-  state.selectedModel = ids.includes(previous) ? previous : ids[0];
-  select.value = state.selectedModel;
+  const activeId = state.loadingModelId ||
+    (hasActive ? currentId : "");
+  const activeEntry = entries.find((entry) => entry.id === activeId);
+  select.value = activeEntry
+    ? (activeEntry.path ? "path:" + activeEntry.path
+       : "model:" + activeEntry.id)
+    : "";
+  state.selectedModel = activeEntry ? activeEntry.id : "";
+  // 読み込み中・生成中は切り替えを受け付けない。
+  const loading = Boolean(state.loadingModelPath) ||
+    currentStatus === "loading";
+  select.disabled = loading || state.generating;
+  if (els.btnSend) {
+    els.btnSend.disabled = loading;
+    els.btnSend.title = loading ? "モデル読み込み中です" : "";
+  }
 }
 
 function renderModelStatusCard() {
@@ -739,54 +909,71 @@ async function loadModel() {
 }
 
 async function loadModelByPath(path) {
+  if (!path || state.loadingModelPath) return;
   els.modelPathInput.value = path;
   els.btnModelLoad.disabled = true;
   els.modelLoadStatus.textContent = "読み込みを開始しています…";
+  state.loadingModelPath = path;
+  state.loadingModelId = modelIdFromPath(path);
+  state.selectedModel = state.loadingModelId;
+  renderModelSelect();
   try {
     const result = await apiJson("/v1/models/load", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ path }),
     });
+    if (result && result.id) state.loadingModelId = result.id;
     els.btnModelCancel.hidden = false;
+    renderModelSelect();
     pollModelStatus(result.id);
   } catch (error) {
+    state.loadingModelPath = "";
+    state.loadingModelId = "";
     els.modelLoadStatus.textContent = "読み込み開始に失敗: " + error.message;
     els.btnModelLoad.disabled = false;
+    await refreshStatus();
   }
 }
 
 function pollModelStatus(modelId) {
   clearInterval(state.loadPollTimer);
+  const finishLoad = () => {
+    clearInterval(state.loadPollTimer);
+    state.loadingModelPath = "";
+    state.loadingModelId = "";
+    els.btnModelCancel.hidden = true;
+    els.btnModelLoad.disabled = false;
+  };
   state.loadPollTimer = setInterval(async () => {
     try {
       const status = await apiJson(
         "/v1/models/" + encodeURIComponent(modelId) + "/status");
       if (status.loaded) {
-        clearInterval(state.loadPollTimer);
-        els.btnModelCancel.hidden = true;
-        els.btnModelLoad.disabled = false;
+        finishLoad();
         els.modelLoadStatus.textContent = "読み込み完了: " + status.id +
           (status.backend ? "（" + status.backend + "）" : "");
         await refreshStatus();
       } else if (status.state === "error") {
-        clearInterval(state.loadPollTimer);
-        els.btnModelCancel.hidden = true;
-        els.btnModelLoad.disabled = false;
+        finishLoad();
         els.modelLoadStatus.textContent =
           "読み込み失敗: " + (status.error || "不明なエラー");
+        await refreshStatus();
+      } else if (status.state === "unloaded") {
+        finishLoad();
+        els.modelLoadStatus.textContent = "読み込みをキャンセルしました。";
         await refreshStatus();
       } else {
         els.modelLoadStatus.textContent = "読み込み中… " +
           (status.progress || status.state || "") +
           (typeof status.elapsed_ms === "number"
             ? "（" + (status.elapsed_ms / 1000).toFixed(1) + "秒）" : "");
+        renderModelSelect();
       }
     } catch (error) {
-      clearInterval(state.loadPollTimer);
-      els.btnModelCancel.hidden = true;
-      els.btnModelLoad.disabled = false;
+      finishLoad();
       els.modelLoadStatus.textContent = "状態取得に失敗: " + error.message;
+      await refreshStatus();
     }
   }, 800);
 }
@@ -1290,12 +1477,43 @@ function renderEmptyState() {
     els.emptyStateHint.textContent = !state.connected
       ? "まず nexus-server を起動してください。"
       : (noModel
-        ? "モデルが読み込まれていません。カタログからダウンロードするか、インストール済みモデルを読み込んでください（おすすめは Qwen2.5-7B-Instruct）。"
+        ? "モデルが読み込まれていません。上部のモデル選択欄からインストール済みモデルを選ぶか、カタログからダウンロードしてください（おすすめは Qwen2.5-7B-Instruct）。"
         : "");
     if (els.btnEmptyOpenModels) {
       els.btnEmptyOpenModels.hidden = !noModel;
     }
   }
+}
+
+// アシスタント応答の描画。思考過程は折りたたみに分離し、
+// 生成中（閉じタグ未着）は開いた状態、完了後は閉じた状態で出す。
+function renderAssistantContent(content, modelName) {
+  const split = splitThinkContent(content, {
+    assumeThinking: isReasoningModelName(modelName),
+  });
+  if (!split.hasThink || !split.thinking) {
+    return renderMarkdown(split.body || String(content || ""));
+  }
+  const label = split.thinkingOpen ? "思考過程（生成中…）" : "思考過程";
+  let html = "<details class='think-block'" +
+    (split.thinkingOpen ? " open" : "") + ">" +
+    "<summary>" + label + "</summary>" +
+    "<div class='think-body'>" + renderMarkdown(split.thinking) +
+    "</div></details>";
+  if (split.body) {
+    html += "<div class='message-text'>" +
+      renderMarkdown(split.body) + "</div>";
+  }
+  return html;
+}
+
+// コピー/返信引用の対象。思考過程は含めず本文のみ（本文が空なら全文）。
+function messageCopyText(message) {
+  if (!message || message.role !== "assistant" || message.error) {
+    return message ? message.content : "";
+  }
+  const split = splitThinkContent(message.content);
+  return split.body || message.content;
 }
 
 function quoteForReply(content) {
@@ -1327,7 +1545,7 @@ function deleteMessage(index) {
 }
 
 function replyToMessage(message) {
-  const quote = quoteForReply(message.content);
+  const quote = quoteForReply(messageCopyText(message));
   const current = els.composerInput.value;
   els.composerInput.value = current && !current.endsWith("\n\n")
     ? current + "\n\n" + quote
@@ -1370,7 +1588,13 @@ function messageElement(message, index) {
   const body = document.createElement("div");
   body.className = "message-body";
   if (message.role === "assistant") {
-    body.innerHTML = renderMarkdown(message.content);
+    const conversation = currentConversation();
+    const modelName = state.selectedModel || state.loadingModelId ||
+      (conversation && conversation.model) ||
+      (state.node && state.node.model) || "";
+    body.innerHTML = message.error
+      ? renderMarkdown(message.content)
+      : renderAssistantContent(message.content, modelName);
   } else {
     body.textContent = message.content;
   }
@@ -1391,7 +1615,7 @@ function messageElement(message, index) {
         () => replyToMessage(message)));
       meta.appendChild(messageActionButton("コピー", async (button) => {
         try {
-          await navigator.clipboard.writeText(message.content);
+          await navigator.clipboard.writeText(messageCopyText(message));
           button.textContent = "コピー済み";
           setTimeout(() => { button.textContent = "コピー"; }, 1500);
         } catch (_e) {
@@ -1453,7 +1677,8 @@ function scrollToBottom() {
 
 async function sendMessage() {
   const typed = els.composerInput.value.trim();
-  if ((!typed && state.attachments.length === 0) || state.generating) return;
+  if ((!typed && state.attachments.length === 0) || state.generating ||
+      state.loadingModelPath) return;
   const text = (typed || "添付ファイルの内容について説明してください。") +
     attachmentBlock(state.attachments);
   if (!currentConversation()) newConversation();
@@ -1496,7 +1721,11 @@ async function runGeneration(conversation) {
   }
   for (const message of conversation.messages.slice(0, -1)) {
     if (!message.error) {
-      history.push({ role: message.role, content: message.content });
+      // 思考過程は履歴に送り返さない（本文のみ）。コンテキスト節約と
+      // 次ターンの汚染防止のため。
+      const content = message.role === "assistant"
+        ? messageCopyText(message) : message.content;
+      if (content) history.push({ role: message.role, content });
     }
   }
 
@@ -1550,7 +1779,9 @@ async function runGeneration(conversation) {
       const delta = choice && choice.delta && choice.delta.content;
       if (delta) {
         assistantMessage.content += delta;
-        bodyEl.innerHTML = renderMarkdown(assistantMessage.content);
+        bodyEl.innerHTML = renderAssistantContent(
+          assistantMessage.content,
+          state.selectedModel || conversation.model || "");
         scrollToBottom();
       }
       if (chunk.usage) usage = chunk.usage;
@@ -1599,6 +1830,7 @@ function setGenerating(generating) {
   els.btnSend.hidden = generating;
   els.btnStop.hidden = !generating;
   els.composerInput.disabled = generating;
+  renderModelSelect();
 }
 
 
@@ -1924,7 +2156,26 @@ function init() {
     if (event.target === els.settingsModal) closeSettings();
   });
   els.modelSelect.addEventListener("change", () => {
-    state.selectedModel = els.modelSelect.value;
+    const value = els.modelSelect.value;
+    if (!value) {
+      state.selectedModel = "";
+      return;
+    }
+    if (value.startsWith("path:")) {
+      const path = value.slice("path:".length);
+      const id = modelIdFromPath(path);
+      const loaded = state.models.some(
+        (model) => model.id === id && model.status === "loaded");
+      if (loaded) {
+        state.selectedModel = id;
+        return;
+      }
+      // 未ロードのインストール済みモデルはその場で読み込み開始。
+      loadModelByPath(path);
+      return;
+    }
+    state.selectedModel = value.startsWith("model:")
+      ? value.slice("model:".length) : value;
   });
   els.btnSend.addEventListener("click", sendMessage);
   els.btnStop.addEventListener("click", () => {
@@ -1976,5 +2227,7 @@ if (typeof module !== "undefined" && module.exports) {
     savedImportConversation, catalogSupportLabel, downloadPercent,
     isDownloadActive, downloadSpeedLabel, downloadEtaLabel,
     buildSystemPrompt, isJapaneseLanguage, effectiveBaseUrl,
-    parseVersion, compareVersions, isNewerVersion, quoteForReply };
+    parseVersion, compareVersions, isNewerVersion, quoteForReply,
+    splitThinkContent, isReasoningModelName, modelSelectEntries,
+    modelIdFromPath, messageCopyText };
 }
