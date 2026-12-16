@@ -223,7 +223,8 @@ const MAX_ATTACHMENT_TOTAL_BYTES = 512 * 1024;
 // 添付ファイル群をユーザーメッセージ末尾に付けるブロックにする。
 function attachmentBlock(attachments) {
   return attachments.map((file) =>
-    "\n\n--- 添付ファイル: " + file.name + " ---\n```\n" +
+    "\n\n--- 添付ファイル: " + file.name + " ---\n```" +
+    attachmentLanguage(file.name) + "\n" +
     file.content.replace(/```/g, "``\\`") +
     (file.content.endsWith("\n") ? "" : "\n") + "```").join("");
 }
@@ -275,6 +276,534 @@ function savedImportConversation(payload, id, now) {
     messages,
     importedFrom: payload.file || "",
   };
+}
+
+
+/* ================= v2: 会話・プリセット・添付・統計（純粋関数） =================
+   すべてNode単体確認用にexportする。localStorageやDOMには触らない。 */
+
+// 旧形式（pinned/titleCustom等が無い）も読めるよう正規化する。
+// 解釈できないものは null。未知フィールドは保持する（前方互換）。
+function normalizeConversation(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  if (!Array.isArray(raw.messages)) return null;
+  const messages = [];
+  for (const message of raw.messages) {
+    if (!message || typeof message !== "object") continue;
+    if (message.role !== "user" && message.role !== "assistant") continue;
+    if (typeof message.content !== "string") continue;
+    messages.push({ ...message });
+  }
+  const createdAt = typeof raw.createdAt === "number" ? raw.createdAt
+    : (typeof raw.updatedAt === "number" ? raw.updatedAt : 0);
+  const updatedAt = typeof raw.updatedAt === "number" ? raw.updatedAt
+    : createdAt;
+  return {
+    ...raw,
+    id: typeof raw.id === "string" && raw.id ? raw.id : "",
+    title: typeof raw.title === "string" ? raw.title : "",
+    titleCustom: Boolean(raw.titleCustom),
+    pinned: Boolean(raw.pinned),
+    createdAt,
+    updatedAt,
+    model: typeof raw.model === "string" ? raw.model : "",
+    messages,
+  };
+}
+
+// ピン留めを先頭に、各グループ内は更新日時の新しい順。
+function sortConversations(conversations) {
+  return [...(Array.isArray(conversations) ? conversations : [])]
+    .sort((a, b) => {
+      const pinDiff = (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0);
+      if (pinDiff !== 0) return pinDiff;
+      return (b.updatedAt || 0) - (a.updatedAt || 0);
+    });
+}
+
+// タイトル・モデル名・本文（思考過程含む）への部分一致検索。
+function conversationMatchesQuery(conversation, query) {
+  const q = String(query || "").trim().toLowerCase();
+  if (!q) return true;
+  if (!conversation) return false;
+  const haystacks = [conversation.title || "", conversation.model || ""];
+  for (const message of conversation.messages || []) {
+    haystacks.push(message.content || "");
+    if (message.reasoning) haystacks.push(message.reasoning);
+  }
+  return haystacks.some((text) => text.toLowerCase().includes(q));
+}
+
+function filterConversations(conversations, query) {
+  return sortConversations(conversations)
+    .filter((conversation) => conversationMatchesQuery(conversation, query));
+}
+
+// 名前変更の検証。空・空白のみは null（変更しない）。
+function validateConversationTitle(title) {
+  const trimmed = String(title == null ? "" : title).trim().slice(0, 120);
+  return trimmed ? trimmed : null;
+}
+
+/* ---- システムプロンプト / 生成パラメータのプリセット ---- */
+
+const SYSTEM_PROMPT_PRESETS = [
+  { id: "default", name: "既定", prompt: "" },
+  { id: "translate", name: "翻訳",
+    prompt: "あなたは翻訳者です。入力文を自然な日本語に翻訳してください。" +
+      "入力が日本語の場合は英語に翻訳してください。" +
+      "翻訳結果だけを出力し、説明や注釈を付けないでください。" },
+  { id: "code", name: "コード",
+    prompt: "あなたは熟練のプログラマーです。コードの質問には動作する" +
+      "コード例と簡潔な説明で答えてください。言語や前提が不明な場合は、" +
+      "最も一般的だと考えられる前提を明示してください。" },
+  { id: "summary", name: "要約",
+    prompt: "あなたは要約の専門家です。入力文の要点を箇条書きで簡潔に" +
+      "まとめ、重要な数値・固有名詞・結論は落とさないでください。" },
+];
+
+const PARAM_PRESETS = [
+  { id: "balanced", name: "バランス（既定）",
+    params: { temperature: 0.8, topP: 0.95, topK: 40,
+              repetitionPenalty: 1.1, maxTokens: 1024 } },
+  { id: "precise", name: "正確・決定的",
+    params: { temperature: 0.2, topP: 0.9, topK: 20,
+              repetitionPenalty: 1.05, maxTokens: 1024 } },
+  { id: "creative", name: "創作",
+    params: { temperature: 1.2, topP: 0.98, topK: 80,
+              repetitionPenalty: 1.15, maxTokens: 2048 } },
+  { id: "code", name: "コード",
+    params: { temperature: 0.3, topP: 0.95, topK: 40,
+              repetitionPenalty: 1.05, maxTokens: 2048 } },
+];
+
+function normalizeGenerationParams(input, fallback) {
+  const base = fallback || PARAM_PRESETS[0].params;
+  const src = input && typeof input === "object" ? input : {};
+  const num = (value, fallbackValue) => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : fallbackValue;
+  };
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+  return {
+    temperature: clamp(num(src.temperature, base.temperature), 0, 2),
+    topP: clamp(num(src.topP, base.topP), 0, 1),
+    topK: Math.max(0, Math.trunc(num(src.topK, base.topK))),
+    repetitionPenalty: clamp(
+      num(src.repetitionPenalty, base.repetitionPenalty), 0.5, 2),
+    maxTokens: Math.max(1, Math.trunc(num(src.maxTokens, base.maxTokens))),
+  };
+}
+
+function findPreset(presets, id) {
+  if (!Array.isArray(presets) || !id) return null;
+  return presets.find((preset) => preset && preset.id === id) || null;
+}
+
+// 選択中プリセットのプロンプト。未知ID・未保存カスタムは null。
+function resolveSystemPresetPrompt(id, customPresets) {
+  const preset = findPreset(SYSTEM_PROMPT_PRESETS, id) ||
+    findPreset(customPresets, id);
+  return preset ? String(preset.prompt || "") : null;
+}
+
+function resolveParamPreset(id, customPresets) {
+  const preset = findPreset(PARAM_PRESETS, id) ||
+    findPreset(customPresets, id);
+  return preset ? normalizeGenerationParams(preset.params) : null;
+}
+
+/* ---- モデルごとの設定記憶 ---- */
+
+// 現在の設定からモデル単位で覚える分だけを抜き出す。
+function snapshotModelSettings(settings) {
+  const s = settings && typeof settings === "object" ? settings : {};
+  return {
+    ...normalizeGenerationParams(s),
+    reasoningEffort: ["none", "low", "medium", "high"]
+      .includes(s.reasoningEffort) ? s.reasoningEffort : "medium",
+    systemPresetId: typeof s.systemPresetId === "string"
+      ? s.systemPresetId : "default",
+    systemPrompt: typeof s.systemPrompt === "string" ? s.systemPrompt : "",
+    paramPresetId: typeof s.paramPresetId === "string"
+      ? s.paramPresetId : "",
+  };
+}
+
+// 保存済みモデル設定を設定全体へ反映した新しいオブジェクトを返す。
+function applyModelSettings(settings, saved) {
+  const base = settings && typeof settings === "object" ? settings : {};
+  if (!saved || typeof saved !== "object") return { ...base };
+  return { ...base, ...snapshotModelSettings({ ...base, ...saved }) };
+}
+
+/* ---- tok/s 記録 ---- */
+
+function updateModelStats(existing, sample) {
+  const prev = existing && typeof existing === "object" ? existing : {};
+  const tokPerSec = sample && Number(sample.tokPerSec);
+  if (!Number.isFinite(tokPerSec) || tokPerSec <= 0) {
+    return { ...prev };
+  }
+  const count = (typeof prev.count === "number" ? prev.count : 0) + 1;
+  const avgTokPerSec = typeof prev.avgTokPerSec === "number"
+    ? prev.avgTokPerSec + (tokPerSec - prev.avgTokPerSec) / count
+    : tokPerSec;
+  const next = {
+    count,
+    lastTokPerSec: tokPerSec,
+    avgTokPerSec,
+    lastTtftMs: typeof prev.lastTtftMs === "number" ? prev.lastTtftMs : null,
+    avgTtftMs: typeof prev.avgTtftMs === "number" ? prev.avgTtftMs : null,
+    ttftCount: typeof prev.ttftCount === "number" ? prev.ttftCount : 0,
+  };
+  const ttftMs = sample && Number(sample.ttftMs);
+  if (Number.isFinite(ttftMs) && ttftMs > 0) {
+    next.ttftCount += 1;
+    next.lastTtftMs = ttftMs;
+    next.avgTtftMs = next.avgTtftMs === null ? ttftMs
+      : next.avgTtftMs + (ttftMs - next.avgTtftMs) / next.ttftCount;
+  }
+  return next;
+}
+
+function modelStatsLabel(stats) {
+  if (!stats || typeof stats.lastTokPerSec !== "number") return "";
+  const parts = ["直近 " + stats.lastTokPerSec.toFixed(1) + " tok/s"];
+  if (typeof stats.avgTokPerSec === "number" && stats.count > 1) {
+    parts.push("平均 " + stats.avgTokPerSec.toFixed(1) + " tok/s");
+  }
+  if (typeof stats.avgTtftMs === "number") {
+    parts.push("TTFT平均 " + (stats.avgTtftMs / 1000).toFixed(1) + "s");
+  }
+  if (stats.count) parts.push(stats.count + "回");
+  return parts.join(" · ");
+}
+
+/* ---- エクスポート / インポート ---- */
+
+const EXPORT_FORMAT = "nexus.gui.conversations";
+
+function buildExportJson(conversations, exportedAt) {
+  const list = (Array.isArray(conversations) ? conversations
+    : [conversations]).map(normalizeConversation).filter(Boolean);
+  return JSON.stringify({
+    format: EXPORT_FORMAT,
+    version: 1,
+    exportedAt: exportedAt || new Date().toISOString(),
+    conversations: list,
+  }, null, 2);
+}
+
+function buildAllExportMarkdown(conversations) {
+  const list = sortConversations(
+    (Array.isArray(conversations) ? conversations : [])
+      .map(normalizeConversation).filter(Boolean));
+  return list.map((conversation) => buildExportMarkdown(conversation))
+    .join("\n---\n\n");
+}
+
+// GUI書き出しMarkdown（# タイトル / ## あなた / ## NEXUS）を読み戻す。
+function parseMarkdownConversation(text) {
+  const lines = String(text || "").split(/\r?\n/);
+  let title = "";
+  const messages = [];
+  let current = null;
+  const flush = () => {
+    if (!current) return;
+    let content = current.lines.join("\n").trim();
+    let reasoning = "";
+    content = content.replace(
+      /<details><summary>思考過程<\/summary>([\s\S]*?)<\/details>/g,
+      (_match, inner) => { reasoning = inner.trim(); return ""; })
+      .trim();
+    if (content || reasoning) {
+      const message = { role: current.role, content };
+      if (reasoning) message.reasoning = reasoning;
+      messages.push(message);
+    }
+    current = null;
+  };
+  for (const line of lines) {
+    const heading = line.match(/^##\s+(あなた|NEXUS|You|Assistant)\s*$/);
+    if (heading) {
+      flush();
+      current = {
+        role: heading[1] === "あなた" || heading[1] === "You"
+          ? "user" : "assistant",
+        lines: [],
+      };
+      continue;
+    }
+    if (!current && !title) {
+      const titleMatch = line.match(/^#\s+(.+)$/);
+      if (titleMatch) { title = titleMatch[1].trim(); continue; }
+    }
+    if (current) current.lines.push(line);
+  }
+  flush();
+  if (messages.length === 0) return null;
+  return { title, messages };
+}
+
+// インポートファイルの検証と変換。不正でも例外を投げず ok:false を返す。
+// 対応: 本GUIのJSON書き出し / 会話配列 / 単一会話JSON / 書き出しMarkdown。
+// IDは衝突回避のため常に振り直す。
+function parseImportedConversations(text, makeId, now) {
+  const fail = (error) => ({ ok: false, error, conversations: [] });
+  if (typeof text !== "string" || !text.trim()) {
+    return fail("ファイルが空です。");
+  }
+  const trimmed = text.trim();
+  let rawList = null;
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    let parsed;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch (_e) {
+      return fail("JSONとして読み取れませんでした。");
+    }
+    if (Array.isArray(parsed)) rawList = parsed;
+    else if (parsed && Array.isArray(parsed.conversations)) {
+      rawList = parsed.conversations;
+    } else if (parsed && Array.isArray(parsed.data)) rawList = parsed.data;
+    else if (parsed && Array.isArray(parsed.messages)) rawList = [parsed];
+    else return fail("会話データの形式ではありません。");
+  } else {
+    const markdown = parseMarkdownConversation(text);
+    if (!markdown) {
+      return fail("Markdown会話として読み取れませんでした" +
+        "（## あなた / ## NEXUS の見出しが必要です）。");
+    }
+    rawList = [markdown];
+  }
+  const conversations = [];
+  for (const raw of rawList) {
+    const normalized = normalizeConversation(raw);
+    if (!normalized || normalized.messages.length === 0) continue;
+    conversations.push({
+      ...normalized,
+      id: makeId(),
+      title: normalized.title ||
+        (normalized.messages[0].content || "").slice(0, 40),
+      createdAt: normalized.createdAt || now,
+      updatedAt: normalized.updatedAt || now,
+      importedFrom: "file",
+    });
+  }
+  if (conversations.length === 0) {
+    return fail("取り込める会話がありませんでした。");
+  }
+  return { ok: true, error: "", conversations };
+}
+
+/* ---- 添付ファイル判定 ---- */
+
+const TEXT_ATTACHMENT_EXTENSIONS = new Set([
+  "txt", "md", "markdown", "json", "jsonl", "csv", "tsv", "log",
+  "js", "mjs", "cjs", "ts", "jsx", "tsx", "py", "rb", "php", "java",
+  "c", "h", "cpp", "hpp", "cc", "cs", "rs", "go", "swift", "kt", "kts",
+  "sh", "bash", "zsh", "ps1", "bat", "cmd", "html", "htm", "css", "scss",
+  "xml", "yaml", "yml", "toml", "ini", "cfg", "conf", "env", "sql",
+  "graphql", "vue", "svelte", "diff", "patch", "tex", "r", "lua", "pl",
+  "hs", "ex", "exs", "erl", "scala", "clj", "dart", "groovy", "gradle",
+  "gitignore", "dockerignore",
+]);
+const BINARY_ATTACHMENT_EXTENSIONS = new Set([
+  "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "svgz", "pdf",
+  "zip", "gz", "tar", "7z", "rar", "exe", "dll", "so", "dylib", "bin",
+  "gguf", "onnx", "pt", "pth", "safetensors", "mp3", "wav", "ogg",
+  "mp4", "mov", "avi", "mkv", "doc", "docx", "xls", "xlsx", "ppt",
+  "pptx", "odt", "class", "jar", "wasm",
+]);
+const TEXT_ATTACHMENT_BASENAMES = new Set([
+  "makefile", "dockerfile", "readme", "license", "cmakelists.txt",
+]);
+
+function attachmentExtension(name) {
+  const base = String(name || "").split(/[\\/]/).pop().toLowerCase();
+  const dot = base.lastIndexOf(".");
+  return dot > 0 ? base.slice(dot + 1) : "";
+}
+
+function isTextAttachment(name, mimeType) {
+  const base = String(name || "").split(/[\\/]/).pop().toLowerCase();
+  const ext = attachmentExtension(name);
+  if (BINARY_ATTACHMENT_EXTENSIONS.has(ext)) return false;
+  if (TEXT_ATTACHMENT_EXTENSIONS.has(ext) ||
+      TEXT_ATTACHMENT_BASENAMES.has(base)) return true;
+  const mime = String(mimeType || "").toLowerCase();
+  return mime.startsWith("text/") ||
+    mime === "application/json" || mime === "application/xml" ||
+    mime === "application/javascript" || mime === "application/x-yaml";
+}
+
+function attachmentLanguage(name) {
+  const ext = attachmentExtension(name);
+  const aliases = { markdown: "md", htm: "html", cc: "cpp", kts: "kotlin",
+    kt: "kotlin", ps1: "powershell", cmd: "bat", yml: "yaml" };
+  if (aliases[ext]) return aliases[ext];
+  return TEXT_ATTACHMENT_EXTENSIONS.has(ext) ? ext : "";
+}
+
+// NULや制御文字が多い内容はバイナリとみなす。
+function looksBinaryText(content) {
+  const sample = String(content || "").slice(0, 8192);
+  if (sample.includes("\u0000")) return true;
+  if (!sample) return false;
+  let control = 0;
+  for (const ch of sample) {
+    const code = ch.codePointAt(0);
+    if (code < 32 && ch !== "\n" && ch !== "\r" && ch !== "\t") {
+      control += 1;
+    }
+  }
+  return control / sample.length > 0.05;
+}
+
+// meta: {name, size, type}。理由付きで可否を返す。
+function validateAttachment(meta, currentTotalBytes) {
+  const file = meta && typeof meta === "object" ? meta : {};
+  const size = typeof file.size === "number" ? file.size : 0;
+  if (!isTextAttachment(file.name, file.type)) {
+    return { ok: false,
+      reason: "テキスト/コードファイルのみ添付できます" };
+  }
+  if (size > MAX_ATTACHMENT_BYTES) {
+    return { ok: false, reason: "1ファイル " +
+      formatBytes(MAX_ATTACHMENT_BYTES) + " までです" };
+  }
+  if ((currentTotalBytes || 0) + size > MAX_ATTACHMENT_TOTAL_BYTES) {
+    return { ok: false, reason: "合計 " +
+      formatBytes(MAX_ATTACHMENT_TOTAL_BYTES) + " までです" };
+  }
+  return { ok: true, reason: "" };
+}
+
+/* ---- サーバーパネル応答の正規化（契約の揺れを吸収） ---- */
+
+function pickNumber(object, keys) {
+  if (!object || typeof object !== "object") return null;
+  for (const key of keys) {
+    if (typeof object[key] === "number" &&
+        Number.isFinite(object[key])) return object[key];
+  }
+  return null;
+}
+
+function formatUptime(seconds) {
+  if (typeof seconds !== "number" || !Number.isFinite(seconds) ||
+      seconds < 0) return "";
+  const total = Math.floor(seconds);
+  const days = Math.floor(total / 86400);
+  const hours = Math.floor((total % 86400) / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  if (days > 0) return days + "日" + hours + "時間";
+  if (hours > 0) return hours + "時間" + minutes + "分";
+  if (minutes > 0) return minutes + "分" + (total % 60) + "秒";
+  return total + "秒";
+}
+
+function normalizeStatsPayload(payload) {
+  if (!payload || typeof payload !== "object") return null;
+  const rawModels = payload.models || payload.by_model ||
+    payload.per_model || [];
+  const entries = Array.isArray(rawModels)
+    ? rawModels.map((entry) => [entry &&
+        (entry.model || entry.name || entry.id), entry])
+    : Object.entries(rawModels);
+  const models = [];
+  for (const [name, entry] of entries) {
+    if (!name || !entry || typeof entry !== "object") continue;
+    models.push({
+      model: String(name),
+      requests: pickNumber(entry,
+        ["requests", "request_count", "count"]),
+      totalTokens: pickNumber(entry,
+        ["total_tokens", "tokens", "totalTokens"]),
+      promptTokens: pickNumber(entry, ["prompt_tokens", "promptTokens"]),
+      completionTokens: pickNumber(entry,
+        ["completion_tokens", "completionTokens"]),
+    });
+  }
+  return {
+    totalTokens: pickNumber(payload,
+      ["total_tokens", "tokens_total", "totalTokens", "tokens"]),
+    totalRequests: pickNumber(payload,
+      ["total_requests", "requests", "request_count", "totalRequests"]),
+    uptimeSeconds: pickNumber(payload,
+      ["uptime_seconds", "uptimeSeconds", "uptime"]),
+    models,
+  };
+}
+
+function normalizeLanPayload(payload) {
+  if (!payload || typeof payload !== "object") return null;
+  const urls = [];
+  for (const key of ["url", "access_url", "lan_url"]) {
+    if (typeof payload[key] === "string" && payload[key]) {
+      urls.push(payload[key]);
+    }
+  }
+  if (Array.isArray(payload.urls)) {
+    for (const url of payload.urls) {
+      if (typeof url === "string" && url && !urls.includes(url)) {
+        urls.push(url);
+      }
+    }
+  }
+  return {
+    enabled: Boolean(payload.enabled),
+    urls,
+    apiKeyRequired: Boolean(payload.api_key_required ??
+      payload.requires_api_key ?? payload.apiKeyRequired),
+    host: typeof payload.host === "string" ? payload.host : "",
+    port: pickNumber(payload, ["port"]),
+  };
+}
+
+function normalizeMcpStatus(payload) {
+  if (!payload || typeof payload !== "object") return null;
+  const rawTools = payload.tools || payload.tool_list || [];
+  const tools = [];
+  if (Array.isArray(rawTools)) {
+    for (const tool of rawTools) {
+      if (typeof tool === "string") tools.push({ name: tool, description: "" });
+      else if (tool && typeof tool === "object" && tool.name) {
+        tools.push({ name: String(tool.name),
+          description: String(tool.description || "") });
+      }
+    }
+  }
+  return {
+    enabled: Boolean(payload.enabled),
+    allowChat: Boolean(payload.allow_chat ?? payload.allowChat),
+    running: Boolean(payload.running ?? payload.enabled),
+    tools,
+    error: typeof payload.error === "string" ? payload.error : "",
+  };
+}
+
+function normalizeBackupList(payload) {
+  const raw = Array.isArray(payload) ? payload
+    : (payload && (payload.data || payload.backups || payload.items));
+  if (!Array.isArray(raw)) return null;
+  const backups = [];
+  for (const entry of raw) {
+    if (typeof entry === "string") {
+      backups.push({ name: entry, createdAt: "", sizeBytes: null });
+    } else if (entry && typeof entry === "object") {
+      const name = entry.name || entry.file || entry.path || entry.id;
+      if (!name) continue;
+      backups.push({
+        name: String(name),
+        createdAt: String(entry.created_at || entry.createdAt ||
+          entry.created || ""),
+        sizeBytes: pickNumber(entry, ["size_bytes", "sizeBytes", "size"]),
+      });
+    }
+  }
+  return backups;
 }
 
 function catalogSupportLabel(model) {
@@ -402,6 +931,13 @@ const defaultSettings = {
   customParams: false,
   checkUpdates: true,
   systemPrompt: "",
+  repetitionPenalty: 1.1,
+  systemPresetId: "default",
+  customSystemPresets: [],
+  paramPresetId: "",
+  customParamPresets: [],
+  modelSettings: {},
+  modelStats: {},
 };
 
 function loadSettings() {
@@ -418,7 +954,10 @@ function loadConversations() {
   try {
     const raw = localStorage.getItem(CONVERSATIONS_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    // 旧形式も読めるよう正規化し、解釈できない要素だけ落とす。
+    return parsed.map(normalizeConversation)
+      .filter((conversation) => conversation && conversation.id);
   } catch (_e) {
     return [];
   }
@@ -455,6 +994,12 @@ const state = {
   updateVersion: "",
   updateApplying: false,
   updatePollTimer: null,
+  conversationQuery: "",
+  lastModelForSettings: "",
+  stats: null,
+  lan: null,
+  mcp: null,
+  backups: null,
 };
 
 function saveSettings() {
@@ -941,6 +1486,46 @@ function renderConnection(error) {
 
 /* ================= モデル ================= */
 
+/* モデルごとの設定記憶: 切替時に旧モデルの設定を保存し、
+   新モデルの保存済み設定（推論レベル・生成パラメータ・
+   システムプロンプト選択）を復元する。 */
+function persistCurrentModelSettings() {
+  const model = state.selectedModel || state.lastModelForSettings;
+  if (!model) return;
+  if (!state.settings.modelSettings ||
+      typeof state.settings.modelSettings !== "object") {
+    state.settings.modelSettings = {};
+  }
+  state.settings.modelSettings[model] =
+    snapshotModelSettings(state.settings);
+  saveSettings();
+}
+
+function noteSelectedModel(modelId) {
+  const next = modelId || "";
+  if (next === state.lastModelForSettings) return;
+  const previous = state.lastModelForSettings;
+  if (previous) {
+    if (!state.settings.modelSettings ||
+        typeof state.settings.modelSettings !== "object") {
+      state.settings.modelSettings = {};
+    }
+    state.settings.modelSettings[previous] =
+      snapshotModelSettings(state.settings);
+  }
+  state.lastModelForSettings = next;
+  const saved = next && state.settings.modelSettings
+    ? state.settings.modelSettings[next] : null;
+  if (saved) {
+    state.settings = applyModelSettings(state.settings, saved);
+    syncReasoningControl();
+    if (els.settingsModal && !els.settingsModal.hidden) {
+      fillSettingsForm();
+    }
+  }
+  saveSettings();
+}
+
 function renderModelSelect() {
   const select = els.modelSelect;
   if (!select) return;
@@ -957,6 +1542,7 @@ function renderModelSelect() {
     select.value = "";
     select.disabled = true;
     state.selectedModel = "";
+    noteSelectedModel("");
     if (els.btnSend) { els.btnSend.disabled = false; els.btnSend.title = ""; }
     return;
   }
@@ -968,6 +1554,7 @@ function renderModelSelect() {
     select.value = "";
     select.disabled = true;
     state.selectedModel = "";
+    noteSelectedModel("");
     if (els.btnSend) { els.btnSend.disabled = false; els.btnSend.title = ""; }
     return;
   }
@@ -995,6 +1582,12 @@ function renderModelSelect() {
        : "model:" + activeEntry.id)
     : "";
   state.selectedModel = activeEntry ? activeEntry.id : "";
+  noteSelectedModel(state.selectedModel);
+  const statsLabel = modelStatsLabel(state.settings.modelStats &&
+    state.settings.modelStats[state.selectedModel]);
+  select.title = statsLabel
+    ? state.selectedModel + "（" + statsLabel + "）"
+    : (state.selectedModel || "");
   // 読み込み中・生成中は切り替えを受け付けない。
   const loading = Boolean(state.loadingModelPath) ||
     currentStatus === "loading";
@@ -1042,6 +1635,12 @@ function renderModelStatusCard() {
   if (sub.length > 0) {
     lines.push("<span class='muted'>" + sub.join(" · ") + "</span>");
   }
+  const statsLabel = modelStatsLabel(state.settings.modelStats &&
+    state.settings.modelStats[node.model || state.selectedModel]);
+  if (statsLabel) {
+    lines.push("<span class='muted'>" + escapeHtml(statsLabel) +
+      "</span>");
+  }
   body.innerHTML = lines.join("<br>");
 }
 
@@ -1064,6 +1663,9 @@ function renderModelsView() {
     const node = state.node;
     const meta = [];
     if (model.status) meta.push("状態: " + model.status);
+    const cardStats = modelStatsLabel(state.settings.modelStats &&
+      state.settings.modelStats[model.id]);
+    if (cardStats) meta.push(cardStats);
     if (node && node.model === model.id) {
       if (node.backend) meta.push("バックエンド: " + node.backend);
       if (node.context_length) {
@@ -1289,7 +1891,9 @@ function renderInstalled() {
     const supportLabel = file.support === "supported" ? "推論対応"
       : file.support === "unsupported" ? "閲覧のみ" : "対応不明";
     const meta = [formatBytes(file.size_bytes),
-      file.architecture ? "arch: " + file.architecture : ""]
+      file.architecture ? "arch: " + file.architecture : "",
+      modelStatsLabel(state.settings.modelStats &&
+        state.settings.modelStats[file.file_name])]
       .filter(Boolean).join(" · ");
     row.innerHTML =
       "<div class='catalog-main'>" +
@@ -1599,20 +2203,48 @@ function renderDashboard() {
 function renderConversationList() {
   const list = els.conversationList;
   list.innerHTML = "";
-  const sorted = [...state.conversations]
-    .sort((a, b) => b.updatedAt - a.updatedAt);
+  const sorted = filterConversations(state.conversations,
+    state.conversationQuery);
   if (sorted.length === 0) {
-    list.innerHTML = "<li class='conversation-empty'>まだ会話がありません</li>";
+    list.innerHTML = "<li class='conversation-empty'>" +
+      (state.conversationQuery
+        ? "検索に一致する会話がありません"
+        : "まだ会話がありません") + "</li>";
     return;
   }
   for (const conversation of sorted) {
     const item = document.createElement("li");
     item.className = "conversation-item" +
-      (conversation.id === state.currentId ? " is-active" : "");
+      (conversation.id === state.currentId ? " is-active" : "") +
+      (conversation.pinned ? " is-pinned" : "");
     const title = document.createElement("span");
     title.className = "conversation-title";
-    title.textContent = conversation.title || "無題の会話";
-    title.title = title.textContent;
+    title.textContent = (conversation.pinned ? "📌 " : "") +
+      (conversation.title || "無題の会話");
+    title.title = (conversation.title || "無題の会話") +
+      "（ダブルクリックで名前変更）";
+    title.addEventListener("dblclick", (event) => {
+      event.stopPropagation();
+      startRenamingConversation(item, title, conversation);
+    });
+    const pin = document.createElement("button");
+    pin.className = "conversation-action";
+    pin.textContent = conversation.pinned ? "📍" : "📌";
+    pin.title = conversation.pinned ? "ピン留めを外す" : "ピン留めする";
+    pin.setAttribute("aria-label", pin.title);
+    pin.addEventListener("click", (event) => {
+      event.stopPropagation();
+      togglePinConversation(conversation.id);
+    });
+    const rename = document.createElement("button");
+    rename.className = "conversation-action";
+    rename.textContent = "✎";
+    rename.title = "名前を変更";
+    rename.setAttribute("aria-label", "会話の名前を変更");
+    rename.addEventListener("click", (event) => {
+      event.stopPropagation();
+      startRenamingConversation(item, title, conversation);
+    });
     const del = document.createElement("button");
     del.className = "conversation-delete";
     del.textContent = "✕";
@@ -1621,7 +2253,7 @@ function renderConversationList() {
       event.stopPropagation();
       deleteConversation(conversation.id);
     });
-    item.append(title, del);
+    item.append(title, pin, rename, del);
     item.addEventListener("click", () => {
       state.currentId = conversation.id;
       renderConversationList();
@@ -1632,10 +2264,60 @@ function renderConversationList() {
   }
 }
 
+function togglePinConversation(id) {
+  const conversation = state.conversations.find((c) => c.id === id);
+  if (!conversation) return;
+  conversation.pinned = !conversation.pinned;
+  saveConversations();
+  renderConversationList();
+}
+
+// 会話タイトルのインライン編集。Enter/フォーカス外しで保存、
+// Escでキャンセル。空文字では保存しない。
+function startRenamingConversation(item, titleEl, conversation) {
+  if (item.querySelector(".conversation-rename-input")) return;
+  const input = document.createElement("input");
+  input.className = "conversation-rename-input";
+  input.type = "text";
+  input.value = conversation.title || "";
+  input.maxLength = 120;
+  input.setAttribute("aria-label", "会話の名前");
+  titleEl.replaceWith(input);
+  let finished = false;
+  const finish = (save) => {
+    if (finished) return;
+    finished = true;
+    const nextTitle = save
+      ? validateConversationTitle(input.value) : null;
+    if (nextTitle) {
+      conversation.title = nextTitle;
+      conversation.titleCustom = true;
+      saveConversations();
+    }
+    renderConversationList();
+  };
+  input.addEventListener("click", (event) => event.stopPropagation());
+  input.addEventListener("keydown", (event) => {
+    event.stopPropagation();
+    if (event.key === "Enter" && !event.isComposing) {
+      event.preventDefault();
+      finish(true);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      finish(false);
+    }
+  });
+  input.addEventListener("blur", () => finish(true));
+  input.focus();
+  input.select();
+}
+
 function newConversation() {
   const conversation = {
     id: newId(),
     title: "",
+    titleCustom: false,
+    pinned: false,
     createdAt: Date.now(),
     updatedAt: Date.now(),
     model: state.selectedModel || "",
@@ -1787,7 +2469,9 @@ async function saveEditedMessage(index, newContent) {
   const next = applyMessageEdit(conversation.messages, index, newContent);
   if (!next) return false;
   conversation.messages = next;
-  if (index === 0) conversation.title = next[0].content.slice(0, 40);
+  if (index === 0 && !conversation.titleCustom) {
+    conversation.title = next[0].content.slice(0, 40);
+  }
   conversation.updatedAt = Date.now();
   saveConversations();
   renderConversationList();
@@ -2038,6 +2722,7 @@ async function runGeneration(conversation) {
         temperature: state.settings.temperature,
         top_p: state.settings.topP,
         top_k: state.settings.topK,
+        repetition_penalty: state.settings.repetitionPenalty,
         max_tokens: state.settings.maxTokens,
         reasoning_effort: state.settings.reasoningEffort || "medium",
       }),
@@ -2106,6 +2791,29 @@ async function runGeneration(conversation) {
     assistantMessage.usage = usage;
     assistantMessage.stats = nexusStats;
     assistantMessage.elapsedMs = performance.now() - startedAt;
+    if (!assistantMessage.error && !aborted) {
+      const decodeRate = nexusStats &&
+        typeof nexusStats.generation_tokens_per_second === "number" &&
+        nexusStats.generation_tokens_per_second > 0
+        ? nexusStats.generation_tokens_per_second
+        : (usage && usage.completion_tokens &&
+           assistantMessage.elapsedMs > 0
+          ? usage.completion_tokens /
+            (assistantMessage.elapsedMs / 1000) : 0);
+      const modelKey = state.selectedModel || conversation.model;
+      if (modelKey && decodeRate > 0) {
+        if (!state.settings.modelStats ||
+            typeof state.settings.modelStats !== "object") {
+          state.settings.modelStats = {};
+        }
+        state.settings.modelStats[modelKey] = updateModelStats(
+          state.settings.modelStats[modelKey],
+          { tokPerSec: decodeRate,
+            ttftMs: nexusStats ? nexusStats.ttft_ms : null });
+        saveSettings();
+        renderModelStatusCard();
+      }
+    }
     if (aborted && !assistantMessage.content) {
       assistantMessage.content = "（生成を停止しました）";
     }
@@ -2187,15 +2895,20 @@ function renderAttachmentChips() {
 async function addAttachments(fileList) {
   for (const file of fileList) {
     const total = state.attachments.reduce((sum, f) => sum + f.size, 0);
-    if (file.size > MAX_ATTACHMENT_BYTES ||
-        total + file.size > MAX_ATTACHMENT_TOTAL_BYTES) {
-      alert(file.name + " は大きすぎます（1ファイル " +
-        formatBytes(MAX_ATTACHMENT_BYTES) + "、合計 " +
-        formatBytes(MAX_ATTACHMENT_TOTAL_BYTES) + " まで）。");
+    const verdict = validateAttachment(
+      { name: file.name, size: file.size, type: file.type }, total);
+    if (!verdict.ok) {
+      alert(file.name + " は添付できません（" + verdict.reason + "）。");
       continue;
     }
-    const content = await file.text();
-    if (content.includes("\u0000")) {
+    let content;
+    try {
+      content = await file.text();
+    } catch (_e) {
+      alert(file.name + " を読み取れませんでした。");
+      continue;
+    }
+    if (looksBinaryText(content)) {
       alert(file.name + " はテキストファイルではないようです。");
       continue;
     }
@@ -2204,27 +2917,84 @@ async function addAttachments(fileList) {
   renderAttachmentChips();
 }
 
-/* ================= 会話の書き出し ================= */
+/* ================= 会話の書き出し / 取り込み ================= */
 
+function downloadTextFile(filename, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const anchor = document.createElement("a");
+  anchor.href = URL.createObjectURL(blob);
+  anchor.download = filename;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);
+}
+
+// 現在の会話を md / txt / json で書き出す。
 function exportConversation(format) {
   const conversation = currentConversation();
   if (!conversation || conversation.messages.length === 0) {
     alert("書き出す会話がありません。");
     return;
   }
-  const isMarkdown = format === "md";
-  const content = isMarkdown
-    ? buildExportMarkdown(conversation)
-    : buildExportText(conversation);
-  const blob = new Blob([content],
-    { type: isMarkdown ? "text/markdown;charset=utf-8"
-                       : "text/plain;charset=utf-8" });
-  const anchor = document.createElement("a");
-  anchor.href = URL.createObjectURL(blob);
-  anchor.download = sanitizeFilename(conversation.title) +
-    (isMarkdown ? ".md" : ".txt");
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);
+  const base = sanitizeFilename(conversation.title);
+  if (format === "json") {
+    downloadTextFile(base + ".json",
+      buildExportJson([conversation]),
+      "application/json;charset=utf-8");
+  } else if (format === "md") {
+    downloadTextFile(base + ".md", buildExportMarkdown(conversation),
+      "text/markdown;charset=utf-8");
+  } else {
+    downloadTextFile(base + ".txt", buildExportText(conversation),
+      "text/plain;charset=utf-8");
+  }
+}
+
+// 全会話を md / json で書き出す。
+function exportAllConversations(format) {
+  if (state.conversations.length === 0) {
+    alert("書き出す会話がありません。");
+    return;
+  }
+  if (format === "json") {
+    downloadTextFile("nexus-conversations.json",
+      buildExportJson(state.conversations),
+      "application/json;charset=utf-8");
+  } else {
+    downloadTextFile("nexus-conversations.md",
+      buildAllExportMarkdown(state.conversations),
+      "text/markdown;charset=utf-8");
+  }
+}
+
+const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
+
+// ファイルから会話を取り込む。不正ファイルでは既存会話に触らない。
+async function importConversationsFromFile(file) {
+  if (!file) return;
+  if (file.size > MAX_IMPORT_BYTES) {
+    alert(file.name + " は大きすぎます（" +
+      formatBytes(MAX_IMPORT_BYTES) + " まで）。");
+    return;
+  }
+  let text;
+  try {
+    text = await file.text();
+  } catch (_e) {
+    alert(file.name + " を読み取れませんでした。");
+    return;
+  }
+  const result = parseImportedConversations(text, newId, Date.now());
+  if (!result.ok) {
+    alert("取り込めませんでした: " + result.error);
+    return;
+  }
+  state.conversations.push(...result.conversations);
+  state.currentId = result.conversations[0].id;
+  saveConversations();
+  renderConversationList();
+  renderMessages();
+  switchView("chat");
+  alert(result.conversations.length + " 件の会話を取り込みました。");
 }
 
 /* ================= 設定 ================= */
@@ -2234,6 +3004,7 @@ function paramFieldPairs() {
     [els.setTemperatureRange, els.setTemperature],
     [els.setTopPRange, els.setTopP],
     [els.setTopKRange, els.setTopK],
+    [els.setRepetitionRange, els.setRepetition],
     [els.setMaxTokensRange, els.setMaxTokens],
   ];
 }
@@ -2290,6 +3061,7 @@ function syncReasoningControl() {
 function setReasoningEffort(value) {
   state.settings.reasoningEffort = normalizedReasoningEffort(value);
   saveSettings();
+  persistCurrentModelSettings();
   syncReasoningControl();
 }
 
@@ -2299,21 +3071,181 @@ function closeReasoningMenu() {
   els.btnReasoning.setAttribute("aria-expanded", "false");
 }
 
-function openSettings() {
-  const s = state.settings;
-  els.setBaseUrl.value = s.baseUrl;
-  els.setApiKey.value = s.apiKey;
-  els.setTemperature.value = s.temperature;
-  els.setTopP.value = s.topP;
-  els.setTopK.value = s.topK;
-  els.setMaxTokens.value = s.maxTokens;
-  els.setCustomParams.checked = Boolean(s.customParams);
-  els.setCheckUpdates.checked = s.checkUpdates !== false;
+function buildPresetSelects() {
+  const systemSelect = els.setSystemPreset;
+  if (systemSelect) {
+    systemSelect.innerHTML = "";
+    const addOption = (value, label) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      systemSelect.appendChild(option);
+    };
+    for (const preset of SYSTEM_PROMPT_PRESETS) {
+      addOption(preset.id, preset.name);
+    }
+    for (const preset of state.settings.customSystemPresets || []) {
+      addOption(preset.id, "カスタム: " + preset.name);
+    }
+    addOption("__unsaved__", "カスタム（未保存）");
+    const currentId = state.settings.systemPresetId || "default";
+    systemSelect.value =
+      resolveSystemPresetPrompt(currentId,
+        state.settings.customSystemPresets) !== null
+        ? currentId
+        : (state.settings.systemPrompt ? "__unsaved__" : "default");
+  }
+  const paramSelect = els.setParamPreset;
+  if (paramSelect) {
+    paramSelect.innerHTML = "";
+    const addOption = (value, label) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      paramSelect.appendChild(option);
+    };
+    addOption("", "現在の設定（プリセット未選択）");
+    for (const preset of PARAM_PRESETS) addOption(preset.id, preset.name);
+    for (const preset of state.settings.customParamPresets || []) {
+      addOption(preset.id, "カスタム: " + preset.name);
+    }
+    const currentId = state.settings.paramPresetId || "";
+    paramSelect.value = resolveParamPreset(currentId,
+      state.settings.customParamPresets) ? currentId : "";
+  }
+  syncPresetDeleteButtons();
+}
+
+function syncPresetDeleteButtons() {
+  if (els.btnDeleteSystemPreset && els.setSystemPreset) {
+    els.btnDeleteSystemPreset.disabled = !findPreset(
+      state.settings.customSystemPresets, els.setSystemPreset.value);
+  }
+  if (els.btnDeleteParamPreset && els.setParamPreset) {
+    els.btnDeleteParamPreset.disabled = !findPreset(
+      state.settings.customParamPresets, els.setParamPreset.value);
+  }
+}
+
+function readParamFields() {
+  const number = (value, fallback) => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  };
+  return normalizeGenerationParams({
+    temperature: number(els.setTemperature.value,
+      state.settings.temperature),
+    topP: number(els.setTopP.value, state.settings.topP),
+    topK: number(els.setTopK.value, state.settings.topK),
+    repetitionPenalty: number(els.setRepetition.value,
+      state.settings.repetitionPenalty),
+    maxTokens: number(els.setMaxTokens.value,
+      state.settings.maxTokens),
+  }, snapshotModelSettings(state.settings));
+}
+
+function writeParamFields(params) {
+  els.setTemperature.value = params.temperature;
+  els.setTopP.value = params.topP;
+  els.setTopK.value = params.topK;
+  els.setRepetition.value = params.repetitionPenalty;
+  els.setMaxTokens.value = params.maxTokens;
   for (const [rangeEl, numberEl] of paramFieldPairs()) {
     syncParamRange(rangeEl, numberEl);
   }
+}
+
+function onSystemPresetChange() {
+  const prompt = resolveSystemPresetPrompt(els.setSystemPreset.value,
+    state.settings.customSystemPresets);
+  if (prompt !== null) els.setSystemPrompt.value = prompt;
+  syncPresetDeleteButtons();
+}
+
+function onParamPresetChange() {
+  const params = resolveParamPreset(els.setParamPreset.value,
+    state.settings.customParamPresets);
+  if (params) writeParamFields(params);
+  syncPresetDeleteButtons();
+}
+
+function saveCustomSystemPreset() {
+  const name = els.setSystemPresetName.value.trim();
+  if (!name) {
+    alert("プリセット名を入力してください。");
+    return;
+  }
+  const preset = { id: "custom-" + newId(), name,
+    prompt: els.setSystemPrompt.value };
+  if (!Array.isArray(state.settings.customSystemPresets)) {
+    state.settings.customSystemPresets = [];
+  }
+  state.settings.customSystemPresets.push(preset);
+  state.settings.systemPresetId = preset.id;
+  state.settings.systemPrompt = preset.prompt;
+  saveSettings();
+  persistCurrentModelSettings();
+  els.setSystemPresetName.value = "";
+  buildPresetSelects();
+}
+
+function deleteCustomSystemPreset() {
+  const id = els.setSystemPreset.value;
+  if (!findPreset(state.settings.customSystemPresets, id)) return;
+  state.settings.customSystemPresets =
+    state.settings.customSystemPresets.filter((preset) =>
+      preset.id !== id);
+  state.settings.systemPresetId = "default";
+  state.settings.systemPrompt = "";
+  els.setSystemPrompt.value = "";
+  saveSettings();
+  persistCurrentModelSettings();
+  buildPresetSelects();
+}
+
+function saveCustomParamPreset() {
+  const name = els.setParamPresetName.value.trim();
+  if (!name) {
+    alert("プリセット名を入力してください。");
+    return;
+  }
+  const params = readParamFields();
+  const preset = { id: "custom-" + newId(), name, params };
+  if (!Array.isArray(state.settings.customParamPresets)) {
+    state.settings.customParamPresets = [];
+  }
+  state.settings.customParamPresets.push(preset);
+  Object.assign(state.settings, params);
+  state.settings.paramPresetId = preset.id;
+  saveSettings();
+  persistCurrentModelSettings();
+  els.setParamPresetName.value = "";
+  buildPresetSelects();
+}
+
+function deleteCustomParamPreset() {
+  const id = els.setParamPreset.value;
+  if (!findPreset(state.settings.customParamPresets, id)) return;
+  state.settings.customParamPresets =
+    state.settings.customParamPresets.filter((preset) =>
+      preset.id !== id);
+  state.settings.paramPresetId = "";
+  saveSettings();
+  persistCurrentModelSettings();
+  buildPresetSelects();
+}
+
+function fillSettingsForm() {
+  const s = state.settings;
+  els.setBaseUrl.value = s.baseUrl;
+  els.setApiKey.value = s.apiKey;
+  writeParamFields(normalizeGenerationParams(s,
+    snapshotModelSettings(s)));
+  els.setCustomParams.checked = Boolean(s.customParams);
+  els.setCheckUpdates.checked = s.checkUpdates !== false;
   applyCustomParamsMode();
   els.setSystemPrompt.value = s.systemPrompt;
+  buildPresetSelects();
   const select = els.setResponseLanguage;
   select.innerHTML = "";
   const prefs = state.preferences;
@@ -2335,7 +3267,12 @@ function openSettings() {
     select.appendChild(option);
     select.disabled = true;
   }
+}
+
+function openSettings() {
+  fillSettingsForm();
   els.settingsModal.hidden = false;
+  refreshServerPanels();
 }
 
 function closeSettings() {
@@ -2348,6 +3285,7 @@ async function saveSettingsFromForm() {
     return Number.isFinite(parsed) ? parsed : fallback;
   };
   state.settings = {
+    ...state.settings,
     baseUrl: els.setBaseUrl.value.trim(),
     apiKey: els.setApiKey.value,
     temperature: Math.min(2, Math.max(0,
@@ -2356,6 +3294,11 @@ async function saveSettingsFromForm() {
       number(els.setTopP.value, defaultSettings.topP))),
     topK: Math.max(0,
       Math.trunc(number(els.setTopK.value, defaultSettings.topK))),
+    repetitionPenalty: Math.min(2, Math.max(0.5,
+      number(els.setRepetition.value,
+        defaultSettings.repetitionPenalty))),
+    systemPresetId: els.setSystemPreset.value,
+    paramPresetId: els.setParamPreset.value,
     customParams: els.setCustomParams.checked,
     checkUpdates: els.setCheckUpdates.checked,
     maxTokens: Math.max(1,
@@ -2366,6 +3309,7 @@ async function saveSettingsFromForm() {
     systemPrompt: els.setSystemPrompt.value,
   };
   saveSettings();
+  persistCurrentModelSettings();
   const language = els.setResponseLanguage.value;
   if (!els.setResponseLanguage.disabled && state.preferences &&
       language && language !== state.preferences.response_language) {
@@ -2383,6 +3327,281 @@ async function saveSettingsFromForm() {
   state.connectionFailures = 0;
   state.bannerDismissed = false;
   refreshStatus();
+}
+
+
+/* ================= サーバーパネル（統計・LAN・MCP・バックアップ） =================
+   サーバー未実装（404等）でもGUIが壊れないよう、失敗時は各パネルに
+   その旨を表示するだけにする。 */
+
+function panelUnavailableText(error) {
+  return state.connected
+    ? "このサーバーでは未対応か、取得できませんでした（" +
+      error.message + "）。サーバーを更新すると利用できます。"
+    : "サーバー未接続のため取得できません。";
+}
+
+async function refreshServerPanels() {
+  await Promise.all([
+    refreshStatsPanel(), refreshLanPanel(),
+    refreshMcpPanel(), refreshBackupPanel(),
+  ]);
+}
+
+async function refreshStatsPanel() {
+  const panel = els.statsPanel;
+  if (!panel) return;
+  try {
+    const payload = await apiJsonWithTimeout("/v1/stats", 5000);
+    state.stats = normalizeStatsPayload(payload);
+    if (!state.stats) throw new Error("応答形式が不明です");
+    const stats = state.stats;
+    const lines = [];
+    lines.push("総トークン: " +
+      (stats.totalTokens === null ? "取得不可"
+        : stats.totalTokens.toLocaleString()));
+    lines.push("総リクエスト: " +
+      (stats.totalRequests === null ? "取得不可"
+        : stats.totalRequests.toLocaleString()));
+    lines.push("稼働時間: " +
+      (formatUptime(stats.uptimeSeconds) || "取得不可"));
+    let html = "<p class='field-note'>" +
+      lines.map(escapeHtml).join("<br>") + "</p>";
+    if (stats.models.length > 0) {
+      html += "<ul class='panel-list'>";
+      for (const entry of stats.models) {
+        const parts = [];
+        if (entry.requests !== null) {
+          parts.push(entry.requests.toLocaleString() + "件");
+        }
+        if (entry.totalTokens !== null) {
+          parts.push(entry.totalTokens.toLocaleString() + " tok");
+        } else {
+          if (entry.promptTokens !== null) {
+            parts.push("prompt " + entry.promptTokens.toLocaleString());
+          }
+          if (entry.completionTokens !== null) {
+            parts.push("生成 " +
+              entry.completionTokens.toLocaleString());
+          }
+        }
+        const rate = modelStatsLabel(state.settings.modelStats &&
+          state.settings.modelStats[entry.model]);
+        if (rate) parts.push(rate);
+        html += "<li><strong>" + escapeHtml(entry.model) + "</strong>" +
+          (parts.length ? " — " + escapeHtml(parts.join(" · ")) : "") +
+          "</li>";
+      }
+      html += "</ul>";
+    }
+    panel.innerHTML = html;
+  } catch (error) {
+    state.stats = null;
+    panel.innerHTML = "<p class='field-note'>" +
+      escapeHtml(panelUnavailableText(error)) + "</p>";
+  }
+}
+
+function renderLanPanel(lan) {
+  els.setLanEnabled.checked = Boolean(lan && lan.enabled);
+  if (!lan) return;
+  const lines = [];
+  lines.push(lan.enabled
+    ? "LAN公開は有効です。同じネットワークの端末からアクセスできます。"
+    : "LAN公開は無効です（既定）。このPCからのみアクセスできます。");
+  for (const url of lan.urls) lines.push("アクセスURL: " + url);
+  if (lan.enabled && lan.urls.length === 0 && lan.port) {
+    lines.push("ポート: " + lan.port +
+      "（アクセスURLはサーバーのログを確認してください）");
+  }
+  lines.push(lan.apiKeyRequired
+    ? "APIキーが必要です（接続する側で設定してください）。"
+    : "APIキーは不要です。信頼できるネットワークでのみ有効にしてください。");
+  els.lanStatus.innerHTML = lines.map(escapeHtml).join("<br>");
+}
+
+async function refreshLanPanel() {
+  if (!els.lanStatus) return;
+  try {
+    const payload = await apiJsonWithTimeout("/v1/lan", 5000);
+    state.lan = normalizeLanPayload(payload);
+    if (!state.lan) throw new Error("応答形式が不明です");
+    renderLanPanel(state.lan);
+  } catch (error) {
+    state.lan = null;
+    els.lanStatus.textContent = panelUnavailableText(error);
+  }
+}
+
+async function applyLanSetting() {
+  const enabled = els.setLanEnabled.checked;
+  if (enabled && !confirm(
+      "LAN公開を有効にします。同じネットワークの他の端末から" +
+      "このサーバーへアクセスできるようになります。よろしいですか？")) {
+    els.setLanEnabled.checked = Boolean(state.lan && state.lan.enabled);
+    return;
+  }
+  els.btnLanApply.disabled = true;
+  try {
+    const payload = await apiJson("/v1/lan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled }),
+    });
+    const lan = normalizeLanPayload(payload);
+    if (lan && (lan.urls.length > 0 || lan.enabled === enabled)) {
+      state.lan = lan;
+      renderLanPanel(lan);
+    } else {
+      await refreshLanPanel();
+    }
+  } catch (error) {
+    els.lanStatus.textContent = "LAN設定の変更に失敗: " + error.message;
+    els.setLanEnabled.checked = Boolean(state.lan && state.lan.enabled);
+  } finally {
+    els.btnLanApply.disabled = false;
+  }
+}
+
+function renderMcpPanel(mcp) {
+  els.setMcpEnabled.checked = Boolean(mcp && mcp.enabled);
+  els.setMcpAllowChat.checked = Boolean(mcp && mcp.allowChat);
+  if (!mcp) return;
+  let html = "<p class='field-note'>状態: " +
+    (mcp.enabled ? (mcp.running ? "有効（稼働中）" : "有効")
+      : "無効") +
+    " · チャットからの利用: " + (mcp.allowChat ? "許可" : "不許可") +
+    (mcp.error ? "<br>エラー: " + escapeHtml(mcp.error) : "") + "</p>";
+  if (mcp.tools.length > 0) {
+    html += "<ul class='panel-list'>";
+    for (const tool of mcp.tools) {
+      html += "<li><strong>" + escapeHtml(tool.name) + "</strong>" +
+        (tool.description
+          ? " — " + escapeHtml(tool.description) : "") + "</li>";
+    }
+    html += "</ul>";
+  } else {
+    html += "<p class='field-note'>利用可能なツールはありません。</p>";
+  }
+  els.mcpPanel.innerHTML = html;
+}
+
+async function refreshMcpPanel() {
+  if (!els.mcpPanel) return;
+  try {
+    const payload = await apiJsonWithTimeout("/v1/mcp/status", 5000);
+    state.mcp = normalizeMcpStatus(payload);
+    if (!state.mcp) throw new Error("応答形式が不明です");
+    renderMcpPanel(state.mcp);
+  } catch (error) {
+    state.mcp = null;
+    els.mcpPanel.innerHTML = "<p class='field-note'>" +
+      escapeHtml(panelUnavailableText(error)) + "</p>";
+  }
+}
+
+async function applyMcpSetting() {
+  els.btnMcpApply.disabled = true;
+  try {
+    const payload = await apiJson("/v1/mcp/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        enabled: els.setMcpEnabled.checked,
+        allow_chat: els.setMcpAllowChat.checked,
+      }),
+    });
+    const mcp = normalizeMcpStatus(payload);
+    if (mcp && Array.isArray(payload.tools)) {
+      state.mcp = mcp;
+      renderMcpPanel(mcp);
+    } else {
+      await refreshMcpPanel();
+    }
+  } catch (error) {
+    els.mcpPanel.innerHTML = "<p class='field-note'>" +
+      escapeHtml("MCP設定の変更に失敗: " + error.message) + "</p>";
+  } finally {
+    els.btnMcpApply.disabled = false;
+  }
+}
+
+async function refreshBackupPanel() {
+  if (!els.backupList) return;
+  try {
+    const payload = await apiJsonWithTimeout("/v1/backup/list", 5000);
+    state.backups = normalizeBackupList(payload);
+    if (!state.backups) throw new Error("応答形式が不明です");
+    if (payload && typeof payload.interval_hours === "number") {
+      els.setBackupInterval.value = payload.interval_hours;
+    }
+    if (state.backups.length === 0) {
+      els.backupList.innerHTML =
+        "<p class='field-note'>バックアップはまだありません。</p>";
+      return;
+    }
+    let html = "<ul class='panel-list'>";
+    for (const backup of state.backups) {
+      const parts = [];
+      if (backup.createdAt) parts.push(backup.createdAt);
+      if (backup.sizeBytes !== null) {
+        parts.push(formatBytes(backup.sizeBytes));
+      }
+      html += "<li><strong>" + escapeHtml(backup.name) + "</strong>" +
+        (parts.length ? " — " + escapeHtml(parts.join(" · ")) : "") +
+        "</li>";
+    }
+    html += "</ul>";
+    els.backupList.innerHTML = html;
+  } catch (error) {
+    state.backups = null;
+    els.backupList.innerHTML = "<p class='field-note'>" +
+      escapeHtml(panelUnavailableText(error)) + "</p>";
+  }
+}
+
+async function createBackup() {
+  els.btnBackupCreate.disabled = true;
+  els.backupStatus.textContent = "バックアップを作成しています…";
+  try {
+    const payload = await apiJson("/v1/backup/create",
+      { method: "POST" });
+    const name = payload &&
+      (payload.name || payload.file || payload.path);
+    els.backupStatus.textContent = "バックアップを作成しました" +
+      (name ? ": " + name : "。");
+    await refreshBackupPanel();
+  } catch (error) {
+    els.backupStatus.textContent =
+      "バックアップ作成に失敗: " + error.message;
+  } finally {
+    els.btnBackupCreate.disabled = false;
+  }
+}
+
+async function saveBackupConfig() {
+  const interval = Number(els.setBackupInterval.value);
+  if (!Number.isFinite(interval) || interval < 0) {
+    alert("自動バックアップ間隔は0以上の時間で入力してください" +
+      "（0で無効）。");
+    return;
+  }
+  els.btnBackupConfig.disabled = true;
+  try {
+    await apiJson("/v1/backup/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ interval_hours: interval }),
+    });
+    els.backupStatus.textContent = interval > 0
+      ? "自動バックアップを" + interval + "時間間隔に設定しました。"
+      : "自動バックアップを無効にしました。";
+  } catch (error) {
+    els.backupStatus.textContent =
+      "自動バックアップ設定に失敗: " + error.message;
+  } finally {
+    els.btnBackupConfig.disabled = false;
+  }
 }
 
 /* ================= 画面切替・サイドバー ================= */
@@ -2456,6 +3675,26 @@ function init() {
     installedList: "installed-list",
     btnEmptyOpenModels: "btn-empty-open-models",
     attachmentChips: "attachment-chips",
+    conversationSearch: "conversation-search",
+    setRepetition: "set-repetition-penalty",
+    setRepetitionRange: "set-repetition-penalty-range",
+    setSystemPreset: "set-system-preset",
+    setSystemPresetName: "set-system-preset-name",
+    btnSaveSystemPreset: "btn-save-system-preset",
+    btnDeleteSystemPreset: "btn-delete-system-preset",
+    setParamPreset: "set-param-preset",
+    setParamPresetName: "set-param-preset-name",
+    btnSaveParamPreset: "btn-save-param-preset",
+    btnDeleteParamPreset: "btn-delete-param-preset",
+    statsPanel: "stats-panel", btnRefreshStats: "btn-refresh-stats",
+    setLanEnabled: "set-lan-enabled", btnLanApply: "btn-lan-apply",
+    lanStatus: "lan-status",
+    mcpPanel: "mcp-panel", setMcpEnabled: "set-mcp-enabled",
+    setMcpAllowChat: "set-mcp-allow-chat", btnMcpApply: "btn-mcp-apply",
+    backupList: "backup-list", backupStatus: "backup-status",
+    btnBackupCreate: "btn-backup-create",
+    setBackupInterval: "set-backup-interval",
+    btnBackupConfig: "btn-backup-config",
   };
   for (const [key, id] of Object.entries(ids)) els[key] = $(id);
 
@@ -2517,6 +3756,8 @@ function init() {
         (model) => model.id === id && model.status === "loaded");
       if (loaded) {
         state.selectedModel = id;
+        noteSelectedModel(id);
+        renderModelStatusCard();
         return;
       }
       // 未ロードのインストール済みモデルはその場で読み込み開始。
@@ -2525,6 +3766,8 @@ function init() {
     }
     state.selectedModel = value.startsWith("model:")
       ? value.slice("model:".length) : value;
+    noteSelectedModel(state.selectedModel);
+    renderModelStatusCard();
   });
   els.btnReasoning.addEventListener("click", (event) => {
     event.stopPropagation();
@@ -2575,12 +3818,58 @@ function init() {
   $("btn-export-md").addEventListener("click", () => exportConversation("md"));
   $("btn-export-txt").addEventListener("click",
     () => exportConversation("txt"));
+  $("btn-export-json").addEventListener("click",
+    () => exportConversation("json"));
+  $("btn-export-all-md").addEventListener("click",
+    () => exportAllConversations("md"));
+  $("btn-export-all-json").addEventListener("click",
+    () => exportAllConversations("json"));
+  $("btn-import-conversations").addEventListener("click",
+    () => $("import-file-input").click());
+  $("import-file-input").addEventListener("change", (event) => {
+    importConversationsFromFile(event.target.files[0]);
+    event.target.value = "";
+  });
+  els.conversationSearch.addEventListener("input", () => {
+    state.conversationQuery = els.conversationSearch.value;
+    renderConversationList();
+  });
+  els.setSystemPreset.addEventListener("change", onSystemPresetChange);
+  els.setParamPreset.addEventListener("change", onParamPresetChange);
+  els.btnSaveSystemPreset.addEventListener("click",
+    saveCustomSystemPreset);
+  els.btnDeleteSystemPreset.addEventListener("click",
+    deleteCustomSystemPreset);
+  els.btnSaveParamPreset.addEventListener("click", saveCustomParamPreset);
+  els.btnDeleteParamPreset.addEventListener("click",
+    deleteCustomParamPreset);
+  els.setSystemPrompt.addEventListener("input", () => {
+    const prompt = resolveSystemPresetPrompt(els.setSystemPreset.value,
+      state.settings.customSystemPresets);
+    if (prompt !== null && prompt !== els.setSystemPrompt.value) {
+      els.setSystemPreset.value = "__unsaved__";
+      syncPresetDeleteButtons();
+    }
+  });
+  for (const [rangeEl, numberEl] of paramFieldPairs()) {
+    const markUnsaved = () => {
+      if (els.setParamPreset.value) {
+        els.setParamPreset.value = "";
+        syncPresetDeleteButtons();
+      }
+    };
+    rangeEl.addEventListener("input", markUnsaved);
+    numberEl.addEventListener("input", markUnsaved);
+  }
+  els.btnRefreshStats.addEventListener("click", refreshStatsPanel);
+  els.btnLanApply.addEventListener("click", applyLanSetting);
+  els.btnMcpApply.addEventListener("click", applyMcpSetting);
+  els.btnBackupCreate.addEventListener("click", createBackup);
+  els.btnBackupConfig.addEventListener("click", saveBackupConfig);
   els.btnModelCancel.addEventListener("click", cancelModelLoad);
 
   if (state.conversations.length > 0) {
-    const sorted = [...state.conversations]
-      .sort((a, b) => b.updatedAt - a.updatedAt);
-    state.currentId = sorted[0].id;
+    state.currentId = sortConversations(state.conversations)[0].id;
   }
   renderConversationList();
   renderMessages();
@@ -2608,5 +3897,16 @@ if (typeof module !== "undefined" && module.exports) {
     splitThinkContent, isReasoningModelName, renderAssistantContent,
     normalizedReasoningEffort, modelSelectEntries,
     modelIdFromPath, messageCopyText, updateProgressText,
-    pendingUpdateOutcome, applyMessageEdit };
+    pendingUpdateOutcome, applyMessageEdit,
+    normalizeConversation, sortConversations, filterConversations,
+    conversationMatchesQuery, validateConversationTitle,
+    SYSTEM_PROMPT_PRESETS, PARAM_PRESETS, normalizeGenerationParams,
+    findPreset, resolveSystemPresetPrompt, resolveParamPreset,
+    snapshotModelSettings, applyModelSettings,
+    updateModelStats, modelStatsLabel,
+    buildExportJson, buildAllExportMarkdown, parseMarkdownConversation,
+    parseImportedConversations,
+    isTextAttachment, attachmentLanguage, looksBinaryText,
+    validateAttachment, formatUptime, normalizeStatsPayload,
+    normalizeLanPayload, normalizeMcpStatus, normalizeBackupList };
 }

@@ -24,7 +24,15 @@
       <button class="side-nav-item" data-view="dashboard">ダッシュボード</button>
     </nav>
     <div class="side-section-label">会話履歴</div>
+    <input id="conversation-search" class="conversation-search" type="search"
+           placeholder="会話を検索（タイトル・本文）" aria-label="会話を検索">
     <ul id="conversation-list" class="conversation-list"></ul>
+    <div class="side-export-row">
+      <button id="btn-export-all-json" class="ghost-btn" title="全会話をJSONで書き出す">全会話 ⬇ JSON</button>
+      <button id="btn-export-all-md" class="ghost-btn" title="全会話をMarkdownで書き出す">⬇ MD</button>
+      <button id="btn-import-conversations" class="ghost-btn" title="JSON / Markdownファイルから会話を取り込む">取り込む</button>
+      <input id="import-file-input" type="file" hidden accept=".json,.md,.markdown,.txt,application/json,text/markdown">
+    </div>
     <div id="saved-section" hidden>
       <div class="side-section-label">保存済み会話</div>
       <ul id="saved-list" class="conversation-list"></ul>
@@ -51,6 +59,7 @@
       <span class="topbar-spacer"></span>
       <button id="btn-export-md" class="ghost-btn" title="現在の会話をMarkdownで書き出す">⬇ MD</button>
       <button id="btn-export-txt" class="ghost-btn" title="現在の会話をテキストで書き出す">⬇ TXT</button>
+      <button id="btn-export-json" class="ghost-btn" title="現在の会話をJSONで書き出す（取り込み可能）">⬇ JSON</button>
       <button id="btn-refresh" class="ghost-btn" title="サーバー状態を再取得">↻ 更新</button>
     </header>
 
@@ -94,7 +103,7 @@
         <div id="composer">
           <button id="btn-attach" class="ghost-btn attach-btn" title="テキストファイルを添付（1ファイル256KiBまで）" aria-label="ファイルを添付">📎 ファイル</button>
           <input id="file-input" type="file" multiple hidden
-                 accept=".txt,.md,.json,.csv,.log,.js,.ts,.py,.cpp,.hpp,.h,.c,.rs,.go,.java,.html,.css,.xml,.yaml,.yml,.toml,.ini,text/*">
+                 accept=".txt,.md,.markdown,.json,.jsonl,.csv,.tsv,.log,.js,.mjs,.cjs,.ts,.jsx,.tsx,.py,.rb,.php,.java,.c,.h,.cpp,.hpp,.cc,.cs,.rs,.go,.swift,.kt,.sh,.bash,.ps1,.bat,.html,.css,.scss,.xml,.yaml,.yml,.toml,.ini,.cfg,.conf,.sql,.diff,.patch,text/*">
           <div class="reasoning-control">
             <button id="btn-reasoning" class="ghost-btn reasoning-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="推論レベル（思考モデルの思考の長さ）">推論: <span id="reasoning-label">中</span> ▾</button>
             <div id="reasoning-menu" class="reasoning-menu" role="menu" aria-label="推論レベル" hidden>
@@ -184,6 +193,15 @@
       </label>
 
       <h3>生成パラメータ</h3>
+      <label class="field">
+        <span>パラメータプリセット</span>
+        <select id="set-param-preset"></select>
+      </label>
+      <div class="inline-form preset-save-row">
+        <input id="set-param-preset-name" type="text" placeholder="カスタムプリセット名" aria-label="パラメータプリセット名">
+        <button id="btn-save-param-preset" class="ghost-btn" type="button">現在の値を保存</button>
+        <button id="btn-delete-param-preset" class="ghost-btn" type="button">削除</button>
+      </div>
       <label class="custom-toggle">
         <input id="set-custom-params" type="checkbox">
         <span>カスタム</span>
@@ -206,6 +224,11 @@
           <input id="set-top-k" class="param-number" type="number" step="1" min="0" aria-label="top_k（数値）" disabled>
         </div>
         <div class="param-row">
+          <span class="param-label">repetition_penalty</span>
+          <input id="set-repetition-penalty-range" type="range" min="0.5" max="2" step="0.01" aria-label="repetition_penalty">
+          <input id="set-repetition-penalty" class="param-number" type="number" step="0.01" min="0.5" max="2" aria-label="repetition_penalty（数値）" disabled>
+        </div>
+        <div class="param-row">
           <span class="param-label">最大生成トークン</span>
           <input id="set-max-tokens-range" type="range" min="64" max="8192" step="64" aria-label="最大生成トークン">
           <input id="set-max-tokens" class="param-number" type="number" step="1" min="1" aria-label="最大生成トークン（数値）" disabled>
@@ -213,14 +236,67 @@
       </div>
       <p class="field-note">推論レベル（思考の長さ）はチャット入力バーの「推論」ボタンで切り替えます。</p>
       <label class="field">
+        <span>システムプロンプトプリセット</span>
+        <select id="set-system-preset"></select>
+      </label>
+      <label class="field">
         <span>システムプロンプト（空欄 = 既定プロンプト）</span>
         <textarea id="set-system-prompt" rows="3" placeholder="空欄の場合は既定プロンプトが使われます。"></textarea>
       </label>
+      <div class="inline-form preset-save-row">
+        <input id="set-system-preset-name" type="text" placeholder="カスタムプリセット名" aria-label="システムプロンプトプリセット名">
+        <button id="btn-save-system-preset" class="ghost-btn" type="button">現在の文を保存</button>
+        <button id="btn-delete-system-preset" class="ghost-btn" type="button">削除</button>
+      </div>
+      <p class="field-note">推論レベル・生成パラメータ・システムプロンプトの選択は、モデルごとに記憶され、モデル切替時に復元されます。</p>
       <label class="field">
         <span>応答言語（preferences.ini に保存）</span>
         <select id="set-response-language"></select>
       </label>
       <p class="field-note" id="settings-language-note">応答言語はサーバーの preferences.ini に保存されます。その他はこのブラウザのlocalStorageに保存されます。</p>
+
+      <h3>使用統計</h3>
+      <div id="stats-panel"><p class="field-note">取得中…</p></div>
+      <button id="btn-refresh-stats" class="ghost-btn" type="button">統計を更新</button>
+
+      <h3>LAN公開</h3>
+      <p class="field-note">既定では無効で、このPCからのみアクセスできます。有効にすると同じネットワークの他の端末からアクセスできるようになります。信頼できるネットワークでのみ有効にしてください。</p>
+      <label class="custom-toggle">
+        <input id="set-lan-enabled" type="checkbox">
+        <span>LAN公開を有効にする</span>
+      </label>
+      <div class="inline-form preset-save-row">
+        <button id="btn-lan-apply" class="ghost-btn" type="button">LAN設定を適用</button>
+      </div>
+      <p class="field-note" id="lan-status">取得中…</p>
+
+      <h3>MCP</h3>
+      <div id="mcp-panel"><p class="field-note">取得中…</p></div>
+      <label class="custom-toggle">
+        <input id="set-mcp-enabled" type="checkbox">
+        <span>MCPを有効にする</span>
+      </label>
+      <label class="custom-toggle">
+        <input id="set-mcp-allow-chat" type="checkbox">
+        <span>チャットからのMCPツール利用を許可する</span>
+      </label>
+      <div class="inline-form preset-save-row">
+        <button id="btn-mcp-apply" class="ghost-btn" type="button">MCP設定を適用</button>
+      </div>
+
+      <h3>バックアップ</h3>
+      <div id="backup-list"><p class="field-note">取得中…</p></div>
+      <div class="inline-form preset-save-row">
+        <button id="btn-backup-create" class="ghost-btn" type="button">今すぐバックアップ</button>
+      </div>
+      <label class="field">
+        <span>自動バックアップ間隔（時間、0で無効）</span>
+        <input id="set-backup-interval" type="number" min="0" step="1" placeholder="例: 24">
+      </label>
+      <div class="inline-form preset-save-row">
+        <button id="btn-backup-config" class="ghost-btn" type="button">間隔を保存</button>
+      </div>
+      <p class="field-note" id="backup-status" role="status"></p>
     </div>
     <div class="modal-foot">
       <button id="btn-settings-cancel" class="ghost-btn">キャンセル</button>
