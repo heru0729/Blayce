@@ -785,7 +785,7 @@ ${rows.map(([name, status]) => `<tr><td>${esc(name)}</td><td><span class="badge 
 
 function releaseHeading(lang, version, date) {
   const url = `https://github.com/heru0729/NEXUS/releases/tag/v${version}`;
-  return `<h2><a class="release-version-link" href="${url}" target="_blank" rel="noopener noreferrer">NEXUS ${version}</a> \u00b7 ${date} <a class="release-github-link" href="${url}" target="_blank" rel="noopener noreferrer">${t(lang, "View on GitHub \u2197", "GitHub\u3067\u898b\u308b \u2197")}</a></h2>`;
+  return `<h2 class="release-heading"><a class="release-version-link" href="${url}" target="_blank" rel="noopener noreferrer">NEXUS ${version}</a><span class="release-date">\u00b7 ${date}</span><a class="release-github-link" href="${url}" target="_blank" rel="noopener noreferrer">${t(lang, "View on GitHub \u2197", "GitHub\u3067\u898b\u308b \u2197")}</a></h2>`;
 }
 
 function changelogPage(lang) {
