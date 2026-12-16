@@ -1,48 +1,58 @@
-# NEXUS v1.4.0
+# NEXUS v1.4.1
 
 ## English
 
-NEXUS v1.4.0 separates reasoning from the reply at the token level
-and adds reasoning effort levels. DeepSeek-style think output no
-longer mixes into the answer text: it is folded in the GUI, and you
-can cap how long the model spends thinking. Your models,
+NEXUS v1.4.1 fixes the in-app update path, expands the tray
+right-click menu, and polishes reasoning levels. Your models,
 conversations, and settings under `%LOCALAPPDATA%\NEXUS` are
 preserved across the upgrade.
 
+**Important:** updating from v1.3.0 or earlier to v1.4.1 with the
+**Update now** button will not work, because the old code starts
+the installer inside the tray's job object and the installer is
+terminated together with the tray before it can replace any files.
+Run `NEXUS-Setup.exe` from this release manually once; from
+v1.4.1 onward, in-app updates work as intended.
+
 ### What's new
 
-- **Reasoning separated from the reply**: `<think>` / `</think>`
-  are special tokens that never appear in the output text, so the
-  boundary cannot be recovered by splitting the text. The engine
-  now detects the think tokens during generation and returns the
-  reasoning separately: chat responses carry it in
-  `message.reasoning_content`, streaming chunks in
-  `delta.reasoning_content`, and text completions on the choice.
-  The field is omitted when there is no reasoning, so existing API
-  clients keep working. Usage reports
-  `completion_tokens_details.reasoning_tokens`, and the `nexus`
-  stats object adds `reasoning_tokens` / `reasoning_truncated`.
-- **Folded thinking in the GUI**: reasoning is shown in a
-  collapsible "思考過程" section — open while it is being
-  generated, closed once the answer starts. Copy, reply quotes,
-  and the history sent on the next turn use the reply body only.
-  Reasoning is saved with the conversation; older saved data still
-  loads, and Markdown export includes the reasoning in a details
-  block.
-- **Reasoning effort levels**: a new 推論レベル setting in the GUI
-  (none / low / medium / high, default medium) caps thinking at
-  0 / 128 / 512 / 2048 tokens. At the cap, `</think>` is forced
-  and the answer begins; "none" skips reasoning entirely. The API
-  accepts `reasoning_effort` (`auto` / `none` / `low` / `medium` /
-  `high`, with `minimal` accepted for low; unknown values return
-  `400`) and an exact `max_reasoning_tokens` override. The overall
-  `max_tokens` budget still applies, and models without think
-  tokens ignore both fields. The CLI gains `--reasoning-effort`,
-  printing reasoning to stderr and exposing `reasoning_text` in
-  JSON output.
+- **In-app update fixed**: the installer is now launched with
+  `CREATE_BREAKAWAY_FROM_JOB` so it survives the tray shutdown it
+  performs as its first step, and the tray job allows breakaway.
+  Every update stage (start, latest-release check, checksums
+  fetch, download attempts, SHA-256 verification, installer
+  launch, failure reason) is written to the server log with an
+  `[update]` prefix, and the installer writes its own log to
+  `%LOCALAPPDATA%\NEXUS\logs\nexus-setup-update.log`. The server
+  log is append-only (8 MiB cap, start-time separators) instead
+  of being truncated on every start. If an update does not
+  complete, the GUI reports it again on the next start with the
+  reason and a pointer to the logs. A metadata-only
+  `GET /v1/update/check` endpoint was added for the tray menu.
+- **Tray right-click menu expanded**: restart / stop / start the
+  server in one click (greyed out with an explanation when the
+  server was started externally), check for updates, update now
+  (confirmation dialog, progress polling, balloon notification),
+  open Settings (the GUI gains a `#settings` entry point), open
+  the server log, toggle auto-start, and quit — without opening
+  the GUI first.
+- **Reasoning level fixes**: with the level set to "none", the
+  answer no longer renders inside the thinking block; the GUI
+  now treats the server's separated reasoning result (including
+  an empty one) as final instead of falling back to tag
+  splitting. The reasoning level selector moved from Settings
+  into the chat composer bar, next to the attachment button.
 
-### Carried over from v1.3.0 and earlier
+### Carried over from v1.4.0 and earlier
 
+- **Reasoning separated from the reply**: think output is
+  detected at the token level and returned separately
+  (`message.reasoning_content` / `delta.reasoning_content`),
+  folded in the GUI, and excluded from copy, reply quotes, and
+  next-turn history. Reasoning effort levels (none / low /
+  medium / high) cap thinking at 0 / 128 / 512 / 2048 tokens,
+  via the GUI, the API `reasoning_effort` field, or the CLI
+  `--reasoning-effort` option.
 - **In-app update**: when a newer release is available, the GUI
   banner offers an **Update now** button next to a link to the
   BLAYCE changelog. The official `NEXUS-Setup.exe` is downloaded
@@ -103,7 +113,7 @@ preserved across the upgrade.
 - Internet access for catalog downloads, the optional update check,
   and in-app updates. Linux is covered by CPU builds and CI tests
   but has no official package in this release. CUDA / HIP / Metal /
-  ARM64 / multi-GPU are out of scope for v1.4.0.
+  ARM64 / multi-GPU are out of scope for v1.4.1.
 
 ### Security and privacy
 
@@ -117,7 +127,7 @@ preserved across the upgrade.
   only after its SHA-256 matches the release checksums.
 - GUI static files are served without an API key so the page can
   load; API routes keep their existing authentication
-  (`--api-key`), including the update endpoint.
+  (`--api-key`), including the update endpoints.
 - Keep the API server on localhost unless you deliberately
   configure authentication and a safe network setup.
 - The server never executes model-generated tool calls
@@ -125,6 +135,16 @@ preserved across the upgrade.
 
 ### Known limitations
 
+- The in-app update fix is covered by automated tests (download,
+  checksum verification, refusal on mismatch, installer launch
+  sequencing, stage logging), but the tray, installer launch, and
+  `.iss` script are Windows-only code verified by review, not yet
+  on real hardware. Updating from v1.4.1 to the next release with
+  **Update now** is its first full real-machine exercise; the
+  `[update]` lines in the server log and
+  `nexus-setup-update.log` show exactly where it stops if it
+  fails. Updating from v1.3.0 or earlier to v1.4.1 requires one
+  manual run of `NEXUS-Setup.exe`, as noted at the top.
 - Reasoning separation and the effort levels pass automated tests
   with synthetic think-token models, but the feel on real hardware
   with a real DeepSeek file — folded display during streaming,
@@ -132,12 +152,6 @@ preserved across the upgrade.
   is still being verified. Models that spell out `<think>` as
   ordinary text instead of special tokens still rely on the GUI's
   tag-splitting fallback.
-- The in-app update path has passed automated tests (download,
-  checksum verification, refusal on mismatch, installer launch
-  sequencing). Updating **from** v1.3.0 **to** v1.4.0 is its first
-  full real-machine exercise; if an in-app update fails, download
-  `NEXUS-Setup.exe` from the release page and run it over your
-  existing install as before.
 - Gemma 2 and Phi-3.5 run on CPU only, and their generation
   quality with the catalog files is still being validated on real
   hardware. For Phi-3.5, starting with a smaller context (for
@@ -162,42 +176,53 @@ preserved across the upgrade.
 
 ## 日本語
 
-NEXUS v1.4.0 は、思考過程をトークンレベルで本文と分離し、推論
-レベル機能を追加したリリースです。DeepSeek系のthink出力が回答文に
-混ざることはなくなり、GUIでは折りたたみ表示になります。モデルが
-考える長さにも上限を設定できます。`%LOCALAPPDATA%\NEXUS` のモデル・
-会話・設定はアップグレードでも保持されます。
+NEXUS v1.4.1 は、アプリ内アップデートの不具合修正、トレイ
+右クリックメニューの拡充、推論レベルの改善を行ったリリースです。
+`%LOCALAPPDATA%\NEXUS` のモデル・会話・設定はアップグレードでも
+保持されます。
+
+**重要**：v1.3.0以前からv1.4.1へは**「今すぐ更新」**ボタンでは
+更新できません。旧コードはインストーラーをトレイのJob Object内で
+起動するため、インストーラーが常駐トレイを止めた時点で自身も
+道連れで終了し、ファイル置換前に止まってしまいます。本リリースの
+`NEXUS-Setup.exe` を一度だけ手動実行してください。v1.4.1以降の
+更新からは、アプリ内アップデートが意図通り動作します。
 
 ### 新しい内容
 
-- **思考過程と本文の分離**：`<think>` / `</think>` は特殊トークンで
-  出力テキストには現れないため、テキスト分割では境界を復元
-  できません。エンジンが生成中にthinkトークンを検出し、思考を
-  分離して返すようになりました。チャット応答では
-  `message.reasoning_content`、ストリーミングでは
-  `delta.reasoning_content`、テキスト補完ではchoice側に入ります。
-  思考が無い場合はフィールド自体を省略するので、既存のAPI
-  クライアントはそのまま動作します。usageには
-  `completion_tokens_details.reasoning_tokens`、`nexus` 統計には
-  `reasoning_tokens` / `reasoning_truncated` を追加しました。
-- **GUIの折りたたみ表示**：思考過程は「思考過程」の折りたたみ
-  セクションに表示されます。生成中は開き、本文が始まると閉じます。
+- **アプリ内アップデートの修正**：インストーラーを
+  `CREATE_BREAKAWAY_FROM_JOB` で起動し、最初の手順である常駐
+  トレイ停止で自身が終了しないようにしました。トレイ側のJobも
+  離脱を許可します。更新の全段階（開始、最新版確認、checksums
+  取得、ダウンロード試行、SHA-256検証、インストーラー起動、
+  失敗理由）を `[update]` プレフィックスでサーバーログに記録し、
+  インストーラーも `%LOCALAPPDATA%\NEXUS\logs\nexus-setup-update.log`
+  にログを出します。サーバーログは起動ごとの切り捨てをやめ、
+  追記式（8MiB上限、開始時刻セパレータ）に変更しました。更新が
+  完了しなかった場合は、次回GUI起動時に理由とログ確認の案内を
+  再表示します。トレイメニュー用に、メタデータのみを返す
+  `GET /v1/update/check` も追加しました。
+- **トレイ右クリックメニューの拡充**：サーバーの再起動 / 停止 /
+  起動をワンクリックで実行できます（外部起動時はグレーアウト＋
+  説明表示）。アップデート確認、今すぐ更新（確認ダイアログ、
+  進捗ポーリング、バルーン通知）、設定を開く（GUIに `#settings`
+  入口を追加）、サーバーログを開く、自動起動の切り替え、終了を、
+  GUIを開かずに操作できます。
+- **推論レベルの改善**：レベル「なし」で本文が思考過程ブロック側に
+  表示される問題を修正しました。GUIはサーバーの分離結果（空の
+  思考を含む）を確定として扱い、タグ分割フォールバックには回り
+  ません。推論レベルの選択は設定画面からチャット入力バーの
+  添付ボタン隣へ移設しました。
+
+### v1.4.0 以前から引き継ぐ内容
+
+- **思考過程と本文の分離**：think出力はトークンレベルで検出され、
+  分離して返されます（`message.reasoning_content` /
+  `delta.reasoning_content`）。GUIでは折りたたみ表示になり、
   コピー・返信引用・次ターンへの履歴送信は本文のみが対象です。
-  思考は会話と一緒に保存され、旧バージョンの保存データも読み込め
-  ます。Markdown書き出しでは思考をdetailsブロックで含めます。
-- **推論レベル**：GUI設定に「推論レベル」（なし / 低 / 中 / 高、
-  既定は中）を追加し、思考トークン上限を 0 / 128 / 512 / 2048 で
-  制御できます。上限に達すると `</think>` を強制注入して本文生成へ
-  移り、「なし」は思考を完全にスキップします。APIは
-  `reasoning_effort`（`auto` / `none` / `low` / `medium` / `high`、
-  `minimal` も低として受付、不正値は `400`）と、正確な上限指定の
-  `max_reasoning_tokens` に対応します。全体の `max_tokens` 予算も
-  併せて効き、thinkトークンを持たないモデルでは無害に無視されます。
-  CLIには `--reasoning-effort` を追加し、思考はstderrへ、JSON出力
-  では `reasoning_text` フィールドに入ります。
-
-### v1.3.0 以前から引き継ぐ内容
-
+  推論レベル（なし / 低 / 中 / 高）で思考トークン上限を
+  0 / 128 / 512 / 2048 に制御でき、GUI、APIの `reasoning_effort`、
+  CLIの `--reasoning-effort` から指定できます。
 - **アプリ内アップデート**：新しいリリースがある場合、GUIのバナーに
   BLAYCE変更履歴へのリンクと並んで**「今すぐ更新」**ボタンが表示
   されます。公式の `NEXUS-Setup.exe` を進捗表示付きでダウンロードし
@@ -257,7 +282,7 @@ NEXUS v1.4.0 は、思考過程をトークンレベルで本文と分離し、�
 - カタログダウンロード、任意のアップデート確認、アプリ内
   アップデートにはインターネット接続が必要です。LinuxはCPUビルドと
   CIテストの対象ですが、本リリースの公式パッケージ配布はありません。
-  CUDA / HIP / Metal / ARM64 / マルチGPUも v1.4.0 の範囲外です。
+  CUDA / HIP / Metal / ARM64 / マルチGPUも v1.4.1 の範囲外です。
 
 ### セキュリティとプライバシー
 
@@ -278,18 +303,21 @@ NEXUS v1.4.0 は、思考過程をトークンレベルで本文と分離し、�
 
 ### 既知の制限
 
+- アプリ内アップデートの修正は自動テスト（ダウンロード、チェック
+  サム検証、不一致時の拒否、インストーラー起動の順序、段階ログ）を
+  通過していますが、トレイ・インストーラー起動・`.iss` スクリプトは
+  Windows専用コードで、実機ではなくレビューでの検証です。
+  v1.4.1から次版への**「今すぐ更新」**が、その最初の完全な実地
+  テストになります。失敗した場合は、サーバーログの `[update]` 行と
+  `nexus-setup-update.log` で停止箇所を確認できます。v1.3.0以前から
+  v1.4.1への更新は、冒頭に記載の通り `NEXUS-Setup.exe` の手動実行が
+  一度必要です。
 - 思考分離と推論レベルは、think特殊トークン入り合成モデルでの
   自動テストを通過していますが、実機でDeepSeek実ファイルを使った
   体感（ストリーミング中の折りたたみ表示、「なし」で即本文になるか、
   「低」で思考が短く切れるか）は検証を継続中です。`<think>` を
   特殊トークンではなく通常テキストとして綴るモデルは、従来通り
   GUI側のタグ分割フォールバックに依存します。
-- アプリ内アップデートの経路は自動テスト（ダウンロード、チェック
-  サム検証、不一致時の拒否、インストーラー起動の順序）を通過して
-  います。v1.3.0 **から** v1.4.0 **へ**の更新が、その最初の完全な
-  実地テストになります。アプリ内更新が失敗した場合は、従来通り
-  リリースページから `NEXUS-Setup.exe` をダウンロードして既存
-  インストールへ上書き実行してください。
 - Gemma 2 と Phi-3.5 はCPU実行のみで、カタログファイルでの生成品質は
   実機検証を継続中です。Phi-3.5 は小さい context（例：
   `--context 4096`）から始めることを推奨します。

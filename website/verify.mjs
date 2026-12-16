@@ -229,7 +229,7 @@ for (const lang of ["en", "ja"]) {
   const html = fs.readFileSync(download, "utf8");
   check(!/not a public release|has not been published|No public installer/i.test(html),
         `${lang}/download: stale unpublished wording`);
-  check(html.includes("NEXUS 1.4.0"), `${lang}/download: release version`);
+  check(html.includes("NEXUS 1.4.1"), `${lang}/download: release version`);
   check(html.includes("# NEXUS distribution: unified-cli"),
         `${lang}/download: distribution marker check`);
   check(html.includes("\\s+NEXUS-windows-x64"), `${lang}/download: SHA regex`);

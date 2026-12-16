@@ -44,7 +44,7 @@ endif()
 if(TARGET nexus)
     add_test(NAME CliVersion COMMAND $<TARGET_FILE:nexus> version)
     set_tests_properties(CliVersion PROPERTIES TIMEOUT 30
-        PASS_REGULAR_EXPRESSION "nexus 1\\.4\\.0")
+        PASS_REGULAR_EXPRESSION "nexus 1\\.4\\.1")
     add_test(NAME CliStatus COMMAND $<TARGET_FILE:nexus> status)
     set_tests_properties(CliStatus PROPERTIES TIMEOUT 60
         PASS_REGULAR_EXPRESSION "backend cpu")
