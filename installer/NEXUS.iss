@@ -250,8 +250,8 @@ begin
 end;
 
 { True when launched by nexus-server's in-app update
-  (/NEXUSUPDATE=1 on the command line). Parsed directly instead of
-  via {param:...} so it is reliable already in InitializeSetup. }
+  (/NEXUSUPDATE=1 on the command line). Parsed directly from the
+  command line so it is reliable already in InitializeSetup. }
 function IsInAppUpdate: Boolean;
 var
   I: Integer;
