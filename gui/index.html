@@ -66,6 +66,16 @@
       </div>
     </div>
 
+    <div id="update-banner" class="banner banner-update" hidden>
+      <div>
+        <span id="update-banner-text"></span>
+        <a id="update-banner-link" href="https://github.com/heru0729/NEXUS/releases/latest" target="_blank" rel="noopener noreferrer">リリースページを開く</a>
+      </div>
+      <div class="banner-actions">
+        <button id="btn-update-dismiss" class="icon-btn" aria-label="この通知を閉じる">✕</button>
+      </div>
+    </div>
+
     <!-- チャット画面 -->
     <section id="view-chat" class="view is-active">
       <div id="message-scroll">
@@ -156,6 +166,11 @@
         <input id="set-api-key" type="password" autocomplete="off" placeholder="未設定なら空欄">
       </label>
       <p class="field-note" id="settings-health">サーバー状態: 未確認</p>
+      <label class="custom-toggle">
+        <input id="set-check-updates" type="checkbox">
+        <span>アップデートを確認する</span>
+        <span class="field-note">起動時に一度だけGitHubの最新リリースを確認します（送信するのはそのリクエストのみ）</span>
+      </label>
 
       <h3>生成パラメータ</h3>
       <label class="custom-toggle">

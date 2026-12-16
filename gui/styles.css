@@ -186,6 +186,10 @@ code {
 .banner-actions { display: flex; align-items: center; gap: 6px; }
 .banner .ghost-btn { padding: 4px 10px; font-size: 13px; }
 .banner .icon-btn { width: 28px; height: 28px; color: var(--warn); }
+.banner-update {
+  background: var(--accent-soft); border-color: #bfdbfe; color: var(--text);
+}
+.banner-update .icon-btn { color: var(--text-muted); }
 
 .view { display: none; flex: 1; min-height: 0; flex-direction: column; }
 .view.is-active { display: flex; }

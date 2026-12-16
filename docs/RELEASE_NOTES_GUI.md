@@ -1,90 +1,79 @@
-# NEXUS v1.0.0
+# NEXUS v1.1.0
 
 ## English
 
-NEXUS v1.0.0 is a GUI-first release. The main interface is a
-**Web GUI** served by the local API server `nexus-server` and opened in
-your browser. The inference runtime itself — NEXUS's own C++20 engine
-with CPU / Vulkan backends and GGUF support — is unchanged, and your
-model files and user data keep their existing formats and locations.
+NEXUS v1.1.0 is a quality-of-life update on top of v1.0.0. The Web GUI
+gets a light redesign and an update check, model downloads can resume
+and retry, and the installer artwork is fixed. The inference runtime —
+NEXUS's own C++20 engine with CPU / Vulkan backends and GGUF support —
+keeps its existing model formats, and your models, conversations, and
+settings under `%LOCALAPPDATA%\NEXUS` are preserved across the upgrade.
 
-### Highlights
+### What's new
 
-- **Tray-resident app and installer**: `NEXUS-Setup.exe` installs
-  NEXUS without administrator rights and goes straight from install
-  to the GUI in your browser. NEXUS then lives in the Windows system
-  tray (`nexus-tray.exe`): click the tray icon to open the GUI,
-  right-click for model status, the start-at-login toggle, and quit.
-  The server runs in the background with no console window, and
-  start-at-login can be turned on or off at any time from the tray
-  menu. Your models, conversations, and settings under
-  `%LOCALAPPDATA%\NEXUS` are kept across install, upgrade, and
-  uninstall. The installer is not code-signed yet, so Windows
-  SmartScreen may warn on first run; choose "More info" and then
-  "Run anyway" to continue.
-- **One-click startup**: double-click the "NEXUS" shortcut, or run
-  `nexus server --open`, and the server starts and opens the GUI in
-  your browser. No model argument is required: the GUI opens even with
-  no model loaded, and the last model you used is remembered in
-  `preferences.ini` and reloaded automatically on the next start.
-- **Model catalog downloads**: all 10 built-in catalog models can be
-  downloaded from the GUI with one click, with progress display,
-  cancellation, and SHA-256 verification before the file is placed in
-  the model folder. Qwen2.5-7B-Instruct is marked as the recommended
-  model. Downloaded models can be loaded immediately after the
-  download finishes.
-- **Installed models**: GGUF files already in the model folder are
-  listed in the GUI with their size and architecture support, and can
-  be loaded with one click.
-- **Gemma 2 / Phi-3.5 inference**: the runtime now implements the
-  gemma2 and phi3 architectures in addition to llama and qwen2, so
-  every model in the catalog can run. Gemma 2 and Phi-3.5 currently
-  run on the CPU backend; the Vulkan backend covers llama and qwen2,
-  and the server falls back to CPU with a stated reason for the other
-  architectures. Real-file validation of Gemma 2 / Phi-3.5 generation
-  quality is still in progress.
-- **Chat**: conversation history in the sidebar, model selection,
-  streaming replies, stop generation, Markdown rendering, copy button,
-  token usage and measured tok/s, text-file attachments, and
-  Markdown / text export of conversations.
-- **Saved conversations**: conversation files in
-  `%LOCALAPPDATA%\NEXUS\conversations\*.txt` are listed in the sidebar
-  when present and can be imported into the GUI history, or deleted all
-  at once with the delete-all button (with confirmation). Importing
-  does not modify the original files.
-- **Dashboard**: real server and node data from `/health` and
-  `/v1/node`. Anything that cannot be measured is shown as unavailable
-  rather than estimated.
-- **Settings**: connection URL, API key, generation parameters
-  (temperature / top_p / top_k / max tokens) as sliders with a custom
-  toggle for direct numeric entry, system prompt, and response
-  language saved to `preferences.ini`. When the response language is
-  automatic and the browser language is Japanese, a Japanese-only
-  instruction is added automatically; the default prompt itself is
-  language-neutral.
-- **Mobile layout**: the sidebar becomes a drawer on narrow screens.
-  When the server is unreachable, a banner says so explicitly — no
-  dummy data is shown.
-- **DeepSeek-R1-Distill-Qwen support**: the `deepseek-r1-qwen`
-  tokenizer name and the DeepSeek chat template
-  (`<｜User｜>` / `<｜Assistant｜>`) are now recognised, so the catalog's
-  DeepSeek-R1-Distill-Qwen-7B loads and chats with its native format.
-- **Faster first reply**: the implicit default context is now capped
-  at 8192 instead of the model maximum (131072 on 7B-class models),
-  which previously inflated the KV-cache estimate and pushed GPU
-  placement into a slow hybrid/CPU split; the default system prompt
-  is shorter, and the GUI now shows generation tok/s plus time to
-  first token. Pass `--context` explicitly for longer contexts.
+- **GUI update check**: once after the GUI starts and connects, it
+  checks the latest release of `heru0729/NEXUS` on GitHub. When a newer
+  version exists, a dismissible banner links to the release page;
+  closing it hides that version for good. The only thing sent is that
+  one ordinary HTTPS request — no conversations or settings leave your
+  PC. It can be turned off in Settings ("Check for updates"), and if
+  the check fails (for example offline) nothing is shown.
+- **Light GUI redesign**: the Web GUI now uses the same light theme as
+  the BLAYCE site — white background, blue accent, simple and readable
+  instead of the previous dark look. Layout and features are unchanged.
+- **"nexus-server unreachable" banner fix**: the banner could stay on
+  screen even while chat worked. Causes were a saved connection URL
+  whose origin no longer matched the page (for example
+  `localhost:8080` vs `127.0.0.1:8080`, which the browser blocks) and
+  overlapping status checks overwriting each other. Loopback URLs on
+  the same port are now treated as the same origin, a stale saved URL
+  repairs itself when the same origin answers, the banner disappears
+  as soon as a response arrives, it only appears after two consecutive
+  failures, and it can be dismissed.
+- **Resumable model downloads**: cancelling or losing a catalog
+  download no longer throws the partial file away. The button becomes
+  "Resume download" and the transfer continues with an HTTP Range
+  request; if the server ignores Range, it safely restarts from the
+  beginning. Transient failures retry automatically up to three times
+  with growing intervals (HTTP 4xx other than 408/429 are not
+  retried). The progress display now shows transfer speed and
+  estimated time remaining, and free disk space is checked before a
+  download starts, so it fails immediately with a clear error instead
+  of after gigabytes of transfer. Size and SHA-256 verification are
+  unchanged.
+- **Installer image fix**: the image in the top-right of the installer
+  wizard was a wide 150×57 logo squeezed into a near-square frame. It
+  is now a square logo composition, and both wizard images ship in
+  100%–400% sizes so they stay sharp on high-DPI displays.
+- **RAM estimate fix**: weights placed on the GPU were also counted
+  toward system RAM, so full-GPU loads could be rejected by
+  `--ram-budget-mib` on an inflated estimate. Only CPU-resident memory
+  is counted now. The budget-exceeded error shows a breakdown (CPU
+  weights / KV cache / workspace) in GiB with suggested remedies, and
+  the load log reports the backend, GPU layer count, and estimated
+  RAM.
+
+### Carried over from v1.0.0
+
+- Tray-resident app and `NEXUS-Setup.exe` installer (no administrator
+  rights; SmartScreen may warn because the installer is not
+  code-signed — choose "More info", then "Run anyway").
+- One-click startup, last-model auto-reload, 10-model catalog with
+  one-click download, installed-model list.
+- llama / qwen2 on Vulkan; Gemma 2 / Phi-3.5 on CPU;
+  DeepSeek-R1-Distill-Qwen support; default context cap 8192 with
+  GUI decode tok/s and time-to-first-token display.
 
 ### Your data
 
 - Models (`%LOCALAPPDATA%\NEXUS\models`), saved conversations
   (`%LOCALAPPDATA%\NEXUS\conversations`), and settings
   (`%LOCALAPPDATA%\NEXUS\preferences.ini`) are unchanged and are kept on
-  uninstall by default.
-- GUI conversations are stored in the browser's localStorage.
-- Model weights are not bundled in the package; download them from the
-  GUI catalog or place a compatible GGUF file in the model folder.
+  upgrade and uninstall by default.
+- GUI conversations and settings are stored in the browser's
+  localStorage.
+- Model weights are not bundled; download them from the GUI catalog or
+  place a compatible GGUF file in the model folder.
 
 ### Requirements
 
@@ -92,9 +81,10 @@ model files and user data keep their existing formats and locations.
   or a compatible Vulkan device and driver.
 - A modern browser on the same PC (the server binds to localhost by
   default).
-- Internet access for catalog downloads. Linux is covered by CPU
-  builds and CI tests but has no official package in this release.
-  CUDA / HIP / Metal / ARM64 / multi-GPU are out of scope for v1.0.0.
+- Internet access for catalog downloads and the optional update
+  check. Linux is covered by CPU builds and CI tests but has no
+  official package in this release. CUDA / HIP / Metal / ARM64 /
+  multi-GPU are out of scope for v1.1.0.
 
 ### Security and privacy
 
@@ -102,24 +92,30 @@ model files and user data keep their existing formats and locations.
 - Catalog downloads come only from the built-in catalog entries, are
   fetched over HTTPS, and are verified against the catalog SHA-256
   before use.
-- GUI static files are served without an API key so the page can load;
-  API routes keep their existing authentication (`--api-key`).
+- The update check sends a single request to the GitHub API and can
+  be disabled in Settings.
+- GUI static files are served without an API key so the page can
+  load; API routes keep their existing authentication (`--api-key`).
 - Keep the API server on localhost unless you deliberately configure
   authentication and a safe network setup.
 - The server never executes model-generated tool calls automatically.
 
 ### Known limitations
 
-- Gemma 2 and Phi-3.5 run on CPU only in this release, and their
-  generation quality with the catalog files is still being validated
-  on real hardware. For Phi-3.5, starting with a smaller context
-  (for example `--context 4096`) is recommended.
-- Catalog downloads cannot be resumed if interrupted; start the
-  download again.
+- Gemma 2 and Phi-3.5 run on CPU only, and their generation quality
+  with the catalog files is still being validated on real hardware.
+  For Phi-3.5, starting with a smaller context (for example
+  `--context 4096`) is recommended.
+- The new download resume path, the banner self-healing with a stale
+  saved URL, and the installer artwork have passed automated tests
+  and CI, but final confirmation on a real Windows machine (interrupt
+  and resume a real download, run the built installer) is still in
+  progress. If Range resume is not honored by the network path, the
+  download restarts from the beginning instead of failing.
 - Session rename, in-session backend switching, and MCP / log
   management in the GUI are not yet available.
-- The GUI runs in the browser; the tray app is a launcher and
-  status menu, not a separate chat window.
+- The GUI runs in the browser; the tray app is a launcher and status
+  menu, not a separate chat window.
 
 ### Assets
 
@@ -132,100 +128,93 @@ model files and user data keep their existing formats and locations.
 
 ## 日本語
 
-NEXUS v1.0.0 は GUI ファーストのリリースです。主インターフェースは
-ローカルAPIサーバー `nexus-server` が配信しブラウザで開く
-**Web GUI** です。推論Runtime自体（NEXUS独自のC++20エンジン、
-CPU / Vulkan バックエンド、GGUF対応）は従来通りで、モデルファイルや
-ユーザーデータの形式・保存場所も変更ありません。
+NEXUS v1.1.0 は v1.0.0 の上に積む使い勝手の改善リリースです。Web GUIの
+ライトテーマ刷新とアップデート確認、モデルダウンロードのレジュームと
+リトライ、インストーラー画像の修正が中心です。推論Runtime（NEXUS独自の
+C++20エンジン、CPU / Vulkan バックエンド、GGUF対応）のモデル形式は
+従来通りで、`%LOCALAPPDATA%\NEXUS` のモデル・会話・設定は
+アップグレードでも保持されます。
 
-### 主な内容
+### 新しい内容
 
-- **トレイ常駐アプリとインストーラー**：`NEXUS-Setup.exe` で
-  管理者権限なしにインストールでき、完了後そのままブラウザでGUIが
-  開きます。NEXUSはタスクトレイに常駐し（`nexus-tray.exe`）、
-  アイコンのクリックでGUI表示、右クリックメニューでモデル状態確認・
-  ログイン時自動起動の切替・終了ができます。サーバーはコンソール窓
-  なしでバックグラウンド動作し、自動起動はトレイメニューからいつでも
-  ON/OFFできます。`%LOCALAPPDATA%\NEXUS` のモデル・会話・設定は
-  インストール・アップグレード・アンインストールでも保持されます。
-  インストーラーは未署名のため、初回実行時にWindows SmartScreenの
-  警告が出る場合があります。その場合は「詳細情報」→「実行」で
-  進めてください。
-- **ワンクリック起動**：ショートカット「NEXUS」のダブルクリック、
-  または `nexus server --open` で、サーバー起動とブラウザでのGUI表示
-  まで一気に進みます。モデル引数は不要で、モデル未ロードでもGUIが
-  開きます。前回使ったモデルは `preferences.ini` に記憶され、次回起動
-  時に自動で再開されます。
-- **カタログダウンロード**：組み込みカタログの全10モデルをGUIから
-  ワンクリックでダウンロードできます。進捗表示・キャンセルに対応し、
-  モデルフォルダへ配置する前にSHA-256検証を行います。
-  Qwen2.5-7B-Instruct には「おすすめ」表示があります。ダウンロード
-  完了後はそのまま読み込めます。
-- **インストール済みモデル**：モデルフォルダ内のGGUFファイルが
-  サイズとアーキテクチャ対応付きで一覧表示され、ワンクリックで
-  読み込めます。
-- **Gemma 2 / Phi-3.5 推論対応**：Runtimeに llama / qwen2 に加えて
-  gemma2 / phi3 アーキテクチャを実装し、カタログの全モデルが実行
-  可能になりました。Gemma 2 と Phi-3.5 は現時点でCPUバックエンド
-  実行です。Vulkanバックエンドは llama / qwen2 対応で、他アーキ
-  テクチャでは理由を表示してCPUへフォールバックします。Gemma 2 /
-  Phi-3.5 の実ファイルでの生成品質の検証は継続中です。
-- **チャット**：サイドバーの会話履歴、モデル選択、ストリーミング
-  表示、生成停止、Markdown表示、コピーボタン、トークン使用量と
-  実測 tok/s、テキストファイル添付、会話の Markdown / テキスト
-  書き出し。
-- **保存済み会話**：`%LOCALAPPDATA%\NEXUS\conversations\*.txt` の
-  会話ファイルがある場合、サイドバーに一覧表示され、GUIの会話履歴へ
-  取り込めます。全削除ボタン（確認あり）で一括削除も可能です。
-  取り込みでは元のファイルは変更されません。
-- **ダッシュボード**：`/health` と `/v1/node` の実データ表示。
-  取得できない項目は推測せず「取得不可」と表示します。
-- **設定**：接続先URL、APIキー、生成パラメータ
-  （temperature / top_p / top_k / 最大生成トークン）のスライダーと、
-  カスタム時の数値直接入力、システムプロンプト、`preferences.ini` に
-  保存される応答言語。応答言語が auto でブラウザ言語が日本語の場合は
-  日本語固定の指示が自動で追加されます。既定プロンプト自体は
-  言語中立です。
-- **スマホ表示**：狭い画面ではサイドバーがドロワー表示になります。
-  サーバー未接続時はバナーで明示し、ダミーデータは表示しません。
-- **DeepSeek-R1-Distill-Qwen 対応**：`deepseek-r1-qwen` トークナイザ名と
-  DeepSeek チャットテンプレート（`<｜User｜>` / `<｜Assistant｜>`）を
-  認識するようになり、カタログの DeepSeek-R1-Distill-Qwen-7B が
-  読み込めて本来の形式で会話できます。
-- **初回応答の高速化**：既定コンテキストをモデル最大値（7B系で
-  131072）ではなく8192に制限しました。従来はKVキャッシュ見積もりが
-  膨らんでGPU配置が遅いハイブリッド／CPU寄りになっていました。
-  既定システムプロンプトも短縮し、GUIには生成 tok/s と初回応答までの
-  秒数を表示します。長いコンテキストが必要な場合は `--context` を
-  明示してください。
+- **GUIアップデート確認**：GUI起動後、サーバー接続が取れた時点で一度だけ
+  GitHubの `heru0729/NEXUS` 最新リリースを確認します。新しいバージョンが
+  あれば、閉じられるバナーでリリースページへ案内し、閉じるとその
+  バージョンでは再表示しません。送信するのはその通常のHTTPSリクエスト
+  のみで、会話や設定がPCの外に出ることはありません。設定画面の
+  「アップデートを確認する」で無効化でき、オフライン等で確認に失敗した
+  場合は何も表示しません。
+- **GUIライトテーマ刷新**：Web GUIをBLAYCEサイトと同じライトテーマ
+  （白地・青アクセント）に変更しました。従来のダークな見た目から、
+  明るくシンプルで分かりやすい画面になっています。レイアウトと機能は
+  従来通りです。
+- **「nexus-server に接続できません」バナーの修正**：チャットが動いている
+  のにバナーが残ることがありました。原因は、保存済み接続先URLの
+  オリジンがページと食い違う場合（例：`localhost:8080` と
+  `127.0.0.1:8080` はブラウザが別オリジンとしてブロックします）と、
+  状態確認の競合で古い結果が上書きすることでした。同一ポートの
+  ループバックURLは同一オリジンとして扱い、古い保存済みURLは
+  同一オリジンが応答すれば自動で修復されます。バナーは応答が返った
+  瞬間に消え、2回連続で失敗した場合にだけ表示され、✕で閉じられます。
+- **モデルダウンロードのレジューム**：カタログダウンロードをキャンセル
+  したり途中で切れたりしても、途中までのファイルは保持されます。
+  ボタンが「続きからダウンロード」になり、HTTP Rangeで続きから再開
+  します。サーバーがRangeを受け付けない場合は安全に最初からやり直し
+  ます。一時的な失敗は間隔を伸ばしながら最大3回まで自動リトライします
+  （408/429以外のHTTP 4xxは再試行しません）。進捗には転送速度と残り
+  時間が表示され、開始前に空き容量を確認するので、数GB転送してから
+  落ちるのではなく、足りなければ即座に分かりやすいエラーになります。
+  サイズとSHA-256の検証は従来通りです。
+- **インストーラー画像の修正**：インストーラー右上の画像は、150×57の
+  横長ロゴがほぼ正方形の枠に潰されて表示されていました。正方形構図の
+  ロゴに作り直し、ウィザード画像は両方とも100%〜400%の複数サイズを
+  同梱するので、高DPI表示でもぼやけません。
+- **RAM見積もりの修正**：GPUに配置した重みまでシステムRAMに数えて
+  いたため、フルGPUロードが `--ram-budget-mib` で過大な見積もりに
+  よって弾かれることがありました。CPU常駐分だけを数えるよう修正
+  しました。予算超過エラーは内訳（CPU重み／KVキャッシュ／
+  ワークスペース）をGiB表記と対処法付きで表示し、ロード完了ログには
+  バックエンド・GPUレイヤー数・推定RAMが出ます。
+
+### v1.0.0 から引き継ぐ内容
+
+- トレイ常駐アプリと `NEXUS-Setup.exe` インストーラー（管理者権限不要。
+  未署名のためSmartScreen警告が出る場合があります。その場合は
+  「詳細情報」→「実行」で進めてください）。
+- ワンクリック起動、前回モデルの自動再開、全10モデルのカタログ
+  ワンクリックダウンロード、インストール済みモデル一覧。
+- llama / qwen2 はVulkan、Gemma 2 / Phi-3.5 はCPU実行。
+  DeepSeek-R1-Distill-Qwen 対応。既定コンテキスト上限8192、GUIへの
+  生成 tok/s と初回応答時間の表示。
 
 ### データについて
 
-- モデル（`%LOCALAPPDATA%\NEXUS\models`）、保存済み会話ファイル
+- モデル（`%LOCALAPPDATA%\NEXUS\models`）、保存済み会話
   （`%LOCALAPPDATA%\NEXUS\conversations`）、設定
   （`%LOCALAPPDATA%\NEXUS\preferences.ini`）は従来通りで、
-  アンインストールでも既定では保持されます。
-- GUIの会話履歴はブラウザの localStorage に保存されます。
-- モデル重みはパッケージに同梱されません。GUIカタログから
-  ダウンロードするか、互換GGUFファイルをモデルフォルダへ置いて
-  ください。
+  アップグレード・アンインストールでも既定では保持されます。
+- GUIの会話履歴と設定はブラウザの localStorage に保存されます。
+- モデル重みは同梱されません。GUIカタログからダウンロードするか、
+  互換GGUFファイルをモデルフォルダへ置いてください。
 
 ### 必要環境
 
 - Windows 11 x64（パッケージ配布対象）。CPUバックエンド、または
   互換性のあるVulkanデバイスとドライバ。
-- GUI表示用のモダンブラウザ（サーバーと同じPCで開く想定。
-  既定では localhost バインド）。
-- カタログダウンロードにはインターネット接続が必要です。Linuxは
-  CPUビルドとCIテストの対象ですが、本リリースの公式パッケージ
-  配布はありません。CUDA / HIP / Metal / ARM64 / マルチGPUも
-  v1.0.0 の範囲外です。
+- GUI表示用のモダンブラウザ（サーバーと同じPCで開く想定。既定では
+  localhost バインド）。
+- カタログダウンロードと任意のアップデート確認にはインターネット
+  接続が必要です。LinuxはCPUビルドとCIテストの対象ですが、本リリース
+  の公式パッケージ配布はありません。CUDA / HIP / Metal / ARM64 /
+  マルチGPUも v1.1.0 の範囲外です。
 
 ### セキュリティとプライバシー
 
 - 推論はローカルで完結し、クラウドアカウントは不要です。
 - カタログダウンロードは組み込みカタログのエントリのみを対象とし、
   HTTPSで取得してカタログのSHA-256で検証してから使用します。
+- アップデート確認はGitHub APIへの1回のリクエストのみで、設定で
+  無効化できます。
 - GUIの静的ファイルはページ表示のためAPIキーなしで配信されますが、
   APIルートの認証は従来通りです（`--api-key` 指定時）。
 - APIサーバーは、認証と安全なネットワーク構成を意図的に設定した場合
@@ -235,15 +224,18 @@ CPU / Vulkan バックエンド、GGUF対応）は従来通りで、モデルフ
 
 ### 既知の制限
 
-- Gemma 2 と Phi-3.5 は本リリースではCPU実行のみで、カタログ
-  ファイルでの生成品質は実機検証を継続中です。Phi-3.5 は小さい
-  context（例：`--context 4096`）から始めることを推奨します。
-- カタログダウンロードは中断時のレジュームに未対応です。再度
-  ダウンロードしてください。
-- セッションのリネーム、セッション内バックエンド切替、
-  MCP・ログ表示のGUI操作は未実装です。
-- GUIはブラウザで開く形です。トレイアプリは起動と状態表示の
-  ためのもので、別のチャットウィンドウではありません。
+- Gemma 2 と Phi-3.5 はCPU実行のみで、カタログファイルでの生成品質は
+  実機検証を継続中です。Phi-3.5 は小さい context（例：
+  `--context 4096`）から始めることを推奨します。
+- 新しいダウンロードレジューム、古い保存済みURLでのバナー自己修復、
+  インストーラー画像は自動テストとCIを通過していますが、実Windows
+  マシンでの最終確認（実ダウンロードの中断→再開、ビルド済み
+  インストーラーの実行）は継続中です。経路上でRange再開が効かない
+  場合は、失敗ではなく最初からの再ダウンロードにフォールバックします。
+- セッションのリネーム、セッション内バックエンド切替、MCP・ログ表示の
+  GUI操作は未実装です。
+- GUIはブラウザで開く形です。トレイアプリは起動と状態表示のための
+  もので、別のチャットウィンドウではありません。
 
 ### 配布ファイル
 

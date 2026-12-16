@@ -128,7 +128,7 @@ jobs:
             $reader = New-Object IO.StreamReader($versionEntry.Open())
             try { $version = $reader.ReadToEnd().Trim() }
             finally { $reader.Dispose() }
-            if ($version -ne "1.0.0") {
+            if ($version -ne "1.1.0") {
               throw "unexpected package version: $version"
             }
           } finally {
@@ -162,5 +162,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          gh release view $env:GITHUB_REF_NAME *> $null
+          if ($LASTEXITCODE -ne 0) {
+            $title = "NEXUS " + $env:GITHUB_REF_NAME.TrimStart("v")
+            gh release create $env:GITHUB_REF_NAME --title $title --notes-file dist/general-release/RELEASE_NOTES.md
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
           gh release upload $env:GITHUB_REF_NAME dist/general-release/NEXUS-windows-x64.zip dist/general-release/NEXUS-Setup.exe dist/general-release/checksums.txt dist/general-release/RELEASE_NOTES.md --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           gh release edit $env:GITHUB_REF_NAME --notes-file dist/general-release/RELEASE_NOTES.md

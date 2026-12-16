@@ -145,7 +145,7 @@ foreach ($pair in @(
 }
 Set-Content -LiteralPath (Join-Path $devRoot "DEV-COMPONENTS.txt") `
     -Encoding ASCII -Value @(
-    "NEXUS 1.0.0 developer components",
+    "NEXUS $version developer components",
     "- sdk-python   : Python client for the local API (sdk/python)",
     "- sdk-typescript: TypeScript client for the local API (sdk/typescript)",
     "- sdk-cpp      : C++20 client sources and examples (sdk/cpp)",

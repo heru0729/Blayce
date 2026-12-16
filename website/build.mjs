@@ -9,7 +9,7 @@ const BASE = "https://blayce.f5.si";
 const BRAND = "BLAYCE";
 const PRODUCT = "NEXUS";
 const PUBLIC_URL = "https://blayce.f5.si";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const CONTACT_FORM_URL =
   "https://docs.google.com/forms/d/1bnFIaZDYyrVpOX0qhVZ7AogHoUDwyEsbxmZD6qA4pbw/viewform";
 const CONTACT_FORM_EMBED_URL =
@@ -527,7 +527,7 @@ function productPage(lang, product) {
     <div class="panel reveal" style="margin-top:18px"><h3>${t(lang, "Planned / not complete", "予定 / 未完成")}</h3><ul class="checklist">${product.plannedEn.map((_, i) => `<li class="planned">${esc(t(lang, product.plannedEn[i], product.plannedJa[i]))}</li>`).join("")}</ul></div>
   </div>
   <aside class="panel reveal"><h3>${t(lang, "Status", "状態")}</h3>
-    <p class="small">${t(lang, "NEXUS 1.0.0 for Windows x64. Automated tests and CI pass for implemented features; real-machine verification of some paths is still ongoing and stated where it applies.", "Windows x64向けNEXUS 1.0.0。実装済み機能は自動テストとCIを通過しています。一部経路の実機検証は継続中で、該当箇所に明記します。")}</p>
+    <p class="small">${t(lang, "NEXUS 1.1.0 for Windows x64. Automated tests and CI pass for implemented features; real-machine verification of some paths is still ongoing and stated where it applies.", "Windows x64向けNEXUS 1.1.0。実装済み機能は自動テストとCIを通過しています。一部経路の実機検証は継続中で、該当箇所に明記します。")}</p>
     <hr>
     <p class="small"><strong>${t(lang, "License", "ライセンス")}:</strong> MIT</p>
     <p class="small"><strong>${t(lang, "Platform", "プラットフォーム")}:</strong> Windows (primary), Linux CPU build</p>
@@ -690,8 +690,8 @@ function explorerPage(lang) {
 function docsPage(lang) {
   const sections = [
     ["getting-started", t(lang, "Getting started", "はじめに"), t(lang,
-      "<p>NEXUS is a local AI platform with an independent C++ inference runtime. The Web GUI and local API Server share models, conversations, context policy, and settings.</p><p>NEXUS 1.0.0 is available for Windows x64. The recommended way to install it is <code>NEXUS-Setup.exe</code> from the <a href=\"../download/\">download page</a>: it installs without administrator rights, starts the tray-resident app, and opens the Web GUI in your browser. No model is bundled; you download one from the GUI catalog or use a GGUF you already have. Building from source with CMake remains available for development or Linux use.</p>",
-      "<p>NEXUSは独自C++推論ランタイムを中心としたローカルAIプラットフォームです。Web GUIとAPI Serverはモデル、会話、Contextポリシー、設定を共有します。</p><p>NEXUS 1.0.0はWindows x64向けに公開されています。推奨インストール方法は<a href=\"../download/\">ダウンロードページ</a>の<code>NEXUS-Setup.exe</code>です。管理者権限なしでインストールされ、トレイ常駐アプリが起動してブラウザでWeb GUIが開きます。モデルは同梱されていないため、GUIのカタログからダウンロードするか、手持ちのGGUFを使ってください。開発やLinux向けにはCMakeでのソースビルドも可能です。</p>")],
+      "<p>NEXUS is a local AI platform with an independent C++ inference runtime. The Web GUI and local API Server share models, conversations, context policy, and settings.</p><p>NEXUS 1.1.0 is available for Windows x64. The recommended way to install it is <code>NEXUS-Setup.exe</code> from the <a href=\"../download/\">download page</a>: it installs without administrator rights, starts the tray-resident app, and opens the Web GUI in your browser. No model is bundled; you download one from the GUI catalog or use a GGUF you already have. Building from source with CMake remains available for development or Linux use.</p>",
+      "<p>NEXUSは独自C++推論ランタイムを中心としたローカルAIプラットフォームです。Web GUIとAPI Serverはモデル、会話、Contextポリシー、設定を共有します。</p><p>NEXUS 1.1.0はWindows x64向けに公開されています。推奨インストール方法は<a href=\"../download/\">ダウンロードページ</a>の<code>NEXUS-Setup.exe</code>です。管理者権限なしでインストールされ、トレイ常駐アプリが起動してブラウザでWeb GUIが開きます。モデルは同梱されていないため、GUIのカタログからダウンロードするか、手持ちのGGUFを使ってください。開発やLinux向けにはCMakeでのソースビルドも可能です。</p>")],
     ["quickstart", t(lang, "Quick Start", "クイックスタート"), t(lang,
       "<ol><li>Download <code>NEXUS-Setup.exe</code> from the download page and run it. If SmartScreen warns, choose <strong>More info</strong>, then <strong>Run anyway</strong> (the installer is not code-signed).</li><li>Finish the installer. The tray-resident app starts and the Web GUI opens in your browser. Later, click the tray icon to reopen the GUI; right-click it for model status, the Windows-logon auto-start toggle, and quit.</li><li>In the GUI, open the model catalog and download a model. Qwen2.5-7B-Instruct is the recommended starting point. Downloads show progress, can be cancelled, and are SHA-256 verified before loading.</li><li>When the download finishes, the model loads and you can start chatting. On the next start, the last loaded model is reopened automatically.</li></ol><p>Developers can also start the server directly with <code>nexus server --open</code> (no model argument needed) and connect a client to <code>http://127.0.0.1:8080/</code>.</p>",
       "<ol><li>ダウンロードページから<code>NEXUS-Setup.exe</code>を入手して実行します。SmartScreenの警告が出たら<strong>「詳細情報」</strong>→<strong>「実行」</strong>を選んでください（インストーラーは未署名です）。</li><li>インストーラーを完了すると、トレイ常駐アプリが起動してブラウザでWeb GUIが開きます。次回からはトレイアイコンをクリックするとGUIが開き、右クリックでモデル状態・Windowsログイン時自動起動の切替・終了ができます。</li><li>GUIのモデルカタログからモデルをダウンロードします。最初はQwen2.5-7B-Instructがおすすめです。ダウンロードは進捗表示・キャンセル・SHA-256検証付きで、完了後にそのまま読み込まれます。</li><li>読み込みが終わればチャット開始です。次回起動時は前回のモデルが自動で再開されます。</li></ol><p>開発者は<code>nexus server --open</code>（モデル指定不要）で直接サーバーを起動し、<code>http://127.0.0.1:8080/</code>へ接続することもできます。</p>")],
@@ -730,8 +730,8 @@ function docsPage(lang) {
       "<p>If a model fails to load, check the exact readiness reason in Models and <code>docs/LIMITATIONS.md</code>. If Vulkan is unavailable, use <code>--backend cpu</code>. If a message exceeds the context, shorten it or raise <code>--context</code>; the CLI refuses before generation rather than truncating silently. Logs: <code>%TEMP%\\nexus-cli.log</code>.</p>",
       "<p>モデルがロードできない場合はModelsのreadiness理由と<code>docs/LIMITATIONS.md</code>を確認してください。Vulkanが使えない場合は<code>--backend cpu</code>を使用します。メッセージがContextを超える場合は短くするか<code>--context</code>を増やします。CLIは無言で切り捨てず、生成前に拒否します。ログ: <code>%TEMP%\\nexus-cli.log</code>。</p>")],
     ["faq", t(lang, "FAQ", "FAQ"), t(lang,
-      "<h3>Is this a wrapper around Ollama or llama.cpp?</h3><p>No. NEXUS Runtime is an independent C++ implementation. Competitor products are used only for comparison when available.</p><h3>Is it faster than Ollama or LM Studio?</h3><p>No claim is made. They were not installed for the current measurements. Real Mistral-7B and tiny-model measurements are published separately; equal-condition competitor results do not exist.</p><h3>Does it download models?</h3><p>Only when you ask it to. Models are not bundled; the GUI catalog downloads a model in one click (with SHA-256 verification) when you choose one, and you can also use GGUF files you already have.</p><h3>Is there a public release?</h3><p>Yes. NEXUS 1.0.0 for Windows x64 is published on GitHub Releases with an installer (<code>NEXUS-Setup.exe</code>), a portable ZIP, checksums, and release notes.</p>",
-      "<h3>Ollamaやllama.cppのラッパーですか？</h3><p>いいえ。NEXUS Runtimeは独自C++実装です。競合製品は比較可能な場合の参照用途に限ります。</p><h3>OllamaやLM Studioより高速ですか？</h3><p>主張しません。今回の測定では未導入です。実Mistral-7Bとtiny modelの測定は別々に公開していますが、同一条件の競合結果はありません。</p><h3>モデルをダウンロードしますか？</h3><p>利用者が選んだときだけです。モデルは同梱されておらず、GUIカタログで選んだモデルをSHA-256検証付きでワンクリックダウンロードできます。手持ちのGGUFも使えます。</p><h3>公開版はありますか？</h3><p>あります。Windows x64向けNEXUS 1.0.0をGitHub Releasesで公開しており、インストーラー（<code>NEXUS-Setup.exe</code>）、ポータブルZIP、チェックサム、リリースノートが揃っています。</p>")],
+      "<h3>Is this a wrapper around Ollama or llama.cpp?</h3><p>No. NEXUS Runtime is an independent C++ implementation. Competitor products are used only for comparison when available.</p><h3>Is it faster than Ollama or LM Studio?</h3><p>No claim is made. They were not installed for the current measurements. Real Mistral-7B and tiny-model measurements are published separately; equal-condition competitor results do not exist.</p><h3>Does it download models?</h3><p>Only when you ask it to. Models are not bundled; the GUI catalog downloads a model in one click (with SHA-256 verification) when you choose one, and you can also use GGUF files you already have.</p><h3>Is there a public release?</h3><p>Yes. NEXUS 1.1.0 for Windows x64 is published on GitHub Releases with an installer (<code>NEXUS-Setup.exe</code>), a portable ZIP, checksums, and release notes.</p>",
+      "<h3>Ollamaやllama.cppのラッパーですか？</h3><p>いいえ。NEXUS Runtimeは独自C++実装です。競合製品は比較可能な場合の参照用途に限ります。</p><h3>OllamaやLM Studioより高速ですか？</h3><p>主張しません。今回の測定では未導入です。実Mistral-7Bとtiny modelの測定は別々に公開していますが、同一条件の競合結果はありません。</p><h3>モデルをダウンロードしますか？</h3><p>利用者が選んだときだけです。モデルは同梱されておらず、GUIカタログで選んだモデルをSHA-256検証付きでワンクリックダウンロードできます。手持ちのGGUFも使えます。</p><h3>公開版はありますか？</h3><p>あります。Windows x64向けNEXUS 1.1.0をGitHub Releasesで公開しており、インストーラー（<code>NEXUS-Setup.exe</code>）、ポータブルZIP、チェックサム、リリースノートが揃っています。</p>")],
   ];
   const nav = sections.map(([id, title]) => `<a href="#${id}">${title}</a>`).join("");
   const article = sections.map(([id, title, html]) => `<h2 id="${id}">${title}</h2>${html}`).join("\n");
@@ -744,7 +744,7 @@ function docsPage(lang) {
   <article class="docs-content">
     <span class="eyebrow">${t(lang, "DOCS", "ドキュメント")}</span>
     <h1 style="font-size:clamp(2rem,4vw,3rem)">${t(lang, "NEXUS documentation", "NEXUSドキュメント")}</h1>
-    <p class="lead">${t(lang, "Documentation for NEXUS 1.0.0. Only implemented behavior is described as available; unverified paths are stated as such.", "NEXUS 1.0.0のドキュメントです。実装済みの動作のみ利用可能として記載し、未検証の経路はその旨を明記します。")}</p>
+    <p class="lead">${t(lang, "Documentation for NEXUS 1.1.0. Only implemented behavior is described as available; unverified paths are stated as such.", "NEXUS 1.1.0のドキュメントです。実装済みの動作のみ利用可能として記載し、未検証の経路はその旨を明記します。")}</p>
     ${article}
   </article>
 </div>`;
@@ -785,8 +785,15 @@ ${rows.map(([name, status]) => `<tr><td>${esc(name)}</td><td><span class="badge 
 
 function changelogPage(lang) {
   return `
-<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "CHANGELOG", "変更履歴")}</span><h1>${t(lang, "Release history.", "リリース履歴。")}</h1><p class="lead">${t(lang, "NEXUS 1.0.0 release history and current development changes.", "NEXUS 1.0.0のリリース履歴と現在の開発変更です。")}</p></div></section>
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "CHANGELOG", "変更履歴")}</span><h1>${t(lang, "Release history.", "リリース履歴。")}</h1><p class="lead">${t(lang, "NEXUS 1.1.0 release history and current development changes.", "NEXUS 1.1.0のリリース履歴と現在の開発変更です。")}</p></div></section>
 <section class="section" style="padding-top:10px"><div class="container docs-content" style="max-width:820px">
+  <h2>${t(lang, "NEXUS 1.1.0", "NEXUS 1.1.0")} · 2026-12-16</h2>
+  <ul>
+    <li>${t(lang, "GUI: light theme matching the BLAYCE site, and a stuck \u201cnexus-server unreachable\u201d banner fix (saved connection URL self-healing, dismissible banner).", "GUI: BLAYCEサイトと統一したライトテーマ。「nexus-serverに接続できません」バナーが残る問題を修正（保存済み接続先の自己修復、閉じられるバナー）。")}</li>
+    <li>${t(lang, "GUI update check: once at startup the GUI checks the latest GitHub release and shows a dismissible banner when a newer version exists. Can be turned off in Settings.", "GUIアップデート確認: 起動時に一度だけGitHubの最新リリースを確認し、新しいバージョンがあれば閉じられるバナーで知らせます。設定で無効化できます。")}</li>
+    <li>${t(lang, "Model downloads resume from where they stopped, retry transient failures automatically, and show speed and ETA; free disk space is checked before starting.", "モデルダウンロードが途中から再開でき、一時的な失敗は自動リトライ。速度・残り時間表示と、開始前の空き容量チェックを追加。")}</li>
+    <li>${t(lang, "Installer header image fixed (no longer squashed) with high-DPI variants; RAM estimate and budget error messages improved.", "インストーラー右上画像の潰れを修正し高DPI対応。RAM見積もりと予算超過エラーを改善。")}</li>
+  </ul>
   <h2>${t(lang, "NEXUS 1.0.0", "NEXUS 1.0.0")} · 2026-12-05</h2>
   <h3>${t(lang, "Phase 4 real-model validation", "Phase 4 実モデル検証")}</h3>
   <ul>
@@ -845,7 +852,7 @@ function aboutPage(lang) {
     <p class="small"><strong>${t(lang, "Runtime", "Runtime")}:</strong> independent C++20, CPU + AMD Vulkan (full and hybrid)</p>
     <p class="small"><strong>${t(lang, "SDKs", "SDK")}:</strong> Python, TypeScript/JavaScript, C++ (Windows/Linux)</p>
     <p class="small"><strong>${t(lang, "Developer surface", "開発者向け機能")}:</strong> ${t(lang, "tool calling, persistent sessions, REST model lifecycle, MCP stdio", "Tool Calling、永続セッション、RESTモデルライフサイクル、MCP stdio")}</p>
-    <p class="small"><strong>${t(lang, "Public release", "公開版")}:</strong> ${t(lang, "NEXUS 1.0.0 for Windows x64.", "Windows x64向けNEXUS 1.0.0。")}</p>
+    <p class="small"><strong>${t(lang, "Public release", "公開版")}:</strong> ${t(lang, "NEXUS 1.1.0 for Windows x64.", "Windows x64向けNEXUS 1.1.0。")}</p>
     <p class="small"><strong>${t(lang, "Repository / download URL", "リポジトリ/ダウンロードURL")}:</strong> ${t(lang, "https://github.com/heru0729/NEXUS/releases", "https://github.com/heru0729/NEXUS/releases")}</p>
   </div>
 </div></section>`;
@@ -937,9 +944,9 @@ function featuresPage(lang) {
 
 function downloadPage(lang) {
   return `
-<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "DOWNLOAD", "ダウンロード")}</span><h1>${t(lang, "Download NEXUS for Windows", "Windows版NEXUSをダウンロード")}</h1><p class="lead">${t(lang, "NEXUS 1.0.0 for Windows x64. The recommended install is the installer: run NEXUS-Setup.exe, and the tray-resident app starts and opens the Web GUI. No administrator rights, no model bundled.", "Windows x64向けNEXUS 1.0.0。推奨はインストーラーです。NEXUS-Setup.exeを実行するとトレイ常駐アプリが起動し、Web GUIが開きます。管理者権限不要、モデルは同梱しません。")}</p></div></section>
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "DOWNLOAD", "ダウンロード")}</span><h1>${t(lang, "Download NEXUS for Windows", "Windows版NEXUSをダウンロード")}</h1><p class="lead">${t(lang, "NEXUS 1.1.0 for Windows x64. The recommended install is the installer: run NEXUS-Setup.exe, and the tray-resident app starts and opens the Web GUI. No administrator rights, no model bundled.", "Windows x64向けNEXUS 1.1.0。推奨はインストーラーです。NEXUS-Setup.exeを実行するとトレイ常駐アプリが起動し、Web GUIが開きます。管理者権限不要、モデルは同梱しません。")}</p></div></section>
 <section class="section" style="padding-top:10px"><div class="container">
-  <div id="release-missing" class="notice reveal" hidden><strong>${t(lang, "Release information could not be loaded.", "リリース情報を読み込めませんでした。")}</strong><br>${t(lang, "Download NEXUS-Setup.exe directly from the official GitHub Release instead.", "公式GitHub Releaseから直接NEXUS-Setup.exeをダウンロードしてください。")}<div class="hero-actions" style="margin-top:10px"><a class="btn primary" href="https://github.com/heru0729/NEXUS/releases/tag/v1.0.0">${t(lang, "Open the v1.0.0 release", "v1.0.0リリースを開く")}</a></div></div>
+  <div id="release-missing" class="notice reveal" hidden><strong>${t(lang, "Release information could not be loaded.", "リリース情報を読み込めませんでした。")}</strong><br>${t(lang, "Download NEXUS-Setup.exe directly from the official GitHub Release instead.", "公式GitHub Releaseから直接NEXUS-Setup.exeをダウンロードしてください。")}<div class="hero-actions" style="margin-top:10px"><a class="btn primary" href="https://github.com/heru0729/NEXUS/releases/tag/v1.1.0">${t(lang, "Open the v1.1.0 release", "v1.1.0リリースを開く")}</a></div></div>
   <div id="release-available" hidden>
     <div class="panel reveal">
       <h3>${t(lang, "Verified stable release", "検証済み安定版")}</h3>
@@ -1061,7 +1068,7 @@ function termsPage(lang) {
 <section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "TERMS", "利用規約")}</span><h1>${t(lang, "Terms of Service", "利用規約")}</h1><p class="lead">${t(lang, "These terms cover the BLAYCE website. They do not replace the MIT license of the NEXUS source code.", "この規約はBLAYCEウェブサイトに適用されます。NEXUSソースコードのMITライセンスを置き換えるものではありません。")}</p><p class="small muted">${t(lang, "Last updated: 2026-12-08", "最終更新: 2026-12-08")}</p></div></section>
 <section class="section" style="padding-top:10px"><div class="container grid cols-2">
   <div class="panel reveal"><h3>${t(lang, "Product status", "製品の状態")}</h3><ul class="checklist">
-    <li>${t(lang, "NEXUS 1.0.0 is the current Windows x64 release.", "NEXUS 1.0.0が現在のWindows x64リリースです。")}</li>
+    <li>${t(lang, "NEXUS 1.1.0 is the current Windows x64 release.", "NEXUS 1.1.0が現在のWindows x64リリースです。")}</li>
     <li>${t(lang, "Features, documentation, and availability may change without notice.", "機能、ドキュメント、提供状況は予告なく変更される場合があります。")}</li>
     <li>${t(lang, "Windows packages are distributed through the official GitHub Releases page and verified by SHA-256.", "Windowsパッケージは公式GitHub Releasesで配布され、SHA-256で検証されます。")}</li>
   </ul></div>
@@ -1122,7 +1129,7 @@ function descriptionFor(page, lang) {
     gui: t(lang, "NEXUS Web GUI: streaming chat, model catalog, dashboard, and settings in the browser.", "NEXUS Web GUI: ブラウザで使えるストリーミングチャット、モデルカタログ、ダッシュボード、設定。"),
     api: t(lang, "Local API with streaming, tool calling, sessions, model lifecycle, and experimental embeddings.", "ストリーミング、Tool Calling、セッション、モデルライフサイクル、実験的Embeddingsを備えたローカルAPI。"),
     features: t(lang, "NEXUS feature status: available, experimental, and not implemented features, stated explicitly.", "NEXUSの機能状況: 利用可能、実験的、未実装を明示的に表示します。"),
-    download: t(lang, "NEXUS 1.0.0 download page for the Windows x64 package, SHA-256 checksums, and release notes.", "Windows x64パッケージ、SHA-256チェックサム、リリースノートを掲載したNEXUS 1.0.0ダウンロードページ。"),
+    download: t(lang, "NEXUS 1.1.0 download page for the Windows x64 package, SHA-256 checksums, and release notes.", "Windows x64パッケージ、SHA-256チェックサム、リリースノートを掲載したNEXUS 1.1.0ダウンロードページ。"),
     performance: t(lang, "Measured NEXUS prefix-cache performance on CPU, full-GPU, and hybrid Vulkan tiny models, with explicit limits.", "CPU/Full GPU/Hybrid Vulkan tiny modelでのPrefix Cache実測値と明示された制限。"),
     developers: t(lang, "NEXUS API, Python/TypeScript/C++ SDKs, tool calling, sessions, and MCP.", "NEXUS API、Python/TypeScript/C++ SDK、Tool Calling、セッション、MCP。"),
     explorer: t(lang, "Interactive local NEXUS API Explorer driven by the OpenAPI 3.1 specification.", "OpenAPI 3.1仕様に基づくローカルNEXUS API Explorer。"),

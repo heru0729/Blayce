@@ -14,6 +14,27 @@ function escapeHtml(text) {
     .replace(/'/g, "&#39;");
 }
 
+/* バージョン比較（純粋関数）。"v1.1.0" / "1.1" / "1.1.0-rc.1" 等を受け付け、
+   数値部分だけを比較する。解釈できない場合は null / false を返す。 */
+function parseVersion(value) {
+  if (typeof value !== "string") return null;
+  const match = value.trim().match(/^v?(\d+)\.(\d+)(?:\.(\d+))?/);
+  if (!match) return null;
+  return [Number(match[1]), Number(match[2]), Number(match[3] || 0)];
+}
+function compareVersions(a, b) {
+  const pa = parseVersion(a);
+  const pb = parseVersion(b);
+  if (!pa || !pb) return null;
+  for (let i = 0; i < 3; i++) {
+    if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1;
+  }
+  return 0;
+}
+function isNewerVersion(latest, current) {
+  return compareVersions(latest, current) === 1;
+}
+
 /* 簡易Markdown: コードブロック / 見出し / リスト / 太字 / インラインコード。
    先に全体をHTMLエスケープしてから変換するので、モデル出力によるXSSは起きない。 */
 function renderMarkdown(source) {
@@ -231,6 +252,7 @@ function isDownloadActive(status) {
 /* ================= 状態 ================= */
 
 const SETTINGS_KEY = "nexus.gui.settings.v1";
+const UPDATE_DISMISSED_KEY = "nexus.gui.updateDismissedVersion.v1";
 const CONVERSATIONS_KEY = "nexus.gui.conversations.v1";
 
 const defaultSettings = {
@@ -241,6 +263,7 @@ const defaultSettings = {
   topK: 40,
   maxTokens: 1024,
   customParams: false,
+  checkUpdates: true,
   systemPrompt: "",
 };
 
@@ -288,6 +311,8 @@ const state = {
   downloadPollTimer: null,
   installed: null,
   preferences: null,
+  updateChecked: false,
+  updateVersion: "",
 };
 
 function saveSettings() {
@@ -504,7 +529,44 @@ async function refreshStatusOnce() {
   renderSavedSessions();
   renderDashboard();
   renderEmptyState();
+  if (state.connected) checkForUpdate();
   return state.connected;
+}
+
+/* アップデート確認: GUI起動後、接続が取れた時点で一度だけGitHubの
+   最新リリースを確認する。送信するのはGitHub APIへの通常リクエストのみで、
+   設定「アップデートを確認する」で無効化できる。失敗時は静かに無視する。 */
+async function checkForUpdate() {
+  if (state.updateChecked || state.settings.checkUpdates === false) return;
+  const current = state.health && state.health.version;
+  if (!current || !parseVersion(current)) return;
+  state.updateChecked = true;
+  try {
+    const response = await fetch(
+      "https://api.github.com/repos/heru0729/NEXUS/releases/latest",
+      { headers: { Accept: "application/vnd.github+json" },
+        cache: "no-store" });
+    if (!response.ok) return;
+    const release = await response.json();
+    const latest = String(release.tag_name || "").replace(/^v/, "");
+    if (!isNewerVersion(latest, current)) return;
+    let dismissed = "";
+    try { dismissed = localStorage.getItem(UPDATE_DISMISSED_KEY) || ""; }
+    catch (_e) { /* localStorage不可でも表示自体は続ける */ }
+    if (dismissed === latest) return;
+    state.updateVersion = latest;
+    const url = typeof release.html_url === "string" &&
+      release.html_url.startsWith(
+        "https://github.com/heru0729/NEXUS/releases/")
+      ? release.html_url
+      : "https://github.com/heru0729/NEXUS/releases/latest";
+    els.updateBannerText.textContent =
+      "新しいバージョン v" + latest + " があります（現在 v" + current + "）。";
+    els.updateBannerLink.href = url;
+    els.updateBanner.hidden = false;
+  } catch (_e) {
+    /* オフライン等。エラー表示はしない。 */
+  }
 }
 
 function renderConnection(error) {
@@ -1563,6 +1625,7 @@ function openSettings() {
   els.setTopK.value = s.topK;
   els.setMaxTokens.value = s.maxTokens;
   els.setCustomParams.checked = Boolean(s.customParams);
+  els.setCheckUpdates.checked = s.checkUpdates !== false;
   for (const [rangeEl, numberEl] of paramFieldPairs()) {
     syncParamRange(rangeEl, numberEl);
   }
@@ -1611,6 +1674,7 @@ async function saveSettingsFromForm() {
     topK: Math.max(0,
       Math.trunc(number(els.setTopK.value, defaultSettings.topK))),
     customParams: els.setCustomParams.checked,
+    checkUpdates: els.setCheckUpdates.checked,
     maxTokens: Math.max(1,
       Math.trunc(number(els.setMaxTokens.value, defaultSettings.maxTokens))),
     systemPrompt: els.setSystemPrompt.value,
@@ -1689,6 +1753,10 @@ function init() {
     setTopPRange: "set-top-p-range", setTopKRange: "set-top-k-range",
     setMaxTokensRange: "set-max-tokens-range",
     setCustomParams: "set-custom-params",
+    setCheckUpdates: "set-check-updates",
+    updateBanner: "update-banner",
+    updateBannerText: "update-banner-text",
+    updateBannerLink: "update-banner-link",
     btnSavedDeleteAll: "btn-saved-delete-all",
     setSystemPrompt: "set-system-prompt",
     setResponseLanguage: "set-response-language",
@@ -1717,6 +1785,14 @@ function init() {
   $("btn-banner-dismiss").addEventListener("click", () => {
     state.bannerDismissed = true;
     els.connectionBanner.hidden = true;
+  });
+  $("btn-update-dismiss").addEventListener("click", () => {
+    els.updateBanner.hidden = true;
+    try {
+      if (state.updateVersion) {
+        localStorage.setItem(UPDATE_DISMISSED_KEY, state.updateVersion);
+      }
+    } catch (_e) { /* 保存できなくても閉じる動作は行う */ }
   });
   $("btn-open-settings").addEventListener("click", openSettings);
   $("btn-close-settings").addEventListener("click", closeSettings);
@@ -1787,5 +1863,6 @@ if (typeof module !== "undefined" && module.exports) {
     attachmentBlock, sanitizeFilename, buildExportMarkdown, buildExportText,
     savedImportConversation, catalogSupportLabel, downloadPercent,
     isDownloadActive, downloadSpeedLabel, downloadEtaLabel,
-    buildSystemPrompt, isJapaneseLanguage, effectiveBaseUrl };
+    buildSystemPrompt, isJapaneseLanguage, effectiveBaseUrl,
+    parseVersion, compareVersions, isNewerVersion };
 }
