@@ -5,8 +5,10 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <chrono>
 #include <cstring>
 #include <fstream>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -338,8 +340,29 @@ bool winhttp_fetch(const std::string& url, const fs::path& part_path,
         WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP;
     WinHttpSetOption(request.value, WINHTTP_OPTION_REDIRECT_POLICY,
                      &redirect_policy, sizeof(redirect_policy));
-    if (!WinHttpSendRequest(request.value, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
-                            WINHTTP_NO_REQUEST_DATA, 0, 0, 0)) {
+    // Resume: a kept .part prefix becomes a Range request. Servers that
+    // ignore it answer 200 and the file is restarted below; 206 appends.
+    std::uint64_t resume_from = 0;
+    {
+        std::error_code size_error;
+        const std::uintmax_t existing = fs::file_size(part_path, size_error);
+        if (!size_error && existing > 0) {
+            resume_from = static_cast<std::uint64_t>(existing);
+        }
+    }
+    std::wstring range_header;
+    if (resume_from > 0) {
+        range_header = L"Range: bytes=" +
+                       std::to_wstring(resume_from) + L"-\r\n";
+    }
+    if (!WinHttpSendRequest(
+            request.value,
+            range_header.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS
+                                 : range_header.c_str(),
+            range_header.empty()
+                ? 0
+                : static_cast<DWORD>(range_header.size()),
+            WINHTTP_NO_REQUEST_DATA, 0, 0, 0)) {
         error = winhttp_error("WinHttpSendRequest");
         return false;
     }
@@ -357,20 +380,34 @@ bool winhttp_fetch(const std::string& url, const fs::path& part_path,
         error = winhttp_error("WinHttpQueryHeaders");
         return false;
     }
-    if (status_code != 200) {
+    const bool appending = resume_from > 0 && status_code == 206;
+    if (status_code == 416 && resume_from > 0) {
+        // Range not satisfiable: the kept prefix is already the whole
+        // file (or longer). Let the caller's size/hash check decide.
+        if (progress) {
+            progress(resume_from);
+        }
+        return true;
+    }
+    if (status_code != 200 && !appending) {
         error = "download failed: HTTP " + std::to_string(status_code) +
                 " from " + parsed.host;
         return false;
     }
 
-    std::ofstream output(part_path, std::ios::binary | std::ios::trunc);
+    std::ofstream output(part_path,
+                         std::ios::binary |
+                             (appending ? std::ios::app : std::ios::trunc));
     if (!output) {
         error = "cannot open download file for writing: " +
                 nexus::runtime::path_to_utf8(part_path);
         return false;
     }
     std::vector<char> buffer(256 * 1024);
-    std::uint64_t downloaded = 0;
+    std::uint64_t downloaded = appending ? resume_from : 0;
+    if (progress && downloaded > 0) {
+        progress(downloaded);
+    }
     while (true) {
         if (cancel.load()) {
             error = "download cancelled";
@@ -438,6 +475,34 @@ int download_percent(std::uint64_t bytes_downloaded,
     return static_cast<int>(std::min<std::uint64_t>(percent, 100));
 }
 
+bool download_space_sufficient(std::uint64_t available_bytes,
+                               std::uint64_t total_bytes,
+                               std::uint64_t existing_part_bytes) noexcept
+{
+    const std::uint64_t existing =
+        std::min(existing_part_bytes, total_bytes);
+    const std::uint64_t remaining = total_bytes - existing;
+    // Keep some headroom so the volume is not filled to the last byte.
+    constexpr std::uint64_t kMarginBytes = 64ULL * 1024 * 1024;
+    return available_bytes >= remaining &&
+           available_bytes - remaining >=
+               std::min(kMarginBytes, remaining);
+}
+
+double download_eta_seconds(std::uint64_t bytes_downloaded,
+                            std::uint64_t total_bytes,
+                            double bytes_per_second) noexcept
+{
+    if (bytes_downloaded >= total_bytes) {
+        return 0.0;
+    }
+    if (bytes_per_second <= 0.0) {
+        return -1.0;
+    }
+    return static_cast<double>(total_bytes - bytes_downloaded) /
+           bytes_per_second;
+}
+
 JsonValue download_status_json(const DownloadStatus& status)
 {
     JsonValue root = JsonValue::make_object();
@@ -456,6 +521,14 @@ JsonValue download_status_json(const DownloadStatus& status)
             : download_percent(status.bytes_downloaded,
                                status.total_bytes));
     root.object["file_name"] = JsonValue::make_string(status.file_name);
+    root.object["bytes_per_second"] =
+        JsonValue::make_number(status.bytes_per_second);
+    root.object["eta_seconds"] = JsonValue::make_number(status.eta_seconds);
+    root.object["attempt"] =
+        JsonValue::make_number(static_cast<double>(status.attempt));
+    root.object["resumed_bytes"] =
+        JsonValue::make_number(static_cast<double>(status.resumed_bytes));
+    root.object["resumable"] = JsonValue::make_bool(status.resumable);
     root.object["installed"] = JsonValue::make_bool(
         status.state == DownloadState::completed ||
         status.state == DownloadState::already_installed);
@@ -503,9 +576,10 @@ std::string sha256_file_hex(const fs::path& path,
 }
 
 CatalogDownloader::CatalogDownloader(fs::path models_directory,
-                                     FetchFunction fetch)
+                                     FetchFunction fetch, Options options)
     : models_directory_(std::move(models_directory))
     , fetch_(std::move(fetch))
+    , options_(options)
 {
     if (!fetch_) {
 #if defined(_WIN32)
@@ -604,6 +678,42 @@ CatalogDownloader::StartResult CatalogDownloader::start(
         return result;
     }
     {
+        // Disk-space precheck: fail before transferring gigabytes that
+        // cannot land. A kept .part prefix only needs the remainder.
+        const fs::path part_path =
+            fs::path((models_directory_ /
+                      nexus::runtime::path_from_utf8(model.file_name))
+                         .string() +
+                     ".part");
+        std::error_code size_error;
+        const std::uintmax_t existing = fs::file_size(part_path, size_error);
+        const std::uint64_t existing_part =
+            size_error ? 0 : static_cast<std::uint64_t>(existing);
+        result.status.resumed_bytes =
+            std::min(existing_part, model.file_size_bytes);
+        result.status.bytes_downloaded = result.status.resumed_bytes;
+        result.status.resumable = existing_part > 0 &&
+                                  existing_part < model.file_size_bytes;
+        const fs::space_info space = fs::space(models_directory_, error_code);
+        if (!error_code &&
+            !download_space_sufficient(
+                static_cast<std::uint64_t>(space.available),
+                model.file_size_bytes, existing_part)) {
+            result.http_status = 507;
+            result.error =
+                "not enough free disk space for " + model.file_name +
+                ": need " +
+                std::to_string(model.file_size_bytes -
+                               result.status.resumed_bytes) +
+                " more bytes, " +
+                std::to_string(static_cast<std::uint64_t>(space.available)) +
+                " available on the models volume";
+            result.status.state = DownloadState::failed;
+            result.status.error = result.error;
+            return result;
+        }
+    }
+    {
         std::lock_guard lock(mutex_);
         // Re-check under the lock: a concurrent start may have won while
         // the previous thread was being joined above.
@@ -690,6 +800,14 @@ void CatalogDownloader::run(nexus::shared::CatalogModel model)
     const fs::path part_path = fs::path(final_path.string() + ".part");
 
     const auto finish = [this](DownloadStatus final_status) {
+        final_status.bytes_per_second = 0.0;
+        if (final_status.state == DownloadState::completed ||
+            final_status.state == DownloadState::already_installed) {
+            final_status.eta_seconds = 0.0;
+            final_status.resumable = false;
+        } else {
+            final_status.eta_seconds = -1.0;
+        }
         {
             std::lock_guard lock(mutex_);
             statuses_[final_status.catalog_id] = final_status;
@@ -702,32 +820,136 @@ void CatalogDownloader::run(nexus::shared::CatalogModel model)
         std::error_code error_code;
         fs::remove(part_path, error_code);
     };
+    const auto part_size = [&part_path]() -> std::uint64_t {
+        std::error_code error_code;
+        const std::uintmax_t size = fs::file_size(part_path, error_code);
+        return error_code ? 0 : static_cast<std::uint64_t>(size);
+    };
+    // A kept prefix only helps when it is a strict prefix of the file.
+    const auto refresh_resumable = [&] {
+        const std::uint64_t size = part_size();
+        status.resumable = size > 0 && size < model.file_size_bytes;
+        if (status.bytes_downloaded < size &&
+            size <= model.file_size_bytes) {
+            status.bytes_downloaded = size;
+        }
+    };
 
-    std::string error;
-    const bool fetched = fetch_(
-        model.download_url, part_path, cancel_,
-        [this, &status](std::uint64_t downloaded) {
-            status.bytes_downloaded = downloaded;
-            set_status(status);
-        },
-        error);
-    if (!fetched) {
+    if (part_size() > model.file_size_bytes) {
+        // Longer than the catalog file: cannot be a valid prefix.
         remove_part();
+    }
+    status.resumed_bytes = part_size();
+    status.bytes_downloaded = status.resumed_bytes;
+    refresh_resumable();
+    set_status(status);
+
+    // Speed sampling for the GUI: exponential smoothing over progress
+    // callbacks, reset per attempt so a resume does not spike.
+    auto sample_time = std::chrono::steady_clock::now();
+    std::uint64_t sample_bytes = status.bytes_downloaded;
+    const auto on_progress = [&](std::uint64_t downloaded) {
+        status.bytes_downloaded = downloaded;
+        const auto now = std::chrono::steady_clock::now();
+        const double elapsed =
+            std::chrono::duration<double>(now - sample_time).count();
+        if (elapsed >= 0.25 && downloaded >= sample_bytes) {
+            const double instant =
+                static_cast<double>(downloaded - sample_bytes) / elapsed;
+            status.bytes_per_second =
+                status.bytes_per_second <= 0.0
+                    ? instant
+                    : status.bytes_per_second * 0.7 + instant * 0.3;
+            sample_time = now;
+            sample_bytes = downloaded;
+        } else if (downloaded < sample_bytes) {
+            // Transport restarted from zero; drop the stale sample.
+            sample_time = now;
+            sample_bytes = downloaded;
+            status.bytes_per_second = 0.0;
+        }
+        status.eta_seconds = download_eta_seconds(
+            status.bytes_downloaded, status.total_bytes,
+            status.bytes_per_second);
+        set_status(status);
+    };
+
+    const int max_attempts = std::max(1, options_.max_attempts);
+    std::string error;
+    bool fetched = part_size() == model.file_size_bytes &&
+                   model.file_size_bytes > 0;
+    for (int attempt = 1; !fetched && attempt <= max_attempts; ++attempt) {
+        status.attempt = attempt;
+        status.state = DownloadState::downloading;
+        status.error.clear();
+        sample_time = std::chrono::steady_clock::now();
+        sample_bytes = part_size();
+        status.bytes_downloaded = sample_bytes;
+        status.bytes_per_second = 0.0;
+        status.eta_seconds = -1.0;
+        refresh_resumable();
+        set_status(status);
+
+        error.clear();
+        fetched = fetch_(model.download_url, part_path, cancel_,
+                         on_progress, error);
+        if (cancel_.load()) {
+            break;
+        }
+        if (fetched && part_size() < model.file_size_bytes) {
+            // Transport reported success but the file is short
+            // (truncated transfer): resume it like a failure.
+            fetched = false;
+            error = "download truncated: got " +
+                    std::to_string(part_size()) + " of " +
+                    std::to_string(model.file_size_bytes) + " bytes";
+        }
+        if (fetched || attempt == max_attempts) {
+            break;
+        }
+        // Client errors (except timeout/rate-limit) will not heal by
+        // retrying; everything else gets another attempt from the
+        // kept .part prefix.
+        const bool http_client_error =
+            error.rfind("download failed: HTTP 4", 0) == 0 &&
+            error.find("HTTP 408") == std::string::npos &&
+            error.find("HTTP 429") == std::string::npos;
+        if (http_client_error) {
+            break;
+        }
+        status.error = error.empty() ? "download failed" : error;
+        refresh_resumable();
+        set_status(status);
+        const int delay_ms = options_.retry_delay_ms * attempt;
+        for (int waited = 0; waited < delay_ms && !cancel_.load();
+             waited += 50) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+    }
+    if (!fetched) {
+        refresh_resumable();
         status.state = cancel_.load() ? DownloadState::cancelled
                                       : DownloadState::failed;
         status.error = error.empty() ? "download failed" : error;
+        if (status.resumable) {
+            status.error +=
+                " (partial download kept; starting again resumes it)";
+        }
         finish(status);
         return;
     }
 
     status.state = DownloadState::verifying;
     status.bytes_downloaded = model.file_size_bytes;
+    status.bytes_per_second = 0.0;
+    status.eta_seconds = -1.0;
     set_status(status);
 
     std::error_code error_code;
     const std::uintmax_t downloaded_size = fs::file_size(part_path, error_code);
     if (error_code || downloaded_size != model.file_size_bytes) {
         remove_part();
+        status.resumable = false;
         status.state = DownloadState::failed;
         status.error = "downloaded size mismatch: got " +
                        std::to_string(error_code ? 0 : downloaded_size) +
@@ -738,7 +960,9 @@ void CatalogDownloader::run(nexus::shared::CatalogModel model)
     }
     const std::string digest = sha256_file_hex(part_path, &cancel_);
     if (cancel_.load()) {
-        remove_part();
+        // The complete file stays as .part; the next start verifies it
+        // without re-downloading.
+        status.resumable = false;
         status.state = DownloadState::cancelled;
         status.error = "download cancelled";
         finish(status);
@@ -746,6 +970,7 @@ void CatalogDownloader::run(nexus::shared::CatalogModel model)
     }
     if (digest.empty() || lower_ascii(digest) != lower_ascii(model.sha256)) {
         remove_part();
+        status.resumable = false;
         status.state = DownloadState::failed;
         status.error =
             "SHA-256 verification failed; the downloaded file was deleted";

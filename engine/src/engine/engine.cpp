@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -708,19 +709,35 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
             workspace_bytes(impl.workspace) +
             batch_workspace_bytes(impl.batch_workspace) +
             impl.cache->metadata_bytes();
+        // Weights placed on the GPU live in VRAM, not RAM; counting the
+        // whole model here overestimated RAM for full-GPU loads and
+        // could reject them against --ram-budget-mib. CPU-resident
+        // weights are the remainder (mmap pages the CPU actually reads).
+        const std::uint64_t gpu_weight_bytes =
+            std::min(impl.info.gpu_weight_bytes,
+                     impl.model->weight_bytes());
+        const std::uint64_t cpu_weight_bytes =
+            impl.model->weight_bytes() - gpu_weight_bytes;
         impl.info.estimated_ram_bytes =
-            impl.model->weight_bytes() + cpu_kv_bytes + workspace_ram;
+            cpu_weight_bytes + cpu_kv_bytes + workspace_ram;
         if (options.memory_budget.ram_bytes != 0 &&
             impl.info.estimated_ram_bytes > options.memory_budget.ram_bytes) {
+            const auto gib = [](std::uint64_t bytes) {
+                const double value =
+                    static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0);
+                char buffer[32];
+                std::snprintf(buffer, sizeof(buffer), "%.2f GiB", value);
+                return std::string(buffer);
+            };
             fail(ErrorCode::out_of_range,
                  "RAM budget exceeded: estimated " +
-                     std::to_string(impl.info.estimated_ram_bytes) +
-                     " bytes required, " +
-                     std::to_string(options.memory_budget.ram_bytes) +
-                     " bytes budgeted (weights " +
-                     std::to_string(impl.model->weight_bytes()) +
-                     ", CPU KV " + std::to_string(cpu_kv_bytes) +
-                     ", workspace " + std::to_string(workspace_ram) + ")");
+                     gib(impl.info.estimated_ram_bytes) + " required, " +
+                     gib(options.memory_budget.ram_bytes) +
+                     " budgeted (CPU weights " + gib(cpu_weight_bytes) +
+                     ", CPU KV " + gib(cpu_kv_bytes) + ", workspace " +
+                     gib(workspace_ram) +
+                     "). Reduce --context, use a smaller quantization, "
+                     "or raise --ram-budget-mib.");
         }
     }
     impl.info.add_bos = impl.add_bos;
@@ -729,8 +746,12 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
     report("ready");
     checkpoint();
     log_info("NEXUS Engine loaded: " + impl.info.model_path + ", architecture=" +
-             impl.info.architecture + ", context=" +
-             std::to_string(impl.info.context_length) + ", load_ms=" +
+             impl.info.architecture + ", backend=" + impl.info.backend_name +
+             ", gpu_layers=" + std::to_string(impl.info.gpu_layers) + "/" +
+             std::to_string(impl.info.layer_count) + ", context=" +
+             std::to_string(impl.info.context_length) +
+             ", estimated_ram_bytes=" +
+             std::to_string(impl.info.estimated_ram_bytes) + ", load_ms=" +
              std::to_string(impl.info.load_time_ms));
     return engine;
 }

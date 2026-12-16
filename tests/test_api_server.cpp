@@ -2020,10 +2020,133 @@ TEST(ServerCatalogDownloadTest, BusyConflictAndCancel)
     EXPECT_TRUE(downloader.cancel(model.id));
     ASSERT_TRUE(
         wait_download_state(downloader, model, DownloadState::cancelled));
-    EXPECT_FALSE(std::filesystem::exists(dir / "test.gguf.part"));
+    // The partial file is kept so the next start resumes from it.
+    EXPECT_TRUE(std::filesystem::exists(dir / "test.gguf.part"));
+    EXPECT_TRUE(downloader.status(model).resumable);
     EXPECT_FALSE(downloader.cancel(model.id));
     std::error_code error_code;
     std::filesystem::remove_all(dir, error_code);
+}
+
+
+TEST(ServerCatalogDownloadTest, ResumeFromKeptPartPrefix)
+{
+    const std::filesystem::path dir = download_test_dir("download-resume");
+    const std::string payload = "hello gguf payload, resumed";
+    const auto model = fake_catalog_model(payload);
+    // A previous interrupted download left a strict prefix behind.
+    {
+        std::ofstream output(dir / "test.gguf.part", std::ios::binary);
+        output << payload.substr(0, 10);
+    }
+    std::uint64_t saw_existing = 0;
+    CatalogDownloader downloader(
+        dir,
+        [&payload, &saw_existing](
+            const std::string&, const std::filesystem::path& part,
+            const std::atomic<bool>&,
+            const std::function<void(std::uint64_t)>& progress,
+            std::string&) {
+            std::error_code error_code;
+            saw_existing = std::filesystem::file_size(part, error_code);
+            // Transport contract: append the remainder, report cumulative.
+            std::ofstream output(part, std::ios::binary | std::ios::app);
+            output << payload.substr(saw_existing);
+            progress(payload.size());
+            return true;
+        });
+    const auto started = downloader.start(model);
+    EXPECT_EQ(started.http_status, 202);
+    EXPECT_EQ(started.status.resumed_bytes, 10U);
+    EXPECT_TRUE(started.status.resumable);
+    ASSERT_TRUE(wait_download_state(downloader, model,
+                                    DownloadState::completed));
+    EXPECT_EQ(saw_existing, 10U);
+    EXPECT_TRUE(std::filesystem::exists(dir / "test.gguf"));
+    EXPECT_FALSE(downloader.status(model).resumable);
+    std::error_code error_code;
+    std::filesystem::remove_all(dir, error_code);
+}
+
+TEST(ServerCatalogDownloadTest, TransientFailureRetriesAndResumes)
+{
+    const std::filesystem::path dir = download_test_dir("download-retry");
+    const std::string payload = "hello gguf payload, retried";
+    const auto model = fake_catalog_model(payload);
+    int calls = 0;
+    CatalogDownloader::Options options;
+    options.max_attempts = 3;
+    options.retry_delay_ms = 1;
+    CatalogDownloader downloader(
+        dir,
+        [&payload, &calls](const std::string&,
+                           const std::filesystem::path& part,
+                           const std::atomic<bool>&,
+                           const std::function<void(std::uint64_t)>& progress,
+                           std::string& error) {
+            ++calls;
+            if (calls == 1) {
+                std::ofstream output(part, std::ios::binary);
+                output << payload.substr(0, 8);
+                progress(8);
+                error = "WinHttpReadData failed (WinHTTP error 12030)";
+                return false;
+            }
+            std::error_code error_code;
+            const std::uint64_t existing =
+                std::filesystem::file_size(part, error_code);
+            std::ofstream output(part, std::ios::binary | std::ios::app);
+            output << payload.substr(existing);
+            progress(payload.size());
+            return true;
+        },
+        options);
+    EXPECT_EQ(downloader.start(model).http_status, 202);
+    ASSERT_TRUE(wait_download_state(downloader, model,
+                                    DownloadState::completed));
+    EXPECT_EQ(calls, 2);
+    EXPECT_EQ(downloader.status(model).attempt, 2);
+    std::error_code error_code;
+    std::filesystem::remove_all(dir, error_code);
+}
+
+TEST(ServerCatalogDownloadTest, ClientErrorDoesNotRetry)
+{
+    const std::filesystem::path dir = download_test_dir("download-404");
+    const auto model = fake_catalog_model("hello gguf payload");
+    int calls = 0;
+    CatalogDownloader::Options options;
+    options.retry_delay_ms = 1;
+    CatalogDownloader downloader(
+        dir,
+        [&calls](const std::string&, const std::filesystem::path&,
+                 const std::atomic<bool>&,
+                 const std::function<void(std::uint64_t)>&,
+                 std::string& error) {
+            ++calls;
+            error = "download failed: HTTP 404 from example.invalid";
+            return false;
+        },
+        options);
+    EXPECT_EQ(downloader.start(model).http_status, 202);
+    ASSERT_TRUE(
+        wait_download_state(downloader, model, DownloadState::failed));
+    EXPECT_EQ(calls, 1);
+    std::error_code error_code;
+    std::filesystem::remove_all(dir, error_code);
+}
+
+TEST(ServerCatalogDownloadTest, SpaceAndEtaHelpers)
+{
+    constexpr std::uint64_t gib = 1024ULL * 1024 * 1024;
+    EXPECT_TRUE(download_space_sufficient(10 * gib, 4 * gib, 0));
+    EXPECT_FALSE(download_space_sufficient(2 * gib, 4 * gib, 0));
+    // A kept 3 GiB prefix only needs the remaining 1 GiB (+ margin).
+    EXPECT_TRUE(download_space_sufficient(2 * gib, 4 * gib, 3 * gib));
+    EXPECT_FALSE(download_space_sufficient(gib / 2, 4 * gib, 3 * gib));
+    EXPECT_DOUBLE_EQ(download_eta_seconds(50, 100, 25.0), 2.0);
+    EXPECT_DOUBLE_EQ(download_eta_seconds(100, 100, 0.0), 0.0);
+    EXPECT_DOUBLE_EQ(download_eta_seconds(50, 100, 0.0), -1.0);
 }
 
 TEST(ServerGuiApiTest, InstalledModelsReadsGgufArchitecture)
