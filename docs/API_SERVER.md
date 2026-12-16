@@ -110,8 +110,14 @@ WinHTTP; redirects are followed except https -> http downgrades, which
 covers the Hugging Face resolve -> CDN chain) into
 `%LOCALAPPDATA%\NEXUS\models\<file>.part`, verify size and SHA-256
 against the catalog entry, then rename to the final name. One download
-runs at a time. Failure or cancellation deletes the `.part` file (no
-resume); an existing final file is never overwritten and is reported
+runs at a time. Failure or cancellation keeps the `.part` file and the
+next start resumes it with an HTTP Range request (restarting when the
+server ignores ranges); transient failures retry automatically up to
+3 attempts, and a disk-space precheck returns `507` before transferring
+bytes that cannot land. Only a size/SHA-256 mismatch deletes the
+`.part` file. Status JSON includes `bytes_per_second`, `eta_seconds`
+(-1 when unknown), `attempt`, `resumed_bytes`, and `resumable`. An
+existing final file is never overwritten and is reported
 as `already_installed`. Non-Windows builds have no download transport
 and return `501`. Downloading a runtime-unsupported entry (Gemma/Phi)
 does not make it runnable. Real-machine verification of a full-size

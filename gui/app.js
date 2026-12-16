@@ -205,6 +205,24 @@ function downloadPercent(status) {
     Math.round(status.bytes_downloaded * 100 / status.total_bytes)));
 }
 
+// 速度表示（例: 12.3 MiB/s）。不明なら空文字。
+function downloadSpeedLabel(status) {
+  if (!status || !(status.bytes_per_second > 0)) return "";
+  return formatBytes(status.bytes_per_second) + "/s";
+}
+
+// 残り時間表示（例: 残り約3分20秒）。不明なら空文字。
+function downloadEtaLabel(status) {
+  if (!status || typeof status.eta_seconds !== "number" ||
+      status.eta_seconds < 0) return "";
+  const total = Math.round(status.eta_seconds);
+  if (total < 60) return "残り約" + total + "秒";
+  const minutes = Math.floor(total / 60);
+  if (minutes < 60) return "残り約" + minutes + "分" + (total % 60) + "秒";
+  return "残り約" + Math.floor(minutes / 60) + "時間" +
+    (minutes % 60) + "分";
+}
+
 function isDownloadActive(status) {
   return Boolean(status) &&
     (status.state === "downloading" || status.state === "verifying");
@@ -955,7 +973,14 @@ function renderCatalog() {
         (download.state === "verifying" ? "SHA-256検証中… "
           : "ダウンロード中 " + percent + "%（" +
             formatBytes(download.bytes_downloaded) + " / " +
-            formatBytes(download.total_bytes) + "）") + "</span>";
+            formatBytes(download.total_bytes) + "）" +
+            (downloadSpeedLabel(download)
+              ? " " + downloadSpeedLabel(download) : "") +
+            (downloadEtaLabel(download)
+              ? "・" + downloadEtaLabel(download) : "") +
+            (download.attempt > 1
+              ? "・再試行 " + download.attempt + "回目" : "")) +
+        "</span>";
       actions.appendChild(progress);
       const cancel = document.createElement("button");
       cancel.className = "ghost-btn";
@@ -979,8 +1004,11 @@ function renderCatalog() {
     } else if (state.downloadSupported) {
       const button = document.createElement("button");
       button.className = model.recommended ? "primary-btn" : "ghost-btn";
-      button.textContent = "ダウンロード（" +
-        formatBytes(model.file_size_bytes) + "）";
+      button.textContent = (download && download.resumable
+        ? "続きからダウンロード（残り " +
+          formatBytes(Math.max(0, (model.file_size_bytes || 0) -
+            (download.bytes_downloaded || 0))) + "）"
+        : "ダウンロード（" + formatBytes(model.file_size_bytes) + "）");
       button.disabled = anyActive;
       if (anyActive) button.title = "他のモデルをダウンロード中です";
       button.addEventListener("click", () => startDownload(model));
@@ -990,7 +1018,8 @@ function renderCatalog() {
         const note = document.createElement("span");
         note.className = "model-meta download-error";
         note.textContent = (download.state === "cancelled"
-          ? "キャンセルしました" : "失敗: " + (download.error || ""));
+          ? "キャンセルしました" : "失敗: " + (download.error || "")) +
+          (download.resumable ? "（途中まで保持済み、再開できます）" : "");
         actions.appendChild(note);
       }
     } else {
@@ -1757,6 +1786,6 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = { escapeHtml, renderMarkdown, createSseParser, formatBytes,
     attachmentBlock, sanitizeFilename, buildExportMarkdown, buildExportText,
     savedImportConversation, catalogSupportLabel, downloadPercent,
-    isDownloadActive,
+    isDownloadActive, downloadSpeedLabel, downloadEtaLabel,
     buildSystemPrompt, isJapaneseLanguage, effectiveBaseUrl };
 }
