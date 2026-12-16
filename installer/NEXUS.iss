@@ -19,6 +19,11 @@
 ;   uninstall. It is a different directory from the install directory.
 ; - Upgrade/uninstall stops the resident tray (and its server) before any
 ;   file is replaced or removed.
+; - Interactive runs over an existing installation show a maintenance
+;   page: update (only when the installed version is older; the default
+;   choice), repair, modify (task settings only), or uninstall. When
+;   the installed version is newer, repair is labelled as a downgrade
+;   and asks for confirmation. Silent and fresh installs skip the page.
 
 #ifndef MyAppVersion
   #define MyAppVersion "1.1.1"
@@ -123,13 +128,21 @@ const
   ModeRepair = 0;
   ModeModify = 1;
   ModeUninstall = 2;
+  { Update is a normal install (file replacement + resident restart,
+    user data kept), offered only over an older installed version. }
+  ModeUpdate = 3;
 
 var
   MaintenancePage: TInputOptionWizardPage;
   MaintenanceMode: Integer;
+  { Maps maintenance page option indexes to Mode* values; the option
+    list varies with the installed version, so indexes are not modes. }
+  MaintenanceOptionModes: array of Integer;
   ExistingInstall: Boolean;
   ExistingVersion: String;
   ExistingUninstallString: String;
+  { -1: installed is older, 0: same or unknown, 1: installed is newer. }
+  ExistingVersionCmp: Integer;
   ExitingForUninstall: Boolean;
 
 { [Files]/[Icons]/[Registry]/[Run] entries are skipped in modify mode:
@@ -139,11 +152,66 @@ begin
   Result := MaintenanceMode <> ModeModify;
 end;
 
+{ Reads one dot-separated numeric component starting at StartPos and
+  advances StartPos past it. Missing components and non-numeric suffixes
+  (e.g. "-rc1") count as 0 / are ignored, so "1.1" = "1.1.0". }
+function VersionComponent(const Version: String;
+  var StartPos: Integer): Integer;
+var
+  EndPos, I: Integer;
+  Part, NumStr: String;
+begin
+  if StartPos > Length(Version) then
+  begin
+    Result := 0;
+    Exit;
+  end;
+  EndPos := StartPos;
+  while (EndPos <= Length(Version)) and (Version[EndPos] <> '.') do
+    Inc(EndPos);
+  Part := Copy(Version, StartPos, EndPos - StartPos);
+  StartPos := EndPos + 1;
+  NumStr := '';
+  I := 1;
+  while (I <= Length(Part)) and (Part[I] >= '0') and (Part[I] <= '9') do
+  begin
+    NumStr := NumStr + Part[I];
+    Inc(I);
+  end;
+  Result := StrToIntDef(NumStr, 0);
+end;
+
+{ -1 if A < B, 0 if A = B, 1 if A > B. }
+function CompareVersions(const A, B: String): Integer;
+var
+  PosA, PosB, CompA, CompB: Integer;
+begin
+  PosA := 1;
+  PosB := 1;
+  while (PosA <= Length(A)) or (PosB <= Length(B)) do
+  begin
+    CompA := VersionComponent(A, PosA);
+    CompB := VersionComponent(B, PosB);
+    if CompA < CompB then
+    begin
+      Result := -1;
+      Exit;
+    end;
+    if CompA > CompB then
+    begin
+      Result := 1;
+      Exit;
+    end;
+  end;
+  Result := 0;
+end;
+
 procedure DetectExistingInstall;
 begin
   ExistingInstall := False;
   ExistingVersion := '';
   ExistingUninstallString := '';
+  ExistingVersionCmp := 0;
   if RegQueryStringValue(HKEY_CURRENT_USER, UninstallKeyPath,
        'UninstallString', ExistingUninstallString) and
      (ExistingUninstallString <> '') then
@@ -151,12 +219,27 @@ begin
     ExistingInstall := True;
     RegQueryStringValue(HKEY_CURRENT_USER, UninstallKeyPath,
       'DisplayVersion', ExistingVersion);
+    { Unknown installed version: keep the plain repair/modify/uninstall
+      choices instead of guessing that an update applies. }
+    if ExistingVersion <> '' then
+      ExistingVersionCmp :=
+        CompareVersions(ExistingVersion, '{#MyAppVersion}');
   end;
+end;
+
+procedure AddMaintenanceOption(const Caption: String;
+  const Mode: Integer);
+begin
+  MaintenancePage.Add(Caption);
+  SetArrayLength(MaintenanceOptionModes,
+    GetArrayLength(MaintenanceOptionModes) + 1);
+  MaintenanceOptionModes[GetArrayLength(MaintenanceOptionModes) - 1] :=
+    Mode;
 end;
 
 procedure InitializeWizard;
 var
-  Caption: String;
+  Caption, SubCaption: String;
 begin
   MaintenanceMode := ModeRepair;
   ExitingForUninstall := False;
@@ -169,15 +252,48 @@ begin
     Caption := 'NEXUSは既にインストールされています';
     if ExistingVersion <> '' then
       Caption := Caption + '（バージョン ' + ExistingVersion + '）';
-    Caption := Caption + '。実行する操作を選んでください。' + #13#10 +
+    Caption := Caption + '。実行する操作を選んでください。';
+    if ExistingVersionCmp < 0 then
+    begin
+      SubCaption := '更新 / 修復 / 変更 / アンインストール';
+      Caption := Caption + #13#10 +
+        '新しいバージョン v{#MyAppVersion} が利用できます。';
+    end
+    else if ExistingVersionCmp > 0 then
+    begin
+      SubCaption := '修復 / 変更 / アンインストール';
+      Caption := Caption + #13#10 +
+        '注意: このインストーラー（v{#MyAppVersion}）より新しい' +
+        'バージョンがインストールされています。' +
+        '「修復」を選ぶと v{#MyAppVersion} へダウングレードされます。';
+    end
+    else
+      SubCaption := '修復 / 変更 / アンインストール';
+    Caption := Caption + #13#10 +
       'ユーザーデータ（モデル・会話・設定）はどの操作でも保持されます。';
     MaintenancePage := CreateInputOptionPage(wpWelcome,
-      'メンテナンス', '修復 / 変更 / アンインストール',
-      Caption, True, False);
-    MaintenancePage.Add('修復（ファイルを再配置して再起動）');
-    MaintenancePage.Add('変更（自動起動・ショートカットの設定だけ変更）');
-    MaintenancePage.Add('アンインストール');
-    MaintenancePage.SelectedValueIndex := ModeRepair;
+      'メンテナンス', SubCaption, Caption, True, False);
+    if ExistingVersionCmp < 0 then
+      AddMaintenanceOption('更新（v' + ExistingVersion +
+        ' から v{#MyAppVersion} へ）', ModeUpdate);
+    if ExistingVersionCmp > 0 then
+      AddMaintenanceOption('修復（v{#MyAppVersion} へダウングレード）',
+        ModeRepair)
+    else
+      AddMaintenanceOption('修復（ファイルを再配置して再起動）',
+        ModeRepair);
+    AddMaintenanceOption(
+      '変更（自動起動・ショートカットの設定だけ変更）', ModeModify);
+    AddMaintenanceOption('アンインストール', ModeUninstall);
+    if ExistingVersionCmp < 0 then
+      { Update is the recommended default over an older version. }
+      MaintenancePage.SelectedValueIndex := 0
+    else if ExistingVersionCmp > 0 then
+      { Avoid an accidental downgrade: default to modify, which
+        touches no files. }
+      MaintenancePage.SelectedValueIndex := 1
+    else
+      MaintenancePage.SelectedValueIndex := 0;
   end;
 end;
 
@@ -196,7 +312,16 @@ begin
   Result := True;
   if (MaintenancePage <> nil) and (CurPageID = MaintenancePage.ID) then
   begin
-    MaintenanceMode := MaintenancePage.SelectedValueIndex;
+    MaintenanceMode :=
+      MaintenanceOptionModes[MaintenancePage.SelectedValueIndex];
+    if (ExistingVersionCmp > 0) and (MaintenanceMode = ModeRepair) and
+       (MsgBox('インストール済みの v' + ExistingVersion +
+          ' を v{#MyAppVersion} へダウングレードします。' +
+          'よろしいですか？', mbConfirmation, MB_YESNO) <> IDYES) then
+    begin
+      Result := False;
+      Exit;
+    end;
     if MaintenanceMode = ModeUninstall then
     begin
       { Hand off to the existing uninstaller (which stops the resident

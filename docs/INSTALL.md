@@ -31,13 +31,16 @@ The installer:
   first launch; silent installs skip this);
 - on upgrade, stops the running tray resident and server before
   overwriting files;
-- when NEXUS is already installed, first offers **修復 / 変更 /
-  アンインストール** (repair / modify / uninstall): repair reinstalls
-  the files and restarts the tray, modify only changes the autostart
-  and Desktop-shortcut settings without touching files or stopping
-  the resident app, and uninstall hands off to the existing
-  uninstaller. Silent installs skip this choice and install as
-  before;
+- when NEXUS is already installed, first offers **更新 / 修復 / 変更 /
+  アンインストール** (update / repair / modify / uninstall): update is
+  shown only when the installed version is older than the installer
+  (it is the default choice and performs a normal upgrade), repair
+  reinstalls the files and restarts the tray, modify only changes the
+  autostart and Desktop-shortcut settings without touching files or
+  stopping the resident app, and uninstall hands off to the existing
+  uninstaller. When the installed version is newer than the installer,
+  repair is labelled as a downgrade and asks for confirmation. Silent
+  installs skip this choice and install as before;
 - on uninstall, stops the tray resident and server, removes the
   autostart Run entry and the shortcuts, and deletes the install
   directory;
