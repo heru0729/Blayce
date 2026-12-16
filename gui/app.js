@@ -387,6 +387,8 @@ function isDownloadActive(status) {
 
 const SETTINGS_KEY = "nexus.gui.settings.v1";
 const UPDATE_DISMISSED_KEY = "nexus.gui.updateDismissedVersion.v1";
+const UPDATE_PENDING_KEY = "nexus.gui.updatePending.v1";
+const UPDATE_FAILURE_KEY = "nexus.gui.updateFailure.v1";
 const CONVERSATIONS_KEY = "nexus.gui.conversations.v1";
 
 const defaultSettings = {
@@ -692,6 +694,36 @@ async function refreshStatusOnce() {
   return state.connected;
 }
 
+/* 更新の試行記録。インストーラー起動後はサーバーが終了するため、
+   失敗してもGUIに理由が残らない（初回の実機更新失敗がそうだった）。
+   開始した更新と失敗理由をlocalStorageに残し、次回起動時に
+   「完了しなかった」ことが分かる形で再表示する。 */
+function saveUpdateRecord(key, record) {
+  try { localStorage.setItem(key, JSON.stringify(record)); }
+  catch (_e) { /* 保存できなくても更新自体は続ける */ }
+}
+function readUpdateRecord(key) {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key) || "null");
+    return parsed && typeof parsed.version === "string" ? parsed : null;
+  } catch (_e) {
+    return null;
+  }
+}
+function clearUpdateRecord(key) {
+  try { localStorage.removeItem(key); } catch (_e) { /* 無視 */ }
+}
+// 開始した更新が今のバージョンから見てどうなったか。
+// "incomplete": まだ新しい版になっていない＝前回は完了しなかった。
+function pendingUpdateOutcome(pendingVersion, currentVersion) {
+  if (!pendingVersion || !parseVersion(pendingVersion) ||
+      !parseVersion(currentVersion)) {
+    return "none";
+  }
+  return isNewerVersion(pendingVersion, currentVersion)
+    ? "incomplete" : "done";
+}
+
 /* アップデート確認: GUI起動後、接続が取れた時点で一度だけGitHubの
    最新リリースを確認する。送信するのはGitHub APIへの通常リクエストのみで、
    設定「アップデートを確認する」で無効化できる。失敗時は静かに無視する。 */
@@ -700,6 +732,13 @@ async function checkForUpdate() {
   const current = state.health && state.health.version;
   if (!current || !parseVersion(current)) return;
   state.updateChecked = true;
+  const pending = readUpdateRecord(UPDATE_PENDING_KEY);
+  if (pending &&
+      pendingUpdateOutcome(pending.version, current) === "done") {
+    // 前回の更新が完了して新しい版で起動している。
+    clearUpdateRecord(UPDATE_PENDING_KEY);
+    clearUpdateRecord(UPDATE_FAILURE_KEY);
+  }
   try {
     const response = await fetch(
       "https://api.github.com/repos/heru0729/NEXUS/releases/latest",
@@ -712,17 +751,31 @@ async function checkForUpdate() {
     let dismissed = "";
     try { dismissed = localStorage.getItem(UPDATE_DISMISSED_KEY) || ""; }
     catch (_e) { /* localStorage不可でも表示自体は続ける */ }
-    if (dismissed === latest) return;
+    const failure = readUpdateRecord(UPDATE_FAILURE_KEY);
+    const incomplete = pending &&
+      pendingUpdateOutcome(pending.version, current) === "incomplete";
+    if (dismissed === latest && !incomplete &&
+        !(failure && failure.version === latest)) return;
     state.updateVersion = latest;
     const url = typeof release.html_url === "string" &&
       release.html_url.startsWith(
         "https://github.com/heru0729/NEXUS/releases/")
       ? release.html_url
       : "https://github.com/heru0729/NEXUS/releases/latest";
-    els.updateBannerText.textContent =
-      "新しいバージョン v" + latest + " があります（現在 v" + current + "）。";
+    if (incomplete || (failure && failure.version === latest)) {
+      els.updateBannerText.textContent =
+        "前回の v" + latest + " への更新は完了しませんでした（現在 v" +
+        current + "）" +
+        (failure && failure.error ? "（" + failure.error + "）" : "") +
+        "。もう一度試すか、リリースページから手動で更新できます。" +
+        "詳細は %LOCALAPPDATA%\\NEXUS\\logs のログを確認してください。";
+      els.updateBannerLink.hidden = false;
+    } else {
+      els.updateBannerText.textContent =
+        "新しいバージョン v" + latest + " があります（現在 v" + current + "）。";
+      els.updateBannerLink.hidden = true;
+    }
     els.updateBannerLink.href = url;
-    els.updateBannerLink.hidden = true;
     els.btnUpdateApply.disabled = false;
     els.btnUpdateApply.hidden = false;
     els.updateBanner.hidden = false;
@@ -760,6 +813,17 @@ function updateProgressText(status) {
 }
 
 function renderUpdateStatus(status) {
+  if (status.state === "failed") {
+    saveUpdateRecord(UPDATE_FAILURE_KEY, {
+      version: status.latest_version || state.updateVersion,
+      error: status.error || "",
+      at: Date.now(),
+    });
+    clearUpdateRecord(UPDATE_PENDING_KEY);
+  } else if (status.state === "up_to_date") {
+    clearUpdateRecord(UPDATE_PENDING_KEY);
+    clearUpdateRecord(UPDATE_FAILURE_KEY);
+  }
   const text = updateProgressText(status);
   if (text) els.updateBannerText.textContent = text;
   const active = status.active === true ||
@@ -823,8 +887,16 @@ async function applyUpdate() {
   els.updateBannerText.textContent = "更新を開始しています…";
   try {
     const status = await apiJson("/v1/update/apply", { method: "POST" });
+    // インストーラー起動後はサーバーが終了して結果を聞けなくなる
+    // ため、開始した更新を先に記録しておく。次回起動時に
+    // バージョンが上がっていなければ「完了しなかった」と分かる。
+    saveUpdateRecord(UPDATE_PENDING_KEY,
+      { version, at: Date.now() });
+    clearUpdateRecord(UPDATE_FAILURE_KEY);
     renderUpdateStatus(status);
   } catch (error) {
+    saveUpdateRecord(UPDATE_FAILURE_KEY,
+      { version, error: error.message, at: Date.now() });
     state.updateApplying = false;
     els.btnUpdateApply.disabled = false;
     els.updateBannerText.textContent =
@@ -2283,6 +2355,8 @@ function init() {
   els.btnUpdateApply.addEventListener("click", applyUpdate);
   $("btn-update-dismiss").addEventListener("click", () => {
     els.updateBanner.hidden = true;
+    clearUpdateRecord(UPDATE_PENDING_KEY);
+    clearUpdateRecord(UPDATE_FAILURE_KEY);
     try {
       if (state.updateVersion) {
         localStorage.setItem(UPDATE_DISMISSED_KEY, state.updateVersion);
@@ -2362,6 +2436,10 @@ function init() {
   }
   renderConversationList();
   renderMessages();
+  // トレイの右クリックメニュー「設定」からは #settings 付きで開く。
+  if (location.hash === "#settings") {
+    openSettings();
+  }
   refreshStatus();
   // サーバー起動直後などに未接続表示が残らないよう定期的に再確認する
   setInterval(() => { if (!state.generating) refreshStatus(); }, 10000);
@@ -2380,5 +2458,6 @@ if (typeof module !== "undefined" && module.exports) {
     buildSystemPrompt, isJapaneseLanguage, effectiveBaseUrl,
     parseVersion, compareVersions, isNewerVersion, quoteForReply,
     splitThinkContent, isReasoningModelName, modelSelectEntries,
-    modelIdFromPath, messageCopyText, updateProgressText };
+    modelIdFromPath, messageCopyText, updateProgressText,
+    pendingUpdateOutcome };
 }

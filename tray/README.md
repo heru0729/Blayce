@@ -22,12 +22,20 @@ Win32 API only, no external dependencies. Built only on Windows
   tray quits. If another application owns port 8080, that is reported
   with a balloon notification (and a dialog on manual launch) instead of
   failing silently.
-- **Tray menu** (right click): open the GUI, server/model status (model
-  name from `GET /v1/models`, `未ロード` when nothing is loaded,
-  `状態不明` when it cannot be determined), restart the server after an
-  unexpected exit, toggle **Windowsログイン時に自動起動**, and quit.
-  Left click / double click opens the GUI (or starts the server first
-  when it is stopped).
+- **Tray menu** (right click): open the GUI, open **設定** (the GUI
+  settings dialog, via the `#settings` hash), server/model status
+  (model name from `GET /v1/models`, `未ロード` when nothing is loaded,
+  `状態不明` when it cannot be determined), **サーバーを再起動** /
+  **サーバーを停止** (one click, also while running; when stopped the
+  item becomes **サーバーを起動**; an externally started server cannot
+  be stopped or restarted from here and the items are greyed out with
+  that note), **アップデートを確認** (`GET /v1/update/check`, result
+  as a balloon), **今すぐ更新** (confirmation dialog, then
+  `POST /v1/update/apply` with progress polled from
+  `/v1/update/status`; disabled while an update is in progress or the
+  server is not running), **サーバーログを開く**, toggle
+  **Windowsログイン時に自動起動**, and quit. Left click / double
+  click opens the GUI (or starts the server first when it is stopped).
 - **Autostart.** The toggle writes/removes the `NEXUS` value under
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` as
   `"<path>\nexus-tray.exe" --autostart`. With `--autostart` the tray
@@ -35,7 +43,15 @@ Win32 API only, no external dependencies. Built only on Windows
   opens the GUI once the server is ready.
 - **Shutdown.** Quitting terminates the child server. The child also
   runs inside a Job Object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, so
-  it cannot outlive the tray process even if the tray is killed.
+  it cannot outlive the tray process even if the tray is killed. The
+  job also sets `JOB_OBJECT_LIMIT_BREAKAWAY_OK` so the server can
+  launch the in-app-update installer outside the job; without that,
+  the installer (which stops the tray first) would be terminated by
+  the job closing before it replaced any file.
+- **Server log.** `%LOCALAPPDATA%\NEXUS\logs\nexus-server.log` is
+  appended across restarts (8 MiB cap, with a timestamped separator
+  per start) so update and restart diagnostics survive the restart
+  they describe.
 - **Unexpected exit.** If the child server dies, a balloon notification
-  is shown and the menu offers **サーバーを再起動**. There is no automatic
-  restart loop.
+  is shown and it is auto-restarted up to 3 times with backoff; after
+  that the menu's **サーバーを起動** restarts it manually.

@@ -141,8 +141,23 @@ public:
 
     UpdateStatus status() const;
 
+    struct CheckResult {
+        bool ok = false;
+        std::string latest_version;
+        bool update_available = false;
+        std::string error;
+    };
+
+    // Fetches the latest-release metadata only (no download, no
+    // installer). Used by the tray menu's update check; the GUI does
+    // its own check against the GitHub API. Blocks on the network, so
+    // call it from a worker thread. Fails while an update is active
+    // rather than racing the update thread over the metadata file.
+    CheckResult check_latest();
+
 private:
     void run();
+    bool fetch_latest_release(LatestRelease& release, std::string& error);
     void set_status(const UpdateStatus& status);
     bool fail(UpdateStatus& status, std::string error);
 

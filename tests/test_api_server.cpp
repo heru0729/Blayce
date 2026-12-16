@@ -15,7 +15,9 @@
 #include <filesystem>
 #include <fstream>
 #include <future>
+#include <iostream>
 #include <random>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -2456,6 +2458,64 @@ TEST(ServerAppUpdateTest, UpToDateAndBusyConflict)
     EXPECT_EQ(busy.start().http_status, 409);
     release_fetch.store(true);
     ASSERT_TRUE(wait_update_state(busy, UpdateState::failed));
+    std::error_code error_code;
+    std::filesystem::remove_all(dir, error_code);
+}
+
+TEST(ServerAppUpdateTest, CheckLatestReportsAvailabilityAndLogs)
+{
+    const std::filesystem::path dir = download_test_dir("update-check");
+    const std::string payload = "fake installer payload";
+    const std::string sha = sha256_hex(payload.data(), payload.size());
+    AppUpdater updater(
+        dir, "1.3.0", fake_release_fetch("1.4.0", payload, sha),
+        [](const std::filesystem::path&, std::string&) { return true; },
+        [] {}, fast_update_options());
+    std::ostringstream captured;
+    std::streambuf* original = std::cout.rdbuf(captured.rdbuf());
+    const AppUpdater::CheckResult result = updater.check_latest();
+    std::cout.rdbuf(original);
+    ASSERT_TRUE(result.ok) << result.error;
+    EXPECT_EQ(result.latest_version, "1.4.0");
+    EXPECT_TRUE(result.update_available);
+    // Every stage lands in the server log; the first real-machine
+    // update failure left no trace, which must not happen again.
+    EXPECT_NE(captured.str().find("[update] update check started"),
+              std::string::npos);
+    EXPECT_NE(captured.str().find("latest release is v1.4.0"),
+              std::string::npos);
+    // A check must not download the installer.
+    EXPECT_FALSE(std::filesystem::exists(dir / "NEXUS-Setup-1.4.0.exe"));
+    std::error_code error_code;
+    std::filesystem::remove_all(dir, error_code);
+}
+
+TEST(ServerAppUpdateTest, FailedUpdateLogsReason)
+{
+    const std::filesystem::path dir = download_test_dir("update-log");
+    const std::string payload = "fake installer payload";
+    AppUpdater updater(
+        dir, "1.2.0",
+        fake_release_fetch("1.3.0", payload, std::string(64, '0')),
+        [](const std::filesystem::path&, std::string&) { return true; },
+        [] {}, fast_update_options());
+    std::ostringstream captured_out;
+    std::ostringstream captured_err;
+    std::streambuf* original_out = std::cout.rdbuf(captured_out.rdbuf());
+    std::streambuf* original_err = std::cerr.rdbuf(captured_err.rdbuf());
+    EXPECT_EQ(updater.start().http_status, 202);
+    const bool failed = wait_update_state(updater, UpdateState::failed);
+    std::cout.rdbuf(original_out);
+    std::cerr.rdbuf(original_err);
+    ASSERT_TRUE(failed);
+    EXPECT_NE(captured_out.str().find("[update] update started"),
+              std::string::npos);
+    EXPECT_NE(captured_out.str().find("downloading installer v1.3.0"),
+              std::string::npos);
+    EXPECT_NE(captured_err.str().find("[update] update failed:"),
+              std::string::npos);
+    EXPECT_NE(captured_err.str().find("SHA-256 verification"),
+              std::string::npos);
     std::error_code error_code;
     std::filesystem::remove_all(dir, error_code);
 }

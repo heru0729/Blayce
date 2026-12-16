@@ -270,6 +270,10 @@ begin
   MaintenanceMode := ModeRepair;
   InAppUpdate := IsInAppUpdate;
   DetectExistingInstall;
+  Log('NEXUS setup v{#MyAppVersion}: in-app update=' +
+    IntToStr(Ord(InAppUpdate)) + ', existing install=' +
+    IntToStr(Ord(ExistingInstall)) + ', existing version=' +
+    ExistingVersion);
   AutostartExisted :=
     RegQueryStringValue(HKEY_CURRENT_USER, RunKeyPath, 'NEXUS',
       AutostartValue) and (AutostartValue <> '');
@@ -453,7 +457,11 @@ begin
     overwriting any executable. On a fresh install this is a no-op.
     Modify mode touches no files, so the resident app keeps running. }
   if MaintenanceMode <> ModeModify then
+  begin
+    Log('Stopping resident tray/server before file replacement.');
     StopNexusProcesses;
+    Log('Resident processes stopped.');
+  end;
 end;
 
 procedure ApplyModifySettings;
@@ -517,8 +525,13 @@ begin
     { The [Run] postinstall launch is skipifsilent, so relaunch the
       tray explicitly: a manual (non-autostart) tray launch opens the
       Web GUI, completing the in-app update without a page visit. }
-    Exec(ExpandConstant('{app}\bin\nexus-tray.exe'), '',
-      ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode);
+    if Exec(ExpandConstant('{app}\bin\nexus-tray.exe'), '',
+         ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait,
+         ResultCode) then
+      Log('In-app update done; tray relaunched.')
+    else
+      Log('In-app update done, but tray relaunch failed: ' +
+        IntToStr(ResultCode));
   end;
 end;
 

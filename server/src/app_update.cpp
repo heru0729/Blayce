@@ -7,6 +7,7 @@
 #include <cctype>
 #include <chrono>
 #include <fstream>
+#include <iostream>
 #include <sstream>
 #include <utility>
 #include <vector>
@@ -19,6 +20,20 @@ namespace nexus::server {
 namespace {
 
 namespace fs = std::filesystem;
+
+// Every stage of the update goes to stdout/stderr, which the tray
+// redirects into nexus-server.log. The first real-machine update
+// failure left no trace at all (the GUI banner was the only record),
+// so nothing in this flow may fail silently anymore.
+void log_update(const std::string& message)
+{
+    std::cout << "[update] " << message << '\n' << std::flush;
+}
+
+void log_update_error(const std::string& message)
+{
+    std::cerr << "[update] " << message << '\n' << std::flush;
+}
 
 std::string lower_ascii(std::string value)
 {
@@ -100,19 +115,54 @@ bool launch_installer_windows(const fs::path& installer_path,
     const std::wstring exe = installer_path.wstring();
     std::wstring command_line = L"\"" + exe +
         L"\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NEXUSUPDATE=1";
+    // Keep the installer's own log next to nexus-server.log
+    // (%LOCALAPPDATA%\NEXUS\logs) so a silent-update failure is
+    // diagnosable after the fact.
+    const fs::path logs_directory =
+        installer_path.parent_path().parent_path() / "logs";
+    std::error_code directory_error;
+    fs::create_directories(logs_directory, directory_error);
+    if (!directory_error) {
+        command_line += L" /LOG=\"" +
+            (logs_directory / "nexus-setup-update.log").wstring() + L"\"";
+    }
     const std::wstring working_dir =
         installer_path.parent_path().wstring();
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process{};
-    if (!CreateProcessW(exe.c_str(), command_line.data(), nullptr, nullptr,
-                        FALSE, 0, nullptr,
-                        working_dir.empty() ? nullptr : working_dir.c_str(),
-                        &startup, &process)) {
+    // The tray runs this server inside a kill-on-close job object, and
+    // a child process joins that job by default. The installer stops
+    // the tray as its first step; closing the tray's job handle then
+    // terminates every process in the job -- including the installer
+    // itself, before it replaces a single file. That is exactly how
+    // the first real-machine update died. Break away from the job so
+    // the installer survives stopping the resident app. A tray build
+    // whose job does not allow breakaway (pre-fix versions) makes
+    // CreateProcess fail with ERROR_ACCESS_DENIED; fall back to a
+    // plain launch then, which at least works when this server was
+    // not started by the tray.
+    BOOL created = CreateProcessW(
+        exe.c_str(), command_line.data(), nullptr, nullptr, FALSE,
+        CREATE_BREAKAWAY_FROM_JOB, nullptr,
+        working_dir.empty() ? nullptr : working_dir.c_str(), &startup,
+        &process);
+    if (!created && GetLastError() == ERROR_ACCESS_DENIED) {
+        log_update_error(
+            "installer launch with CREATE_BREAKAWAY_FROM_JOB was "
+            "denied (older tray job?); retrying without breakaway");
+        created = CreateProcessW(
+            exe.c_str(), command_line.data(), nullptr, nullptr, FALSE, 0,
+            nullptr, working_dir.empty() ? nullptr : working_dir.c_str(),
+            &startup, &process);
+    }
+    if (!created) {
         error = "could not start the update installer (Windows error " +
                 std::to_string(GetLastError()) + ")";
         return false;
     }
+    log_update("installer process started (pid " +
+               std::to_string(process.dwProcessId) + ")");
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);
     return true;
@@ -377,6 +427,7 @@ UpdateStatus AppUpdater::status() const
 
 bool AppUpdater::fail(UpdateStatus& status, std::string error)
 {
+    log_update_error("update failed: " + error);
     status.state = UpdateState::failed;
     status.error = std::move(error);
     {
@@ -423,21 +474,79 @@ AppUpdater::StartResult AppUpdater::start()
     return result;
 }
 
+bool AppUpdater::fetch_latest_release(LatestRelease& release,
+                                      std::string& error)
+{
+    std::error_code error_code;
+    fs::create_directories(updates_directory_, error_code);
+    if (error_code) {
+        error = "cannot create the updates directory: " +
+                error_code.message();
+        return false;
+    }
+    // Metadata is always fetched fresh: a kept prefix from an earlier
+    // attempt must never be resumed into.
+    const fs::path release_json_path =
+        updates_directory_ / "latest-release.json";
+    fs::remove(release_json_path, error_code);
+    if (!fetch_(std::string(kLatestReleaseApiUrl), release_json_path,
+                cancel_, nullptr, error)) {
+        error = "could not check for updates: " + error;
+        return false;
+    }
+    std::string release_json;
+    if (!read_small_file(release_json_path, release_json,
+                         4 * 1024 * 1024)) {
+        error = "could not read the latest-release response";
+        return false;
+    }
+    return parse_latest_release(release_json, release, error);
+}
+
+AppUpdater::CheckResult AppUpdater::check_latest()
+{
+    CheckResult result;
+    if (!supported()) {
+        result.error =
+            "in-app update is not supported on this platform "
+            "(Windows only)";
+        log_update_error("update check failed: " + result.error);
+        return result;
+    }
+    {
+        std::lock_guard lock(mutex_);
+        if (active_) {
+            result.error = "an update is already in progress";
+            return result;
+        }
+    }
+    log_update("update check started (current version " +
+               current_version_ + ")");
+    LatestRelease release;
+    if (!fetch_latest_release(release, result.error)) {
+        log_update_error("update check failed: " + result.error);
+        return result;
+    }
+    result.ok = true;
+    result.latest_version = release.version;
+    result.update_available =
+        compare_versions(release.version, current_version_) > 0;
+    log_update("update check: latest release is v" + release.version +
+               (result.update_available ? " (update available)"
+                                        : " (already up to date)"));
+    return result;
+}
+
 void AppUpdater::run()
 {
     UpdateStatus status;
     status.state = UpdateState::checking;
     status.current_version = current_version_;
     set_status(status);
+    log_update("update started (current version " + current_version_ +
+               ")");
 
     std::error_code error_code;
-    fs::create_directories(updates_directory_, error_code);
-    if (error_code) {
-        fail(status, "cannot create the updates directory: " +
-                         error_code.message());
-        return;
-    }
-
     // Small metadata files are always fetched fresh: a kept prefix
     // from an earlier attempt must never be resumed into.
     const auto fetch_fresh = [this](const std::string& url,
@@ -449,28 +558,19 @@ void AppUpdater::run()
     };
 
     // 1. Latest release metadata from the fixed official endpoint.
-    const fs::path release_json_path =
-        updates_directory_ / "latest-release.json";
-    std::string error;
-    if (!fetch_fresh(std::string(kLatestReleaseApiUrl), release_json_path,
-                     error)) {
-        fail(status, "could not check for updates: " + error);
-        return;
-    }
-    std::string release_json;
-    if (!read_small_file(release_json_path, release_json, 4 * 1024 * 1024)) {
-        fail(status, "could not read the latest-release response");
-        return;
-    }
     LatestRelease release;
-    if (!parse_latest_release(release_json, release, error)) {
+    std::string error;
+    if (!fetch_latest_release(release, error)) {
         fail(status, error);
         return;
     }
     status.latest_version = release.version;
     status.total_bytes = release.setup_size_bytes;
     set_status(status);
+    log_update("latest release is v" + release.version + " (installer " +
+               std::to_string(release.setup_size_bytes) + " bytes)");
     if (compare_versions(release.version, current_version_) <= 0) {
+        log_update("already up to date; nothing to do");
         status.state = UpdateState::up_to_date;
         {
             std::lock_guard lock(mutex_);
@@ -501,6 +601,8 @@ void AppUpdater::run()
              "the update was not started");
         return;
     }
+    log_update("checksums.txt downloaded; expected installer SHA-256 " +
+               expected_sha256);
 
     // 3. The installer itself, resumable across attempts. The file
     //    name carries the version so a stale prefix from another
@@ -535,6 +637,11 @@ void AppUpdater::run()
         status.bytes_downloaded = file_size(final_path);
         set_status(status);
         have_installer = verified(final_path);
+        log_update(have_installer
+                       ? "previously downloaded installer verified; "
+                         "reusing it"
+                       : "previously downloaded installer did not "
+                         "verify; downloading again");
         if (!have_installer) {
             fs::remove(final_path, error_code);
         }
@@ -550,6 +657,10 @@ void AppUpdater::run()
         const int max_attempts = std::max(1, options_.max_attempts);
         bool fetched = false;
         for (int attempt = 1; attempt <= max_attempts; ++attempt) {
+            log_update("downloading installer v" + release.version +
+                       " (attempt " + std::to_string(attempt) + "/" +
+                       std::to_string(max_attempts) + ", resuming from " +
+                       std::to_string(file_size(part_path)) + " bytes)");
             error.clear();
             fetched = fetch_(
                 setup_download_url(release.version), part_path, cancel_,
@@ -570,7 +681,16 @@ void AppUpdater::run()
                         std::to_string(release.setup_size_bytes) +
                         " bytes";
             }
-            if (fetched || attempt == max_attempts) {
+            if (fetched) {
+                log_update("installer download complete (" +
+                           std::to_string(file_size(part_path)) +
+                           " bytes)");
+                break;
+            }
+            log_update_error("installer download attempt " +
+                             std::to_string(attempt) + " failed: " +
+                             error);
+            if (attempt == max_attempts) {
                 break;
             }
             const bool http_client_error =
@@ -609,6 +729,7 @@ void AppUpdater::run()
                  "failed; it was deleted and not executed");
             return;
         }
+        log_update("installer SHA-256 verified");
         fs::remove(final_path, error_code);
         fs::rename(part_path, final_path, error_code);
         if (error_code) {
@@ -628,6 +749,8 @@ void AppUpdater::run()
         status.total_bytes = status.bytes_downloaded;
     }
     set_status(status);
+    log_update("launching silent installer: " +
+               nexus::runtime::path_to_utf8(final_path));
     error.clear();
     if (!launch_(final_path, error)) {
         fail(status, error.empty()
@@ -641,6 +764,9 @@ void AppUpdater::run()
         status_ = status;
         active_ = false;
     }
+    log_update("installer launched; this server exits in " +
+               std::to_string(options_.exit_delay_ms) +
+               " ms so files can be replaced");
     if (options_.exit_delay_ms > 0) {
         std::this_thread::sleep_for(
             std::chrono::milliseconds(options_.exit_delay_ms));

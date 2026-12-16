@@ -782,6 +782,7 @@ struct ApiServer::Impl {
                                          const std::string& catalog_id,
                                          bool cancel_action);
     HttpResponse handle_update_apply();
+    HttpResponse handle_update_check();
 
     enum class GenerationAdmission { acquired, busy, shutdown, disconnected };
     GenerationAdmission acquire_generation();
@@ -2024,6 +2025,29 @@ HttpResponse ApiServer::Impl::handle_update_apply()
     return response;
 }
 
+// GET /v1/update/check: latest-release metadata only, no download.
+// Used by the tray menu; blocks this worker on the GitHub request.
+HttpResponse ApiServer::Impl::handle_update_check()
+{
+    const AppUpdater::CheckResult result = updater->check_latest();
+    if (!result.ok) {
+        const bool busy =
+            result.error.find("already in progress") != std::string::npos;
+        return json_error(busy ? 409 : 502, result.error,
+                          busy ? "update_in_progress" : "update_error");
+    }
+    JsonValue root = JsonValue::make_object();
+    root.object["object"] = JsonValue::make_string("app.update.check");
+    root.object["current_version"] = JsonValue::make_string(
+        std::string(nexus::runtime::kVersionString));
+    root.object["latest_version"] =
+        JsonValue::make_string(result.latest_version);
+    root.object["update_available"] =
+        JsonValue::make_bool(result.update_available);
+    root.object["supported"] = JsonValue::make_bool(updater->supported());
+    return json_ok(std::move(root));
+}
+
 // Parses reasoning_effort / max_reasoning_tokens into the generation
 // config. Unknown values are a 400 so clients notice typos instead of
 // silently getting the default budget.
@@ -3117,6 +3141,9 @@ HttpResponse ApiServer::Impl::handle(const HttpRequest& request)
     }
     if (request.method == "POST" && request.path == "/v1/update/apply") {
         return handle_update_apply();
+    }
+    if (request.method == "GET" && request.path == "/v1/update/check") {
+        return handle_update_check();
     }
     const bool generation_route =
         request.path == "/v1/completions" ||

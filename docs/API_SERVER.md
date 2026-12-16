@@ -99,6 +99,7 @@ Model and session options:
 | POST | `/v1/preferences` | `{"response_language":"ja"}`; saves to `preferences.ini` preserving other lines |
 | POST | `/v1/update/apply` | start the in-app update: 202 started, 409 already updating / generation or catalog download in progress, 501 unsupported platform. No request input is honoured |
 | GET | `/v1/update/status` | in-app update state: `idle`/`checking`/`downloading`/`verifying`/`launching`/`installing`/`up_to_date`/`failed`, with `current_version`, `latest_version`, `bytes_downloaded`, `total_bytes`, `percent`, `active`, `supported`, `error` |
+| GET | `/v1/update/check` | latest-release metadata only (no download): `current_version`, `latest_version`, `update_available`, `supported`; 409 while an update is in progress, 502 when the check fails. Used by the tray menu |
 
 All endpoints except `/health` require `Authorization: Bearer <key>` when a key
 is configured. `stream=true` on either completion endpoint returns
@@ -129,8 +130,16 @@ its own once the installer is running. The endpoints sit behind the
 same API-key auth as every other route, a second apply while one is
 in progress returns `409`, and apply is refused with `409` while a
 generation or catalog download is running. Non-Windows builds return
-`501`. Real-machine verification of a full in-app update is only
-possible once a newer release than the running build exists.
+`501`. Every stage (check, download attempts, verification, installer
+launch, failure reason) is logged with an `[update]` prefix to
+`%LOCALAPPDATA%\NEXUS\logs\nexus-server.log`, and the installer writes
+its own log to `nexus-setup-update.log` in the same directory. The
+installer is launched with `CREATE_BREAKAWAY_FROM_JOB` so it survives
+stopping the resident tray, whose kill-on-close job object would
+otherwise terminate the installer along with the server. The tray
+right-click menu also offers server restart/stop, update check, and
+apply update. Real-machine verification of a full in-app update is
+only possible once a newer release than the running build exists.
 
 Catalog downloads fetch the exact catalog file over HTTPS (Windows
 WinHTTP; redirects are followed except https -> http downgrades, which

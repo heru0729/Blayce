@@ -8,11 +8,17 @@
 //   * If a NEXUS server is already answering on 127.0.0.1:8080 it is used
 //     as-is; if some other application owns the port, that is reported
 //     instead of silently failing.
-//   * Tray icon menu: open GUI, current model, autostart toggle
-//     (HKCU\...\Run), restart after an unexpected server exit, quit.
+//   * Tray icon menu: open GUI/settings, server/model status, server
+//     restart/stop (one click, while running too), update check and
+//     in-app update via the server API, open the server log, autostart
+//     toggle (HKCU\...\Run), quit. Items enable/disable with the
+//     server state; an externally started server cannot be stopped or
+//     restarted from here.
 //   * The child server is placed in a Job Object with
 //     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE so it cannot outlive the tray
-//     process, even if the tray is killed.
+//     process, even if the tray is killed. BREAKAWAY_OK lets the
+//     server launch the in-app-update installer outside the job, so
+//     stopping the tray during an update does not kill the installer.
 //
 // Win32 API only; no external dependencies.
 
@@ -29,6 +35,7 @@
 #include <shellapi.h>
 
 #include <atomic>
+#include <cstdio>
 #include <cstdint>
 #include <cstdlib>
 #include <cwctype>
@@ -55,6 +62,7 @@ constexpr UINT WM_SERVER_READY = WM_APP + 2;
 constexpr UINT WM_SERVER_FAILED = WM_APP + 3;
 constexpr UINT WM_STATE_CHANGED = WM_APP + 4;
 constexpr UINT WM_EXTERNAL_GONE = WM_APP + 5;
+constexpr UINT WM_UPDATE_RESULT = WM_APP + 6;
 
 constexpr UINT ID_OPEN_GUI = 1001;
 constexpr UINT ID_MODEL_STATUS = 1002;
@@ -63,6 +71,10 @@ constexpr UINT ID_RESTART_SERVER = 1004;
 constexpr UINT ID_TOGGLE_AUTOSTART = 1005;
 constexpr UINT ID_QUIT = 1006;
 constexpr UINT ID_OPEN_LOG = 1007;
+constexpr UINT ID_STOP_SERVER = 1008;
+constexpr UINT ID_CHECK_UPDATE = 1009;
+constexpr UINT ID_APPLY_UPDATE = 1010;
+constexpr UINT ID_OPEN_SETTINGS = 1011;
 // Unexpected child exits are retried automatically this many times
 // (with growing delays) before giving up to the manual restart menu.
 constexpr int kMaxAutoRestarts = 3;
@@ -90,12 +102,17 @@ std::atomic<ServerState> g_state{ServerState::starting};
 std::atomic<bool> g_starting{false};
 std::atomic<bool> g_quitting{false};
 std::atomic<bool> g_external_probe_active{false};
+// True while a tray-initiated update check/apply is talking to the
+// server, so the menu items can be disabled and double-clicks ignored.
+std::atomic<bool> g_update_active{false};
 
 // Guards g_child_process, g_job, g_last_error and the two flags below.
 std::mutex g_mutex;
 HANDLE g_child_process = nullptr;
 HANDLE g_job = nullptr;
 std::wstring g_last_error;
+std::wstring g_balloon_text;
+bool g_balloon_error = false;
 bool g_open_when_ready = false;
 bool g_dialog_on_failure = false;
 
@@ -188,6 +205,13 @@ void open_gui()
     ShellExecuteW(nullptr, L"open", kGuiUrl, nullptr, nullptr, SW_SHOWNORMAL);
 }
 
+void open_settings()
+{
+    // The GUI opens its settings dialog for the #settings hash.
+    ShellExecuteW(nullptr, L"open", L"http://127.0.0.1:8080/#settings",
+                  nullptr, nullptr, SW_SHOWNORMAL);
+}
+
 // ---------------------------------------------------------------------------
 // Minimal HTTP client for loopback probes (no WinHTTP proxy involvement)
 // ---------------------------------------------------------------------------
@@ -198,7 +222,8 @@ struct HttpResult {
     std::string body;
 };
 
-HttpResult http_get(const char* path, DWORD timeout_ms)
+HttpResult http_request(const char* method, const char* path,
+                        DWORD timeout_ms)
 {
     HttpResult result;
     const SOCKET socket_handle = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -253,9 +278,14 @@ HttpResult http_get(const char* path, DWORD timeout_ms)
     setsockopt(socket_handle, SOL_SOCKET, SO_SNDTIMEO,
                reinterpret_cast<const char*>(&timeout_ms), sizeof(timeout_ms));
 
-    std::string request = "GET ";
+    std::string request = method;
+    request += " ";
     request += path;
-    request += " HTTP/1.0\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
+    request += " HTTP/1.0\r\nHost: 127.0.0.1\r\nConnection: close\r\n";
+    if (std::string(method) == "POST") {
+        request += "Content-Length: 0\r\n";
+    }
+    request += "\r\n";
     std::size_t sent = 0;
     while (sent < request.size()) {
         const int chunk = send(socket_handle, request.data() + sent,
@@ -290,6 +320,11 @@ HttpResult http_get(const char* path, DWORD timeout_ms)
         result.body = response.substr(body_at + 4);
     }
     return result;
+}
+
+HttpResult http_get(const char* path, DWORD timeout_ms)
+{
+    return http_request("GET", path, timeout_ms);
 }
 
 // Finds "key" : "value" in a flat JSON object body. Tolerant of spacing;
@@ -591,8 +626,14 @@ bool ensure_job_locked()
         return false;
     }
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION info{};
+    // BREAKAWAY_OK lets the server launch the in-app-update installer
+    // outside this job (CREATE_BREAKAWAY_FROM_JOB). Without it the
+    // installer joins the job, and when it stops this tray as its
+    // first step, the job closing terminates the installer itself
+    // before it replaces any file.
     info.BasicLimitInformation.LimitFlags =
-        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE |
+        JOB_OBJECT_LIMIT_BREAKAWAY_OK;
     if (!SetInformationJobObject(g_job, JobObjectExtendedLimitInformation,
                                  &info, sizeof(info))) {
         CloseHandle(g_job);
@@ -640,9 +681,39 @@ bool spawn_server(std::wstring& error)
     inherit.nLength = sizeof(inherit);
     inherit.bInheritHandle = TRUE;
     const std::wstring log_path = server_log_path();
+    // Append across restarts (with a size cap) instead of truncating:
+    // when an in-app update stops this server and the tray relaunches
+    // it, CREATE_ALWAYS erased exactly the update log lines needed to
+    // diagnose the failure.
     HANDLE log_file = CreateFileW(log_path.c_str(), GENERIC_WRITE,
-                                  FILE_SHARE_READ, &inherit, CREATE_ALWAYS,
+                                  FILE_SHARE_READ, &inherit, OPEN_ALWAYS,
                                   FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (log_file != INVALID_HANDLE_VALUE) {
+        LARGE_INTEGER log_size{};
+        constexpr LONGLONG kMaxLogBytes = 8LL * 1024 * 1024;
+        if (GetFileSizeEx(log_file, &log_size) &&
+            log_size.QuadPart > kMaxLogBytes) {
+            SetFilePointer(log_file, 0, nullptr, FILE_BEGIN);
+            SetEndOfFile(log_file);
+        } else {
+            SetFilePointer(log_file, 0, nullptr, FILE_END);
+        }
+        SYSTEMTIME now{};
+        GetLocalTime(&now);
+        char separator[96];
+        const int separator_length = std::snprintf(
+            separator, sizeof(separator),
+            "\r\n--- nexus-server starting %04d-%02d-%02d %02d:%02d:%02d "
+            "---\r\n",
+            now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute,
+            now.wSecond);
+        if (separator_length > 0) {
+            DWORD written = 0;
+            WriteFile(log_file, separator,
+                      static_cast<DWORD>(separator_length), &written,
+                      nullptr);
+        }
+    }
     HANDLE null_input = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ,
                                     &inherit, OPEN_EXISTING,
                                     FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -840,6 +911,165 @@ void start_server_async(bool open_when_ready, bool dialog_on_failure)
 }
 
 // ---------------------------------------------------------------------------
+// Menu actions: server restart/stop and in-app update
+// ---------------------------------------------------------------------------
+
+void post_balloon(const std::wstring& text, bool error)
+{
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        g_balloon_text = text;
+        g_balloon_error = error;
+    }
+    PostMessageW(g_window, WM_UPDATE_RESULT, 0, 0);
+}
+
+// One-click restart of the child server. The state is moved to
+// `stopped` before terminating so the timer does not treat the exit
+// as unexpected and schedule an auto-restart on top of this one.
+void restart_server_async()
+{
+    std::thread([] {
+        g_restart_at_tick = 0;
+        g_auto_restarts = 0;
+        if (g_state.load() == ServerState::running_owned) {
+            g_state.store(ServerState::stopped);
+            PostMessageW(g_window, WM_STATE_CHANGED, 0, 0);
+            std::lock_guard<std::mutex> lock(g_mutex);
+            terminate_child_locked();
+        }
+        if (!g_quitting.load()) {
+            start_server_async(false, true);
+        }
+    }).detach();
+}
+
+void stop_server_async()
+{
+    std::thread([] {
+        g_restart_at_tick = 0;
+        g_auto_restarts = 0;
+        g_state.store(ServerState::stopped);
+        PostMessageW(g_window, WM_STATE_CHANGED, 0, 0);
+        {
+            std::lock_guard<std::mutex> lock(g_mutex);
+            terminate_child_locked();
+        }
+        post_balloon(L"NEXUSサーバーを停止しました。", false);
+    }).detach();
+}
+
+std::wstring update_error_text(const HttpResult& result,
+                               const std::wstring& fallback)
+{
+    std::string message;
+    if (json_string_value(result.body, "message", message) &&
+        !message.empty()) {
+        return utf8_to_wide(message);
+    }
+    if (!result.connected) {
+        return L"サーバーに接続できませんでした。";
+    }
+    if (result.status == 0) {
+        return L"サーバーからの応答がタイムアウトしました。";
+    }
+    return fallback + L" (HTTP " + std::to_wstring(result.status) + L")";
+}
+
+void check_update_async()
+{
+    bool expected = false;
+    if (!g_update_active.compare_exchange_strong(expected, true)) {
+        return;
+    }
+    std::thread([] {
+        const HttpResult result = http_get("/v1/update/check", 20000);
+        g_update_active.store(false);
+        if (result.status != 200) {
+            post_balloon(L"アップデート確認に失敗しました: " +
+                             update_error_text(result, L"確認できませんでした"),
+                         true);
+            return;
+        }
+        std::string current;
+        std::string latest;
+        bool available = false;
+        json_string_value(result.body, "current_version", current);
+        json_string_value(result.body, "latest_version", latest);
+        json_bool_value(result.body, "update_available", available);
+        if (available) {
+            post_balloon(
+                L"新しいバージョン v" + utf8_to_wide(latest) +
+                    L" があります（現在 v" + utf8_to_wide(current) +
+                    L"）。右クリックメニューの「今すぐ更新」から"
+                    L"更新できます。",
+                false);
+        } else {
+            post_balloon(L"既に最新バージョンです（v" +
+                             utf8_to_wide(current) + L"）。",
+                         false);
+        }
+    }).detach();
+}
+
+void apply_update_async()
+{
+    bool expected = false;
+    if (!g_update_active.compare_exchange_strong(expected, true)) {
+        return;
+    }
+    std::thread([] {
+        const HttpResult applied =
+            http_request("POST", "/v1/update/apply", 10000);
+        if (applied.status != 202) {
+            g_update_active.store(false);
+            post_balloon(L"更新を開始できませんでした: " +
+                             update_error_text(applied, L"開始できませんでした"),
+                         true);
+            return;
+        }
+        post_balloon(L"更新を開始しました。ダウンロードと検証のあと、"
+                     L"自動で再起動します。",
+                     false);
+        // Poll until the update resolves. Once the installer is
+        // launched the server exits (and the installer stops this
+        // tray), so a lost connection after `installing` is success.
+        bool saw_installing = false;
+        for (int attempt = 0; attempt < 600 && !g_quitting.load();
+             ++attempt) {
+            Sleep(1000);
+            const HttpResult status = http_get("/v1/update/status", 3000);
+            if (!status.connected || status.status != 200) {
+                if (saw_installing) {
+                    break;
+                }
+                continue;
+            }
+            std::string state;
+            json_string_value(status.body, "state", state);
+            if (state == "installing" || state == "launching") {
+                saw_installing = true;
+            } else if (state == "failed") {
+                std::string error;
+                json_string_value(status.body, "error", error);
+                post_balloon(
+                    L"更新に失敗しました" +
+                        (error.empty()
+                             ? std::wstring()
+                             : L"（" + utf8_to_wide(error) + L"）") +
+                        L"。詳細はサーバーログを確認してください。",
+                    true);
+                break;
+            } else if (state == "up_to_date") {
+                post_balloon(L"既に最新バージョンです。", false);
+                break;
+            }
+        }
+        g_update_active.store(false);
+    }).detach();
+}
+
+// ---------------------------------------------------------------------------
 // Menu
 // ---------------------------------------------------------------------------
 
@@ -900,11 +1130,11 @@ std::wstring server_menu_label()
 void show_context_menu()
 {
     const ServerState state = g_state.load();
-    const bool running = state == ServerState::running_owned ||
-                         state == ServerState::running_external;
-    const bool can_restart = state == ServerState::stopped ||
-                             state == ServerState::conflict ||
-                             state == ServerState::failed;
+    const bool running_owned = state == ServerState::running_owned;
+    const bool running_external = state == ServerState::running_external;
+    const bool running = running_owned || running_external;
+    const bool starting = state == ServerState::starting;
+    const bool update_active = g_update_active.load();
 
     HMENU menu = CreatePopupMenu();
     if (menu == nullptr) {
@@ -912,14 +1142,43 @@ void show_context_menu()
     }
     AppendMenuW(menu, MF_STRING | (running ? MF_ENABLED : MF_GRAYED),
                 ID_OPEN_GUI, L"GUIを開く");
+    AppendMenuW(menu, MF_STRING | (running ? MF_ENABLED : MF_GRAYED),
+                ID_OPEN_SETTINGS, L"設定");
     AppendMenuW(menu, MF_STRING | MF_GRAYED, ID_SERVER_STATUS,
                 server_menu_label().c_str());
     AppendMenuW(menu, MF_STRING | MF_GRAYED, ID_MODEL_STATUS,
                 model_menu_label().c_str());
-    if (can_restart) {
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    // Restart is always one click away while our child is running;
+    // when stopped it becomes plain start. An externally started
+    // server is not ours to stop or restart.
+    if (running_owned) {
         AppendMenuW(menu, MF_STRING, ID_RESTART_SERVER,
                     L"サーバーを再起動");
+        AppendMenuW(menu, MF_STRING, ID_STOP_SERVER, L"サーバーを停止");
+    } else if (running_external) {
+        AppendMenuW(menu, MF_STRING | MF_GRAYED, ID_RESTART_SERVER,
+                    L"サーバーを再起動（外部起動のため不可）");
+        AppendMenuW(menu, MF_STRING | MF_GRAYED, ID_STOP_SERVER,
+                    L"サーバーを停止（外部起動のため不可）");
+    } else if (starting) {
+        AppendMenuW(menu, MF_STRING | MF_GRAYED, ID_RESTART_SERVER,
+                    L"サーバーを起動中…");
+    } else {
+        AppendMenuW(menu, MF_STRING, ID_RESTART_SERVER,
+                    L"サーバーを起動");
     }
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu,
+                MF_STRING |
+                    (running && !update_active ? MF_ENABLED : MF_GRAYED),
+                ID_CHECK_UPDATE,
+                update_active ? L"アップデート処理中…"
+                              : L"アップデートを確認");
+    AppendMenuW(menu,
+                MF_STRING |
+                    (running && !update_active ? MF_ENABLED : MF_GRAYED),
+                ID_APPLY_UPDATE, L"今すぐ更新");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, ID_OPEN_LOG, L"サーバーログを開く");
     AppendMenuW(menu,
@@ -1069,9 +1328,40 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam,
         case ID_OPEN_GUI:
             open_gui();
             break;
+        case ID_OPEN_SETTINGS:
+            open_settings();
+            break;
         case ID_RESTART_SERVER:
-            show_balloon(L"NEXUS", L"サーバーを起動しています…", false);
-            start_server_async(true, true);
+            if (g_state.load() == ServerState::running_owned) {
+                show_balloon(L"NEXUS", L"サーバーを再起動しています…",
+                             false);
+                restart_server_async();
+            } else {
+                show_balloon(L"NEXUS", L"サーバーを起動しています…",
+                             false);
+                start_server_async(true, true);
+            }
+            break;
+        case ID_STOP_SERVER:
+            if (g_state.load() == ServerState::running_owned) {
+                stop_server_async();
+            }
+            break;
+        case ID_CHECK_UPDATE:
+            show_balloon(L"NEXUS", L"アップデートを確認しています…",
+                         false);
+            check_update_async();
+            break;
+        case ID_APPLY_UPDATE:
+            if (MessageBoxW(g_window,
+                            L"NEXUSを最新バージョンに更新します。\n"
+                            L"ダウンロードと検証のあと、アプリが"
+                            L"再起動します。会話やモデルは保持されます。"
+                            L"\n\nよろしいですか？",
+                            L"NEXUSアップデート",
+                            MB_YESNO | MB_ICONQUESTION) == IDYES) {
+                apply_update_async();
+            }
             break;
         case ID_TOGGLE_AUTOSTART: {
             const bool enable = !autostart_enabled();
@@ -1130,6 +1420,19 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam,
     case WM_STATE_CHANGED:
         refresh_tooltip();
         return 0;
+    case WM_UPDATE_RESULT: {
+        std::wstring text;
+        bool error = false;
+        {
+            std::lock_guard<std::mutex> lock(g_mutex);
+            text = g_balloon_text;
+            error = g_balloon_error;
+        }
+        if (!text.empty()) {
+            show_balloon(L"NEXUS", text, error);
+        }
+        return 0;
+    }
     case WM_EXTERNAL_GONE:
         if (g_state.load() == ServerState::running_external &&
             !g_quitting.load()) {
