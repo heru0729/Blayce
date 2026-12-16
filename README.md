@@ -9,7 +9,7 @@ NEXUS is a local AI runtime and tooling platform built around an independent C++
 
 ## Release status
 
-**NEXUS 1.2.0 is published on GitHub Releases.** The recommended way to
+**NEXUS 1.3.0 is published on GitHub Releases.** The recommended way to
 install is **`NEXUS-Setup.exe`** from the release: a per-user installer
 (no administrator rights) that installs to
 `%LOCALAPPDATA%\Programs\NEXUS`, adds a Start Menu shortcut, and can

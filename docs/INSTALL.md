@@ -77,7 +77,7 @@ irm https://blayce.f5.si/install.ps1 | iex
 
 The URL is served by GitHub Pages. The installer accepts only an approved
 approved release package. It rejects unsupported archives, including
-`v1.2.0` ZIP with SHA-256
+`v1.3.0` ZIP with SHA-256
 `24fdc1b02e067f121d57193df9c35174d9e0de7a0b9a299b0f6eadccaf05681a`.
 Until an approved package is published, installation stops with an explicit
 "NEXUS installation is suspended" message and changes no files.

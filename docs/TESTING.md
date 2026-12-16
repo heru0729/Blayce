@@ -7,7 +7,7 @@ CLI, API Server, SDKs, MCP, PowerShell distribution, and website.
 
 ## Release package identity
 
-- Package version: `1.2.0`
+- Package version: `1.3.0`
 - `NEXUS-windows-x64.zip` SHA-256:
   `82744f3cbef98e8e0e94335444de0445c249536eab0af61fb7adf98c48d2e740`
 - `checksums.txt` carries `# NEXUS distribution: unified-cli` and
@@ -33,7 +33,7 @@ Current result: **311/311 CTest PASS** on the reference Windows 11 machine.
 `nexus` with no arguments prints usage plus Web GUI launch guidance.
 CLI coverage is the CTest smoke entries (`CliNoArgsHelp`, `CliStatus`,
 `CliDoctor`, `CliSessions`, etc.) plus CI CLI smoke steps. Version
-output is `nexus 1.2.0`.
+output is `nexus 1.3.0`.
 
 Manual checks: Japanese IME composition, physical DPI changes, Narrator,
 legacy Console, and SSH key differences.
