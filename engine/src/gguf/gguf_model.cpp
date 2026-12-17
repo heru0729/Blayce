@@ -299,6 +299,7 @@ GgufModel::InferenceStatus evaluate_inference_status(const GgufFileInfo& info)
         }
         const bool is_norm = ends_with(tensor.name, "_norm.weight");
         const bool is_rope_factors =
+            tensor.name == "rope_freqs.weight" ||
             tensor.name == "rope_factors_short.weight" ||
             tensor.name == "rope_factors_long.weight" ||
             tensor.name == "rope_factors_short" ||
@@ -377,28 +378,35 @@ GgufModel::InferenceStatus evaluate_inference_status(const GgufFileInfo& info)
                       "tokenizer tokens/token_type metadata is missing or "
                       "inconsistent"};
     }
-    if (qwen2) {
+    // Qwen2 always uses byte-level BPE. The llama architecture covers
+    // both SentencePiece vocabularies (Mistral, Llama 2) and byte-level
+    // BPE (Llama 3 family, tokenizer.ggml.pre=llama-bpe).
+    const bool byte_level_bpe =
+        qwen2 || (arch == "llama" && tokenizer_model &&
+                  *tokenizer_model == "gpt2");
+    if (byte_level_bpe) {
         if (!tokenizer_model || *tokenizer_model != "gpt2") {
             return Status{false,
-                          "Qwen2 requires byte-level GPT-2 tokenizer metadata "
+                          "byte-level BPE requires tokenizer metadata "
                           "(tokenizer.ggml.model=gpt2)"};
         }
         const auto pre = info.metadata_string("tokenizer.ggml.pre");
-        if (!pre || (*pre != "qwen2" && *pre != "deepseek-r1-qwen")) {
+        if (!pre || (*pre != "qwen2" && *pre != "deepseek-r1-qwen" &&
+                     *pre != "llama-bpe")) {
             return Status{false,
-                          "Qwen2 requires tokenizer.ggml.pre=qwen2 or "
-                          "deepseek-r1-qwen (only that byte-level "
-                          "pre-tokenizer is implemented)"};
+                          "tokenizer.ggml.pre must be qwen2, "
+                          "deepseek-r1-qwen or llama-bpe (only those "
+                          "byte-level pre-tokenizers are implemented)"};
         }
         const GgufValue* merges = info.find_metadata("tokenizer.ggml.merges");
         if (merges == nullptr || !merges->is_array() ||
             merges->as_array("merges").empty()) {
             return Status{false,
-                          "Qwen2 byte-level BPE requires tokenizer.ggml.merges"};
+                          "byte-level BPE requires tokenizer.ggml.merges"};
         }
     } else {
-        // llama, gemma2 and phi3 GGUF files all carry SentencePiece BPE
-        // vocabularies (tokenizer.ggml.model=llama with scores).
+        // SentencePiece BPE vocabularies carry
+        // tokenizer.ggml.model=llama with scores.
         if (!tokenizer_model || *tokenizer_model != "llama") {
             return Status{false,
                           "SentencePiece tokenizer metadata "
@@ -429,7 +437,7 @@ GgufModel::InferenceStatus evaluate_inference_status(const GgufFileInfo& info)
         return Status{false, "required embedding/output norm tensors are missing"};
     }
     const bool tied_output = !has_tensor("output.weight");
-    if (tied_output && !gemma2 && !phi3) {
+    if (tied_output && arch != "llama" && !gemma2 && !phi3) {
         return Status{false,
                       "output.weight is required by this build (tied-output "
                       "models are not enabled for architecture '" +
@@ -486,6 +494,10 @@ GgufModel::InferenceStatus evaluate_inference_status(const GgufFileInfo& info)
         "token_embd.weight", "output_norm.weight"};
     if (!tied_output) {
         expected_names.push_back("output.weight");
+    }
+    if (arch == "llama") {
+        // Llama 3 family RoPE frequency factors (llama.cpp name).
+        expected_names.push_back("rope_freqs.weight");
     }
     if (phi3) {
         expected_names.push_back("output.bias");

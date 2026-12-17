@@ -527,12 +527,13 @@ std::unique_ptr<Engine> Engine::load(const std::filesystem::path& model_path,
         // implemented by the Vulkan shaders. Run on CPU and say so,
         // rather than silently producing wrong GPU results.
         impl.info.backend_reason =
-            "Vulkan graph does not implement architecture '" +
+            "Vulkan graph does not implement this model's features "
+            "(architecture '" +
             config.architecture + "'; CPU inference selected";
         if (options.backend == BackendPreference::vulkan) {
             fail(ErrorCode::backend_unavailable,
                  "Vulkan was requested but the Vulkan graph does not "
-                 "implement architecture '" +
+                 "implement this model's features (architecture '" +
                      config.architecture + "'; use the CPU backend");
         }
         log_warn(impl.info.backend_reason);

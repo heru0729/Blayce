@@ -51,8 +51,9 @@ const std::vector<CatalogModel>& builtin_catalog()
             32768,
             "Apache-2.0",
             "https://huggingface.co/bartowski/Mistral-7B-Instruct-v0.3-GGUF",
-            "GGUF architecture llama; NEXUS loads llama-family GGUF. This exact "
-            "file was not run in this environment.",
+            "GGUF architecture llama with llama-bpe tokenizer; loads on "
+            "CPU (RoPE frequency factors are not on the Vulkan path yet). "
+            "This exact file was not run in this environment.",
             "Untested in this environment; answer quality must be measured.",
             true,
             "Mistral-7B-Instruct-v0.3-Q4_K_M.gguf",

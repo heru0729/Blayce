@@ -204,7 +204,10 @@ bool is_other(std::uint32_t cp) noexcept
 // The Qwen2 / GPT-4 style pre-tokenizer:
 // (?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}|
 //  ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+
-void pre_tokenize_qwen2(std::string_view text, std::vector<std::string_view>& out)
+// The Llama 3 ('llama-bpe') variant is identical except that numbers
+// group up to three digits (\p{N}{1,3}) instead of one.
+void pre_tokenize_qwen2(std::string_view text, std::vector<std::string_view>& out,
+                        std::size_t number_run_max = 1)
 {
     std::vector<Codepoint> cps;
     decode_utf8(text, cps);
@@ -271,10 +274,15 @@ void pre_tokenize_qwen2(std::string_view text, std::vector<std::string_view>& ou
             }
         }
 
-        // \p{N}
+        // \p{N} (qwen2) or \p{N}{1,3} (llama-bpe)
         if (is_number(cps[i].value)) {
-            emit(i, i + 1);
-            i += 1;
+            std::size_t j = i + 1;
+            while (j < n && j - i < number_run_max &&
+                   is_number(cps[j].value)) {
+                ++j;
+            }
+            emit(i, j);
+            i = j;
             continue;
         }
 
@@ -564,7 +572,8 @@ private:
             return;
         }
         std::vector<std::string_view> pieces;
-        pre_tokenize_qwen2(text, pieces);
+        pre_tokenize_qwen2(text, pieces,
+                           spec_.pre == "llama-bpe" ? 3U : 1U);
         for (const auto piece : pieces) {
             std::vector<std::string> symbols;
             symbols.reserve(piece.size());
@@ -655,13 +664,15 @@ private:
         }
         // 'deepseek-r1-qwen' (DeepSeek-R1-Distill-Qwen) uses the same
         // byte-level pre-tokenizer pattern as 'qwen2'; only the declared
-        // name differs.
-        if (spec_.pre != "qwen2" && spec_.pre != "deepseek-r1-qwen") {
+        // name differs. 'llama-bpe' (Llama 3 family) differs only in
+        // grouping numbers up to three digits.
+        if (spec_.pre != "qwen2" && spec_.pre != "deepseek-r1-qwen" &&
+            spec_.pre != "llama-bpe") {
             fail(ErrorCode::unsupported_tokenizer,
                  "tokenizer.ggml.pre '" + spec_.pre +
                      "' is not supported (only the 'qwen2' / "
-                     "'deepseek-r1-qwen' byte-level pre-tokenizer is "
-                     "implemented)");
+                     "'deepseek-r1-qwen' / 'llama-bpe' byte-level "
+                     "pre-tokenizers are implemented)");
         }
         if (spec_.tokens.empty()) {
             fail(ErrorCode::unsupported_tokenizer, "tokenizer vocabulary is empty");

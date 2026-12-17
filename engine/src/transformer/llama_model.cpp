@@ -512,9 +512,10 @@ std::unique_ptr<LlamaModel> LlamaModel::load(std::shared_ptr<GgufModel> source)
         model->weights_.output = require_weight(
             *model->source_, "output.weight", Shape{vocab, hidden}, true);
         config.tied_output = false;
-    } else if (gemma2 || phi3) {
+    } else if (arch == DecoderArch::llama || gemma2 || phi3) {
         // Tied embeddings: the LM head reuses the (unscaled) token
-        // embedding matrix. Gemma2 GGUF files ship no output.weight.
+        // embedding matrix. Gemma2 and Llama 3.2 GGUF files ship no
+        // output.weight.
         model->weights_.output = token_embd;
         config.tied_output = true;
     } else {
@@ -569,6 +570,22 @@ std::unique_ptr<LlamaModel> LlamaModel::load(std::shared_ptr<GgufModel> source)
             // every allocated context.
             config.rope_original_context_length = config.context_length;
         }
+        model->config_ = config;
+    }
+
+    // Llama 3 family RoPE frequency factors. They apply at every
+    // context length, so they ride in the short-factor slot with the
+    // original context set to the full context (never switches). The
+    // Vulkan rope shader has no factor input yet, so these models run
+    // on CPU rather than silently using unscaled frequencies on GPU.
+    if (arch == DecoderArch::llama &&
+        model->source_->has_tensor("rope_freqs.weight")) {
+        bool present = false;
+        config.rope_factors_short = load_rope_factors(
+            *model->source_, "rope_freqs.weight",
+            config.rope_dimension_count / 2U, present);
+        config.rope_original_context_length = config.context_length;
+        config.vulkan_supported = false;
         model->config_ = config;
     }
 
@@ -683,6 +700,10 @@ std::unique_ptr<LlamaModel> LlamaModel::load(std::shared_ptr<GgufModel> source)
         "token_embd.weight", "output_norm.weight"};
     if (!config.tied_output) {
         supported_names.insert("output.weight");
+    }
+    if (arch == DecoderArch::llama &&
+        model->source_->has_tensor("rope_freqs.weight")) {
+        supported_names.insert("rope_freqs.weight");
     }
     if (phi3) {
         supported_names.insert("output.bias");
