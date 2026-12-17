@@ -30,8 +30,10 @@ const std::vector<ArchitectureSupport>& make_architecture_registry()
 {
     static const std::vector<ArchitectureSupport> registry{
         {"llama", true, true,
-         "CPU Llama inference with F32 and direct Q8_0/Q4_0/Q4_1/Q5_0/Q5_1 "
-         "matmul weights, SentencePiece tokenizer, KV cache and streaming API."},
+         "CPU and Vulkan Llama inference with direct-quantized matmul "
+         "weights, SentencePiece or llama-bpe tokenizer, KV cache and "
+         "streaming API. Models with RoPE frequency factors (Llama 3 "
+         "family) run on CPU."},
         {"mistral", true, false,
          "GGUF metadata and tensors are inspectable. Transformer inference is not "
          "implemented in 0.2.0."},

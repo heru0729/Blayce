@@ -170,6 +170,37 @@ TEST(Gpt2TokenizerTest, AcceptsDeepSeekR1QwenPreTokenizerName)
               text);
 }
 
+TEST(Gpt2TokenizerTest, LlamaBpeGroupsNumbersUpToThreeDigits)
+{
+    // Llama 3 GGUF files declare tokenizer.ggml.pre=llama-bpe. The
+    // pattern matches qwen2 except numbers group up to three digits,
+    // so a learned "123" merge can only apply under llama-bpe.
+    auto spec = make_tiny_gpt2_spec();
+    spec.pre = "llama-bpe";
+    const auto add_normal = [&](std::string text) {
+        const auto id = static_cast<std::int32_t>(spec.tokens.size());
+        spec.tokens.push_back(std::move(text));
+        spec.token_types.push_back(static_cast<std::int32_t>(TokenType::normal));
+        return id;
+    };
+    add_normal(byte_char('1') + byte_char('2'));
+    const std::int32_t digits_id =
+        add_normal(byte_char('1') + byte_char('2') + byte_char('3'));
+    spec.merges.push_back(std::string(byte_char('1')) + " " + byte_char('2'));
+    spec.merges.push_back(byte_char('1') + byte_char('2') + " " +
+                          byte_char('3'));
+    auto tokenizer = create_tokenizer(spec);
+    const auto ids = encode(*tokenizer, "1234");
+    ASSERT_EQ(ids.size(), 2U);
+    EXPECT_EQ(ids[0], digits_id);
+    EXPECT_EQ(tokenizer->decode(ids, DecodeOptions{}), "1234");
+
+    // The same vocabulary under qwen2 pre-tokenization splits every
+    // digit, so the merge never applies.
+    spec.pre = "qwen2";
+    EXPECT_EQ(encode(*create_tokenizer(spec), "1234").size(), 4U);
+}
+
 TEST(Gpt2TokenizerTest, RejectsMissingMergesAndUnknownPreTokenizer)
 {
     auto spec = make_tiny_gpt2_spec();

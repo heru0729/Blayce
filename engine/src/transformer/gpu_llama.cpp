@@ -1605,8 +1605,9 @@ bool GpuLlama::Impl::initialize(const LlamaModel& model,
 {
     const auto& config = model.config();
     if (!config.vulkan_supported) {
-        error = "Vulkan graph does not implement architecture '" +
-                config.architecture + "'; CPU inference is required";
+        error = "Vulkan graph does not implement this model's features "
+                "(architecture '" +
+                config.architecture + "'); CPU inference is required";
         return false;
     }
     hidden = config.embedding_length;
