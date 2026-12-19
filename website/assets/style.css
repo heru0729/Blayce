@@ -651,3 +651,21 @@ body.tools-light .admax-fallback { background: #ffffff; border-color: #d1d5db; }
 @media (max-width: 760px) {
   body.tools-light .nav { background: #ffffff; border-color: #e5e7eb; box-shadow: 0 12px 32px rgba(16,24,40,.14); }
 }
+
+/* 最寄駅当てゲーム */
+.ns-cat { font-size: 1.05rem; margin: 8px 0 14px; }
+.ns-q { font-size: clamp(1.25rem, 3.5vw, 1.7rem); line-height: 1.5; margin: 6px 0 18px; }
+.ns-answers { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+.ns-answers .btn { min-height: 48px; padding: 10px 20px; font-size: 1rem; }
+.ns-sub { display: flex; gap: 10px; margin: 6px 0 18px; }
+.ns-sign { border: 3px solid #1f4470; border-radius: 14px; padding: 22px; text-align: center; margin: 16px 0; background: #fff; }
+.ns-sign strong { display: block; font-size: clamp(1.8rem, 6vw, 2.8rem); margin: 8px 0; letter-spacing: .08em; }
+.ns-tabs { display: flex; gap: 8px; margin: 20px 0 10px; border-top: 1px solid var(--border, #ddd); padding-top: 16px; }
+.ns-suspects { list-style: none; padding: 0; margin: 8px 0; }
+.ns-suspects li { display: flex; align-items: center; gap: 10px; padding: 5px 0; }
+.ns-suspects li span:first-child { min-width: 11em; }
+.ns-bar { flex: 1; height: 10px; background: #e8eef7; border-radius: 5px; overflow: hidden; }
+.ns-bar i { display: block; height: 100%; background: #e6505a; border-radius: 5px; }
+.ns-learn { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--border, #ddd); }
+.ns-correct { display: flex; gap: 10px; margin: 8px 0 14px; flex-wrap: wrap; }
+.ns-correct input { flex: 1; min-width: 200px; min-height: 48px; font-size: 16px; padding: 8px 12px; border: 1px solid #bbb; border-radius: 10px; }
