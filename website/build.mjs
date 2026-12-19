@@ -212,24 +212,24 @@ ${structured}
     </div>
   </header>
   <main id="main">
-  <div class="container">
+${options.noAds ? "" : `  <div class="container">
     <div class="admax-slot admax-slot--top">
       <div class="admax-fallback" style="display:none">${t(lang,
         "An ad should have appeared here \uD83E\uDD7A<br>BLAYCE runs on ad revenue. We would be grateful if you could turn off your ad blocker for this site.",
         "\u3053\u3053\u306B\u306F\u5E83\u544A\u304C\u8868\u793A\u3055\u308C\u308B\u306F\u305A\u3067\u3057\u305F\uD83E\uDD7A<br>BLAYCE\u306F\u5E83\u544A\u53CE\u76CA\u3067\u904B\u55B6\u3057\u3066\u3044\u307E\u3059\u3002\u3088\u304B\u3063\u305F\u3089\u5E83\u544A\u30D6\u30ED\u30C3\u30AF\u3092\u30AA\u30D5\u306B\u3057\u3066\u3082\u3089\u3048\u308B\u3068\u5B09\u3057\u3044\u3067\u3059\u3002")}</div>
       <script src="${ADMAX_SWITCH_TAG_TOP}"></script>
     </div>
-  </div>
+  </div>`}
 ${body}
   </main>
-  <div class="container">
+${options.noAds ? "" : `  <div class="container">
     <div class="admax-slot">
       <div class="admax-fallback" style="display:none">${t(lang,
         "An ad should have appeared here \uD83E\uDD7A<br>BLAYCE runs on ad revenue. We would be grateful if you could turn off your ad blocker for this site.",
         "\u3053\u3053\u306B\u306F\u5E83\u544A\u304C\u8868\u793A\u3055\u308C\u308B\u306F\u305A\u3067\u3057\u305F\uD83E\uDD7A<br>BLAYCE\u306F\u5E83\u544A\u53CE\u76CA\u3067\u904B\u55B6\u3057\u3066\u3044\u307E\u3059\u3002\u3088\u304B\u3063\u305F\u3089\u5E83\u544A\u30D6\u30ED\u30C3\u30AF\u3092\u30AA\u30D5\u306B\u3057\u3066\u3082\u3089\u3048\u308B\u3068\u5B09\u3057\u3044\u3067\u3059\u3002")}</div>
       <script src="${ADMAX_SWITCH_TAG}"></script>
     </div>
-  </div>
+  </div>`}
   <footer class="site-footer">
     <div class="container">
       <div class="footer-grid">
@@ -436,7 +436,7 @@ function gameLabGrid(lang) {
       <div class="icon" aria-hidden="true">${game.icon}</div>
       <h3>${esc(t(lang, game.en, game.ja))}</h3>
       <p>${esc(t(lang, game.cardEn, game.cardJa))}</p>
-      <span class="tag">${t(lang, "About this game →", "このゲームについて →")}</span>
+      <span class="tag">${t(lang, "Play →", "遊ぶ →")}</span>
     </a>`).join("")}</div>`;
 }
 
@@ -461,54 +461,23 @@ function gameLabPage(lang) {
 function nearestStationPage(lang) {
   if (lang === "en") {
     return `
-<section class="product-hero"><div class="container">
-  <span class="eyebrow">BLAYCE GAME LAB · EXHIBIT 01</span>
+<section class="section"><div class="container" style="text-align:center">
   <h1>Guess My Nearest Station</h1>
-  <p class="lead">Think of the station you use every day. A cat station-staff trainee named Yorineko will ask about the view from the platform, the walk home, and the sounds around the station front — and try to name your station from those clues alone.</p>
-  <div class="hero-actions" style="margin-top:18px">
+  <p class="small" style="margin-top:12px">This game is in Japanese.</p>
+  <div class="hero-actions" style="margin-top:18px;justify-content:center">
     <a class="btn primary" href="/ja/game-lab/nearest-station/">Play (Japanese)</a>
   </div>
-  <p class="small" style="margin-top:12px">The game itself is in Japanese for now. It covers 9,083 stations across Japan, grouped into 8,807 station groups so that transfer stations sharing one place count as one. Everything runs in your browser; your play history is kept only on your device.</p>
+  <p class="small muted" style="margin-top:24px">Station data: HeartRails Express API · Coastlines: Natural Earth · Elevation: Terrain Tiles · Map tiles: © OpenStreetMap contributors</p>
 </div></section>`;
   }
   return `
-<section class="product-hero"><div class="container">
-  <span class="eyebrow">Blayceゲーム研究所 · 展示01</span>
-  <h1>最寄駅当てゲーム</h1>
-  <p class="lead">いつも使う駅をひとつ思い浮かべてください。駅員見習いの猫「よりねこ」が、ホームからの眺めや帰り道、駅前の音について質問していきます。その答えだけを手がかりに、あなたの最寄駅を言い当てます。</p>
-</div></section>
 <section class="section" style="padding-top:10px"><div class="container">
   <link rel="stylesheet" href="/assets/game/nearest-station.css">
   <div id="ns-game-root">
     <p>読み込んでいます……</p>
   </div>
   <script src="/assets/game/nearest-station.js" defer></script>
-</div></section>
-<section class="section" style="padding-top:0"><div class="container product-grid">
-  <div>
-    <div class="panel reveal"><h3>このゲームについて</h3>
-      <p>駅を当てるゲームというと、住んでいる地域や利用路線、駅名の最初の文字を尋ねるものが思い浮かびます。ただ、それでは住所を少しずつ聞き出しているのと変わりません。</p>
-      <p>このゲームで聞くのは、その場所で暮らす感覚にまつわることだけです。海の匂いがするか、朝の電車は座れるか、駅前に交番があるか。そうした何気ない手触りを積み重ねて、全国9,083駅の中から候補を絞り込んでいきます。</p>
-      <p>大体の位置が見えてきたら、近くのランドマークまでの所要時間を尋ねます。終盤は、残った候補同士の違いを分ける質問に切り替わり、候補がはっきり分かれるまで発表を待ちます。</p>
-    </div>
-    <div class="panel reveal" style="margin-top:18px"><h3>記録は端末の中だけに</h3>
-      <p>推理はすべてブラウザの中で行われます。プレイの記録（質問数や的中の有無など）はお使いの端末の中にだけ保存され、外部に送信されることはありません。</p>
-    </div>
-  </div>
-  <aside class="panel reveal"><h3>遊び方</h3>
-    <ul class="checklist">
-      <li>最寄駅をひとつ決めて、質問にはい／いいえで答えます。「たぶん」や「わからない」でも大丈夫です</li>
-      <li>答え間違いに気づいたら「戻る」、答えにくい質問は「スキップ」できます</li>
-      <li>「怪しい駅」で今の有力候補、「地図」で候補の分布が見られます</li>
-      <li>発表が外れたら「近いけど違う」か「ぜんぜん違う」かを教えてください。絞り直して再挑戦します</li>
-      <li>同じ場所にある乗り換え駅はひとまとめに扱い、どちらの駅名でも正解になります</li>
-    </ul>
-    <hr>
-    <p class="small"><strong>対象駅:</strong> 全国9,083駅（8,807グループ）</p>
-    <p class="small"><strong>案内役:</strong> 駅員見習いの猫「よりねこ」</p>
-    <p class="small"><strong>駅データ出典:</strong> HeartRails Express API、海岸線は Natural Earth、標高は Terrain Tiles をもとに作成しています。地図表示には OpenStreetMap のタイルを使用しています。</p>
-    <a class="btn" href="/ja/game-lab/" style="margin-top:10px">← ゲーム研究所に戻る</a>
-  </aside>
+  <p class="small muted" style="margin-top:14px">駅データ出典: HeartRails Express API／海岸線: Natural Earth／標高: Terrain Tiles／地図タイル: © OpenStreetMap contributors　<a href="/ja/game-lab/">← ゲーム研究所</a></p>
 </div></section>`;
 }
 
@@ -1308,7 +1277,8 @@ function build() {
   for (const lang of ["en", "ja"]) {
     for (const page of pages) {
       const html = layout(lang, page, descriptionFor(page, lang),
-                          bodyFor(page, lang));
+                          bodyFor(page, lang),
+                          { noAds: page.key === "nearest-station" });
       const target = fileFor(lang, page.path);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, html);
