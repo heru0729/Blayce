@@ -27,6 +27,7 @@ const esc = (value) =>
 const navItems = [
   { key: "works", path: "works", en: "Works", ja: "作品" },
   { key: "tools", path: "tools", en: "Tools", ja: "ツール集" },
+  { key: "gamelab", path: "game-lab", en: "Game Lab", ja: "ゲーム研究所" },
   { key: "products", path: "products", en: "NEXUS", ja: "NEXUS" },
   { key: "contact", path: "contact", en: "Contact", ja: "お問い合わせ" },
 ];
@@ -51,6 +52,8 @@ const pages = [
   { key: "contact", path: "contact", nav: "contact", en: "Contact BLAYCE", ja: "BLAYCE お問い合わせ" },
   { key: "works", path: "works", nav: "works", en: "Works — BLAYCE", ja: "作品 — BLAYCE" },
   { key: "tools", path: "tools", nav: "tools", en: "Tools — BLAYCE", ja: "ツール集 — BLAYCE" },
+  { key: "gamelab", path: "game-lab", nav: "gamelab", en: "BLAYCE Game Lab — BLAYCE", ja: "Blayceゲーム研究所 — BLAYCE" },
+  { key: "nearest-station", path: "game-lab/nearest-station", nav: "gamelab", en: "Guess My Nearest Station — BLAYCE Game Lab", ja: "最寄駅当てゲーム — Blayceゲーム研究所" },
   ...tools.map((tool) => ({
     key: tool.slug,
     path: `tools/${tool.slug}`,
@@ -242,6 +245,7 @@ ${body}
           <h4>${t(lang, "Works & Tools", "作品とツール")}</h4>
           <a href="${urlFor(lang, "works")}">${t(lang, "Works", "作品一覧")}</a>
           <a href="${urlFor(lang, "tools")}">${t(lang, "Tools", "ツール集")}</a>
+          <a href="${urlFor(lang, "game-lab")}">${t(lang, "Game Lab", "ゲーム研究所")}</a>
           <a href="https://textimg.net">${t(lang, "TextImg — Add text to images", "TextImg — 画像に文字入れ")}</a>
         </div>
         <div>
@@ -413,6 +417,104 @@ function relatedTools(lang, current) {
   </div>
 </div></section>`;
 }
+
+const labGames = [
+  {
+    slug: "nearest-station",
+    icon: "🚃",
+    status: "experimental",
+    en: "Guess My Nearest Station",
+    ja: "最寄駅当てゲーム",
+    cardEn: "A deduction game that guesses your nearest station without ever asking your prefecture, line, or the first letter of the station name — only questions about scenery, daily life, and how the place feels.",
+    cardJa: "都道府県も路線名も駅名の頭文字も聞かず、風景・暮らし・その場所の空気感の質問だけで最寄駅を当てる推理ゲーム。",
+  },
+];
+
+function gameLabGrid(lang) {
+  return `<div class="grid cols-3">${labGames.map((game) => `
+    <a class="card reveal" href="${urlFor(lang, `game-lab/${game.slug}`)}">
+      <div class="icon" aria-hidden="true">${game.icon}</div>
+      <h3>${esc(t(lang, game.en, game.ja))}</h3>
+      <p>${esc(t(lang, game.cardEn, game.cardJa))}</p>
+      <span class="tag">${t(lang, "About this game →", "このゲームについて →")}</span>
+    </a>`).join("")}</div>`;
+}
+
+function gameLabPage(lang) {
+  return `
+<section class="product-hero"><div class="container">
+  <span class="eyebrow">GAME LAB</span>
+  <h1>${t(lang, "BLAYCE Game Lab", "Blayceゲーム研究所")}</h1>
+  <p class="lead">${t(lang,
+    "A small lab for experimental games: ideas that do not fit in the tools collection, built and tested one at a time.",
+    "ツール集には収まらない実験的なゲームを作って試す、小さな研究所です。")}</p>
+</div></section>
+<section class="section" style="padding-top:20px"><div class="container">
+  <div class="section-head reveal"><span class="eyebrow">${t(lang, "EXHIBITS", "展示")}</span>
+    <h2>${t(lang, "Games in the lab", "研究所のゲーム")}</h2>
+    <p>${t(lang, "More exhibits will be added as they are built.", "新しいゲームができたら、ここに追加していきます。")}</p>
+  </div>
+  ${gameLabGrid(lang)}
+</div></section>`;
+}
+
+function nearestStationPage(lang) {
+  const featuresEn = [
+    "Never asks your prefecture, line name, or the first letter of the station name",
+    "Only yes/no questions about scenery, daily life, and sensory impressions: the smell of the sea, mountains from the platform, how crowded the morning train feels",
+    "9,083 stations across Japan, grouped into 8,807 station groups so transfer stations that share one place count as one",
+    "A chat with Yorineko, a cat station-staff trainee, while the station-front scenery changes with the deduction",
+    "A live list of suspect stations and a map heatmap that narrows down as you answer",
+    "Landmark questions once the area is roughly known: \u201cWithin 30 minutes of this landmark by train?\u201d",
+    "Endgame duel questions that split the remaining candidates, and a delayed announcement until the candidates truly separate",
+    "Back and skip buttons, so a mistaken or unanswerable question never ruins the game",
+  ];
+  const featuresJa = [
+    "都道府県・路線名・駅名の頭文字は一切聞きません",
+    "聞くのは風景・暮らし・感覚のはい/いいえ質問だけ。海の匂い、ホームから見える山、朝の電車の混み具合など",
+    "全国9,083駅を対象に、同じ場所の乗り換え駅をまとめた8,807グループで推理",
+    "駅員見習いの猫「よりねこ」と雑談しながら答えると、駅前の風景が推定に合わせて姿を変えます",
+    "今の有力候補が見える「怪しい駅」リストと、答えるたびに狭まる地図のヒートマップ",
+    "大体の位置が絞れたらランドマーク質問。「あのランドマークまで電車で30分以内？」",
+    "終盤は残った候補同士を分ける対決質問。候補が本当に分かれるまで発表を遅らせます",
+    "戻るボタンとスキップ付き。答え間違いや分からない質問で詰みません",
+  ];
+  const features = lang === "ja" ? featuresJa : featuresEn;
+  return `
+<section class="product-hero"><div class="container">
+  <span class="eyebrow">${t(lang, "BLAYCE GAME LAB · EXHIBIT 01", "Blayceゲーム研究所 · 展示01")}</span>
+  <h1>${t(lang, "Guess My Nearest Station", "最寄駅当てゲーム")}</h1>
+  <p class="lead">${t(lang,
+    "Think of your nearest station. The game guesses it using only indirect questions about scenery, daily life, and how the place feels.",
+    "最寄駅をひとつ思い浮かべてください。風景・暮らし・その場所の空気感という間接的な質問だけで、当てにいきます。")}</p>
+  <div class="hero-actions" style="margin-top:18px">
+    <span class="badge experimental">${t(lang, "In preparation for public release", "公開準備中")}</span>
+  </div>
+</div></section>
+<section class="section" style="padding-top:10px"><div class="container product-grid">
+  <div>
+    <div class="panel reveal"><h3>${t(lang, "Why indirect questions?", "なぜ間接的な質問なのか")}</h3>
+      <p>${t(lang,
+        "Station-guessing games often ask for the prefecture, the line, and the first letter of the name. That is not deduction; it is brute force, reading out an address one piece at a time. This game takes the opposite approach: it never asks those things, and instead narrows down 9,083 stations from what the place is like to live in — the view from the platform, the walk home, the sound and smell of the station front.",
+        "駅当てゲームは、都道府県・路線・頭文字を直接聞くものが少なくありません。でもそれは推理ではなく、住所を一文字ずつ聞き出す総当たりです。このゲームは逆を行きます。そういう質問は一切せず、ホームからの眺め、帰り道、駅前の音や匂いといった「その場所で暮らす感じ」から、全国9,083駅を絞り込みます。")}</p>
+    </div>
+    <div class="panel reveal" style="margin-top:18px"><h3>${t(lang, "Features", "特徴")}</h3>
+      <ul class="checklist">${features.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
+    </div>
+  </div>
+  <aside class="panel reveal"><h3>${t(lang, "Status", "状態")}</h3>
+    <p class="small">${t(lang,
+      "The game is currently being playtested and tuned. A public play link will be added here when it is ready — there is nothing to click yet, on purpose.",
+      "現在プレイテストと調整中です。遊べるリンクは準備ができたらここに追加します。今はまだ押せるものはありません。")}</p>
+    <hr>
+    <p class="small"><strong>${t(lang, "Stations", "対象駅")}:</strong> 9,083（8,807${t(lang, " groups", "グループ")}）</p>
+    <p class="small"><strong>${t(lang, "Questions", "質問")}:</strong> ${t(lang, "Yes/no only, indirect clues only", "はい/いいえのみ、間接的な手がかりのみ")}</p>
+    <p class="small"><strong>${t(lang, "Guide", "案内役")}:</strong> ${t(lang, "Yorineko, a cat station-staff trainee", "駅員見習いの猫「よりねこ」")}</p>
+    <a class="btn" href="${urlFor(lang, "game-lab")}" style="margin-top:10px">← ${t(lang, "Back to the Game Lab", "ゲーム研究所に戻る")}</a>
+  </aside>
+</div></section>`;
+}
+
 
 function worksPage(lang) {
   return `
@@ -1153,6 +1255,8 @@ function bodyFor(page, lang) {
     case "contact": return contactPage(lang);
     case "works": return worksPage(lang);
     case "tools": return toolsIndexPage(lang);
+    case "gamelab": return gameLabPage(lang);
+    case "nearest-station": return nearestStationPage(lang);
     default: {
       const tool = tools.find((item) => item.slug === page.key);
       return tool ? tool.body(lang) + relatedTools(lang, tool) : "";
@@ -1165,6 +1269,8 @@ function descriptionFor(page, lang) {
     home: t(lang, "BLAYCE is Heru's workshop on the web: works like TextImg and NEXUS, plus free browser tools.", "BLAYCEはHeruの作品置き場です。TextImgやNEXUSなどの作品と、無料のブラウザツール集を公開しています。"),
     works: t(lang, "Works by Heru: TextImg and NEXUS.", "Heruの作品一覧: TextImgとNEXUS。"),
     tools: t(lang, "Free browser tools: character counter, password generator, JSON formatter, and more.", "無料のブラウザツール集: 文字数カウンター、パスワード生成、JSON整形など。"),
+    gamelab: t(lang, "BLAYCE Game Lab: experimental games, starting with a station-guessing game that uses only indirect questions.", "Blayceゲーム研究所: 実験的なゲームの展示。第一弾は間接質問だけで最寄駅を当てる推理ゲーム。"),
+    "nearest-station": t(lang, "A deduction game that guesses your nearest station from scenery, daily life, and sensory questions only — never prefecture, line, or first letter.", "都道府県・路線名・頭文字を聞かず、風景・暮らし・感覚の質問だけで最寄駅を当てる推理ゲーム。"),
     products: t(lang, "NEXUS Runtime, Web GUI, and local API Server.", "NEXUS Runtime、Web GUI、ローカルAPI Server。"),
     runtime: t(lang, "Independent C++ inference runtime with CPU and AMD Vulkan backends.", "CPUとAMD Vulkanを備えた独自C++推論ランタイム。"),
     gui: t(lang, "NEXUS Web GUI: streaming chat, model catalog, dashboard, and settings in the browser.", "NEXUS Web GUI: ブラウザで使えるストリーミングチャット、モデルカタログ、ダッシュボード、設定。"),

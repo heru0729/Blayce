@@ -24,6 +24,8 @@ const pages = [
   "contact",
   "works",
   "tools",
+  "game-lab",
+  "game-lab/nearest-station",
   "tools/char-counter",
   "tools/password",
   "tools/json-formatter",
