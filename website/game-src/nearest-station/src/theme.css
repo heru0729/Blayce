@@ -1,4 +1,28 @@
-@import url('https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap');
+/* Zen Maru Gothic is self-hosted (subset to the glyphs the game uses,
+   in website./assets/fonts/) so the game never waits on an external
+   font request. The space version loaded it from Google Fonts; that
+   @import blocked rendering and script execution until it resolved. */
+@font-face {
+  font-family: "Zen Maru Gothic";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./assets/fonts/zen-maru-gothic-500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Zen Maru Gothic";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./assets/fonts/zen-maru-gothic-700.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Zen Maru Gothic";
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url("./assets/fonts/zen-maru-gothic-900.woff2") format("woff2");
+}
 @import "tailwindcss";
 @import "tailwindcss-safe-area";
 
