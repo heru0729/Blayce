@@ -468,7 +468,7 @@ function nearestStationPage(lang) {
   <div class="hero-actions" style="margin-top:18px">
     <a class="btn primary" href="/ja/game-lab/nearest-station/">Play (Japanese)</a>
   </div>
-  <p class="small" style="margin-top:12px">The game itself is in Japanese for now. It covers 8,987 stations across Japan, grouped into 8,678 station groups so that transfer stations sharing one place count as one. Everything runs in your browser, and what the game learns from your plays stays on your device.</p>
+  <p class="small" style="margin-top:12px">The game itself is in Japanese for now. It covers 9,083 stations across Japan, grouped into 8,807 station groups so that transfer stations sharing one place count as one. Everything runs in your browser; your play history is kept only on your device.</p>
 </div></section>`;
   }
   return `
@@ -478,10 +478,9 @@ function nearestStationPage(lang) {
   <p class="lead">いつも使う駅をひとつ思い浮かべてください。駅員見習いの猫「よりねこ」が、ホームからの眺めや帰り道、駅前の音について質問していきます。その答えだけを手がかりに、あなたの最寄駅を言い当てます。</p>
 </div></section>
 <section class="section" style="padding-top:10px"><div class="container">
-  <div class="panel">
-    <div id="ns-game" data-stations="/assets/game/stations.json">
-      <p>読み込んでいます……</p>
-    </div>
+  <link rel="stylesheet" href="/assets/game/nearest-station.css">
+  <div id="ns-game-root">
+    <p>読み込んでいます……</p>
   </div>
   <script src="/assets/game/nearest-station.js" defer></script>
 </div></section>
@@ -489,12 +488,11 @@ function nearestStationPage(lang) {
   <div>
     <div class="panel reveal"><h3>このゲームについて</h3>
       <p>駅を当てるゲームというと、住んでいる地域や利用路線、駅名の最初の文字を尋ねるものが思い浮かびます。ただ、それでは住所を少しずつ聞き出しているのと変わりません。</p>
-      <p>このゲームで聞くのは、その場所で暮らす感覚にまつわることだけです。海の匂いがするか、朝の電車は座れるか、駅前に交番があるか。そうした何気ない手触りを積み重ねて、全国8,987駅の中から候補を絞り込んでいきます。</p>
+      <p>このゲームで聞くのは、その場所で暮らす感覚にまつわることだけです。海の匂いがするか、朝の電車は座れるか、駅前に交番があるか。そうした何気ない手触りを積み重ねて、全国9,083駅の中から候補を絞り込んでいきます。</p>
       <p>大体の位置が見えてきたら、近くのランドマークまでの所要時間を尋ねます。終盤は、残った候補同士の違いを分ける質問に切り替わり、候補がはっきり分かれるまで発表を待ちます。</p>
     </div>
-    <div class="panel reveal" style="margin-top:18px"><h3>遊ぶたびに覚えていきます</h3>
-      <p>正解を教えてもらうと、その駅と周辺を次回から少し優先して考えるようになります。あわせて、どの質問が実際に役立ったかも記録し、質問の選び方に反映します。</p>
-      <p>この学習はお使いの端末の中だけで行われます。プレイ内容が外部に送信されることはありません。学習内容はゲーム画面の下部からいつでもリセットできます。</p>
+    <div class="panel reveal" style="margin-top:18px"><h3>記録は端末の中だけに</h3>
+      <p>推理はすべてブラウザの中で行われます。プレイの記録（質問数や的中の有無など）はお使いの端末の中にだけ保存され、外部に送信されることはありません。</p>
     </div>
   </div>
   <aside class="panel reveal"><h3>遊び方</h3>
@@ -506,9 +504,9 @@ function nearestStationPage(lang) {
       <li>同じ場所にある乗り換え駅はひとまとめに扱い、どちらの駅名でも正解になります</li>
     </ul>
     <hr>
-    <p class="small"><strong>対象駅:</strong> 全国8,987駅（8,678グループ）</p>
+    <p class="small"><strong>対象駅:</strong> 全国9,083駅（8,807グループ）</p>
     <p class="small"><strong>案内役:</strong> 駅員見習いの猫「よりねこ」</p>
-    <p class="small"><strong>駅データ出典:</strong> <a href="https://github.com/Seo-4d696b75/station_database">station_database</a>（CC BY 4.0）を加工して作成。海岸線は Natural Earth（パブリックドメイン）を使用しています。</p>
+    <p class="small"><strong>駅データ出典:</strong> HeartRails Express API、海岸線は Natural Earth、標高は Terrain Tiles をもとに作成しています。地図表示には OpenStreetMap のタイルを使用しています。</p>
     <a class="btn" href="/ja/game-lab/" style="margin-top:10px">← ゲーム研究所に戻る</a>
   </aside>
 </div></section>`;
@@ -1268,7 +1266,7 @@ function descriptionFor(page, lang) {
     works: t(lang, "Works by Heru: TextImg and NEXUS.", "Heruの作品一覧: TextImgとNEXUS。"),
     tools: t(lang, "Free browser tools: character counter, password generator, JSON formatter, and more.", "無料のブラウザツール集: 文字数カウンター、パスワード生成、JSON整形など。"),
     gamelab: t(lang, "BLAYCE Game Lab: experimental games, starting with a station-guessing game that uses only indirect questions.", "Blayceゲーム研究所: 実験的なゲームの展示。第一弾は間接質問だけで最寄駅を当てる推理ゲーム。"),
-    "nearest-station": t(lang, "A deduction game that guesses your nearest station from the feel of the place — the view from the platform, the walk home, the sound of the station front.", "ホームからの眺めや帰り道、駅前の音といった暮らしの手触りから最寄駅を当てる推理ゲーム。遊ぶたびに端末内で学習します。"),
+    "nearest-station": t(lang, "A deduction game that guesses your nearest station from the feel of the place — the view from the platform, the walk home, the sound of the station front.", "ホームからの眺めや帰り道、駅前の音といった暮らしの手触りから最寄駅を当てる推理ゲーム。"),
     products: t(lang, "NEXUS Runtime, Web GUI, and local API Server.", "NEXUS Runtime、Web GUI、ローカルAPI Server。"),
     runtime: t(lang, "Independent C++ inference runtime with CPU and AMD Vulkan backends.", "CPUとAMD Vulkanを備えた独自C++推論ランタイム。"),
     gui: t(lang, "NEXUS Web GUI: streaming chat, model catalog, dashboard, and settings in the browser.", "NEXUS Web GUI: ブラウザで使えるストリーミングチャット、モデルカタログ、ダッシュボード、設定。"),

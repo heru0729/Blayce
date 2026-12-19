@@ -1,0 +1,143 @@
+@import url('https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap');
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+  --font-maru: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: light dark;
+  /* dawn (light) */
+  --bg: #e8e2f2;
+  --surface: #fffaf0;
+  --surface-2: #f3ead9;
+  --text: #26304a;
+  --dim: #6a7194;
+  --border: #d8cfe4;
+  --accent: #e85d26;
+  --on-accent: #fff7ea;
+  --amber: #e89b3c;
+  --indigo: #2c3a5c;
+  --radius: 16px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface-2);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* dusk (dark) */
+    --bg: #141d31;
+    --surface: #22304a;
+    --surface-2: #2b3c5c;
+    --text: #f5ead9;
+    --dim: #a7b0c8;
+    --border: #3a4c72;
+    --accent: #f0763a;
+    --on-accent: #fff7ea;
+    --amber: #ffc46b;
+    --indigo: #1d2a44;
+  }
+}
+
+body {
+  font-family: system-ui, "Hiragino Sans", "Yu Gothic UI", sans-serif;
+}
+
+.font-maru {
+  font-family: var(--font-maru);
+}
+
+/* Phone tap targets: at least 32px tall. */
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2rem;
+  }
+}
+
+/* Attendant cat gentle bobbing */
+@keyframes cat-bob {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-4px) rotate(-1deg); }
+}
+.cat-bob { animation: cat-bob 3.2s ease-in-out infinite; }
+
+@keyframes cat-think {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(3deg) translateY(-2px); }
+}
+.cat-think { animation: cat-think 0.9s ease-in-out infinite; }
+
+@keyframes bubble-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.bubble-in { animation: bubble-in 0.28s ease-out; }
+
+@keyframes sign-in {
+  0% { opacity: 0; transform: translateY(18px) scale(0.96); }
+  60% { opacity: 1; transform: translateY(-3px) scale(1.01); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.sign-in { animation: sign-in 0.55s cubic-bezier(0.2, 1.4, 0.4, 1); }
+
+@keyframes wave-drift {
+  0%, 100% { transform: translateX(0); opacity: 0.5; }
+  50% { transform: translateX(-7px); opacity: 0.85; }
+}
+.wave-line { animation: wave-drift 3.6s ease-in-out infinite; }
+
+@keyframes snow-fall {
+  0% { transform: translateY(-6px); }
+  100% { transform: translateY(14px); }
+}
+.snowflake { animation: snow-fall 3.4s ease-in-out infinite alternate; }
+
+/* Numbered suspect pins on the candidate map (rank matches the list). */
+.suspect-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background: #e85d26;
+  color: #fff7ea;
+  font-family: var(--font-maru);
+  font-weight: 900;
+  font-size: 13px;
+  border: 2px solid #fff7ea;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+.suspect-pin--on {
+  background: #26304a;
+  transform: scale(1.25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cat-bob, .cat-think, .bubble-in, .sign-in, .wave-line, .snowflake {
+    animation: none;
+  }
+}

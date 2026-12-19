@@ -1,15 +1,31 @@
-# 最寄駅当てゲーム データ生成
+# Blayceゲーム研究所 ゲーム本体ソース
 
-`assets/game/stations.json` は次の公開データから生成しています。
+## 最寄駅当てゲーム（`nearest-station/`）
 
-- 駅・路線・会社: [station_database](https://github.com/Seo-4d696b75/station_database)（CC BY 4.0）
-- 海岸線: Natural Earth 50m coastline（パブリックドメイン）
+Museスペース版（`zui-ji-yi-dang-tegemu`）の逐語移植です。
+`nearest-station/src/` はスペース版 `client/src/` のコピーで、
+画面・文言・質問（195問）・推論エンジン・駅データ
+（9,083駅・8,807グループ）・コンポーネント・テーマ・画像は無改変です。
 
-生成手順（要 Python 3）:
+公開サイト向けに変えているのは外殻だけです。
 
-1. station_database を取得し、`out/main/station.json` と `out/main/line.json`、`src/company.csv` を用意する
-2. Natural Earth の `ne_50m_coastline.geojson` を用意する
-3. `make-stations-data.py` のパスを合わせて実行する
+- `src/api.ts` — プレイ履歴をサーバー保存から localStorage 保存に変更
+  （記録項目・統計表示は同じ）
+- `src/main.tsx` — BLAYCEページ内の `#ns-game-root` にマウント
+- `shims/client.tsx` — `OneScreen` をページ内の枠表示に置換
+- `shims/map.tsx` — `MapViewer` を OpenStreetMap タイル表示に置換
 
-同じ場所の乗り換え駅は、距離と駅名の類似でグループ化しています。
-ゲーム本体は `assets/game/nearest-station.js` で、推理も学習も端末内のみで完結します。
+ビルド（要 Bun）:
+
+```sh
+cd nearest-station
+bun install
+bun build.mjs
+```
+
+出力は `assets/game/nearest-station.js` / `.css` / `yorineko.webp` で、
+他のサイトアセットと同様にコミットします。サイト本体のビルド
+（`website/build.mjs`）はコピーするだけです。
+
+駅データは HeartRails Express API、海岸線は Natural Earth、
+標高は Terrain Tiles をもとに作成しています。
