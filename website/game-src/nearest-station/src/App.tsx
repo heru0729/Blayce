@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { OneScreen } from "@hatch/space-sdk/client";
 import { api } from "./api";
-import { Game, type Answer, type Candidate, type CandidateView, type SceneAttrs } from "./game/engine";
+import { Game, type Answer, type Candidate, type CandidateView, type LoggedAnswer, type SceneAttrs } from "./game/engine";
+import { lastLearnedLabel, loadLearnedPlays, saveLearnedPlay } from "./game/learning";
 import type { Question } from "./game/questions";
-import { STATIONS, STATION_COUNT, groupOf, type StationGroup } from "./game/stations";
+import { STATIONS, STATION_COUNT, STATION_GROUPS, groupOf, type StationGroup } from "./game/stations";
 import { Diorama } from "./components/Diorama";
 import { CandidateMap } from "./components/CandidateMap";
 import { SuspectsList } from "./components/Suspects";
@@ -25,6 +26,70 @@ const ANSWER_BUTTONS: Array<{ ans: Answer; label: string }> = [
   { ans: "probYes", label: "たぶん、はい" },
   { ans: "dunno", label: "わからない" },
   { ans: "probNo", label: "たぶん、いいえ" },
+];
+
+/**
+ * Turn a yes/no question plus its answer into a plain statement for
+ * the "決め手になった答え" list ("駅前にコンビニ、ある？" + はい →
+ * "駅前にコンビニ、ある"). Falls back to quoting the question with
+ * the answer when no confident rewrite rule matches.
+ */
+function answerStatement(entry: LoggedAnswer): string {
+  const { question, ans } = entry;
+  const yesSide = ans === "yes" || ans === "probYes";
+  // Last sentence only (drops lead-ins like "まず駅前の様子を教えて。").
+  let core = question.text.split("。").pop() ?? question.text;
+  core = core.replace(/？$/, "").replace(/（[^）]*）$/, "").trim();
+  if (yesSide) {
+    if (/(感じ|駅|場所|土地|距離|編成|雰囲気|定番|形|音|タイプ)$/.test(core)) return `${core}だ`;
+    return core;
+  }
+  const negations: Array<[RegExp, string]> = [
+    [/見える$/, "見えない"],
+    [/聞こえる$/, "聞こえない"],
+    [/行ける$/, "行けない"],
+    [/できる$/, "できない"],
+    [/流れる$/, "流れない"],
+    [/過ぎてる$/, "過ぎてない"],
+    [/過ぎる$/, "過ぎない"],
+    [/てる$/, "てない"],
+    [/でる$/, "でない"],
+    [/ある$/, "ない"],
+    [/いる$/, "いない"],
+    [/する$/, "しない"],
+    [/来る$/, "来ない"],
+    [/乗る$/, "乗らない"],
+    [/集まる$/, "集まらない"],
+    [/通る$/, "通らない"],
+    [/渡る$/, "渡らない"],
+    [/止まる$/, "止まらない"],
+    [/いい$/, "よくない"],
+    [/多い$/, "多くない"],
+    [/近い$/, "近くない"],
+    [/暖かい$/, "暖かくない"],
+    [/明るい$/, "明るくない"],
+    [/暗い$/, "暗くない"],
+    [/寒い$/, "寒くない"],
+    [/暑い$/, "暑くない"],
+    [/大変$/, "大変ではない"],
+    [/必要$/, "必要ではない"],
+    [/感じ$/, "感じではない"],
+  ];
+  for (const [pattern, replacement] of negations) {
+    if (pattern.test(core)) return core.replace(pattern, replacement);
+  }
+  if (/い$/.test(core)) return `${core.slice(0, -1)}くない`;
+  if (/(駅|場所|土地|ターミナル|編成|雰囲気|定番|形|音|タイプ|距離)$/.test(core)) {
+    return `${core}ではない`;
+  }
+  return `「${core}？」→ いいえ`;
+}
+
+const GUESS_COMMENTS = [
+  "鼻がピクピクしてる。たぶん当たってる",
+  "駅の空気、つかんだ気がする",
+  "しっぽが勝手に揺れてる。自信あるよ",
+  "推理ノート、びっしり埋まったよ",
 ];
 
 function meterComment(c: number): string {
@@ -107,6 +172,11 @@ export function App() {
   const [viewTab, setViewTab] = useState<ViewTab>("scene");
   const [suspects, setSuspects] = useState<CandidateView | null>(null);
   const [selectedSuspect, setSelectedSuspect] = useState<number | null>(null);
+  const [decisive, setDecisive] = useState<LoggedAnswer[]>([]);
+  const [learnedSaved, setLearnedSaved] = useState(false);
+  const learnedRef = useRef(false);
+  const [lastStation, setLastStation] = useState<string | null>(() => lastLearnedLabel());
+  const [carryover, setCarryover] = useState(false);
 
   const history = useQuery({
     queryKey: ["games"],
@@ -159,12 +229,18 @@ export function App() {
   }
 
   function startGame() {
-    const game = new Game();
+    const learned = loadLearnedPlays();
+    const game = new Game({ learned });
     gameRef.current = game;
     setGuess(null);
     setCandidates([]);
     setCorrectInput("");
     setRecorded(false);
+    setDecisive([]);
+    setLearnedSaved(false);
+    learnedRef.current = false;
+    setCarryover(learned.length > 0);
+    setLastStation(lastLearnedLabel());
     setNotice("");
     setQuitConfirm(false);
     setReaction(null);
@@ -251,14 +327,36 @@ export function App() {
     });
   }
 
+  /**
+   * Remember this play on the device (answers + correct station) so
+   * the next game starts a little smarter. Local storage only.
+   */
+  function learnFrom(group: StationGroup) {
+    const game = gameRef.current;
+    if (!game || learnedRef.current) return;
+    learnedRef.current = true;
+    saveLearnedPlay({
+      groupId: group.id,
+      label: group.label,
+      answers: game.answerLog
+        .filter(({ question }) => !question.landmark && !question.id.startsWith("decisive-"))
+        .map(({ question, ans }) => ({ id: question.id, ans })),
+      at: new Date().toISOString(),
+    });
+    setLearnedSaved(true);
+    setLastStation(group.label);
+  }
+
   function onGuessHit() {
     const game = gameRef.current;
     if (!game || !guess) return;
     const kind: ResultKind = game.guessesMade <= 1 ? "hit1" : "hit";
     setResultKind(kind);
+    setDecisive(game.decisiveAnswers(guess));
     setPhase("result");
     playHit();
     finishRecord(kind, guess.label);
+    learnFrom(guess);
   }
 
   function onGuessWrong(kind: "veryNear" | "near" | "far") {
@@ -286,21 +384,30 @@ export function App() {
   }
 
   function onPickCandidate(candidate: Candidate) {
+    const game = gameRef.current;
     setResultKind("near");
+    if (game) setDecisive(game.decisiveAnswers(candidate.group));
     finishRecord("near", candidate.group.label);
+    learnFrom(candidate.group);
     setCandidates([]);
   }
 
   function onTellCorrect(group: StationGroup) {
+    const game = gameRef.current;
     const inCandidates = candidates.some((c) => c.group.id === group.id);
     const kind: ResultKind = inCandidates ? "near" : "miss";
     setResultKind(kind);
+    if (game) setDecisive(game.decisiveAnswers(group));
     setCorrectInput("");
     finishRecord(kind, group.label);
+    learnFrom(group);
     setCandidates([]);
   }
 
   function onSkipCorrect() {
+    const game = gameRef.current;
+    // Still show what pointed at the cat's own guess.
+    if (game && guess) setDecisive(game.decisiveAnswers(guess));
     finishRecord("miss", null);
     setCandidates([]);
   }
@@ -355,6 +462,12 @@ export function App() {
                 こんにちは、駅員見習いの「よりねこ」だよ。
                 都道府県も路線も聞かないから、駅の空気を教えて。
                 海の匂いとか、朝の混み具合とか…それで最寄駅を当ててみせる！
+                {lastStation && (
+                  <>
+                    <br />
+                    前は{lastStation}駅だったね。まだその近くかな？
+                  </>
+                )}
               </p>
             </div>
             <button
@@ -364,6 +477,12 @@ export function App() {
             >
               当ててみて！
             </button>
+            <ul className="w-full max-w-md space-y-0.5 px-2 text-center text-xs leading-relaxed text-[var(--dim)]">
+              <li>位置情報は使いません</li>
+              <li>答えた内容は送信されません（記録はこの端末の中だけ）</li>
+              <li>正解を教えてもらったときは、答えと駅名をこの端末にだけ保存して、次回の推理に使います</li>
+              <li>急に驚かせる演出はありません</li>
+            </ul>
             <div className="w-full max-w-md rounded-3xl bg-[var(--surface)] px-5 py-4 text-sm leading-relaxed ring-1 ring-[var(--border)]">
               <p className="font-maru mb-1 font-bold">遊び方</p>
               <p>
@@ -380,8 +499,12 @@ export function App() {
                 会社が違っても同じ場所にある乗り換え駅同士は、ひとまとめにして
                 名前を並べて発表するから、どれが最寄駅でも当たりだよ。
                 答え間違えたら「戻る」で答え直せるし、
-                答えにくい質問は「スキップ」できるよ。数問答えると「地図」と
-                「怪しい駅」で、候補が絞られていく様子が見られるようになるよ。
+                答えにくい質問は「スキップ」できるよ。質問画面の上では
+                「のこり約○駅」とタイルで、候補が減っていく様子が見えるよ。
+                数問答えると「地図」と「怪しい駅」も見られるようになるよ。
+                外れて降参したら、正解を教えてもらえると嬉しいな。
+                答えと駅名はこの端末の中だけに覚えて、次回の推理に使うよ。
+                結果画面では「決め手になった答え」も見せるね。
               </p>
             </div>
             {stats && stats.plays > 0 && (
@@ -485,7 +608,8 @@ export function App() {
               </div>
               <div className="bubble-in relative max-w-xs rounded-3xl rounded-bl-md bg-[var(--surface)] px-4 py-3 shadow ring-1 ring-[var(--border)]">
                 <p className="font-maru font-bold leading-relaxed">
-                  わかった気がする…！あなたの最寄駅は、ここだね？
+                  わかった気がする…！{GUESS_COMMENTS[count % GUESS_COMMENTS.length]}。
+                  あなたの最寄駅は、ここだね？
                 </p>
               </div>
             </div>
@@ -556,12 +680,36 @@ export function App() {
                 {resultKind === "hit1" && `一発的中！${count}問で当てちゃった。駅の空気、ちゃんと伝わってたよ`}
                 {resultKind === "hit" && `やった、当たった！${count}問かかったけど、たどり着けたね`}
                 {resultKind === "near" && "惜しかった…！候補の中にあったんだね。次は一発で当てるよ"}
-                {resultKind === "miss" && candidates.length > 0 && "うーん、外れちゃった…。この中に、あなたの駅はある？"}
-                {resultKind === "miss" && candidates.length === 0 && "教えてくれてありがとう。次こそ当ててみせるよ"}
+                {resultKind === "miss" && candidates.length > 0 && `${count}問聞いても当てられなかった…降参です。この中に、あなたの駅はある？`}
+                {resultKind === "miss" && candidates.length === 0 && (learnedSaved ? "教えてくれてありがとう。覚えたよ、次こそ当ててみせる" : "うーん、外れちゃった…。次こそ当ててみせるよ")}
               </p>
             </div>
 
             {hit && guess && <StationSign group={guess} />}
+
+            {decisive.length > 0 && (
+              <div className="w-full max-w-md rounded-3xl bg-[var(--surface)] px-5 py-4 shadow ring-1 ring-[var(--border)]">
+                <p className="font-maru mb-2 text-sm font-black text-[var(--dim)]">決め手になった答え</p>
+                <ul className="space-y-1.5">
+                  {decisive.map((entry) => (
+                    <li key={entry.question.id} className="flex items-start gap-2 text-sm font-bold leading-relaxed">
+                      <span aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--accent)]">●</span>
+                      <span>
+                        {answerStatement(entry)}
+                        {(entry.ans === "probYes" || entry.ans === "probNo") && (
+                          <span className="ml-1 text-xs font-bold text-[var(--dim)]">（たぶん）</span>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-3 text-xs leading-relaxed text-[var(--dim)]">
+                  答えからわかったこと：いまは{new Date().getHours()}時{String(new Date().getMinutes()).padStart(2, "0")}分。
+                  {count}問でここまでたどり着いたよ。
+                  {learnedSaved && "この答えと駅名は、この端末の中だけに覚えておくね（送信はしないよ）。"}
+                </p>
+              </div>
+            )}
 
             {!hit && candidates.length > 0 && (
               <div className="flex w-full max-w-md flex-col gap-2">
@@ -577,9 +725,12 @@ export function App() {
                   </button>
                 ))}
                 <div className="mt-2 rounded-3xl bg-[var(--surface)] px-4 py-3 ring-1 ring-[var(--border)]">
-                  <label htmlFor="correct-station" className="font-maru mb-2 block text-sm font-bold">
+                  <label htmlFor="correct-station" className="font-maru mb-1 block text-sm font-bold">
                     ない場合は、正解を教えて
                   </label>
+                  <p className="mb-2 text-xs leading-relaxed text-[var(--dim)]">
+                    教えてもらった答えと駅名は、この端末の中だけに保存して次回の推理に使います。どこにも送信されません。
+                  </p>
                   <input
                     id="correct-station"
                     aria-label="正解の駅名"
@@ -666,6 +817,45 @@ export function App() {
           やめる
         </button>
       </div>
+
+      {suspects && (
+        <div
+          className="mx-auto flex w-full max-w-xl items-center gap-2 px-4 pt-2"
+          aria-label={`候補はのこり約${suspects.effective.toLocaleString()}駅`}
+        >
+          <span className="font-maru shrink-0 text-xs font-black text-[var(--dim)]">
+            のこり約{suspects.effective.toLocaleString()}駅
+          </span>
+          <div className="flex flex-1 flex-wrap gap-[3px]" aria-hidden="true">
+            {Array.from({ length: 40 }, (_, i) => {
+              const lit = Math.max(
+                1,
+                Math.round(
+                  (40 * Math.log(Math.max(1, suspects.effective))) /
+                    Math.log(STATION_GROUPS.length),
+                ),
+              );
+              return (
+                <span
+                  key={i}
+                  className={`h-2 flex-1 rounded-[3px] transition-all duration-700 ${
+                    i < lit
+                      ? i === 0
+                        ? "bg-[var(--amber)]"
+                        : "bg-[var(--accent)]"
+                      : "bg-[var(--surface-2)] ring-1 ring-[var(--border)]"
+                  }`}
+                />
+              );
+            })}
+          </div>
+        </div>
+      )}
+      {carryover && count === 0 && lastStation && (
+        <p className="mx-auto w-full max-w-xl px-4 pt-1.5 text-center text-xs font-bold text-[var(--dim)]">
+          まだ{lastStation}駅の近くかな？違っても、普通に答えてくれれば大丈夫だよ
+        </p>
+      )}
 
       <OneScreen.Fill>
         <div className="mx-auto flex h-full w-full max-w-xl flex-col gap-2.5 px-4 pt-3">

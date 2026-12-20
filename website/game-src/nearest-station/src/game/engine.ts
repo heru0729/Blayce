@@ -115,6 +115,18 @@ export interface SceneAttrs {
   rural: number;
 }
 
+/** One answered question, kept for the result screen's evidence list. */
+export interface LoggedAnswer {
+  question: Question;
+  ans: Answer;
+}
+
+/** A past play used as a mild prior (device-local learning). */
+export interface LearnedPlayLike {
+  groupId: number;
+  answers: Array<{ id: string; ans: Answer }>;
+}
+
 interface Snapshot {
   logW: Float64Array;
   asked: string[];
@@ -131,6 +143,7 @@ interface Snapshot {
   synthCount: number;
   duelCountAtLastGuess: number;
   landmarkThresholds: Map<string, number[]>;
+  answerLogLength: number;
 }
 
 export class Game {
@@ -153,8 +166,50 @@ export class Game {
   private landmarkThresholds = new Map<string, number[]>();
   private readonly landmarksEnabled: boolean;
 
-  constructor(opts: { landmarks?: boolean } = {}) {
+  /** Every answer this game, in order (for evidence + learning). */
+  readonly answerLog: LoggedAnswer[] = [];
+
+  constructor(opts: { landmarks?: boolean; learned?: LearnedPlayLike[] } = {}) {
     this.landmarksEnabled = opts.landmarks ?? true;
+    if (opts.learned?.length) this.applyLearnedPrior(opts.learned);
+  }
+
+  /**
+   * Device-local learning: replay past plays' answers at a mild
+   * weight and nudge the known correct groups up, so repeat plays on
+   * the same device converge a little faster. Deliberately gentle —
+   * a first game (no stored plays) is completely unchanged, and a
+   * player thinking of a different station can still override the
+   * prior with a few answers. Only the most recent plays count.
+   */
+  private applyLearnedPrior(plays: LearnedPlayLike[]): void {
+    const recent = plays.slice(-10);
+    const groupBoost = new Map<number, number>();
+    for (const play of recent) {
+      groupBoost.set(play.groupId, (groupBoost.get(play.groupId) ?? 0) + 1);
+      for (const { id, ans } of play.answers) {
+        if (ans === "dunno") continue;
+        const qi = Q_INDEX.get(id);
+        const q = qi === undefined ? undefined : QUESTIONS[qi];
+        const qy = qi === undefined ? undefined : QY[qi];
+        if (!q || !qy) continue;
+        const noise = questionNoise(q);
+        const like = answerLikelihood(ans, noise);
+        const weight = 0.2;
+        for (let i = 0; i < this.logW.length; i++) {
+          const p = ((qy[i] ?? 0.5) - noise) / (1 - 2 * noise);
+          this.logW[i] = (this.logW[i] ?? 0) + weight * Math.log(like(p));
+        }
+      }
+    }
+    for (const [groupId, times] of groupBoost) {
+      const boost = Math.min(2.4, 0.8 * times);
+      const group = STATION_GROUPS[groupId];
+      if (!group) continue;
+      for (const m of group.members) {
+        this.logW[m.idx] = (this.logW[m.idx] ?? 0) + boost;
+      }
+    }
   }
   private questionsAtLastGuess = 0;
   private minSinceGuess = 3;
@@ -270,6 +325,40 @@ export class Game {
     const w = this.posterior();
     const gw = this.groupPosterior(w);
     return this.toCandidates(this.sortedGroupOrder(gw).slice(0, k), w, gw);
+  }
+
+  /**
+   * The answers that most pointed at `group`: each logged answer is
+   * scored by how much likelier it is at that group than its opposite
+   * (log likelihood ratio under the question model, member-averaged),
+   * discounted for "たぶん" answers. Strongest first.
+   */
+  decisiveAnswers(group: StationGroup, limit = 3): LoggedAnswer[] {
+    const scored: Array<{ entry: LoggedAnswer; score: number }> = [];
+    for (const entry of this.answerLog) {
+      const { question, ans } = entry;
+      if (ans === "dunno") continue;
+      let p = 0;
+      for (const m of group.members) p += question.p(m);
+      p = clamp(p / group.members.length, 0.02, 0.98);
+      const yesSide = ans === "yes" || ans === "probYes";
+      const ratio = yesSide ? p / (1 - p) : (1 - p) / p;
+      const confidence = ans === "yes" || ans === "no" ? 1 : 0.6;
+      const score = confidence * Math.log(ratio);
+      if (score > 0.35) scored.push({ entry, score });
+    }
+    scored.sort((a, b) => b.score - a.score);
+    // Avoid near-duplicate evidence from the same exclusion group.
+    const seenGroups = new Set<string>();
+    const out: LoggedAnswer[] = [];
+    for (const { entry } of scored) {
+      const g = entry.question.group;
+      if (g && seenGroups.has(g)) continue;
+      if (g) seenGroups.add(g);
+      out.push(entry);
+      if (out.length >= limit) break;
+    }
+    return out;
   }
 
   private entropyOf(post: Float64Array): number {
@@ -769,7 +858,9 @@ export class Game {
       landmarkThresholds: new Map(
         [...this.landmarkThresholds].map(([k, v]) => [k, [...v]]),
       ),
+      answerLogLength: this.answerLog.length,
     });
+    this.answerLog.push({ question, ans });
     // Each question carries its own reliability: a concrete station
     // fact (transfer or not, JR or not) counts almost fully, while a
     // soft impression only nudges — its modelled p is a heuristic and
@@ -837,6 +928,7 @@ export class Game {
     this.synthCount = snap.synthCount;
     this.duelCountAtLastGuess = snap.duelCountAtLastGuess;
     this.landmarkThresholds = snap.landmarkThresholds;
+    this.answerLog.length = snap.answerLogLength;
     return snap.question;
   }
 
