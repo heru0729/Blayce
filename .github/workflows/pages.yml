@@ -28,6 +28,10 @@ jobs:
           node-version: "20"
       - name: Build static website
         run: node website/build.mjs
+      - name: Add LIVIA preview page
+        run: |
+          mkdir -p website/dist/livia
+          cp website/livia/index.html website/dist/livia/index.html
       - name: Verify files, links, and SEO
         run: node website/verify.mjs
       - name: Verify HTTP pages and 404
