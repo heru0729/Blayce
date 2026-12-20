@@ -116,7 +116,7 @@ function StationSign({ group, big = false }: { group: StationGroup; big?: boolea
         <div className={`font-maru font-black leading-tight text-[#26304a] ${size}`}>
           {group.label}駅
         </div>
-        {group.members.length > 1 && (
+        {group.label.includes("／") && (
           <p className="mt-1.5 text-xs font-bold text-[#6a7194]">
             同じ場所の駅をまとめて発表してるよ。どれでも当たり！
           </p>

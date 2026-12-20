@@ -341,10 +341,24 @@ function computeGroups(base: Station[]): StationGroup[] {
       lonSum += w * m.lon;
       wSum += w;
     }
+    // Display label: member names joined with "／", deduplicated after
+    // normalizing (の/ノ, ヶ/ケ…) and dropping a trailing 駅 — every
+    // display site appends 駅 itself, so 住吉＋住吉 must not become
+    // "住吉／住吉駅" and 富山＋富山駅 must not become "富山／富山駅駅".
+    // Genuinely different names (溝の口／武蔵溝ノ口) stay side by side.
+    const seenNames = new Set<string>();
+    const labelNames: string[] = [];
+    for (const m of members) {
+      const display = m.name.length > 1 ? m.name.replace(/駅$/, "") : m.name;
+      const key = normalizeName(display);
+      if (seenNames.has(key)) continue;
+      seenNames.add(key);
+      labelNames.push(display);
+    }
     groups.push({
       id,
       members,
-      label: members.map((m) => m.name).join("／"),
+      label: labelNames.join("／"),
       pref: [...new Set(members.map((m) => m.pref))].join("・"),
       lat: latSum / wSum,
       lon: lonSum / wSum,
@@ -558,7 +572,7 @@ export function groupOf(station: Station): StationGroup {
   return STATION_GROUPS[station.groupId] ?? {
     id: station.groupId,
     members: [station],
-    label: station.name,
+    label: station.name.length > 1 ? station.name.replace(/駅$/, "") : station.name,
     pref: station.pref,
     lat: station.lat,
     lon: station.lon,
