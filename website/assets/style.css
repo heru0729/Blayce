@@ -669,3 +669,19 @@ body.tools-light .admax-fallback { background: #ffffff; border-color: #d1d5db; }
 .ns-learn { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--border, #ddd); }
 .ns-correct { display: flex; gap: 10px; margin: 8px 0 14px; flex-wrap: wrap; }
 .ns-correct input { flex: 1; min-width: 200px; min-height: 48px; font-size: 16px; padding: 8px 12px; border: 1px solid #bbb; border-radius: 10px; }
+
+/* 最寄駅当てゲーム専用ページ: ゲームをページ全体に表示 */
+html:has(body.game-fullscreen), body.game-fullscreen { height: 100%; }
+body.game-fullscreen { margin: 0; overflow: hidden; }
+body.game-fullscreen main { height: 100dvh; }
+.ns-fullscreen { display: flex; flex-direction: column; height: 100dvh; width: 100%; }
+.ns-fullscreen #ns-game-root { flex: 1; min-height: 0; }
+.ns-attribution {
+  margin: 0; padding: 4px 10px calc(4px + env(safe-area-inset-bottom));
+  font-size: 11px; line-height: 1.5; text-align: center;
+  color: #6a7194; background: #e8e2f2;
+}
+.ns-attribution a { color: inherit; }
+@media (prefers-color-scheme: dark) {
+  .ns-attribution { color: #9aa3c7; background: #141824; }
+}

@@ -168,7 +168,7 @@ function layout(lang, page, description, body, options = {}) {
 <html lang="${lang}">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1${options.fullscreen ? ", viewport-fit=cover" : ""}">
   <title>${esc(page[lang])}</title>
   <meta name="description" content="${esc(description)}">
   <meta name="theme-color" content="#ffffff">
@@ -193,7 +193,12 @@ function layout(lang, page, description, body, options = {}) {
   <meta name="twitter:image" content="${BASE}/assets/og.png">
 ${structured}
 </head>
-<body class="tools-light">
+${options.fullscreen ? `<body class="game-fullscreen">
+  <main id="main">
+${body}
+  </main>
+</body>
+</html>` : `<body class="tools-light">
   <a class="skip-link" href="#main">${t(lang, "Skip to content", "本文へ移動")}</a>
   <header class="site-header">
     <div class="container header-inner">
@@ -275,7 +280,7 @@ ${options.noAds ? "" : `  <div class="container">
   </footer>
   <script src="${assets}app.js" defer></script>
 </body>
-</html>`;
+</html>`}`;
 }
 
 function hero(lang) {
@@ -471,14 +476,14 @@ function nearestStationPage(lang) {
 </div></section>`;
   }
   return `
-<section class="section" style="padding-top:10px"><div class="container">
-  <link rel="stylesheet" href="/assets/game/nearest-station.css">
+<link rel="stylesheet" href="/assets/game/nearest-station.css">
+<div class="ns-fullscreen">
   <div id="ns-game-root">
     <p>読み込んでいます……</p>
   </div>
-  <script src="/assets/game/nearest-station.js" defer></script>
-  <p class="small muted" style="margin-top:14px">駅データ出典: HeartRails Express API／海岸線: Natural Earth／標高: Terrain Tiles／地図タイル: © OpenStreetMap contributors　<a href="/ja/game-lab/">← ゲーム研究所</a></p>
-</div></section>`;
+  <p class="ns-attribution">駅データ出典: HeartRails Express API／海岸線: Natural Earth／標高: Terrain Tiles／地図タイル: © OpenStreetMap contributors　<a href="/ja/game-lab/">← ゲーム研究所</a></p>
+</div>
+<script src="/assets/game/nearest-station.js" defer></script>`;
 }
 
 function worksPage(lang) {
@@ -1278,7 +1283,8 @@ function build() {
     for (const page of pages) {
       const html = layout(lang, page, descriptionFor(page, lang),
                           bodyFor(page, lang),
-                          { noAds: page.key === "nearest-station" });
+                          { noAds: page.key === "nearest-station",
+                            fullscreen: lang === "ja" && page.key === "nearest-station" });
       const target = fileFor(lang, page.path);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, html);
