@@ -44,6 +44,29 @@ for (const q of QUESTIONS) {
 }
 const Q_INDEX = new Map(QUESTIONS.map((q, i) => [q.id, i]));
 
+// Coarse geographic cells (~130km) for the opening-phase region bonus:
+// a question earns extra score by how much its answer tells us about
+// which cell the station is in (mutual information between the answer
+// and the cell), so the first few questions cut the country into
+// regions instead of spending themselves on operator/line facts that
+// repeat in every city. Prefecture/line names are never asked; this
+// only re-ranks the existing indirect questions.
+const CELL_OF = new Int32Array(STATIONS.length);
+let CELL_COUNT = 0;
+{
+  const ids = new Map<string, number>();
+  for (const s of STATIONS) {
+    const key = `${Math.floor(s.lat / 1.2)}/${Math.floor(s.lon / 1.5)}`;
+    let id = ids.get(key);
+    if (id === undefined) {
+      id = ids.size;
+      ids.set(key, id);
+    }
+    CELL_OF[s.idx] = id;
+  }
+  CELL_COUNT = ids.size;
+}
+
 // Lazily cached estimated minutes from every station to a landmark, so a
 // landmark question's gain can be scored over all stations like the pool.
 const LM_MINUTES = new Map<string, Float32Array>();
@@ -148,8 +171,8 @@ interface Snapshot {
 
 export class Game {
   // Mild population prior: a nearest station is likelier where stations
-  // (and people) are dense.
-  private logW = Float64Array.from(STATIONS, (s) => 0.28 * Math.log(1 + s.dens10));
+  // (and people) are dense. (Set in the constructor; see priorWeight.)
+  private logW: Float64Array;
   readonly asked: string[] = [];
   private askedSet = new Set<string>();
   private skippedSet = new Set<string>();
@@ -165,12 +188,41 @@ export class Game {
   /** Landmark id -> thresholds (minutes) already asked about it. */
   private landmarkThresholds = new Map<string, number[]>();
   private readonly landmarksEnabled: boolean;
+  /** Weight of the opening-phase region-information bonus (see CELL_OF). */
+  private readonly regionBonus: number;
+  private readonly regionGainWeight: number;
+  /** Exponent applied to answer likelihoods (<1 softens every answer). */
+  private readonly temper: number;
+  /** Announce guesses a few questions earlier than the default timing. */
+  private readonly guessEarly: number;
 
   /** Every answer this game, in order (for evidence + learning). */
   readonly answerLog: LoggedAnswer[] = [];
 
-  constructor(opts: { landmarks?: boolean; learned?: LearnedPlayLike[] } = {}) {
+  constructor(
+    opts: {
+      landmarks?: boolean;
+      learned?: LearnedPlayLike[];
+      regionBonus?: number;
+      regionGainWeight?: number;
+      priorWeight?: number;
+      temper?: number;
+      guessEarly?: number;
+    } = {},
+  ) {
     this.landmarksEnabled = opts.landmarks ?? true;
+    this.regionBonus = opts.regionBonus ?? 4;
+    this.regionGainWeight = opts.regionGainWeight ?? 0.3;
+    this.temper = opts.temper ?? 1;
+    this.guessEarly = opts.guessEarly ?? 0;
+    // 0.45 (raised from 0.28): in simulation the stronger density
+    // prior improved hit-within-3 and top-5 on two seeds without
+    // adding questions; 0.6 overshot and gave the gains back.
+    const priorWeight = opts.priorWeight ?? 0.45;
+    this.logW = Float64Array.from(
+      STATIONS,
+      (s) => priorWeight * Math.log(1 + s.dens10),
+    );
     if (opts.learned?.length) this.applyLearnedPrior(opts.learned);
   }
 
@@ -345,7 +397,12 @@ export class Game {
       const ratio = yesSide ? p / (1 - p) : (1 - p) / p;
       const confidence = ans === "yes" || ans === "no" ? 1 : 0.6;
       const score = confidence * Math.log(ratio);
-      if (score > 0.35) scored.push({ entry, score });
+      // Only answers that genuinely pointed at this station may be
+      // called decisive: "わからない" never counts (skipped above),
+      // and a tentative "たぶん" needs a much stronger signal. If
+      // fewer than `limit` answers qualify, fewer are shown.
+      const bar = ans === "yes" || ans === "no" ? 0.7 : 1.1;
+      if (score > bar) scored.push({ entry, score });
     }
     scored.sort((a, b) => b.score - a.score);
     // Avoid near-duplicate evidence from the same exclusion group.
@@ -470,6 +527,25 @@ export class Game {
       return -predYes * Math.log(predYes) - (1 - predYes) * Math.log(1 - predYes) - expectedH;
     };
 
+    // Opening phase: bonus for questions whose answer splits the map
+    // into regions, fading out over the first several answers so the
+    // endgame ranking is untouched.
+    const regionWeight =
+      !focus && this.regionBonus > 0 && this.informativeCount < 5
+        ? this.regionBonus * (1 - this.informativeCount / 5)
+        : 0;
+    let cellMass: Float64Array | null = null;
+    if (regionWeight > 0) {
+      cellMass = new Float64Array(CELL_COUNT);
+      for (let i = 0; i < w.length; i++) {
+        const wi = w[i] ?? 0;
+        if (wi < 1e-12) continue;
+        const c = CELL_OF[i] ?? 0;
+        cellMass[c] = (cellMass[c] ?? 0) + wi;
+      }
+    }
+    const cellYes = regionWeight > 0 ? new Float64Array(CELL_COUNT) : null;
+
     let best: Question | null = null;
     let bestScore = -Infinity;
     let bestRawGain = -Infinity;
@@ -519,6 +595,36 @@ export class Game {
           0.55 * globalGain +
           (Number.isFinite(focusGain) ? focusGain : 0) * (q.hard ? 1.25 : 1) +
           0.35 * sep * (q.hard ? 1 : 0.6);
+      } else if (regionWeight > 0 && cellMass && cellYes) {
+        // Region mutual information: h(predYes) - sum_cell P(cell) *
+        // h(P(yes | cell)). Snow / sea direction / sunset-time style
+        // questions score high; operator facts score near zero.
+        cellYes.fill(0);
+        for (let i = 0; i < w.length; i++) {
+          const wi = w[i] ?? 0;
+          if (wi < 1e-12) continue;
+          const c = CELL_OF[i] ?? 0;
+          cellYes[c] = (cellYes[c] ?? 0) + wi * (qy[i] ?? 0.5);
+        }
+        let condH = 0;
+        for (let c = 0; c < CELL_COUNT; c++) {
+          const pc = cellMass[c] ?? 0;
+          if (pc < 1e-12) continue;
+          const py = (cellYes[c] ?? 0) / pc;
+          if (py > 0 && py < 1) {
+            condH += pc * (-py * Math.log(py) - (1 - py) * Math.log(1 - py));
+          }
+        }
+        const regionMI =
+          -predYes * Math.log(predYes) -
+          (1 - predYes) * Math.log(1 - predYes) -
+          condH;
+        // Region information leads, identity gain follows: with the
+        // plain sum the operator/line facts (huge identity gain, tiny
+        // region MI) still win every opening slot and the map stays
+        // nationwide for a dozen questions.
+        score = this.regionGainWeight * score + regionWeight * Math.max(0, regionMI);
+        if (q.category === this.lastCategory) score *= 0.97;
       } else if (q.category === this.lastCategory) {
         score *= 0.97;
       }
@@ -876,7 +982,7 @@ export class Game {
               const s = STATIONS[i];
               return s ? question.p(s) : 0.5;
             })();
-        this.logW[i] = (this.logW[i] ?? 0) + Math.log(like(p));
+        this.logW[i] = (this.logW[i] ?? 0) + this.temper * Math.log(like(p));
       }
     }
     if (question.decisive) this.decisiveCount += 1;
@@ -935,8 +1041,10 @@ export class Game {
   shouldGuess(): boolean {
     if (this.guessesMade >= 3) return false;
     const sinceGuess = this.questionCount - this.questionsAtLastGuess;
+    // guessEarly shifts every first-guess timing threshold earlier.
+    const qc = this.questionCount + this.guessEarly;
     if (this.guessesMade === 0) {
-      if (this.questionCount < 12) return false;
+      if (qc < 12) return false;
     } else if (sinceGuess < this.minSinceGuess) {
       return false;
     }
@@ -966,21 +1074,21 @@ export class Game {
       if (
         rivalsClose &&
         topProb < 0.35 &&
-        this.questionCount < 25 &&
+        qc < 25 &&
         (duelLeft || this.decisiveCount < 3)
       ) {
         return false;
       }
-      if (duelLeft && this.questionCount < 27 && this.decisiveCount < 9) {
+      if (duelLeft && qc < 27 && this.decisiveCount < 9) {
         return false;
       }
       // Guessing early with a diffuse posterior wastes a guess; asking a
       // few more discriminating questions first identifies far better.
       if (topProb >= 0.45) return true;
-      if (this.questionCount >= 17 && topProb >= 0.25) return true;
-      if (this.questionCount >= 20 && topProb >= 0.15) return true;
-      if (this.questionCount >= 23 && !duelLeft) return true;
-      if (this.questionCount >= 27) return true;
+      if (qc >= 17 && topProb >= 0.25) return true;
+      if (qc >= 20 && topProb >= 0.15) return true;
+      if (qc >= 23 && !duelLeft) return true;
+      if (qc >= 27) return true;
     } else {
       if (
         duelLeft &&

@@ -5,7 +5,7 @@ import { api } from "./api";
 import { Game, type Answer, type Candidate, type CandidateView, type LoggedAnswer, type SceneAttrs } from "./game/engine";
 import { lastLearnedLabel, loadLearnedPlays, saveLearnedPlay } from "./game/learning";
 import type { Question } from "./game/questions";
-import { STATIONS, STATION_COUNT, STATION_GROUPS, groupOf, type StationGroup } from "./game/stations";
+import { STATIONS, STATION_COUNT, groupOf, type StationGroup } from "./game/stations";
 import { Diorama } from "./components/Diorama";
 import { CandidateMap } from "./components/CandidateMap";
 import { SuspectsList } from "./components/Suspects";
@@ -405,9 +405,9 @@ export function App() {
   }
 
   function onSkipCorrect() {
-    const game = gameRef.current;
-    // Still show what pointed at the cat's own guess.
-    if (game && guess) setDecisive(game.decisiveAnswers(guess));
+    // The guess was wrong and the player keeps the answer: there is
+    // no "decisive answer" to show for a station we never found.
+    setDecisive([]);
     finishRecord("miss", null);
     setCandidates([]);
   }
@@ -500,7 +500,7 @@ export function App() {
                 名前を並べて発表するから、どれが最寄駅でも当たりだよ。
                 答え間違えたら「戻る」で答え直せるし、
                 答えにくい質問は「スキップ」できるよ。質問画面の上では
-                「のこり約○駅」とタイルで、候補が減っていく様子が見えるよ。
+                上のバーと「のこり約○駅」で、候補が減っていく様子が見えるよ。
                 数問答えると「地図」と「怪しい駅」も見られるようになるよ。
                 外れて降参したら、正解を教えてもらえると嬉しいな。
                 答えと駅名はこの端末の中だけに覚えて、次回の推理に使うよ。
@@ -687,11 +687,13 @@ export function App() {
 
             {hit && guess && <StationSign group={guess} />}
 
-            {decisive.length > 0 && (
+            {decisive.some((entry) => entry.ans !== "dunno") && (
               <div className="w-full max-w-md rounded-3xl bg-[var(--surface)] px-5 py-4 shadow ring-1 ring-[var(--border)]">
-                <p className="font-maru mb-2 text-sm font-black text-[var(--dim)]">決め手になった答え</p>
+                <p className="font-maru mb-2 text-sm font-black text-[var(--dim)]">
+                  {hit ? "決め手になった答え" : "答えからわかったこと"}
+                </p>
                 <ul className="space-y-1.5">
-                  {decisive.map((entry) => (
+                  {decisive.filter((entry) => entry.ans !== "dunno").map((entry) => (
                     <li key={entry.question.id} className="flex items-start gap-2 text-sm font-bold leading-relaxed">
                       <span aria-hidden="true" className="mt-0.5 shrink-0 text-[var(--accent)]">●</span>
                       <span>
@@ -704,8 +706,9 @@ export function App() {
                   ))}
                 </ul>
                 <p className="mt-3 text-xs leading-relaxed text-[var(--dim)]">
-                  答えからわかったこと：いまは{new Date().getHours()}時{String(new Date().getMinutes()).padStart(2, "0")}分。
-                  {count}問でここまでたどり着いたよ。
+                  {hit
+                    ? `答えからわかったこと：いまは${new Date().getHours()}時${String(new Date().getMinutes()).padStart(2, "0")}分。${count}問でここまでたどり着いたよ。`
+                    : `いまは${new Date().getHours()}時${String(new Date().getMinutes()).padStart(2, "0")}分。${count}問聞いて、ここまでは分かったよ。`}
                   {learnedSaved && "この答えと駅名は、この端末の中だけに覚えておくね（送信はしないよ）。"}
                 </p>
               </div>
@@ -799,14 +802,26 @@ export function App() {
     <OneScreen className="bg-[var(--bg)] text-[var(--text)]">
       <div className="mx-auto flex w-full max-w-xl items-center justify-between gap-2 px-4 pt-3">
         <span className="font-maru shrink-0 font-black">{count + (question ? 1 : 0)}問目</span>
-        <div className="flex flex-1 items-center gap-2" aria-label={`絞り込み度 ${Math.round(concentration * 100)}パーセント`}>
-          <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[var(--surface-2)] ring-1 ring-[var(--border)]">
+        <div
+          className="flex min-w-0 flex-1 items-center gap-2"
+          aria-label={
+            suspects
+              ? `候補はのこり約${suspects.effective.toLocaleString()}駅、絞り込み度 ${Math.round(concentration * 100)}パーセント`
+              : `絞り込み度 ${Math.round(concentration * 100)}パーセント`
+          }
+        >
+          <div className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--surface-2)] ring-1 ring-[var(--border)]">
             <div
               className="h-full rounded-full bg-[var(--accent)] transition-all duration-700"
-              style={{ width: `${Math.max(4, concentration * 100)}%` }}
+              style={{ width: `${Math.max(3, concentration * 100)}%` }}
             />
           </div>
-          <span className="hidden shrink-0 text-xs font-bold text-[var(--dim)] sm:block">{meterComment(concentration)}</span>
+          {suspects && (
+            <span className="font-maru shrink-0 whitespace-nowrap text-xs font-black tabular-nums text-[var(--dim)]">
+              のこり約{suspects.effective.toLocaleString()}駅
+            </span>
+          )}
+          <span className="hidden shrink-0 text-xs font-bold text-[var(--dim)] lg:block">{meterComment(concentration)}</span>
         </div>
         {soundButton}
         <button
@@ -818,39 +833,6 @@ export function App() {
         </button>
       </div>
 
-      {suspects && (
-        <div
-          className="mx-auto flex w-full max-w-xl items-center gap-2 px-4 pt-2"
-          aria-label={`候補はのこり約${suspects.effective.toLocaleString()}駅`}
-        >
-          <span className="font-maru shrink-0 text-xs font-black text-[var(--dim)]">
-            のこり約{suspects.effective.toLocaleString()}駅
-          </span>
-          <div className="flex flex-1 flex-wrap gap-[3px]" aria-hidden="true">
-            {Array.from({ length: 40 }, (_, i) => {
-              const lit = Math.max(
-                1,
-                Math.round(
-                  (40 * Math.log(Math.max(1, suspects.effective))) /
-                    Math.log(STATION_GROUPS.length),
-                ),
-              );
-              return (
-                <span
-                  key={i}
-                  className={`h-2 flex-1 rounded-[3px] transition-all duration-700 ${
-                    i < lit
-                      ? i === 0
-                        ? "bg-[var(--amber)]"
-                        : "bg-[var(--accent)]"
-                      : "bg-[var(--surface-2)] ring-1 ring-[var(--border)]"
-                  }`}
-                />
-              );
-            })}
-          </div>
-        </div>
-      )}
       {carryover && count === 0 && lastStation && (
         <p className="mx-auto w-full max-w-xl px-4 pt-1.5 text-center text-xs font-bold text-[var(--dim)]">
           まだ{lastStation}駅の近くかな？違っても、普通に答えてくれれば大丈夫だよ

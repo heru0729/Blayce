@@ -67,23 +67,34 @@ export function CandidateMap({
     ];
   }, [points]);
 
-  // Frame the candidate distribution (not just the top pins, which cluster
-  // in Tokyo early on): percentile bbox of the top 100, zoom to fit.
+  // Frame the candidate distribution by probability mass, not by count:
+  // early on the top candidates cluster in Tokyo by count while the mass
+  // is still spread over the whole country, and the map must show that
+  // (nationwide at first, then only the region it has narrowed to).
+  // Weighted quantiles over all points; the player can still pan/zoom
+  // freely between answers.
   const camera = useMemo(() => {
-    const pts = points.slice(0, 100);
-    if (pts.length === 0) return { center: { lat: 37.5, lng: 138.5 }, zoom: 4.6 };
-    const lats = pts.map((p) => p.group.lat).sort((a, b) => a - b);
-    const lons = pts.map((p) => p.group.lon).sort((a, b) => a - b);
-    const pick = (arr: number[], q: number) =>
-      arr[Math.min(arr.length - 1, Math.max(0, Math.floor(q * arr.length)))] ?? 0;
-    const latLo = pick(lats, 0.05);
-    const latHi = pick(lats, 0.95);
-    const lonLo = pick(lons, 0.05);
-    const lonHi = pick(lons, 0.95);
+    if (points.length === 0) return { center: { lat: 37.5, lng: 138.5 }, zoom: 4.6 };
+    const total = points.reduce((a, p) => a + p.prob, 0);
+    const wq = (vals: Array<{ v: number; w: number }>, q: number) => {
+      const sorted = [...vals].sort((a, b) => a.v - b.v);
+      let cum = 0;
+      for (const e of sorted) {
+        cum += e.w;
+        if (cum >= q * total) return e.v;
+      }
+      return sorted[sorted.length - 1]?.v ?? 0;
+    };
+    const lats = points.map((p) => ({ v: p.group.lat, w: p.prob }));
+    const lons = points.map((p) => ({ v: p.group.lon, w: p.prob }));
+    const latLo = wq(lats, 0.03);
+    const latHi = wq(lats, 0.97);
+    const lonLo = wq(lons, 0.03);
+    const lonHi = wq(lons, 0.97);
     const span = Math.max(lonHi - lonLo, (latHi - latLo) * 1.6, 0.02);
-    const zoom = Math.min(12.5, Math.max(4.2, Math.log2(252 / (span * 1.35))));
+    const zoom = Math.min(13, Math.max(4.2, Math.log2(252 / (span * 1.25))));
     return {
-      center: { lat: (latLo + latHi) / 2, lng: (lonLo + lonHi) / 2 },
+      center: { lat: wq(lats, 0.5), lng: wq(lons, 0.5) },
       zoom,
     };
   }, [points]);
