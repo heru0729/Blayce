@@ -106,15 +106,25 @@ function badge(status, lang) {
 function layout(lang, page, description, body, options = {}) {
   const canonical = `${BASE}${urlFor(lang, page.path)}`;
   const linkPath = options.linkPath ?? page.path;
-  const assets = assetBaseForFile(
-    options.outputFile || fileFor(lang, page.path));
+  // The 404 page is served at arbitrary unknown URLs, so every asset and
+  // navigation link on it must be root-absolute; relative paths would
+  // resolve against the missing URL and lose the CSS.
+  const assets = options.absolutePaths
+    ? "/assets/"
+    : assetBaseForFile(options.outputFile || fileFor(lang, page.path));
   const nav = navItems.map((item) => {
-    const href = relFor(lang, linkPath, lang, item.path);
+    const href = options.absolutePaths
+      ? urlFor(lang, item.path)
+      : relFor(lang, linkPath, lang, item.path);
     const current = item.key === page.nav ? ' aria-current="page"' : "";
     return `<a href="${href}"${current}>${t(lang, item.en, item.ja)}</a>`;
   }).join("\n        ");
-  const switchEn = relFor(lang, linkPath, "en", linkPath);
-  const switchJa = relFor(lang, linkPath, "ja", linkPath);
+  const switchEn = options.absolutePaths
+    ? urlFor("en", linkPath)
+    : relFor(lang, linkPath, "en", linkPath);
+  const switchJa = options.absolutePaths
+    ? urlFor("ja", linkPath)
+    : relFor(lang, linkPath, "ja", linkPath);
   const langSwitch = `
       <div class="lang-switch" role="group" aria-label="${t(lang, "Language", "言語")}">
         <a href="${switchEn}" hreflang="en"${lang === "en" ? ' aria-current="true"' : ""}>EN</a>
@@ -1196,11 +1206,24 @@ function termsPage(lang) {
 }
 
 function notFoundPage(lang) {
+  // GitHub Pages serves the root 404.html for every unknown URL, including
+  // Japanese ones, so the body is bilingual regardless of layout language.
   return `
 <section class="product-hero" style="min-height:60vh;display:grid;place-items:center;text-align:center"><div class="container">
-  <span class="eyebrow">404</span><h1>${t(lang, "This page does not exist.", "このページは存在しません。")}</h1>
-  <p class="lead" style="margin-inline:auto">${t(lang, "The link may be outdated, or the page is not part of this site.", "リンクが古いか、このサイトに存在しないページです。")}</p>
-  <a class="btn primary" href="${urlFor(lang, "")}">${t(lang, "Back to home", "ホームへ戻る")}</a>
+  <span class="eyebrow">404</span>
+  <h1>このページは存在しません。</h1>
+  <p class="lead" style="margin-inline:auto">リンクが古いか、URLが間違っているかもしれません。<br>
+  <span lang="en">This page does not exist. The link may be outdated, or the URL may be mistyped.</span></p>
+  <p style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:24px">
+    <a class="btn primary" href="${urlFor("ja", "")}">ホームへ戻る</a>
+    <a class="btn" href="${urlFor("ja", "tools")}">ツール集</a>
+    <a class="btn" href="${urlFor("ja", "game-lab")}">ゲーム研究所</a>
+  </p>
+  <p class="small muted" style="margin-top:18px" lang="en">
+    <a href="${urlFor("en", "")}">Home</a> ·
+    <a href="${urlFor("en", "tools")}">Tools</a> ·
+    <a href="${urlFor("en", "game-lab")}">Game Lab</a>
+  </p>
 </div></section>`;
 }
 
@@ -1296,7 +1319,8 @@ function build() {
         ja: "404 — BLAYCE / NEXUS" },
       t(lang, "Page not found", "ページが見つかりません"),
       notFoundPage(lang),
-      { noindex: true, linkPath: "", outputFile: nfPath });
+      { noindex: true, linkPath: "", outputFile: nfPath,
+        absolutePaths: true });
     fs.mkdirSync(path.dirname(nfPath), { recursive: true });
     fs.writeFileSync(nfPath, notFound);
   }

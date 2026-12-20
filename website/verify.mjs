@@ -200,6 +200,12 @@ for (const lang of ["en", "ja"]) {
     check(html.includes('name="robots" content="noindex,follow"'),
           `${lang}: 404 noindex`);
     check(html.includes(`<html lang="${lang}">`), `${lang}: 404 lang`);
+    // Served at arbitrary unknown URLs: assets must be root-absolute or
+    // the page renders without CSS at deep paths.
+    check(html.includes('href="/assets/style.css"'),
+          `${lang}: 404 stylesheet absolute path`);
+    check(!/(?:href|src)="(?:\.\.\/)*assets\//.test(html),
+          `${lang}: 404 no relative asset paths`);
     checkLinks(notFound, `${lang}/404`, html);
   }
 }
