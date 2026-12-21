@@ -252,14 +252,14 @@ export const QUESTIONS: Question[] = [
 
   // ---- 音・匂い・感覚 ----
   {
-    id: "melody", category: "sense", group: "sound", groupLimit: 1,
+    id: "melody", category: "sense", group: "sound", groupLimit: 2,
     text: "電車が発車するとき、メロディが流れる？",
     reactYes: "発車メロディ、耳に残るよね",
     reactNo: "メロディはないんだね",
     p: (s) => cl(sig(-1.7 + 2.8 * s.metroScore + 1.3 * (s.flags & 2 ? 1 : 0) + 0.9 * (s.flags & 16 ? 1 : 0) - 0.6 * (s.flags & 1 && s.urban < 0.3 ? 1 : 0))),
   },
   {
-    id: "bell", category: "sense", group: "sound", groupLimit: 1,
+    id: "bell", category: "sense", group: "sound", groupLimit: 2,
     text: "発車の合図は、ベルやブザーの音？",
     reactYes: "ベルの音…ローカル線の響きだね",
     reactNo: "ベルじゃないんだね",
@@ -380,7 +380,7 @@ export const QUESTIONS: Question[] = [
     p: (s) => cl(sig(-2.8 + 2.2 * (s.lines >= 3 ? 1 : 0) + 2.4 * s.urban + 0.5 * s.lines)),
   },
   {
-    id: "express", category: "station", group: "expressPass", groupLimit: 1, noise: 0.18,
+    id: "express", category: "station", group: "expressPass", groupLimit: 2, noise: 0.18,
     text: "急行や特急みたいな、速い電車が止まる？",
     reactYes: "速い電車が止まる駅、便利だね",
     reactNo: "各駅停車だけなんだね",
@@ -861,14 +861,14 @@ export const QUESTIONS: Question[] = [
     p: (s) => cl(sig(1.7 - 3.4 * s.metroScore - 1.3 * s.suburb + 0.7 * (1 - s.urban)), 0.04, 0.94),
   },
   {
-    id: "silverBody", category: "train", group: "bodyColor", groupLimit: 1,
+    id: "silverBody", category: "train", group: "bodyColor", groupLimit: 2,
     text: "電車の車体は銀色（ステンレス）が多い？",
     reactYes: "銀色の車体かあ",
     reactNo: "銀色じゃない車体なんだね",
     p: (s) => cl(sig(-0.7 + 1.9 * s.metroScore + 1.5 * subway(s) + 0.9 * priv(s) - 0.9 * jr(s) * (1 - s.urban)), 0.05, 0.92),
   },
   {
-    id: "colorfulBody", category: "train", group: "bodyColor", groupLimit: 1,
+    id: "colorfulBody", category: "train", group: "bodyColor", groupLimit: 2,
     text: "電車は赤や青など、色が付いた車体？",
     reactYes: "色付きの車体…目に浮かぶよ",
     reactNo: "色付きの車体じゃないんだね",
@@ -910,7 +910,7 @@ export const QUESTIONS: Question[] = [
     p: (s) => cl(sig(-1.7 + 2.7 * s.metroScore + 1.7 * s.urban + 0.6 * priv(s)), 0.04, 0.94),
   },
   {
-    id: "passingTrain", category: "train", group: "expressPass", groupLimit: 1, noise: 0.16,
+    id: "passingTrain", category: "train", group: "expressPass", groupLimit: 2, noise: 0.16,
     text: "止まらずに通過する電車が、ビュンと通り過ぎる？",
     reactYes: "通過電車の風圧…！速い電車が走る区間だね",
     reactNo: "通過電車はないんだね",
@@ -1473,6 +1473,111 @@ export const QUESTIONS: Question[] = [
     reactYes: "駅と路線が入り組んでる場所だね",
     reactNo: "路線図はすっきりしてるんだね",
     p: (s) => cl(sig((Math.log(1 + s.dens10) - 4.6) / 0.5)),
+  },
+  // ---- 都市部の似た駅を分ける観察可能な特徴 ----
+  // Added to separate urban look-alikes: gate/exit counts, platform
+  // fences and full-height screens, per-station melodies, train
+  // liveries, level crossings right by the station, arcades and
+  // under-viaduct shops. p models are probabilities from operator
+  // type / scale / urban-ness, never asserted facts, and noise is
+  // set so one answer nudges rather than crushes.
+  {
+    id: "gates3", hard: true, category: "station", group: "gates", groupLimit: 2, noise: 0.12,
+    text: "改札口が3つ以上ある？",
+    reactYes: "改札が3つ以上…！大きな駅だね",
+    reactNo: "改札はそこまで多くないんだね",
+    p: (s) => cl(sig(-3.4 + 2.6 * s.scale + 2.4 * s.central + 0.5 * s.lines), 0.02, 0.94),
+  },
+  {
+    id: "exitOne", category: "station", group: "gates", groupLimit: 2, noise: 0.13,
+    text: "駅の出口は1つだけ？",
+    reactYes: "出口が1つだけの、小さな駅だね",
+    reactNo: "出口はいくつかあるんだね",
+    p: (s) => cl(sig(1.9 - 2.8 * s.scale - 2.2 * s.urban - 0.4 * s.lines), 0.03, 0.93),
+  },
+  {
+    id: "platformFence", category: "station", group: "platformDoorKind", groupLimit: 2, noise: 0.13,
+    text: "ホームに、柵みたいなホームドア（腰くらいの高さ）がある？",
+    reactYes: "柵タイプのホームドアかあ",
+    reactNo: "柵タイプではないんだね",
+    p: (s) => cl(sig(-2.9 + 2.2 * subway(s) + 1.9 * s.central + 1.5 * s.metroScore + 0.7 * priv(s)), 0.02, 0.92),
+  },
+  {
+    id: "platformScreen", category: "station", group: "platformDoorKind", groupLimit: 2, noise: 0.12,
+    text: "ホームが、天井まで届く壁やガラスで仕切られてる？",
+    reactYes: "フルスクリーンのホームかあ。地下鉄っぽいね",
+    reactNo: "壁で仕切られてはいないんだね",
+    p: (s) => cl(sig(-3.8 + 3.6 * subway(s) + 1.6 * s.central), 0.01, 0.9),
+  },
+  {
+    id: "melodyUnique", category: "sense", group: "sound", groupLimit: 2, noise: 0.16,
+    text: "発車メロディが、駅ごとに違う曲な気がする？",
+    reactYes: "駅ごとのメロディ…耳で駅が分かるやつだね",
+    reactNo: "メロディは同じか、ないんだね",
+    p: (s) => cl(sig(-2.6 + 2.4 * s.metroScore + 1.2 * priv(s) + 0.9 * jr(s) * s.urban), 0.02, 0.9),
+  },
+  {
+    id: "trainStripe", category: "train", group: "bodyColor", groupLimit: 2, noise: 0.15,
+    text: "電車の側面に、色のはっきりした帯が入ってる？",
+    reactYes: "色の帯が目印の電車かあ",
+    reactNo: "帯は目立たないんだね",
+    p: (s) => cl(sig(-0.9 + 1.6 * priv(s) + 1.3 * subway(s) + 1.1 * s.metroScore - 0.8 * jr(s) * (1 - s.urban)), 0.04, 0.92),
+  },
+  {
+    id: "trainWrap", category: "train", noise: 0.17,
+    text: "広告で全面ラッピングされた電車、たまに見る？",
+    reactYes: "ラッピング電車かあ。目立つよね",
+    reactNo: "ラッピングは見ないんだね",
+    p: (s) => cl(sig(-2.4 + 1.8 * priv(s) + 1.6 * s.metroScore + 0.8 * s.urban), 0.02, 0.88),
+  },
+  {
+    id: "crossingByStation", category: "station", noise: 0.13,
+    text: "駅のすぐそばに踏切がある？",
+    reactYes: "駅のそばに踏切…！地上駅だね",
+    reactNo: "駅のそばに踏切はないんだね",
+    p: (s) => cl(sig(0.4 - 2.8 * subway(s) - 1.9 * s.central + 0.9 * s.suburb + 0.5 * priv(s) - 0.5 * s.scale), 0.03, 0.92),
+  },
+  {
+    id: "arcade", category: "life", noise: 0.16,
+    text: "駅前に、屋根のあるアーケード商店街がある？",
+    reactYes: "アーケード商店街かあ。雨の日も安心だね",
+    reactNo: "アーケードはないんだね",
+    p: (s) => cl(sig(-3.0 + 2.8 * s.urban + 1.6 * s.scale - 0.8 * s.central), 0.02, 0.9),
+  },
+  {
+    id: "underViaductShops", category: "life", noise: 0.16,
+    text: "高架の下に、飲食店やお店が並んでる？",
+    reactYes: "高架下のお店…いい匂いがしそう",
+    reactNo: "高架下にお店はないんだね",
+    p: (s) => cl(sig(-3.2 + 2.2 * s.central + 1.8 * s.metroScore + 0.9 * priv(s) - 1.4 * subway(s)), 0.02, 0.9),
+  },
+  {
+    id: "shopInsideGate", category: "station", group: "facility", groupLimit: 6, noise: 0.14,
+    text: "改札の中に、コンビニや売店がある？",
+    reactYes: "改札内のお店、便利だよね",
+    reactNo: "改札内にお店はないんだね",
+    p: (s) => cl(sig(-2.8 + 2.4 * s.scale + 2.0 * s.central + 1.0 * s.metroScore), 0.02, 0.93),
+  },
+  {
+    id: "samePlatformTransfer", category: "station", noise: 0.14,
+    text: "同じホームで、反対側の電車に乗り換えできる？",
+    reactYes: "対面乗り換えかあ。便利な作りだね",
+    reactNo: "対面乗り換えはないんだね",
+    p: (s) => cl(sig(-2.9 + 1.5 * (s.lines >= 2 ? 1 : 0) + 1.7 * s.metroScore + 0.9 * priv(s)), 0.02, 0.9),
+  },
+  {
+    id: "queueMarks", category: "station", noise: 0.14,
+    text: "ホームの床に、乗車位置の列の表示（足跡や番号）がある？",
+    reactYes: "整列乗車の表示がある駅かあ",
+    reactNo: "列の表示はないんだね",
+    p: (s) => cl(sig(-2.5 + 2.6 * s.metroScore + 1.5 * s.central + 0.8 * s.scale), 0.02, 0.93),
+  },
+  {
+    id: "expressPassBy", category: "train", group: "expressPass", groupLimit: 2, noise: 0.15,
+    text: "急行や特急が、止まらずに通過していくのをよく見る？",
+    reactYes: "通過する急行…！各駅停車の駅だね",
+    reactNo: "急行の通過は見ないんだね",
+    p: (s) => cl(sig(-2.6 + 2.2 * s.metroScore + 1.2 * priv(s) + 0.8 * s.suburb - 1.0 * s.scale), 0.02, 0.9),
   },
 ];
 

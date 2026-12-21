@@ -86,8 +86,12 @@ function minutesTo(lm: Landmark): Float32Array {
 // The p models are heuristics, so answers are treated as noisy: a single
 // answer that contradicts the model must not crush the true station.
 // "たぶん" answers count for less, scaled by the question's reliability.
-function answerLikelihood(ans: Answer, noise: number): (p: number) => number {
-  const prob = Math.min(0.88, Math.max(0.6, 0.92 - 1.6 * noise));
+function answerLikelihood(ans: Answer, noise: number, probScale = 1): (p: number) => number {
+  // probScale tunes how much a tentative "たぶん" answer counts:
+  // prob is P(the player's lean matches the true state), so scaling
+  // its distance from 0.5 strengthens/weakens tentative answers.
+  const baseProb = Math.min(0.88, Math.max(0.6, 0.92 - 1.6 * noise));
+  const prob = Math.min(0.95, Math.max(0.5, 0.5 + (baseProb - 0.5) * probScale));
   switch (ans) {
     case "yes": return (p) => (1 - noise) * p + noise * (1 - p);
     case "probYes": return (p) => prob * p + (1 - prob) * (1 - p);
@@ -144,6 +148,13 @@ export interface LoggedAnswer {
   ans: Answer;
 }
 
+/**
+ * All-player aggregate learning: per station group, per question,
+ * [yesCount, noCount] collected anonymously (counts only, no
+ * per-play rows). See worker/ and learning.ts.
+ */
+export type AggregateStats = Record<string, Record<string, [number, number]>>;
+
 /** A past play used as a mild prior (device-local learning). */
 export interface LearnedPlayLike {
   groupId: number;
@@ -195,6 +206,15 @@ export class Game {
   private readonly temper: number;
   /** Announce guesses a few questions earlier than the default timing. */
   private readonly guessEarly: number;
+  /** Scales every question's answer noise (<1 trusts answers more). */
+  private readonly noiseScale: number;
+  /** Scales how much tentative "たぶん" answers count. */
+  private readonly probScale: number;
+  /** Aggregate counts indexed by question id for answer-time lookup. */
+  private readonly aggregateByQuestion = new Map<
+    string,
+    Array<{ groupId: number; yes: number; no: number }>
+  >();
 
   /** Every answer this game, in order (for evidence + learning). */
   readonly answerLog: LoggedAnswer[] = [];
@@ -208,6 +228,9 @@ export class Game {
       priorWeight?: number;
       temper?: number;
       guessEarly?: number;
+      noiseScale?: number;
+      probScale?: number;
+      aggregate?: AggregateStats;
     } = {},
   ) {
     this.landmarksEnabled = opts.landmarks ?? true;
@@ -215,6 +238,27 @@ export class Game {
     this.regionGainWeight = opts.regionGainWeight ?? 0.3;
     this.temper = opts.temper ?? 1;
     this.guessEarly = opts.guessEarly ?? 0;
+    // Tuned by paired simulation (same targets, same per-question
+    // answer noise across variants; 160 games each): trusting
+    // answers a little more (noise x0.8) and counting tentative
+    // "たぶん" leans more (probScale 1.4) raised hit-within-3 and
+    // cut average questions; softening either way, or announcing
+    // 1-2 questions earlier, traded hits back for questions.
+    this.noiseScale = opts.noiseScale ?? 0.8;
+    this.probScale = opts.probScale ?? 1.4;
+    if (opts.aggregate) {
+      for (const [gid, byQuestion] of Object.entries(opts.aggregate)) {
+        const groupId = Number(gid);
+        if (!Number.isInteger(groupId) || !STATION_GROUPS[groupId]) continue;
+        for (const [qid, counts] of Object.entries(byQuestion)) {
+          const [yes, no] = counts;
+          if (!(yes + no >= 2)) continue;
+          const list = this.aggregateByQuestion.get(qid) ?? [];
+          list.push({ groupId, yes, no });
+          this.aggregateByQuestion.set(qid, list);
+        }
+      }
+    }
     // 0.45 (raised from 0.28): in simulation the stronger density
     // prior improved hit-within-3 and top-5 on two seeds without
     // adding questions; 0.6 overshot and gave the gains back.
@@ -246,7 +290,7 @@ export class Game {
         const qy = qi === undefined ? undefined : QY[qi];
         if (!q || !qy) continue;
         const noise = questionNoise(q);
-        const like = answerLikelihood(ans, noise);
+        const like = answerLikelihood(ans, noise, this.probScale);
         const weight = 0.2;
         for (let i = 0; i < this.logW.length; i++) {
           const p = ((qy[i] ?? 0.5) - noise) / (1 - 2 * noise);
@@ -774,7 +818,7 @@ export class Game {
     gainOf: (qyAt: (stationIdx: number) => number, noise?: number) => number,
   ): { question: Question; gain: number } | null {
     const askedTotal = [...this.landmarkThresholds.values()].reduce((a, v) => a + v.length, 0);
-    if (askedTotal >= 4 || this.informativeCount < 8 || effective > 1200) return null;
+    if (askedTotal >= 6 || this.informativeCount < 6 || effective > 2000) return null;
 
     // Weighted centroid + spread of the stations holding the top mass.
     let mass = 0;
@@ -802,16 +846,16 @@ export class Game {
       varSum += ((w[i] ?? 0) / mass) * d * d;
     }
     const rmsKm = Math.sqrt(varSum);
-    if (rmsKm > 120) return null;
+    if (rmsKm > 150) return null;
 
     // Landmarks plausibly belonging to this area, nearest first.
     const near = LANDMARKS.map((lm) => ({ lm, d: distKm(cLat, cLon, lm.lat, lm.lon) }))
-      .filter(({ lm, d }) => d <= 140 && (this.landmarkThresholds.get(lm.id)?.length ?? 0) < 2)
+      .filter(({ lm, d }) => d <= 160 && (this.landmarkThresholds.get(lm.id)?.length ?? 0) < 3)
       .sort((a, b) => a.d - b.d)
-      .slice(0, 6);
+      .slice(0, 8);
     if (near.length === 0) return null;
 
-    const thresholds = [10, 15, 20, 25, 30, 40, 50, 60, 75, 90];
+    const thresholds = [5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 90, 120];
     let best: { question: Question; gain: number } | null = null;
     for (const { lm } of near) {
       const minutes = minutesTo(lm);
@@ -971,19 +1015,21 @@ export class Game {
     // fact (transfer or not, JR or not) counts almost fully, while a
     // soft impression only nudges — its modelled p is a heuristic and
     // one contradicting answer must not crush the true station.
-    const noise = questionNoise(question);
-    const like = answerLikelihood(ans, noise);
+    const baseNoise = questionNoise(question);
+    const noise = Math.min(0.45, Math.max(0.01, baseNoise * this.noiseScale));
+    const like = answerLikelihood(ans, noise, this.probScale);
     if (ans !== "dunno") {
       const qy = qi === undefined ? undefined : QY[qi];
       for (let i = 0; i < this.logW.length; i++) {
         const p = qy
-          ? ((qy[i] ?? 0.5) - noise) / (1 - 2 * noise)
+          ? ((qy[i] ?? 0.5) - baseNoise) / (1 - 2 * baseNoise)
           : (() => {
               const s = STATIONS[i];
               return s ? question.p(s) : 0.5;
             })();
         this.logW[i] = (this.logW[i] ?? 0) + this.temper * Math.log(like(p));
       }
+      this.applyAggregate(question, ans, like);
     }
     if (question.decisive) this.decisiveCount += 1;
     if (question.decisive && qi === undefined) this.synthCount += 1;
@@ -999,6 +1045,42 @@ export class Game {
       this.groupCounts.set(question.group, (this.groupCounts.get(question.group) ?? 0) + 1);
     }
     this.lastCategory = question.category;
+  }
+
+  /**
+   * All-player aggregate adjustment: for station groups where past
+   * players (who told us the correct station) answered this question,
+   * nudge the likelihood from the model p toward the empirical
+   * yes-rate, smoothed toward the model (alpha=3 pseudo-counts) and
+   * capped, so a handful of plays — or a poisoned submission — can
+   * only tilt, never crush. Groups without data are untouched, so
+   * with no collected data the game is exactly the model-only game.
+   */
+  private applyAggregate(
+    question: Question,
+    ans: Answer,
+    like: (p: number) => number,
+  ): void {
+    const entries = this.aggregateByQuestion.get(question.id);
+    if (!entries?.length) return;
+    const yesSide = ans === "yes" || ans === "probYes";
+    const tentative = ans === "probYes" || ans === "probNo";
+    for (const { groupId, yes, no } of entries) {
+      const group = STATION_GROUPS[groupId];
+      if (!group) continue;
+      for (const m of group.members) {
+        const p = clamp(question.p(m), 0.02, 0.98);
+        const empYes = (yes + 3 * p) / (yes + no + 3);
+        const empAns = yesSide ? empYes : 1 - empYes;
+        const modelAns = Math.max(0.02, like(p));
+        const ratio = Math.max(
+          -1.2,
+          Math.min(1.2, Math.log(Math.max(0.02, empAns) / modelAns)),
+        );
+        const weight = tentative ? 0.45 : 0.7;
+        this.logW[m.idx] = (this.logW[m.idx] ?? 0) + weight * ratio;
+      }
+    }
   }
 
   /** Skip a question: it is not counted and never asked again this game. */

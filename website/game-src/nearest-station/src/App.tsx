@@ -3,7 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { OneScreen } from "@hatch/space-sdk/client";
 import { api } from "./api";
 import { Game, type Answer, type Candidate, type CandidateView, type LoggedAnswer, type SceneAttrs } from "./game/engine";
-import { lastLearnedLabel, loadLearnedPlays, saveLearnedPlay } from "./game/learning";
+import {
+  lastLearnedLabel, loadAggregateStats, loadLearnedPlays,
+  refreshAggregateStats, saveLearnedPlay, submitAggregatePlay,
+} from "./game/learning";
 import type { Question } from "./game/questions";
 import { STATIONS, STATION_COUNT, groupOf, type StationGroup } from "./game/stations";
 import { Diorama } from "./components/Diorama";
@@ -195,8 +198,13 @@ export function App() {
     onError: () => setNotice("記録の保存に失敗しちゃった。ゲーム自体は続けられるよ。"),
   });
 
-  useEffect(() => () => {
-    if (timerRef.current) window.clearTimeout(timerRef.current);
+  useEffect(() => {
+    // Anonymous all-player counts for the inference tilt; silent
+    // failure leaves the model-only game.
+    refreshAggregateStats();
+    return () => {
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+    };
   }, []);
 
   const suggestions = useMemo(() => {
@@ -230,7 +238,7 @@ export function App() {
 
   function startGame() {
     const learned = loadLearnedPlays();
-    const game = new Game({ learned });
+    const game = new Game({ learned, aggregate: loadAggregateStats() });
     gameRef.current = game;
     setGuess(null);
     setCandidates([]);
@@ -328,21 +336,26 @@ export function App() {
   }
 
   /**
-   * Remember this play on the device (answers + correct station) so
-   * the next game starts a little smarter. Local storage only.
+   * Remember this play (answers + correct station) so the next game
+   * starts a little smarter: device-local history, plus anonymous
+   * aggregate counting shared by all players.
    */
   function learnFrom(group: StationGroup) {
     const game = gameRef.current;
     if (!game || learnedRef.current) return;
     learnedRef.current = true;
+    const answers = game.answerLog
+      .filter(({ question }) => !question.landmark && !question.id.startsWith("decisive-"))
+      .map(({ question, ans }) => ({ id: question.id, ans }));
     saveLearnedPlay({
       groupId: group.id,
       label: group.label,
-      answers: game.answerLog
-        .filter(({ question }) => !question.landmark && !question.id.startsWith("decisive-"))
-        .map(({ question, ans }) => ({ id: question.id, ans })),
+      answers,
       at: new Date().toISOString(),
     });
+    // Anonymous aggregate counting (answers + station group only,
+    // kept server-side as totals; see learning.ts).
+    submitAggregatePlay(group.id, answers);
     setLearnedSaved(true);
     setLastStation(group.label);
   }
@@ -479,8 +492,8 @@ export function App() {
             </button>
             <ul className="w-full max-w-md space-y-0.5 px-2 text-center text-xs leading-relaxed text-[var(--dim)]">
               <li>位置情報は使いません</li>
-              <li>答えた内容は送信されません（記録はこの端末の中だけ）</li>
-              <li>正解を教えてもらったときは、答えと駅名をこの端末にだけ保存して、次回の推理に使います</li>
+              <li>正解が分かったときだけ、答えと駅名を匿名で数えて、みんなの推理に使います（個人が分かる情報は送りません）</li>
+              <li>プレイの記録はこの端末の中だけに保存します</li>
               <li>急に驚かせる演出はありません</li>
             </ul>
             <div className="w-full max-w-md rounded-3xl bg-[var(--surface)] px-5 py-4 text-sm leading-relaxed ring-1 ring-[var(--border)]">
@@ -503,7 +516,7 @@ export function App() {
                 上のバーと「のこり約○駅」で、候補が減っていく様子が見えるよ。
                 数問答えると「地図」と「怪しい駅」も見られるようになるよ。
                 外れて降参したら、正解を教えてもらえると嬉しいな。
-                答えと駅名はこの端末の中だけに覚えて、次回の推理に使うよ。
+                答えと駅名はこの端末に覚えるほか、匿名で数えてみんなの推理にも使うよ。
                 結果画面では「決め手になった答え」も見せるね。
               </p>
             </div>
@@ -709,7 +722,7 @@ export function App() {
                   {hit
                     ? `答えからわかったこと：いまは${new Date().getHours()}時${String(new Date().getMinutes()).padStart(2, "0")}分。${count}問でここまでたどり着いたよ。`
                     : `いまは${new Date().getHours()}時${String(new Date().getMinutes()).padStart(2, "0")}分。${count}問聞いて、ここまでは分かったよ。`}
-                  {learnedSaved && "この答えと駅名は、この端末の中だけに覚えておくね（送信はしないよ）。"}
+                  {learnedSaved && "この答えと駅名は、この端末に覚えて、匿名の集計にも数えておくね。"}
                 </p>
               </div>
             )}
@@ -732,7 +745,7 @@ export function App() {
                     ない場合は、正解を教えて
                   </label>
                   <p className="mb-2 text-xs leading-relaxed text-[var(--dim)]">
-                    教えてもらった答えと駅名は、この端末の中だけに保存して次回の推理に使います。どこにも送信されません。
+                    教えてもらった答えと駅名は、この端末に保存して次回の推理に使うほか、匿名で数えてみんなの推理にも使います。個人が分かる情報は送りません。
                   </p>
                   <input
                     id="correct-station"

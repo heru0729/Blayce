@@ -1,0 +1,12 @@
+name = "blayce-station-learning"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# Aggregate answer counts only (see src/index.js privacy contract).
+# Free plan: exceeding Workers/D1 free limits errors until the
+# daily reset instead of billing.
+[[d1_databases]]
+binding = "DB"
+database_name = "blayce-station-learning"
+database_id = "325d40a5-d009-4615-acd2-474e89fd60eb"
