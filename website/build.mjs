@@ -52,8 +52,8 @@ const pages = [
   { key: "contact", path: "contact", nav: "contact", en: "Contact BLAYCE", ja: "BLAYCE お問い合わせ" },
   { key: "works", path: "works", nav: "works", en: "Works — BLAYCE", ja: "作品 — BLAYCE" },
   { key: "tools", path: "tools", nav: "tools", en: "Tools — BLAYCE", ja: "ツール集 — BLAYCE" },
-  { key: "gamelab", path: "game-lab", nav: "gamelab", en: "BLAYCE Game Lab — BLAYCE", ja: "Blayceゲーム研究所 — BLAYCE" },
-  { key: "nearest-station", path: "game-lab/nearest-station", nav: "gamelab", en: "Guess My Nearest Station — BLAYCE Game Lab", ja: "最寄駅当てゲーム — Blayceゲーム研究所" },
+  { key: "gamelab", path: "game-lab", nav: "gamelab", ogImage: "og-game-lab.png", en: "BLAYCE Game Lab — BLAYCE", ja: "Blayceゲーム研究所 — BLAYCE" },
+  { key: "nearest-station", path: "game-lab/nearest-station", nav: "gamelab", ogImage: "og-nearest-station.png", en: "Guess My Nearest Station — BLAYCE Game Lab", ja: "最寄駅当てゲーム — Blayceゲーム研究所" },
   ...tools.map((tool) => ({
     key: tool.slug,
     path: `tools/${tool.slug}`,
@@ -194,13 +194,16 @@ function layout(lang, page, description, body, options = {}) {
   <meta property="og:title" content="${esc(page[lang])}">
   <meta property="og:description" content="${esc(description)}">
   <meta property="og:url" content="${canonical}">
-  <meta property="og:image" content="${BASE}/assets/og.png">
+  <meta property="og:image" content="${BASE}/assets/${page.ogImage || "og.png"}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="${esc(page[lang])}">
   <meta property="og:locale" content="${lang === "ja" ? "ja_JP" : "en_US"}">
   <meta property="og:locale:alternate" content="${lang === "ja" ? "en_US" : "ja_JP"}">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${esc(page[lang])}">
   <meta name="twitter:description" content="${esc(description)}">
-  <meta name="twitter:image" content="${BASE}/assets/og.png">
+  <meta name="twitter:image" content="${BASE}/assets/${page.ogImage || "og.png"}">
 ${structured}
 </head>
 ${options.fullscreen ? `<body class="game-fullscreen">
