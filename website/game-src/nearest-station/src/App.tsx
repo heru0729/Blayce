@@ -677,6 +677,10 @@ export function App() {
   // ---------- result ----------
   if (phase === "result") {
     const hit = resultKind === "hit1" || resultKind === "hit";
+    const shareText = hit
+      ? `${count}問で最寄り駅を当てられた🚉\nhttps://blayce.f5.si/ja/game-lab/nearest-station/?v=2\n#最寄駅当てゲーム`
+      : `${count}問聞かれても当てられなかった🚉\nhttps://blayce.f5.si/ja/game-lab/nearest-station/?v=2\n#最寄駅当てゲーム`;
+    const shareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}`;
     return (
       <OneScreen className="bg-[var(--bg)] text-[var(--text)]">
         <div className="flex items-center justify-between px-4 pt-3">
@@ -795,16 +799,27 @@ export function App() {
           >
             もう一回あそぶ
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (!recorded) finishRecord(resultKind, null);
-              setPhase("title");
-            }}
-            className="rounded-full bg-[var(--surface)] px-6 py-3 font-bold ring-1 ring-[var(--border)]"
-          >
-            タイトルへ
-          </button>
+          <div className="flex gap-2">
+            <a
+              href={shareUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="結果をXでシェアする"
+              className="font-maru flex flex-1 items-center justify-center rounded-full bg-[var(--surface)] px-6 py-3.5 font-black ring-1 ring-[var(--border)] active:scale-[0.98]"
+            >
+              結果をシェア
+            </a>
+            <button
+              type="button"
+              onClick={() => {
+                if (!recorded) finishRecord(resultKind, null);
+                setPhase("title");
+              }}
+              className="flex-1 rounded-full bg-[var(--surface)] px-6 py-3.5 font-bold ring-1 ring-[var(--border)] active:scale-[0.98]"
+            >
+              タイトルへ
+            </button>
+          </div>
         </div>
       </OneScreen>
     );
