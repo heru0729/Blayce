@@ -681,7 +681,7 @@ body.game-fullscreen main { height: 100dvh; }
   font-size: 11px; line-height: 1.5; text-align: center;
   color: #6a7194; background: #e8e2f2;
 }
-.ns-attribution a { color: inherit; }
+.ns-attribution a { color: inherit; padding: 2px 4px; white-space: nowrap; }
 @media (prefers-color-scheme: dark) {
   .ns-attribution { color: #9aa3c7; background: #141824; }
 }

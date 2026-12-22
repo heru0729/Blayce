@@ -494,7 +494,7 @@ function nearestStationPage(lang) {
   <div id="ns-game-root">
     <p>読み込んでいます……</p>
   </div>
-  <p class="ns-attribution">駅データ出典: HeartRails Express API／海岸線: Natural Earth／標高: Terrain Tiles／地図タイル: © OpenStreetMap contributors　<a href="/ja/game-lab/">← ゲーム研究所</a></p>
+  <p class="ns-attribution">駅データ出典: HeartRails Express API／海岸線: Natural Earth／標高: Terrain Tiles／地図タイル: © OpenStreetMap contributors　<a href="/ja/game-lab/">← ゲーム研究所</a>　<a href="/ja/">Blayceトップ</a></p>
 </div>
 <script src="/assets/game/nearest-station.js" defer></script>`;
 }
