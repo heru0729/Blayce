@@ -256,3 +256,15 @@ body.game-fullscreen main > div.ifw-fullscreen{height:auto;min-height:100dvh}
 .ifw-sheet{background:#16213a;border-color:#334155}
 .ifw-ad-slot .admax-slot--game{border-color:#1e293b}
 }
+
+/* 地図カメラ・凡例・ティッカー統合 */
+.ifw-map-stage{position:relative;flex:1;min-height:0;border-radius:14px;overflow:hidden;background:linear-gradient(180deg,#bfdbfe,#dbeafe 55%,#eff6ff)}
+.ifw-map-stage .ifw-map{position:absolute;inset:0;cursor:grab;touch-action:none}
+.ifw-map-stage .ifw-map:active{cursor:grabbing}
+.ifw-map-controls .ifw-chip{min-height:38px}
+.ifw-hud-bl{bottom:8px;left:8px}
+.ifw-hud-br{bottom:8px;right:8px}
+.ifw-ticker{flex:0 0 auto;margin:0 8px 6px;padding:7px 12px;font-size:13px}
+@media(prefers-color-scheme:dark){
+.ifw-map-stage{background:linear-gradient(180deg,#0b2447,#10294f 55%,#0f172a)}
+}

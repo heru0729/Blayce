@@ -1141,7 +1141,12 @@
       [["gdp","GDP"],["happy","幸福度"],["tech","技術"],["military","軍事"],["stability","安定度"]].map(function(m){return '<option value="'+m[0]+'">'+m[1]+'で色分け</option>';}).join("") +
       '</select><span class="ifw-map-views">' +
       [["world","世界"],["asia","アジア"],["europe","ヨーロッパ"],["americas","アメリカ大陸"]].map(function(v){return '<button class="ifw-chip" data-mapview="'+v[0]+'">'+v[1]+'</button>';}).join("") +
-      '</span></div><div class="ifw-map" id="ifw-map" aria-label="世界地図"></div></div>' +
+      '</span><button class="ifw-chip ifw-zoom" data-zoom="in" aria-label="地図を拡大">＋</button>' +
+      '<button class="ifw-chip ifw-zoom" data-zoom="out" aria-label="地図を縮小">－</button></div>' +
+      '<div class="ifw-map-stage"><div class="ifw-map" id="ifw-map" aria-label="世界地図（ドラッグで移動、ピンチ/ホイールで拡大）"></div>' +
+      '<div class="ifw-hud ifw-hud-bl" id="ifw-legend"></div>' +
+      '<div class="ifw-hud ifw-hud-br" id="ifw-map-alert"></div></div></div>' +
+      '<div class="ifw-ticker" id="ifw-ticker" aria-live="polite"></div>' +
       '<div id="ifw-decision" class="ifw-overlay"></div>' +
       '<section class="ifw-sheet" id="ifw-sheet-menu" hidden aria-label="メニュー">' +
       '<div class="ifw-sheet-head"><b>☰ メニュー</b><button class="ifw-btn ifw-sheet-close" data-close-sheet aria-label="閉じる">✕</button></div>' +
@@ -1238,8 +1243,12 @@
     document.getElementById("ifw-map-metric").value = mapMetric;
     document.getElementById("ifw-map-metric").addEventListener("change", function (ev) { mapMetric = ev.target.value; renderMap(); });
     root.querySelectorAll("[data-mapview]").forEach(function (b) {
-      b.addEventListener("click", function () { mapView = b.dataset.mapview; renderMap(); });
+      b.addEventListener("click", function () { mapView = b.dataset.mapview; mapCam = viewCam(mapView); renderMap(); });
     });
+    root.querySelectorAll("[data-zoom]").forEach(function (b) {
+      b.addEventListener("click", function () { zoomMap(b.dataset.zoom === "in" ? 0.68 : 1.47); });
+    });
+    attachMapPan();
     var keepSheet = sheet;
     markSpeed(); renderDynamic(); renderChat(); markChatBadge();
     if (keepSheet) openSheet(keepSheet);
@@ -1274,10 +1283,6 @@
         return d.icon + " " + esc(d.name) + " 復興中（" + d.year + "年〜）";
       }).join(" / ") + "</span>";
     }
-    var hud = document.getElementById("ifw-hud");
-    if (hud) hud.innerHTML = "<b class='ifw-hud-year'>" + state.year + "年</b>" +
-      "<span>世界GDP " + fmt(snap.worldGdp) + "兆ドル</span>" +
-      "<span>スコア " + ws.score + "（" + ws.rank + "）</span>";
     var ticker = document.getElementById("ifw-ticker");
     if (ticker) {
       var latest = state.news[0];
@@ -1338,10 +1343,7 @@
     tab = "country"; selected = "country:" + id;
     root.querySelectorAll("[data-tab]").forEach(function (b) { b.classList.toggle("on", b.dataset.tab === tab); });
     renderList(); renderDetail(); renderMap();
-    if (window.innerWidth < 860) {
-      var detail = document.getElementById("ifw-detail");
-      if (detail) detail.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }
+    openSheet("menu"); // 詳細と操作ボタンはメニューシートで見せる
   }
   function renderMap() {
     var el = document.getElementById("ifw-map"); if (!el) return;
@@ -1358,7 +1360,7 @@
         var homeRings = polys[state.playerCountry] || [];
         var hx = 0, hy = 0, hn = 0;
         homeRings.forEach(function (ring) { ring.forEach(function (pt) { hx += pt[0]; hy += pt[1]; hn++; }); });
-        mapCam = hn ? { cx: (hx / hn + 180) / 360 * 1000, cy: (84 - hy / hn) / 360 * 1000, w: 470 }
+        mapCam = hn ? { cx: (hx / hn + 180) / 360 * 1000, cy: (84 - hy / hn) / 360 * 1000, w: clamp(430 * cw / ch, 300, 560) }
                     : viewCam("world");
       } else mapCam = viewCam(mapView);
     }
@@ -1439,6 +1441,10 @@
     var el = document.getElementById("ifw-avatar-box"); if (!el) return;
     var a = state.avatar;
     el.classList.toggle("ifw-avatar-overlay", !!(a && a.alive && a.pendingChoice));
+    if (a && a.alive && a.pendingChoice) {
+      var choiceKey = state.year + ":" + a.pendingChoice.title;
+      if (renderAvatar._seenChoice !== choiceKey) { renderAvatar._seenChoice = choiceKey; openSheet("menu"); }
+    }
     if (!a) { el.innerHTML = ""; return; }
     var home = find(state.countries, a.country);
     var html = "<div class='ifw-avatar'><h2>🧑 成り代わり: " + esc(a.name) + "（" + a.age + "歳・" + esc(a.job) + "）</h2>" +
