@@ -910,9 +910,31 @@
     return applied;
   }
 
+  // AI応答の表示用サニタイズ: 生JSONやコードフェンスを絶対に画面に出さない
+  function sanitizeReply(value) {
+    var text = String(value || "").replace(/```(?:json)?/gi, "").trim();
+    if (!text) return "世界が変わった。";
+    if (text.charAt(0) === "{" || text.indexOf('"reply"') >= 0 || text.indexOf('"effects"') >= 0) {
+      var m = text.match(/"reply"\s*:\s*"((?:\\.|[^"\\])*)"/);
+      if (m) {
+        try { text = JSON.parse('"' + m[1] + '"').trim(); }
+        catch (e) { text = m[1].replace(/\\n/g, "\n").replace(/\\"/g, '"').trim(); }
+      } else text = "";
+      if (!text || text.charAt(0) === "{") return "世界が変わった。";
+    }
+    return text.slice(0, 500);
+  }
+
   // AIが使えないときの簡易パーサー
   function localParse(s, text) {
-    var effects = [], events = [];
+    var effects = [], events = [], relations = [];
+    // 国名が2つ出て同盟/開戦/対立があれば関係変化として反映する
+    var named = s.countries.filter(function (c) { return text.indexOf(c.name) >= 0; });
+    if (named.length >= 2) {
+      if (/同盟|友好|和平|和解/.test(text)) relations.push({ a: named[0].id, b: named[1].id, type: "ally" });
+      else if (/戦争|開戦|侵攻|宣戦/.test(text)) relations.push({ a: named[0].id, b: named[1].id, type: "war" });
+      else if (/対立|断交|制裁/.test(text)) relations.push({ a: named[0].id, b: named[1].id, type: "rival" });
+    }
     var positive = /(発見|成功|成長|同盟|友好|発明|革命|ブーム|優勝|豊か|平和)/.test(text);
     var negative = /(戦争|崩壊|危機|災害|地震|不況|対立|侵攻|滅亡|パンデミック)/.test(text);
     s.countries.forEach(function (c) {
@@ -930,7 +952,7 @@
     });
     if (/石油|油田/.test(text)) events.push("石油をめぐる動きが世界経済を揺らしている");
     events.push("「" + text.slice(0, 60) + "」— 世界がざわついている");
-    return { reply: "（AI枠が使えないため簡易モードで適用しました）", effects: effects, events: events };
+    return { reply: "（AI枠が使えないため簡易モードで適用しました）", effects: effects, relations: relations, events: events };
   }
 
   function stateSummary(s) {
@@ -939,9 +961,9 @@
       year: s.year, title: s.title, playerCountry: s.playerCountry,
       countryFields: "id,name,gdp(兆ドル),military,tech,happy,stability",
       countries: s.countries.map(function (c) { return [c.id, c.name, r2(c.gdp), Math.round(c.military), Math.round(c.tech), Math.round(c.happy), Math.round(c.stability)]; }),
-      companies: s.companies.slice(0, 20).map(function (c) { return { id: c.id, name: c.name, sector: c.sector, country: c.country, cap: r2(c.cap), innovation: Math.round(c.innovation) }; }),
-      people: s.people.slice(0, 20).map(function (p) { return { id: p.id, name: p.name, role: p.role, country: p.country, age: p.age, influence: Math.round(p.influence) }; }),
-      recentNews: s.news.slice(0, 8).map(function (n) { return n.year + "年 " + n.text; }),
+      companies: s.companies.slice(0, 12).map(function (c) { return { id: c.id, name: c.name, cap: r2(c.cap) }; }),
+      people: s.people.slice(0, 12).map(function (p) { return { id: p.id, name: p.name, influence: Math.round(p.influence) }; }),
+      recentNews: s.news.slice(0, 5).map(function (n) { return n.year + "年 " + n.text; }),
       highlights: s.highlights.slice(-8)
     };
   }
@@ -951,7 +973,7 @@
   if (typeof module !== "undefined" && module.exports) {
     module.exports = { newWorld: newWorld, tickYear: tickYear, countryAction: countryAction,
       companyAction: companyAction, personAction: personAction, applyEffects: applyEffects,
-      localParse: localParse, stateSummary: stateSummary, PRESETS: PRESETS,
+      localParse: localParse, sanitizeReply: sanitizeReply, stateSummary: stateSummary, PRESETS: PRESETS,
       dailyIf: dailyIf, DAILY_IFS: DAILY_IFS, divergence: divergence, worldScore: worldScore,
       makeDecision: makeDecision, applyDecision: applyDecision, normalizeState: normalizeState,
       MAP_POS: MAP_POS, ERAS: ERAS, HIST_EVENTS: HIST_EVENTS, DISASTER_TYPES: DISASTER_TYPES,
@@ -1453,7 +1475,7 @@
     }).then(function (r) {
       if (!r.ok || !r.data || r.data.error) throw new Error((r.data && r.data.error) || "ai-unavailable");
       var applied = applyEffects(state, r.data);
-      chatLog[pendingIdx] = { who: "ai", text: (r.data.reply || "世界が変わった。") +
+      chatLog[pendingIdx] = { who: "ai", text: sanitizeReply(r.data.reply) +
         (applied.length ? "\n［反映: " + applied.join(" / ") + "］" : "") };
       save(); renderChat(); renderDynamic();
     }).catch(function () {
@@ -1479,10 +1501,11 @@
     }).then(function (res) { return res.json().then(function (d) { return { ok: res.ok, data: d }; }); })
     .then(function (r) {
       if (!r.ok || !r.data || !r.data.text) throw new Error("ai-unavailable");
+      var chronicleText = sanitizeReply(r.data.text);
       var entry = state.chronicle.filter(function (ch) { return ch.year === decadeYear; })[0];
-      if (entry) { entry.text = r.data.text; entry.ai = true; }
-      else state.chronicle.push({ year: decadeYear, text: r.data.text, ai: true });
-      chatLog[pendingIdx] = { who: "ai", text: "📜 AI年代記 " + (decadeYear - 10) + "年代:\n" + r.data.text };
+      if (entry) { entry.text = chronicleText; entry.ai = true; }
+      else state.chronicle.push({ year: decadeYear, text: chronicleText, ai: true });
+      chatLog[pendingIdx] = { who: "ai", text: "📜 AI年代記 " + (decadeYear - 10) + "年代:\n" + chronicleText };
       save(); renderChat(); renderDynamic();
     }).catch(function () {
       chatLog[pendingIdx] = { who: "ai", text: "今日のAI枠は終了か、通信できませんでした。年代記は通常版のままです。" };

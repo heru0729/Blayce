@@ -198,4 +198,62 @@ console.log("presets + 50yr tick: OK");
   assert.ok(old12.territory.jp === "jp" && old12.aiChronicle);
   console.log("8 additions: OK (avatar choices", choices, "/ avatar alive", av.avatar.alive, "age", av.avatar.age + ")");
 }
+// AI応答パース: フェンス付き・途切れ・前置き文でも生JSONを出さない
+{
+  const fs = require("fs");
+  const workerSrc = fs.readFileSync(__dirname + "/worker/src/index.js", "utf8");
+  const start = workerSrc.indexOf("// === AI応答パース");
+  const end = workerSrc.indexOf("// === AI応答パースここまで ===");
+  assert.ok(start >= 0 && end > start, "parser markers");
+  const parseAiResponse = new Function(
+    workerSrc.slice(start, end) + "\nreturn parseAiResponse;")();
+
+  // ユーザー報告の再現: コードフェンス付きで effects の途中で切れている
+  const truncated = "```json\n{\n  \"reply\": \"2029年、世界は衝撃的な変革を迎える。アメリカと中国が正式に軍事・経済同盟を結んだ。\",\n  \"effects\": [\n    {\"targetType\":\"country\",\"targetId\":\"us\",\"field\":\"military\",\"delta\":5},\n    {\"targetType\":\"country\",\"targetId\":\"cn\",\"field\":\"military\",\"delta\":5},\n    {\"ta";
+  const r1 = parseAiResponse(truncated);
+  assert.ok(r1.reply.includes("アメリカと中国"), "truncated reply: " + r1.reply);
+  assert.ok(!r1.reply.includes("{") && !r1.reply.includes("effects"), "no raw json");
+  assert.strictEqual(r1.effects.length, 2, "salvaged effects");
+  assert.strictEqual(r1.effects[0].targetId, "us");
+
+  // 正常なJSON
+  const r2 = parseAiResponse(JSON.stringify({
+    reply: "米中が同盟した。", effects: [{ targetType: "country", targetId: "us", field: "gdp", delta: 1 }],
+    relations: [{ a: "us", b: "cn", type: "ally" }], events: ["米中同盟"],
+    addCompany: null, addPerson: null,
+  }));
+  assert.strictEqual(r2.reply, "米中が同盟した。");
+  assert.strictEqual(r2.relations[0].type, "ally");
+
+  // 前置き文 + フェンス + 後置き文
+  const r3 = parseAiResponse("承知しました。\n```json\n{\"reply\":\"日本で石油発見。\",\"effects\":[{\"targetType\":\"country\",\"targetId\":\"jp\",\"field\":\"gdp\",\"delta\":0.8}],\"relations\":[],\"events\":[\"油田発見\"]}\n```\n以上です。");
+  assert.strictEqual(r3.reply, "日本で石油発見。");
+  assert.strictEqual(r3.effects.length, 1);
+
+  // reply文字列の途中で切れている
+  const r4 = parseAiResponse("{\"reply\":\"世界は大きく変わり始めた。各地で");
+  assert.ok(r4.reply.includes("世界は大きく"), "partial reply: " + r4.reply);
+  assert.ok(!r4.reply.includes("{"));
+
+  // 素の文章 / 空 / JSONらしくて読めないもの
+  assert.strictEqual(parseAiResponse("世界が変わった。").reply, "世界が変わった。");
+  assert.ok(parseAiResponse("").reply.length > 0);
+  const r5 = parseAiResponse("{\"effects\":[{\"targetType\":");
+  assert.ok(!r5.reply.includes("{"), "fallback no raw json");
+
+  // クライアント側サニタイズも生JSONを出さない
+  assert.ok(game.sanitizeReply(truncated).includes("アメリカと中国"));
+  assert.ok(!game.sanitizeReply("{\"effects\":[]}").includes("{"));
+  assert.strictEqual(game.sanitizeReply("普通の返答。"), "普通の返答。");
+
+  // 簡易パーサーでも同盟/開戦が関係に反映される
+  const s = game.newWorld("real", "同盟テスト");
+  const lp = game.localParse(s, "アメリカと中国が同盟した");
+  assert.ok(lp.relations.some((r) => r.type === "ally" && r.a === "us" && r.b === "cn"));
+  game.applyEffects(s, lp);
+  assert.ok(s.countries.find((c) => c.id === "us").allies.includes("cn"));
+  const lp2 = game.localParse(s, "ロシアがウクライナに侵攻して戦争になった");
+  assert.ok(lp2.relations.some((r) => r.type === "war"));
+  console.log("ai response parse: OK");
+}
 console.log("ALL PASS");
