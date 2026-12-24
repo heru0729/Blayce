@@ -122,14 +122,54 @@
     return { name: "不明な端末", guess: "端末の種類までは分かりませんでした", why: "ブラウザの自己紹介が控えめでした" };
   }
 
+  /* Safari 26以降、UAのOSバージョンは凍結される（iOS 26でも
+     「iPhone OS 18_7」、macOSは昔から「10_15_7」固定）。実バージョンは
+     Safariの Version/ トークン側に出るので、そちらを優先する。
+     Version/ が無いブラウザ（アプリ内ブラウザ等）は、Safari 26で
+     追加された機能（WebGPU・アンカーポジショニング等）の有無で補う。 */
+  function webkit26Features() {
+    try {
+      var css = window.CSS && CSS.supports;
+      return !!(navigator.gpu && css &&
+        (CSS.supports("anchor-name: --dg") || CSS.supports("animation-timeline: scroll()")));
+    } catch (e) { return false; }
+  }
+
   function guessOSBrowser(env) {
-    var os = null, m;
+    var os = null, m, osNote = "";
     var pv = env.hintsPlatformVersion || "";
-    if ((m = ua.match(/iPhone OS ([0-9_]+)/))) os = "iOS " + m[1].replace(/_/g, ".");
-    else if ((m = ua.match(/CPU OS ([0-9_]+)/))) os = "iPadOS " + m[1].replace(/_/g, ".");
-    else if (/Android/.test(ua)) os = "Android " + (pv ? pv.split(".")[0] : ((m = ua.match(/Android ([0-9.]+)/)) ? m[1] : ""));
+    var safariVer = null;
+    if (!/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua) && (m = ua.match(/Version\/([0-9]+(?:\.[0-9]+)?).*Safari\//))) safariVer = m[1];
+    if ((m = ua.match(/(iPhone OS|CPU OS) ([0-9_]+)/))) {
+      var iosName = m[1] === "CPU OS" ? "iPadOS" : "iOS";
+      var uaVer = m[2].replace(/_/g, ".");
+      if (safariVer && parseInt(safariVer, 10) > parseInt(uaVer, 10)) {
+        // Safariのメジャー版＝OSのメジャー版（26以降も同調する前提）
+        os = iosName + " " + safariVer;
+        osNote = "。UAのOS版は「" + uaVer + "」で凍結されているので、Safari " + safariVer + " の版数から読み取りました";
+      } else if (!safariVer && parseInt(uaVer, 10) <= 18 && webkit26Features()) {
+        os = iosName + " 26以降";
+        osNote = "。UAの申告は「" + uaVer + "」ですが、Safari 26世代の新機能（WebGPU等）が使えるので26以降と推測しました";
+      } else os = iosName + " " + uaVer;
+    }
+    else if (/Android/.test(ua)) {
+      os = "Android " + (pv ? pv.split(".")[0] : ((m = ua.match(/Android ([0-9.]+)/)) ? m[1] : ""));
+      if (!pv && /Chrome\//.test(ua) && /Android 10[;)]/.test(ua)) {
+        os = "Android 10以降";
+        osNote = "。ChromeはUAのAndroid版を10で凍結するので、正確な版までは分かりません";
+      }
+    }
     else if (/Windows NT 10/.test(ua)) os = pv ? (parseInt(pv, 10) >= 13 ? "Windows 11" : "Windows 10") : "Windows 10 / 11";
-    else if (/Macintosh/.test(ua)) os = "macOS" + (pv ? " " + pv.split(".").slice(0, 2).join(".") : ((m = ua.match(/Mac OS X ([0-9_]+)/)) ? " " + m[1].replace(/_/g, ".") : ""));
+    else if (/Macintosh/.test(ua)) {
+      if (pv) os = "macOS " + pv.split(".").slice(0, 2).join(".");
+      else {
+        // SafariのUAは macOS 10_15_7 固定。Safari 26は旧macOSにも入るので
+        // OS版は断定せず、Safariの世代だけ添える
+        os = "macOS";
+        osNote = "。SafariはUAのmacOS版を10.15.7で凍結するので、正確な版までは分かりません" +
+          (safariVer ? "（Safari " + safariVer + " 世代です）" : "");
+      }
+    }
     else if (/CrOS/.test(ua)) os = "ChromeOS" + (pv ? " " + pv : "");
     else if (/Linux/.test(ua)) os = "Linux";
     if (os) os = os.replace(/\s+$/, "");
@@ -154,7 +194,7 @@
     if (!os && !br) return null;
     var brLabel = br ? br + (ver ? " " + ver : "") : null;
     return { guess: (os ? os + " で" : "") + (brLabel ? " " + brLabel + " を使っていますね" : "使っていますね"),
-      why: "ブラウザの自己紹介文（User-Agent" + (env.hintsPlatformVersion || env.hintsBrands ? "とClient Hints" : "") + "）から読み取りました" };
+      why: "ブラウザの自己紹介文（User-Agent" + (env.hintsPlatformVersion || env.hintsBrands ? "とClient Hints" : "") + "）から読み取りました" + osNote };
   }
 
   /* ---------- GPU / SoC 推定 ---------- */
