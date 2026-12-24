@@ -58,6 +58,7 @@ const pages = [
   { key: "rakugaki-ken", path: "game-lab/rakugaki-ken", nav: "gamelab", ogImage: "og-rakugaki-ken.png", en: "Doodle Prefecture — BLAYCE Game Lab", ja: "落書き県当て — Blayceゲーム研究所" },
   { key: "kyou-no-eki", path: "game-lab/kyou-no-eki", nav: "gamelab", ogImage: "og-kyou-no-eki.png", en: "Station of the Day — BLAYCE Game Lab", ja: "今日の駅 — Blayceゲーム研究所" },
   { key: "typing-kuse", path: "game-lab/typing-kuse", nav: "gamelab", ogImage: "og-typing-kuse.png", en: "Typing Habit Diagnosis — BLAYCE Game Lab", ja: "タイピング癖診断 — Blayceゲーム研究所" },
+  { key: "kuni-ate", path: "game-lab/kuni-ate", nav: "gamelab", ogImage: "og-kuni-ate.png", en: "Guess the Country — BLAYCE Game Lab", ja: "国当て — Blayceゲーム研究所" },
   { key: "route-guess", path: "game-lab/route-guess", nav: "gamelab", ogImage: "og-route-guess.png", en: "Route Guess — BLAYCE Game Lab", ja: "路線当て — Blayceゲーム研究所" },
   ...tools.map((tool) => ({
     key: tool.slug,
@@ -496,6 +497,15 @@ const labGames = [
     cardEn: "Guess the railway line from its shape alone — or draw a line and let the lab guess it back.",
     cardJa: "路線の形だけで何線か当てるモードと、形を描いて当ててもらうモードの2本立て。全64路線。",
   },
+  {
+    slug: "kuni-ate",
+    icon: "🌍",
+    status: "experimental",
+    en: "Guess the Country",
+    ja: "国当て",
+    cardEn: "Guess the country from its silhouette, or draw a country and let the lab guess it back. 140 countries.",
+    cardJa: "国のシルエットを見て当てるクイズと、形を描いて当ててもらう落書き国当ての2モード。全140か国。",
+  },
 ];
 
 function gameLabGrid(lang) {
@@ -661,6 +671,29 @@ function routeGuessPage(lang) {
   <p class="rg-attribution">路線形状出典: 国土数値情報 鉄道データ（国土交通省）を簡略化　<a href="/ja/game-lab/">← ゲーム研究所</a>　<a href="/ja/">Blayceトップ</a></p>
 </div>
 <script src="/assets/game/route-guess.js" defer></script>`;
+}
+
+function kuniAtePage(lang) {
+  if (lang === "en") {
+    return `
+<section class="section"><div class="container" style="text-align:center">
+  <h1>Guess the Country</h1>
+  <p class="small" style="margin-top:12px">Guess the country from its silhouette, or draw a country and let the lab guess it. This game is in Japanese.</p>
+  <div class="hero-actions" style="margin-top:18px;justify-content:center">
+    <a class="btn primary" href="/ja/game-lab/kuni-ate/">Play (Japanese)</a>
+  </div>
+  <p class="small muted" style="margin-top:24px">Country outlines: Natural Earth (public domain), simplified; overseas territories and remote islands omitted.</p>
+</div></section>`;
+  }
+  return `
+<link rel="stylesheet" href="/assets/game/kuni-ate.css">
+<div class="ka-fullscreen">
+  <div id="ka-game-root">
+    <p>読み込んでいます……</p>
+  </div>
+  <p class="ka-attribution">国の形出典: Natural Earth（パブリックドメイン）を簡略化・海外領土や離島は省略　<a href="/ja/game-lab/">← ゲーム研究所</a>　<a href="/ja/">Blayceトップ</a></p>
+</div>
+<script src="/assets/game/kuni-ate.js" defer></script>`;
 }
 
 function worksPage(lang) {
@@ -1421,6 +1454,7 @@ function bodyFor(page, lang) {
     case "rakugaki-ken": return rakugakiKenPage(lang);
     case "kyou-no-eki": return kyouNoEkiPage(lang);
     case "typing-kuse": return typingKusePage(lang);
+    case "kuni-ate": return kuniAtePage(lang);
     case "route-guess": return routeGuessPage(lang);
     default: {
       const tool = tools.find((item) => item.slug === page.key);
@@ -1437,6 +1471,7 @@ function descriptionFor(page, lang) {
     gamelab: t(lang, "BLAYCE Game Lab: experimental games, starting with a station-guessing game that uses only indirect questions.", "Blayceゲーム研究所: 実験的なゲームの展示。第一弾は間接質問だけで最寄駅を当てる推理ゲーム。"),
     "device-guess": t(lang, "A game that guesses your phone model and environment from clues your browser already shares — screen size, settings, connection.", "画面サイズや設定、回線など、ブラウザが公開している手がかりだけで端末や環境を言い当てるゲーム。"),
     "rakugaki-ken": t(lang, "Draw the outline of a Japanese prefecture from memory and the lab guesses which one it is, with a similarity score and an overlay of the real shape.", "都道府県の形を一筆で描くと何県か当てにいく落書き県当て。似てる度と本物の形との重ね表示つき。"),
+    "kuni-ate": t(lang, "Guess the Country: name the country from its silhouette with staged hints, or draw a country and let the lab guess it with a similarity score. 140 countries.", "国当て: シルエットを見て国名を当てるクイズ（段階ヒントつき）と、国の形を描いて当ててもらう落書き国当ての2モード。全140か国。"),
     "typing-kuse": t(lang, "Typing Habit Diagnosis: type a short sentence and your rhythm, speed and mistakes reveal your typing type, with a six-axis radar chart.", "タイピング癖診断: お題文を打つと、打鍵のリズム・速度・ミスの癖からタイプを診断。6指標のレーダーチャートつき。"),
     "route-guess": t(lang, "Route Guess: guess the Japanese railway line from its shape alone, or draw a line from memory and the lab guesses which one it is. 64 lines, two modes.", "路線当て: 路線の形だけで何線か当てるモードと、形を描いて当ててもらうモード。全64路線。"),
     "kyou-no-eki": t(lang, "Station of the Day: one Japanese station a day, same for everyone. Guess it in six tries from hints, distance and direction.", "今日の駅: 毎日1駅、全員同じ問題。ヒントと距離・方角を頼りに6回以内に当てるデイリーゲーム。"),
@@ -1483,8 +1518,8 @@ function build() {
     for (const page of pages) {
       const html = layout(lang, page, descriptionFor(page, lang),
                           bodyFor(page, lang),
-                          { noAds: ["nearest-station", "device-guess", "rakugaki-ken", "kyou-no-eki", "typing-kuse", "route-guess"].includes(page.key),
-                            fullscreen: lang === "ja" && ["nearest-station", "device-guess", "rakugaki-ken", "kyou-no-eki", "typing-kuse", "route-guess"].includes(page.key) });
+                          { noAds: ["nearest-station", "device-guess", "rakugaki-ken", "kyou-no-eki", "typing-kuse", "route-guess", "kuni-ate"].includes(page.key),
+                            fullscreen: lang === "ja" && ["nearest-station", "device-guess", "rakugaki-ken", "kyou-no-eki", "typing-kuse", "route-guess", "kuni-ate"].includes(page.key) });
       const target = fileFor(lang, page.path);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, html);

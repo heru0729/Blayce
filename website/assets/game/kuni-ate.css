@@ -1,0 +1,53 @@
+.ka-fullscreen { display: flex; flex-direction: column; height: 100dvh; width: 100%;
+  background: #eaf4ff; color: #1f2430; font-family: sans-serif; }
+.ka-fullscreen #ka-game-root { flex: 1; min-height: 0; display: flex; flex-direction: column;
+  align-items: center; padding: 10px 14px 4px; box-sizing: border-box; overflow: auto; }
+.ka-head { text-align: center; }
+.ka-head h1 { margin: 2px 0 8px; font-size: clamp(24px, 6vw, 36px); }
+.ka-tabs { display: flex; gap: 8px; justify-content: center; margin-bottom: 10px; }
+.ka-tab { min-height: 44px; padding: 8px 18px; font-size: 15px; font-weight: 700;
+  border-radius: 999px; border: 2px solid #0e7490; background: #fff; color: #0e7490;
+  cursor: pointer; }
+.ka-tab.ka-on { background: #0e7490; color: #fff; }
+#ka-quiz, #ka-draw { display: flex; flex-direction: column; align-items: center; width: 100%; }
+#ka-quiz[hidden], #ka-draw[hidden] { display: none; }
+.ka-score { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: #155e75; }
+.ka-lead { margin: 0 0 8px; color: #475569; font-size: 14px; }
+.ka-stage { position: relative; width: min(92vw, 46dvh, 520px); aspect-ratio: 1; }
+#ka-silhouette { width: 100%; height: 100%; display: block; background: #f2f9ff;
+  border: 3px solid #bae6fd; border-radius: 16px; }
+#ka-canvas { width: 100%; height: 100%; display: block; background: #f2f9ff;
+  border: 3px dashed #7dd3fc; border-radius: 16px; touch-action: none; cursor: crosshair; }
+.ka-hint { margin: 10px 0 8px; font-size: 15px; color: #155e75; min-height: 22px;
+  text-align: center; }
+.ka-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  width: min(92vw, 520px); }
+.ka-choices button { min-height: 52px; padding: 10px 12px; font-size: 16px; font-weight: 700;
+  border-radius: 14px; border: 2px solid #1f2430; background: #fff; color: #1f2430;
+  cursor: pointer; }
+.ka-choices button.ka-right { background: #dcfce7; border-color: #16a34a; }
+.ka-choices button.ka-wrong { background: #fee2e2; border-color: #dc2626; }
+.ka-choices button:disabled { opacity: .85; cursor: default; }
+.ka-feedback { margin: 10px 0 4px; font-size: 16px; font-weight: 700; min-height: 24px;
+  text-align: center; }
+.ka-result { position: absolute; inset: 0; background: #f2f9ff; border: 3px solid #f59e0b;
+  border-radius: 16px; display: flex; flex-direction: column; align-items: center;
+  padding: 10px; box-sizing: border-box; overflow: auto; }
+.ka-result[hidden] { display: none; }
+#ka-overlay { width: min(70%, 340px); aspect-ratio: 1; }
+.ka-verdict { font-size: clamp(20px, 5.5vw, 30px); font-weight: 900; margin: 6px 0 2px;
+  text-align: center; }
+.ka-cands { margin: 0 0 10px; color: #475569; font-size: 13px; text-align: center; }
+.ka-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;
+  margin-top: 8px; }
+.ka-actions button { min-height: 48px; padding: 10px 20px; font-size: 16px; font-weight: 700;
+  border-radius: 999px; border: 2px solid #1f2430; background: #fff; color: #1f2430;
+  cursor: pointer; }
+.ka-actions button.ka-primary { background: #0e7490; border-color: #0e7490; color: #fff;
+  padding: 10px 32px; }
+.ka-actions button:disabled { opacity: .4; cursor: default; }
+.ka-controls { margin-top: 12px; }
+.ka-note { margin: 10px 0 2px; font-size: 12px; color: #64748b; text-align: center; }
+.ka-attribution { margin: 0; padding: 4px 10px calc(4px + env(safe-area-inset-bottom));
+  font-size: 11px; line-height: 1.5; text-align: center; color: #64748b; background: #dbeafe; }
+.ka-attribution a { color: inherit; padding: 2px 4px; white-space: nowrap; }
