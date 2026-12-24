@@ -99,3 +99,37 @@
 .ifw-bar{background:#334155}
 .ifw-news li{border-color:#334155}
 }
+.ifw-map-wrap{margin-top:12px}
+.ifw-map-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.ifw-map-controls select{padding:9px;border:2px solid #dbe4f0;border-radius:12px;font-size:15px;background:#fff;color:inherit;min-height:44px}
+.ifw-map-views{display:flex;gap:6px;flex-wrap:wrap}
+.ifw-chip.on{background:#2563eb;color:#fff;border-color:#2563eb}
+.ifw-map{height:auto;padding:6px}
+.ifw-map svg{width:100%;height:auto;display:block}
+.ifw-country{stroke:#fff;stroke-width:.7;cursor:pointer}
+.ifw-country:hover{stroke:#2563eb;stroke-width:1.6}
+.ifw-country.player{stroke:#93c5fd;stroke-width:1}
+.ifw-country.home{stroke:#2563eb;stroke-width:2}
+.ifw-scroll-list{max-height:520px;overflow-y:auto;padding-right:2px}
+.ifw-list-tools{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.ifw-list-tools input{flex:1;min-width:160px;padding:10px 12px;border:2px solid #dbe4f0;border-radius:12px;font-size:16px}
+.ifw-list-tools select{padding:10px;border:2px solid #dbe4f0;border-radius:12px;font-size:15px;background:#fff;color:inherit;min-height:44px}
+.ifw-avatar{background:#fdf4ff;border:2px solid #d8b4fe;border-radius:16px;padding:16px;margin-top:12px;line-height:1.7}
+.ifw-avatar h2{margin:0 0 6px;font-size:19px}
+.ifw-avatar-choice{background:#fff;border:1px solid #e9d5ff;border-radius:12px;padding:12px;margin:10px 0}
+.ifw-compare{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+.ifw-compare th,.ifw-compare td{border:1px solid #e2e8f0;padding:8px;text-align:left}
+.ifw-compare th{background:#f1f5f9;width:28%}
+.ifw-ranking-list{line-height:1.7;padding-left:24px}
+.ifw-ranking-list li{padding:6px 2px;border-bottom:1px solid #eef2f7}
+.ifw-ranking-list small{color:#64748b}
+@media(max-width:640px){.ifw-map{padding:2px}.ifw-scroll-list{max-height:420px}.ifw-compare{font-size:13px}}
+@media(prefers-color-scheme:dark){
+.ifw-map-controls select,.ifw-list-tools select,.ifw-list-tools input{background:#1e293b;border-color:#334155;color:#e2e8f0}
+.ifw-avatar{background:#3b0764;border-color:#7e22ce}
+.ifw-avatar-choice{background:#1e293b;border-color:#7e22ce}
+.ifw-compare th{background:#334155}
+.ifw-compare th,.ifw-compare td{border-color:#334155}
+.ifw-ranking-list li{border-color:#334155}
+.ifw-country{stroke:#0f172a}
+}

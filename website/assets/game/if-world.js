@@ -8,20 +8,59 @@
   var SAVE_KEY = "blayce.ifWorld.v1";
 
   // ---------- 初期データ（国は実在、会社・人物は架空） ----------
+  // 初期値は2024年頃の概算（人口=百万人、GDP=兆ドル）。指標0-100はゲーム用の概算。
   function baseCountries() {
     return [
-      { id: "jp", name: "日本", flag: "🇯🇵", pop: 124, gdp: 4.2, military: 55, tech: 88, happy: 62, stability: 85, allies: ["us"], rivals: ["cn", "ru"] },
-      { id: "us", name: "アメリカ", flag: "🇺🇸", pop: 335, gdp: 27.4, military: 98, tech: 95, happy: 64, stability: 70, allies: ["jp", "gb", "de"], rivals: ["cn", "ru"] },
-      { id: "cn", name: "中国", flag: "🇨🇳", pop: 1410, gdp: 17.8, military: 90, tech: 86, happy: 58, stability: 72, allies: ["ru"], rivals: ["us", "jp", "in"] },
-      { id: "in", name: "インド", flag: "🇮🇳", pop: 1430, gdp: 3.6, military: 72, tech: 74, happy: 57, stability: 66, allies: [], rivals: ["cn"] },
-      { id: "de", name: "ドイツ", flag: "🇩🇪", pop: 84, gdp: 4.5, military: 58, tech: 90, happy: 68, stability: 82, allies: ["us", "fr"], rivals: ["ru"] },
-      { id: "gb", name: "イギリス", flag: "🇬🇧", pop: 68, gdp: 3.3, military: 66, tech: 89, happy: 66, stability: 76, allies: ["us", "fr"], rivals: ["ru"] },
-      { id: "fr", name: "フランス", flag: "🇫🇷", pop: 68, gdp: 3.0, military: 70, tech: 87, happy: 65, stability: 74, allies: ["de", "gb"], rivals: ["ru"] },
-      { id: "ru", name: "ロシア", flag: "🇷🇺", pop: 144, gdp: 2.0, military: 88, tech: 72, happy: 52, stability: 58, allies: ["cn"], rivals: ["us", "de", "jp"] },
-      { id: "br", name: "ブラジル", flag: "🇧🇷", pop: 216, gdp: 2.2, military: 48, tech: 66, happy: 63, stability: 60, allies: [], rivals: [] },
-      { id: "kr", name: "韓国", flag: "🇰🇷", pop: 52, gdp: 1.7, military: 68, tech: 91, happy: 60, stability: 78, allies: ["us"], rivals: [] },
-      { id: "au", name: "オーストラリア", flag: "🇦🇺", pop: 26, gdp: 1.7, military: 52, tech: 84, happy: 74, stability: 86, allies: ["us", "jp"], rivals: [] },
-      { id: "ng", name: "ナイジェリア", flag: "🇳🇬", pop: 224, gdp: 0.4, military: 40, tech: 48, happy: 55, stability: 50, allies: [], rivals: [] }
+      { id: "jp", iso: "JPN", name: "日本", flag: "🇯🇵", pop: 124, gdp: 4.2, military: 55, tech: 88, happy: 62, stability: 85, allies: ["us", "au"], rivals: ["cn", "ru"] },
+      { id: "us", iso: "USA", name: "アメリカ", flag: "🇺🇸", pop: 335, gdp: 27.4, military: 98, tech: 95, happy: 64, stability: 70, allies: ["jp", "gb", "de", "kr", "au", "ca"], rivals: ["cn", "ru"] },
+      { id: "cn", iso: "CHN", name: "中国", flag: "🇨🇳", pop: 1410, gdp: 17.8, military: 90, tech: 86, happy: 58, stability: 72, allies: ["ru", "pk"], rivals: ["us", "jp", "in", "tw"] },
+      { id: "in", iso: "IND", name: "インド", flag: "🇮🇳", pop: 1430, gdp: 3.6, military: 72, tech: 74, happy: 57, stability: 66, allies: ["jp", "au"], rivals: ["cn", "pk"] },
+      { id: "de", iso: "DEU", name: "ドイツ", flag: "🇩🇪", pop: 84, gdp: 4.5, military: 58, tech: 90, happy: 68, stability: 82, allies: ["us", "fr", "pl", "nl"], rivals: ["ru"] },
+      { id: "gb", iso: "GBR", name: "イギリス", flag: "🇬🇧", pop: 68, gdp: 3.3, military: 66, tech: 89, happy: 66, stability: 76, allies: ["us", "fr"], rivals: ["ru"] },
+      { id: "fr", iso: "FRA", name: "フランス", flag: "🇫🇷", pop: 68, gdp: 3.0, military: 70, tech: 87, happy: 65, stability: 74, allies: ["de", "gb"], rivals: ["ru"] },
+      { id: "ru", iso: "RUS", name: "ロシア", flag: "🇷🇺", pop: 144, gdp: 2.0, military: 88, tech: 72, happy: 52, stability: 58, allies: ["cn"], rivals: ["us", "de", "jp", "ua", "pl"] },
+      { id: "br", iso: "BRA", name: "ブラジル", flag: "🇧🇷", pop: 216, gdp: 2.2, military: 48, tech: 66, happy: 63, stability: 60, allies: [], rivals: [] },
+      { id: "kr", iso: "KOR", name: "韓国", flag: "🇰🇷", pop: 52, gdp: 1.7, military: 68, tech: 91, happy: 60, stability: 78, allies: ["us", "jp"], rivals: [] },
+      { id: "au", iso: "AUS", name: "オーストラリア", flag: "🇦🇺", pop: 26, gdp: 1.7, military: 52, tech: 84, happy: 74, stability: 86, allies: ["us", "jp", "nz"], rivals: ["cn"] },
+      { id: "ng", iso: "NGA", name: "ナイジェリア", flag: "🇳🇬", pop: 224, gdp: 0.4, military: 40, tech: 48, happy: 55, stability: 50, allies: [], rivals: [] },
+      { id: "it", iso: "ITA", name: "イタリア", flag: "🇮🇹", pop: 59, gdp: 2.3, military: 56, tech: 82, happy: 64, stability: 72, allies: ["de", "fr"], rivals: [] },
+      { id: "es", iso: "ESP", name: "スペイン", flag: "🇪🇸", pop: 48, gdp: 1.6, military: 52, tech: 80, happy: 66, stability: 74, allies: ["fr", "de"], rivals: [] },
+      { id: "nl", iso: "NLD", name: "オランダ", flag: "🇳🇱", pop: 18, gdp: 1.1, military: 50, tech: 88, happy: 76, stability: 84, allies: ["de", "gb"], rivals: [] },
+      { id: "ch", iso: "CHE", name: "スイス", flag: "🇨🇭", pop: 9, gdp: 0.9, military: 44, tech: 90, happy: 74, stability: 90, allies: [], rivals: [] },
+      { id: "se", iso: "SWE", name: "スウェーデン", flag: "🇸🇪", pop: 10, gdp: 0.6, military: 52, tech: 89, happy: 75, stability: 86, allies: ["fi", "no", "dk"], rivals: ["ru"] },
+      { id: "no", iso: "NOR", name: "ノルウェー", flag: "🇳🇴", pop: 5.5, gdp: 0.5, military: 50, tech: 87, happy: 78, stability: 88, allies: ["se", "dk", "gb"], rivals: ["ru"] },
+      { id: "dk", iso: "DNK", name: "デンマーク", flag: "🇩🇰", pop: 5.9, gdp: 0.4, military: 48, tech: 87, happy: 79, stability: 88, allies: ["se", "no", "de"], rivals: [] },
+      { id: "fi", iso: "FIN", name: "フィンランド", flag: "🇫🇮", pop: 5.6, gdp: 0.3, military: 54, tech: 88, happy: 80, stability: 87, allies: ["se"], rivals: ["ru"] },
+      { id: "pl", iso: "POL", name: "ポーランド", flag: "🇵🇱", pop: 37, gdp: 0.8, military: 62, tech: 76, happy: 63, stability: 74, allies: ["de", "us", "ua"], rivals: ["ru"] },
+      { id: "ua", iso: "UKR", name: "ウクライナ", flag: "🇺🇦", pop: 38, gdp: 0.2, military: 66, tech: 70, happy: 50, stability: 48, allies: ["pl", "gb", "us"], rivals: ["ru"] },
+      { id: "gr", iso: "GRC", name: "ギリシャ", flag: "🇬🇷", pop: 10, gdp: 0.26, military: 50, tech: 72, happy: 62, stability: 68, allies: ["it"], rivals: [] },
+      { id: "pt", iso: "PRT", name: "ポルトガル", flag: "🇵🇹", pop: 10, gdp: 0.29, military: 42, tech: 78, happy: 65, stability: 78, allies: ["es"], rivals: [] },
+      { id: "tr", iso: "TUR", name: "トルコ", flag: "🇹🇷", pop: 85, gdp: 1.1, military: 74, tech: 74, happy: 58, stability: 62, allies: [], rivals: ["gr"] },
+      { id: "sa", iso: "SAU", name: "サウジアラビア", flag: "🇸🇦", pop: 32, gdp: 1.1, military: 66, tech: 72, happy: 62, stability: 70, allies: ["ae", "us"], rivals: ["ir"] },
+      { id: "ae", iso: "ARE", name: "アラブ首長国連邦", flag: "🇦🇪", pop: 9.5, gdp: 0.5, military: 58, tech: 80, happy: 68, stability: 80, allies: ["sa"], rivals: [] },
+      { id: "ir", iso: "IRN", name: "イラン", flag: "🇮🇷", pop: 89, gdp: 0.4, military: 68, tech: 66, happy: 52, stability: 55, allies: ["ru"], rivals: ["us", "il", "sa"] },
+      { id: "iq", iso: "IRQ", name: "イラク", flag: "🇮🇶", pop: 45, gdp: 0.25, military: 48, tech: 52, happy: 50, stability: 45, allies: [], rivals: [] },
+      { id: "il", iso: "ISR", name: "イスラエル", flag: "🇮🇱", pop: 10, gdp: 0.5, military: 72, tech: 92, happy: 66, stability: 66, allies: ["us"], rivals: ["ir"] },
+      { id: "pk", iso: "PAK", name: "パキスタン", flag: "🇵🇰", pop: 240, gdp: 0.34, military: 64, tech: 58, happy: 52, stability: 50, allies: ["cn"], rivals: ["in"] },
+      { id: "bd", iso: "BGD", name: "バングラデシュ", flag: "🇧🇩", pop: 173, gdp: 0.45, military: 42, tech: 55, happy: 56, stability: 54, allies: ["in"], rivals: [] },
+      { id: "id", iso: "IDN", name: "インドネシア", flag: "🇮🇩", pop: 278, gdp: 1.4, military: 54, tech: 68, happy: 62, stability: 64, allies: ["au", "sg", "my"], rivals: [] },
+      { id: "th", iso: "THA", name: "タイ", flag: "🇹🇭", pop: 72, gdp: 0.51, military: 52, tech: 70, happy: 64, stability: 62, allies: ["jp"], rivals: [] },
+      { id: "vn", iso: "VNM", name: "ベトナム", flag: "🇻🇳", pop: 99, gdp: 0.43, military: 58, tech: 68, happy: 63, stability: 70, allies: ["jp"], rivals: [] },
+      { id: "ph", iso: "PHL", name: "フィリピン", flag: "🇵🇭", pop: 117, gdp: 0.44, military: 46, tech: 62, happy: 62, stability: 58, allies: ["us", "jp"], rivals: ["cn"] },
+      { id: "my", iso: "MYS", name: "マレーシア", flag: "🇲🇾", pop: 34, gdp: 0.4, military: 46, tech: 72, happy: 64, stability: 68, allies: ["sg", "id"], rivals: [] },
+      { id: "sg", iso: "SGP", name: "シンガポール", flag: "🇸🇬", pop: 6, gdp: 0.5, military: 56, tech: 93, happy: 70, stability: 88, allies: ["my", "jp", "us"], rivals: [] },
+      { id: "tw", iso: "TWN", name: "台湾", flag: "🇹🇼", pop: 24, gdp: 0.76, military: 60, tech: 92, happy: 68, stability: 80, allies: ["us", "jp"], rivals: ["cn"] },
+      { id: "nz", iso: "NZL", name: "ニュージーランド", flag: "🇳🇿", pop: 5.2, gdp: 0.25, military: 40, tech: 82, happy: 75, stability: 88, allies: ["au"], rivals: [] },
+      { id: "za", iso: "ZAF", name: "南アフリカ", flag: "🇿🇦", pop: 60, gdp: 0.38, military: 44, tech: 62, happy: 54, stability: 52, allies: [], rivals: [] },
+      { id: "eg", iso: "EGY", name: "エジプト", flag: "🇪🇬", pop: 113, gdp: 0.4, military: 60, tech: 56, happy: 54, stability: 56, allies: ["sa"], rivals: [] },
+      { id: "ke", iso: "KEN", name: "ケニア", flag: "🇰🇪", pop: 55, gdp: 0.11, military: 38, tech: 56, happy: 56, stability: 54, allies: [], rivals: [] },
+      { id: "et", iso: "ETH", name: "エチオピア", flag: "🇪🇹", pop: 127, gdp: 0.16, military: 44, tech: 46, happy: 52, stability: 46, allies: [], rivals: [] },
+      { id: "ar", iso: "ARG", name: "アルゼンチン", flag: "🇦🇷", pop: 46, gdp: 0.64, military: 42, tech: 68, happy: 60, stability: 56, allies: ["br", "cl"], rivals: [] },
+      { id: "cl", iso: "CHL", name: "チリ", flag: "🇨🇱", pop: 20, gdp: 0.34, military: 44, tech: 72, happy: 63, stability: 70, allies: ["ar"], rivals: [] },
+      { id: "pe", iso: "PER", name: "ペルー", flag: "🇵🇪", pop: 34, gdp: 0.27, military: 40, tech: 58, happy: 57, stability: 54, allies: ["cl"], rivals: [] },
+      { id: "co", iso: "COL", name: "コロンビア", flag: "🇨🇴", pop: 52, gdp: 0.36, military: 46, tech: 60, happy: 59, stability: 52, allies: [], rivals: [] },
+      { id: "mx", iso: "MEX", name: "メキシコ", flag: "🇲🇽", pop: 129, gdp: 1.8, military: 48, tech: 70, happy: 62, stability: 58, allies: ["us", "ca"], rivals: [] },
+      { id: "ca", iso: "CAN", name: "カナダ", flag: "🇨🇦", pop: 40, gdp: 2.1, military: 56, tech: 88, happy: 72, stability: 84, allies: ["us", "gb", "fr"], rivals: [] }
     ];
   }
   function baseCompanies() {
@@ -53,6 +92,324 @@
       { id: "p9", name: "ユキ・タナカ", role: "宇宙飛行士・起業家", country: "jp", age: 38, influence: 71, wealth: 0.3 },
       { id: "p10", name: "オリバー・グレイ", role: "ThamesBank 会長", country: "gb", age: 72, influence: 59, wealth: 2.4 }
     ];
+  }
+
+
+  // ---------- 歴史モード（時代） ----------
+  var ERAS = [
+    { year: 1900, label: "1900年 明治・列強の時代" },
+    { year: 1945, label: "1945年 戦後のはじまり" },
+    { year: 2000, label: "2000年 インターネット前夜" },
+    { year: 2026, label: "現代 2026年" },
+    { year: 2050, label: "近未来 2050年" }
+  ];
+  // 時代ごとの概算スケールと国別補正（歴史の雰囲気を出すための概算）
+  function applyEra(s, eraYear) {
+    var conf = {
+      1900: { gdp: 0.035, pop: 0.24, techCap: 34, mil: 0.8,
+        mod: { gb: [1.9, 30], de: [1.5, 26], fr: [1.3, 22], ru: [1.1, 18], us: [1.5, 16], jp: [0.75, 14], cn: [0.4, -6], in: [0.4, -6], it: [0.9, 14], ua: [0.5, 0] } },
+      1945: { gdp: 0.09, pop: 0.31, techCap: 48, mil: 1.0,
+        mod: { us: [2.6, 34], ru: [1.3, 30], gb: [1.2, 24], fr: [0.8, 12], de: [0.35, -18], jp: [0.3, -20], it: [0.5, -8], cn: [0.35, -4], in: [0.4, -4], kr: [0.25, -14], ua: [0.4, 6] } },
+      2000: { gdp: 0.42, pop: 0.76, techCap: 76, mil: 0.92,
+        mod: { us: [1.25, 14], jp: [1.15, 8], cn: [0.28, -8], in: [0.3, -8], ru: [0.5, 4], kr: [0.7, 4] } },
+      2026: { gdp: 1, pop: 1, techCap: 130, mil: 1, mod: {} },
+      2050: { gdp: 1.9, pop: 1.12, techCap: 130, mil: 1.05, mod: { jp: [0.95, 4], de: [0.95, 4], in: [1.5, 6], ng: [1.3, 2] } }
+    }[eraYear] || { gdp: 1, pop: 1, techCap: 130, mil: 1, mod: {} };
+    s.countries.forEach(function (c) {
+      var m = conf.mod[c.id] || [1, 0];
+      c.gdp = Math.max(0.005, c.gdp * conf.gdp * m[0]);
+      c.pop = Math.max(0.4, c.pop * conf.pop * (eraYear === 2050 && (c.id === "jp" || c.id === "de") ? 0.82 : 1));
+      c.tech = clamp(Math.min(c.tech, conf.techCap) + (eraYear < 2026 ? m[1] * 0.4 : eraYear === 2050 ? 12 : 0), 3, 130);
+      c.military = clamp(c.military * conf.mil + m[1], 3, 130);
+      if (eraYear <= 1945) { c.happy = clamp(c.happy - 12, 5, 100); c.stability = clamp(c.stability - 10, 5, 100); }
+    });
+    var capScale = eraYear === 1900 ? 0.004 : eraYear === 1945 ? 0.01 : eraYear === 2000 ? 0.16 : eraYear === 2050 ? 2.4 : 1;
+    s.companies.forEach(function (co) {
+      co.cap = Math.max(0.001, co.cap * capScale);
+      co.innovation = clamp(Math.min(co.innovation, conf.techCap + 8), 5, 130);
+      if (eraYear <= 1945) co.sector = co.sector.replace("AI", "計算機").replace("スマホ", "通信機器").replace("半導体", "電気機器").replace("EV", "自動車").replace("フィンテック", "金融").replace("宇宙", "航空");
+    });
+    s.people.forEach(function (pp) {
+      if (eraYear < 2026) { pp.age = 24 + Math.floor(rnd() * 36); pp.wealth *= capScale; }
+      if (eraYear === 2050) { pp.age += 24; if (pp.age > 85) { pp.role = "元" + pp.role.replace(/^元/, ""); pp.influence = clamp(pp.influence - 30, 0, 120); } }
+    });
+  }
+  // 実在の歴史事件（節目ニュース＋効果）。クラシックはフル効果、オルタナティブは半分。
+  // effects: [国id or "*", field, delta or ratio(gdp/pop/capは倍率)]
+  var HIST_EVENTS = {
+    1905: { text: "日露戦争が終結。日本が列強の一角に", fx: [["jp","military",10],["jp","happy",6],["ru","stability",-8]] },
+    1912: { text: "中華民国が成立。清朝が倒れた", fx: [["cn","stability",-8],["cn","tech",4]] },
+    1914: { text: "第一次世界大戦が勃発。ヨーロッパが戦火に包まれる", fx: [["de","gdp",0.92],["fr","gdp",0.9],["gb","gdp",0.94],["ru","stability",-10],["us","gdp",1.05]], decision: true },
+    1918: { text: "第一次世界大戦が終結。新しい国際秩序が模索される", fx: [["de","stability",-14],["de","gdp",0.85],["us","military",8]] },
+    1923: { text: "関東大震災。東京が壊滅的な被害を受けた", fx: [["jp","gdp",0.94],["jp","happy",-8],["jp","stability",-6]] },
+    1929: { text: "世界恐慌が始まる。株価暴落が世界に波及", fx: [["*","gdp",0.9],["*","happy",-6],["us","stability",-10]] },
+    1939: { text: "第二次世界大戦が勃発", fx: [["de","military",12],["pl","gdp",0.8],["gb","gdp",0.94],["fr","gdp",0.9]], decision: true },
+    1945: { text: "第二次世界大戦が終結。国連が設立された", fx: [["jp","stability",-8],["de","stability",-8],["us","military",10],["*","happy",5]] },
+    1950: { text: "朝鮮戦争が勃発。冷戦の最前線に", fx: [["kr","gdp",0.8],["kr","stability",-14],["us","military",6],["cn","military",6]] },
+    1961: { text: "人類初の有人宇宙飛行が成功", fx: [["ru","tech",6],["us","tech",5],["*","happy",3]] },
+    1962: { text: "キューバ危機。核戦争寸前まで緊張が高まった", fx: [["us","stability",-6],["ru","stability",-6]], decision: true },
+    1969: { text: "人類が初めて月面に降り立った", fx: [["us","tech",7],["*","happy",4],["*","tech",2]] },
+    1973: { text: "石油危機。エネルギー価格が急騰", fx: [["sa","gdp",1.25],["jp","gdp",0.94],["de","gdp",0.95],["us","gdp",0.96]] },
+    1989: { text: "ベルリンの壁が崩壊。冷戦が終わりに向かう", fx: [["de","happy",10],["ru","stability",-10],["*","happy",4]] },
+    1991: { text: "ソ連が崩壊。世界は一極化へ", fx: [["ru","gdp",0.8],["ru","military",-16],["us","military",6],["ua","stability",-6]] },
+    2001: { text: "アメリカで同時多発テロが発生。安全保障が世界の焦点に", fx: [["us","stability",-10],["us","military",8],["*","happy",-4]] },
+    2008: { text: "リーマン・ショック。世界金融危機が広がる", fx: [["*","gdp",0.93],["us","gdp",0.94],["cn","gdp",0.97]] },
+    2011: { text: "東日本大震災と原発事故。日本に大きな爪痕", fx: [["jp","gdp",0.97],["jp","happy",-7],["de","tech",3]] },
+    2016: { text: "イギリスがEU離脱を国民投票で決定", fx: [["gb","stability",-7],["gb","gdp",0.97],["de","stability",-3]] },
+    2020: { text: "新型コロナウイルスが世界的に大流行", fx: [["*","gdp",0.95],["*","happy",-7],["*","tech",3]] },
+    2022: { text: "ロシアがウクライナに侵攻。エネルギーと食料価格が急騰", fx: [["ua","gdp",0.7],["ua","stability",-20],["ru","gdp",0.94],["de","gdp",0.97],["*","happy",-3]] },
+    2030: { text: "各国が気候目標の達成状況を公表。再生可能エネルギーが過去最高に", fx: [["*","tech",3],["*","happy",2]] },
+    2040: { text: "月面基地への定期便が就航。宇宙旅行が富裕層の定番に", fx: [["us","tech",5],["cn","tech",5],["jp","tech",4]] },
+    2050: { text: "世界人口がピークに近づく。高齢化対応が各国の課題に", fx: [["jp","pop",0.97],["de","pop",0.98],["in","gdp",1.05]] },
+    2060: { text: "核融合発電の商用化が始まり、エネルギー価格が安定", fx: [["*","gdp",1.05],["*","happy",4]] },
+    2075: { text: "火星への有人探査が成功。人類の活動圏が広がる", fx: [["*","tech",5],["*","happy",5]] }
+  };
+  function applyHistEvent(s, ev) {
+    var scale = s.mode === "classic" ? 1 : 0.5;
+    addNews(s, "📚 歴史の節目: " + ev.text);
+    s.highlights.push(s.year + "年: " + ev.text);
+    (ev.fx || []).forEach(function (f) {
+      var targets = f[0] === "*" ? s.countries : [find(s.countries, f[0])].filter(Boolean);
+      targets.forEach(function (c) {
+        if (f[1] === "gdp" || f[1] === "pop") c[f[1]] = Math.max(0.005, c[f[1]] * (1 + (f[2] - 1) * scale));
+        else c[f[1]] = clamp(c[f[1]] + f[2] * scale, 0, 130);
+      });
+    });
+    if (ev.decision && !s.pendingDecision) {
+      var pc = find(s.countries, s.playerCountry) || s.countries[0];
+      s.pendingDecision = { year: s.year, kind: "歴史", title: ev.text,
+        body: pc.name + "はどう動く？ この決断で歴史が変わるかもしれない。",
+        choices: [
+          { label: "積極的に関与する", effects: [{ t: "stat", id: pc.id, field: "military", delta: 6 }, { t: "gdp", id: pc.id, ratio: -0.03 }, { t: "stat", id: pc.id, field: "stability", delta: -4 }] },
+          { label: "中立を保ち内政に集中", effects: [{ t: "stat", id: pc.id, field: "stability", delta: 5 }, { t: "stat", id: pc.id, field: "happy", delta: 3 }] },
+          { label: "国際協調の先頭に立つ", effects: [{ t: "stat", id: pc.id, field: "happy", delta: 5 }, { t: "stat", id: pc.id, field: "tech", delta: 3 }, { t: "gdp", id: pc.id, ratio: 0.02 }] } ] };
+      if (s.autoDecisions) applyDecision(s, Math.floor(rnd() * 3));
+    }
+  }
+
+  // ---------- 大イベント（災害・疫病・隕石） ----------
+  var DISASTER_TYPES = [
+    { id: "quake", icon: "🌋", name: "大地震", weight: 30, sev: [0.4, 1], scope: "one" },
+    { id: "flood", icon: "🌊", name: "大洪水", weight: 24, sev: [0.3, 0.8], scope: "one" },
+    { id: "volcano", icon: "🌋", name: "火山の大噴火", weight: 12, sev: [0.4, 1], scope: "one" },
+    { id: "pandemic", icon: "🦠", name: "疫病の大流行", weight: 16, sev: [0.4, 1], scope: "world" },
+    { id: "solar", icon: "☀️", name: "太陽嵐による大停電", weight: 10, sev: [0.3, 0.7], scope: "world" },
+    { id: "meteor", icon: "☄️", name: "隕石の落下", weight: 8, sev: [0.7, 1.6], scope: "one" }
+  ];
+  function triggerDisaster(s, typeId, countryId, severity) {
+    var type = DISASTER_TYPES.filter(function (t) { return t.id === typeId; })[0] || DISASTER_TYPES[0];
+    var sev = severity == null ? type.sev[0] + rnd() * (type.sev[1] - type.sev[0]) : severity;
+    var targets = type.scope === "world" ? s.countries.slice()
+      : [find(s.countries, countryId) || s.countries[Math.floor(rnd() * s.countries.length)]];
+    targets.forEach(function (c) {
+      var k = type.scope === "world" ? sev * (0.5 + rnd() * 0.7) : sev;
+      c.gdp = Math.max(0.005, c.gdp * (1 - 0.10 * k));
+      c.pop = Math.max(0.4, c.pop * (1 - 0.012 * k));
+      c.happy = clamp(c.happy - 9 * k, 0, 100);
+      c.stability = clamp(c.stability - 8 * k, 0, 100);
+    });
+    var where = type.scope === "world" ? "世界各地" : targets[0].flag + targets[0].name;
+    var msg = type.icon + " 大イベント: " + where + "で" + type.name + "が発生（深刻度 " + Math.round(sev * 100) + "）";
+    addNews(s, msg); s.highlights.push(s.year + "年: " + msg);
+    s.activeDisasters = s.activeDisasters || [];
+    s.activeDisasters.push({ type: type.id, name: type.name, icon: type.icon,
+      country: type.scope === "world" ? "*" : targets[0].id, year: s.year,
+      severity: Math.round(sev * 100) / 100, recoveryYears: 3 + Math.round(sev * 4) });
+    // 治める国が被災したら復興の決断
+    var pc = find(s.countries, s.playerCountry);
+    if (pc && (type.scope === "world" || targets[0].id === pc.id) && !s.pendingDecision) {
+      s.pendingDecision = { year: s.year, kind: "復興", title: type.name + "からの復興",
+        body: pc.name + "が" + type.name + "の被害を受けた。復興の方針を決めよう。",
+        choices: [
+          { label: "大規模な復興予算を投じる", effects: [{ t: "gdp", id: pc.id, ratio: -0.02 }, { t: "stat", id: pc.id, field: "happy", delta: 8 }, { t: "stat", id: pc.id, field: "stability", delta: 6 }] },
+          { label: "最新技術で街を作り直す", effects: [{ t: "stat", id: pc.id, field: "tech", delta: 6 }, { t: "gdp", id: pc.id, ratio: 0.02 }, { t: "stat", id: pc.id, field: "happy", delta: 3 }] },
+          { label: "国際支援を受け入れる", effects: [{ t: "gdp", id: pc.id, ratio: 0.03 }, { t: "stat", id: pc.id, field: "stability", delta: 3 }] } ] };
+      if (s.autoDecisions) applyDecision(s, Math.floor(rnd() * 3));
+    }
+    return msg;
+  }
+  function maybeDisaster(s) {
+    if (rnd() >= 0.09) return null; // 年9%程度で大イベント
+    var total = DISASTER_TYPES.reduce(function (a, t) { return a + t.weight; }, 0);
+    var r = rnd() * total, type = DISASTER_TYPES[0];
+    for (var i = 0; i < DISASTER_TYPES.length; i++) { r -= DISASTER_TYPES[i].weight; if (r <= 0) { type = DISASTER_TYPES[i]; break; } }
+    // 人口の多い国ほど被災ニュースになりやすい
+    var totalPop = s.countries.reduce(function (a, c) { return a + c.pop; }, 0);
+    var rr = rnd() * totalPop, target = s.countries[0];
+    for (var j = 0; j < s.countries.length; j++) { rr -= s.countries[j].pop; if (rr <= 0) { target = s.countries[j]; break; } }
+    return triggerDisaster(s, type.id, target.id);
+  }
+  function tickDisasters(s) {
+    s.activeDisasters = (s.activeDisasters || []).filter(function (d) {
+      var age = s.year - d.year;
+      if (age <= 0) return true;
+      if (age > d.recoveryYears) {
+        addNews(s, d.icon + " " + d.name + "（" + d.year + "年）の復興がほぼ完了した");
+        return false;
+      }
+      // 復興需要で少しずつ回復
+      var targets = d.country === "*" ? s.countries : [find(s.countries, d.country)].filter(Boolean);
+      targets.forEach(function (c) {
+        c.gdp *= 1 + 0.012 * d.severity;
+        c.happy = clamp(c.happy + 1.2, 0, 100);
+        c.stability = clamp(c.stability + 1, 0, 100);
+      });
+      if (age === 1) addNews(s, d.icon + " " + d.name + "の復興が進んでいる（" + (d.country === "*" ? "世界各地" : (find(s.countries, d.country) || {}).name || "") + "）");
+      return true;
+    });
+  }
+
+  // ---------- 領土（地図の塗り分け） ----------
+  function ensureTerritory(s) {
+    if (!s.territory) s.territory = {};
+    s.countries.forEach(function (c) { if (!s.territory[c.id]) s.territory[c.id] = c.id; });
+    return s.territory;
+  }
+  function territoryOf(s, ownerId) {
+    ensureTerritory(s);
+    return Object.keys(s.territory).filter(function (k) { return s.territory[k] === ownerId; });
+  }
+  // 戦争の結果、勝者が敗者の領土を1つ得る（本国は最後まで残す）
+  function transferTerritory(s, winnerId, loserId) {
+    ensureTerritory(s);
+    var owned = territoryOf(s, loserId).filter(function (k) { return k !== loserId; });
+    var winner = find(s.countries, winnerId), loser = find(s.countries, loserId);
+    if (!winner || !loser) return null;
+    if (!owned.length) {
+      // 奪える領土がない場合は賠償・影響圏として処理
+      loser.gdp *= 0.97; winner.gdp *= 1.01;
+      return winner.name + "が" + loser.name + "から賠償と影響圏を獲得";
+    }
+    var taken = owned[owned.length - 1];
+    s.territory[taken] = winnerId;
+    var takenCountry = find(s.countries, taken);
+    var gain = takenCountry ? takenCountry.gdp * 0.15 : 0;
+    winner.gdp += gain; loser.gdp = Math.max(0.005, loser.gdp - gain);
+    winner.pop += takenCountry ? takenCountry.pop * 0.1 : 0;
+    var msg = winner.name + "が" + (takenCountry ? takenCountry.name : taken) + "の領土を併合した";
+    addNews(s, "🗺️ " + msg); s.highlights.push(s.year + "年: " + msg);
+    return msg;
+  }
+
+  // ---------- 人物に成り代わる（アバター） ----------
+  function makeAvatar(s, src) {
+    src = src || {};
+    var country = find(s.countries, src.country) || find(s.countries, s.playerCountry) || s.countries[0];
+    return { name: src.name || CITIZEN_NAMES[Math.floor(rnd() * CITIZEN_NAMES.length)],
+      country: country.id, age: src.age == null ? 18 : src.age,
+      job: src.job || "学生", wealth: src.wealth == null ? 30 : src.wealth, // 万円
+      influence: src.influence == null ? 10 : src.influence,
+      happy: src.happy == null ? 60 : src.happy, alive: true, retired: false,
+      log: [s.year + "年: " + country.name + "で" + (src.name || "あなた") + "の人生が始まった"],
+      pendingChoice: null, nextChoiceYear: s.year + 2 + Math.floor(rnd() * 3), endYear: null };
+  }
+  var AVATAR_CHOICES = [
+    { title: "進路の岐路", body: "安定した仕事か、夢を追うか。人生の分かれ道だ。",
+      choices: [
+        { label: "安定した仕事に就く", fx: { wealth: 120, happy: 3, influence: 2, job: "会社員" } },
+        { label: "夢を追って起業する", fx: { wealth: -80, happy: 8, influence: 12, job: "起業家", gamble: 0.45 } },
+        { label: "学び直して専門職へ", fx: { wealth: -30, happy: 4, influence: 6, job: "専門職" } } ] },
+    { title: "大きな投資の話", body: "知人から「絶対儲かる」投資話が来た。どうする？",
+      choices: [
+        { label: "全財産を賭ける", fx: { gambleWealth: 0.4, happy: -4 } },
+        { label: "少しだけ投資する", fx: { gambleWealth: 0.75, happy: 2 } },
+        { label: "きっぱり断る", fx: { happy: 3, influence: 2 } } ] },
+    { title: "社会への関わり", body: "地域の課題に取り組む団体から誘いが来た。",
+      choices: [
+        { label: "中心メンバーになる", fx: { influence: 14, happy: 7, wealth: -20 } },
+        { label: "寄付だけする", fx: { influence: 4, happy: 4, wealth: -50 } },
+        { label: "自分の生活を優先する", fx: { wealth: 60, happy: 1 } } ] },
+    { title: "移住の誘い", body: "海外で働くチャンスが巡ってきた。",
+      choices: [
+        { label: "思い切って移住する", fx: { wealth: 200, happy: 6, influence: 6, move: true } },
+        { label: "今の国で頑張る", fx: { wealth: 80, happy: 4, influence: 3 } } ] },
+    { title: "健康の岐路", body: "健康診断で注意を受けた。生活を見直すか。",
+      choices: [
+        { label: "生活を徹底的に見直す", fx: { happy: 6, wealth: -40, longevity: 6 } },
+        { label: "ほどほどに気をつける", fx: { happy: 2, longevity: 2 } },
+        { label: "気にしない", fx: { happy: 4, longevity: -5 } } ] },
+    { title: "名声のチャンス", body: "メディアから取材の依頼が来た。有名になるかもしれない。",
+      choices: [
+        { label: "積極的に発信する", fx: { influence: 18, happy: 3, wealth: 100 } },
+        { label: "静かに暮らす", fx: { happy: 7, influence: -2 } } ] }
+  ];
+  function avatarChoice(s) {
+    var a = s.avatar; if (!a || !a.alive) return null;
+    var t = AVATAR_CHOICES[Math.floor(rnd() * AVATAR_CHOICES.length)];
+    a.pendingChoice = { year: s.year, title: t.title, body: t.body,
+      choices: t.choices.map(function (c) { return { label: c.label, fx: c.fx }; }) };
+    return a.pendingChoice;
+  }
+  function applyAvatarChoice(s, idx) {
+    var a = s.avatar; if (!a || !a.pendingChoice) return null;
+    var choice = a.pendingChoice.choices[clamp(idx, 0, a.pendingChoice.choices.length - 1)];
+    var fx = choice.fx || {}, notes = [];
+    if (fx.wealth) { a.wealth += fx.wealth; notes.push("資産" + (fx.wealth > 0 ? "+" : "") + fx.wealth + "万円"); }
+    if (fx.gambleWealth != null) {
+      var win = rnd() < fx.gambleWealth;
+      var delta = Math.round(Math.abs(a.wealth) * (win ? 0.9 : -0.6)) + (win ? 100 : -50);
+      a.wealth += delta; notes.push(win ? "投資が大当たり！ 資産+" + delta + "万円" : "投資が外れた… 資産" + delta + "万円");
+    }
+    if (fx.gamble != null && rnd() < fx.gamble) { a.wealth += 600; a.influence += 10; notes.push("事業が軌道に乗った！ 資産+600万円"); }
+    if (fx.happy) a.happy = clamp(a.happy + fx.happy, 0, 100);
+    if (fx.influence) a.influence = clamp(a.influence + fx.influence, 0, 130);
+    if (fx.job) a.job = fx.job;
+    if (fx.longevity) a.longevity = (a.longevity || 0) + fx.longevity;
+    if (fx.move) {
+      var dest = s.countries[Math.floor(rnd() * s.countries.length)];
+      a.country = dest.id; notes.push(dest.name + "へ移住した");
+    }
+    var msg = s.year + "年: 「" + a.pendingChoice.title + "」で" + choice.label + (notes.length ? "（" + notes.join("、") + "）" : "");
+    a.log.push(msg);
+    a.pendingChoice = null;
+    a.nextChoiceYear = s.year + 3 + Math.floor(rnd() * 4);
+    return msg;
+  }
+  function tickAvatar(s) {
+    var a = s.avatar; if (!a || !a.alive) return;
+    a.age += 1;
+    var home = find(s.countries, a.country);
+    var economy = home ? clamp(home.gdp / Math.max(0.1, home.pop) * 2, 0.4, 2.2) : 1;
+    if (!a.retired && a.age >= 18 && a.age < 65) a.wealth += Math.round((40 + a.influence * 1.5) * economy);
+    if (a.age === 65 && !a.retired) { a.retired = true; a.job = "引退"; a.log.push(s.year + "年: 仕事を引退した"); }
+    if (home) a.happy = clamp(a.happy + (home.happy - 60) * 0.04 + (rnd() - 0.5) * 4, 0, 100);
+    // 戦争・大イベントの巻き添え
+    var atWar = home && home.rivals.length && rnd() < 0.05;
+    if (atWar) { a.happy = clamp(a.happy - 8, 0, 100); a.wealth -= 50; a.log.push(s.year + "年: 国際情勢の緊張で生活が苦しくなった"); }
+    var disaster = (s.activeDisasters || []).some(function (d) { return d.country === "*" || d.country === a.country; });
+    if (disaster && rnd() < 0.5) { a.happy = clamp(a.happy - 6, 0, 100); a.wealth -= 80; a.log.push(s.year + "年: 大イベントの被害を受けた"); }
+    if (a.age === 30 && rnd() < 0.6) { a.happy = clamp(a.happy + 6, 0, 100); a.log.push(s.year + "年: 家族が増えた"); }
+    var deathChance = a.age > 100 ? 0.6 : a.age > 88 ? 0.16 : a.age > 75 ? 0.05 : a.age > 60 ? 0.012 : 0.0015;
+    deathChance *= clamp(1 - (a.longevity || 0) * 0.06, 0.4, 1.6);
+    if (rnd() < deathChance) {
+      a.alive = false; a.endYear = s.year;
+      a.log.push(s.year + "年: " + a.age + "歳で生涯を閉じた");
+      addNews(s, "🕯️ " + a.name + "さん（" + a.age + "歳）が生涯を閉じた");
+      s.highlights.push(s.year + "年: " + a.name + "の人生が終わった（資産" + Math.round(a.wealth) + "万円・影響力" + Math.round(a.influence) + "）");
+      return;
+    }
+    if (!a.pendingChoice && s.year >= a.nextChoiceYear) avatarChoice(s);
+  }
+
+  // ---------- 分岐比較 ----------
+  function compareStates(a, b) {
+    function sum(s) {
+      var snap = snapshot(s), ws = worldScore(s);
+      var pc = find(s.countries, s.playerCountry);
+      return { title: s.title, year: s.year, startYear: s.startYear, worldGdp: Math.round(snap.worldGdp * 10) / 10,
+        worldPop: Math.round(snap.worldPop / 10 * 10) / 10, topCountry: snap.topCountry, topCompany: snap.topCompany,
+        score: ws.score, rank: ws.rank, divergence: ws.divergence,
+        goals: s.goals.filter(function (g) { return g.done; }).length,
+        highlights: s.highlights.length,
+        playerGdp: pc ? Math.round(pc.gdp * 100) / 100 : null,
+        playerHappy: pc ? Math.round(pc.happy) : null,
+        territories: territoryOf(s, s.playerCountry).length };
+    }
+    var sa = sum(a), sb = sum(b);
+    return { a: sa, b: sb, diff: {
+      year: sb.year - sa.year, worldGdp: Math.round((sb.worldGdp - sa.worldGdp) * 10) / 10,
+      score: sb.score - sa.score, divergence: Math.round((sb.divergence - sa.divergence) * 10) / 10,
+      highlights: sb.highlights - sa.highlights } };
   }
 
   var PRESETS = [
@@ -150,6 +507,19 @@
     s.pendingDecision = s.pendingDecision || null;
     if (!s.citizens || !s.citizens.length) { s.citizens = []; for (var i = 0; i < 4; i++) s.citizens.push(makeCitizen(s, false)); }
     if (!s.goals) s.goals = makeGoals(s.playerCountry);
+    // 旧セーブ互換: 50か国化で増えた国を補完し、新機能の状態を用意する
+    var base = baseCountries();
+    base.forEach(function (bc) { if (!find(s.countries, bc.id)) s.countries.push(bc); });
+    s.countries.forEach(function (c) {
+      var bc = base.filter(function (x) { return x.id === c.id; })[0];
+      if (bc && !c.iso) c.iso = bc.iso;
+      c.allies = c.allies || []; c.rivals = c.rivals || [];
+    });
+    ensureTerritory(s);
+    s.activeDisasters = s.activeDisasters || [];
+    s.avatar = s.avatar || null;
+    s.aiChronicle = s.aiChronicle || { enabled: false, used: 0 };
+    s.pendingChronicleYear = s.pendingChronicleYear || null;
     if (!s.baseline) s.baseline = { year: s.year, worldGdp: snapshot(s).worldGdp,
       countries: s.countries.map(function (c) { return { id: c.id, gdp: c.gdp, happy: c.happy, tech: c.tech }; }) };
     return s;
@@ -157,20 +527,20 @@
 
   function newWorld(presetId, title, opts) {
     opts = opts || {};
+    var eraYear = [1900, 1945, 2000, 2026, 2050].indexOf(opts.startYear) >= 0 ? opts.startYear : 2026;
     var s = {
-      year: opts.startYear === 2050 ? 2050 : 2026, title: title || "IF世界", preset: presetId || "real",
+      year: eraYear, title: title || "IF世界", preset: presetId || "real",
       mode: opts.mode === "classic" ? "classic" : "alternative",
       playerCountry: opts.playerCountry || "jp",
-      startYear: opts.startYear === 2050 ? 2050 : 2026,
+      startYear: eraYear,
       countries: baseCountries(), companies: baseCompanies(), people: basePeople(),
       news: [], flags: {}, history: [], highlights: [], chronicle: [],
-      births: 0, deaths: 0, autoDecisions: false, pendingDecision: null
+      births: 0, deaths: 0, autoDecisions: false, pendingDecision: null,
+      activeDisasters: [], avatar: null, aiChronicle: { enabled: !!opts.aiChronicle, used: 0 },
+      pendingChronicleYear: null
     };
-    if (s.startYear === 2050) { // 近未来スタート: 24年分の変化を先に適用
-      s.countries.forEach(function (c) { c.gdp *= 1.9; c.tech = clamp(c.tech + 12, 0, 130); c.pop *= (c.id === "jp" || c.id === "de" ? 0.92 : 1.15); });
-      s.companies.forEach(function (co) { co.cap *= 2.4; co.innovation = clamp(co.innovation + 8, 0, 130); });
-      s.people.forEach(function (p) { p.age += 24; if (p.age > 85) { p.role = "元" + p.role.replace(/^元/, ""); p.influence = clamp(p.influence - 30, 0, 120); } });
-    }
+    applyEra(s, eraYear);
+    ensureTerritory(s);
     var preset = PRESETS.filter(function (p) { return p.id === s.preset; })[0] || PRESETS[0];
     preset.apply(s);
     var pc = find(s.countries, s.playerCountry) || s.countries[0];
@@ -182,6 +552,7 @@
       countries: s.countries.map(function (c) { return { id: c.id, gdp: c.gdp, happy: c.happy, tech: c.tech }; }) };
     s.citizens = []; for (var i = 0; i < 4; i++) s.citizens.push(makeCitizen(s, i === 0));
     s.goals = makeGoals(s.playerCountry);
+    if (opts.avatar) s.avatar = makeAvatar(s, { country: s.playerCountry });
     return s;
   }
   function snapshot(s) {
@@ -225,13 +596,14 @@
     s.births += totalPop * 0.012 * (0.9 + rnd() * 0.2);
     s.deaths += totalPop * 0.008 * (0.9 + rnd() * 0.2);
     s.countries.forEach(function (c) {
-      var growth = 0.005 + (c.tech - 70) * 0.0006 + (c.stability - 70) * 0.0004 + (rnd() - 0.5) * 0.03 * variance;
+      var growth = 0.008 + (c.tech - 70) * 0.00045 + (c.stability - 70) * 0.0004 + (rnd() - 0.5) * 0.03 * variance;
+      if (s.year < 1950) growth += 0.02; else if (s.year < 2000) growth += 0.013; // 歴史モードの長期成長
       if (s.flags.aiAwake) growth += 0.008;
       if (s.flags.magic) growth += 0.004;
       c.gdp = Math.max(0.05, c.gdp * (1 + growth));
       var popGrowth = c.pop > 500 ? 0.004 : (c.id === "jp" || c.id === "de" ? -0.002 : 0.006);
       c.pop = Math.max(1, c.pop * (1 + popGrowth + (rnd() - 0.5) * 0.002));
-      c.tech = clamp(c.tech + (rnd() - 0.35) * 1.2, 0, 130);
+      c.tech = clamp(c.tech + (rnd() - (c.tech < 70 ? 0.12 : 0.35)) * 1.3, 0, 130);
       c.happy = clamp(c.happy + (rnd() - 0.5) * 3 + (growth > 0.02 ? 1 : 0), 0, 100);
       c.stability = clamp(c.stability + (rnd() - 0.5) * 3, 5, 100);
       c.military = clamp(c.military + (rnd() - 0.5) * 2, 0, 130);
@@ -275,9 +647,13 @@
         addNews(s, COMPANY_EVENTS[Math.floor(rnd() * COMPANY_EVENTS.length)](co));
       }
     }
+    tickDisasters(s);
+    maybeDisaster(s);
+    if (HIST_EVENTS[s.year]) applyHistEvent(s, HIST_EVENTS[s.year]);
+    tickAvatar(s);
     if (s.flags.dino && rnd() < 0.3) addNews(s, "恐竜と人間の共存をめぐる新しい法律が議論されている");
     if (s.flags.aiAwake && rnd() < 0.3) addNews(s, "AIアリスが新しい提案を世界に提示。賛否が分かれている");
-    if (s.mode === "classic" && CLASSIC_MILESTONES[s.year]) addNews(s, CLASSIC_MILESTONES[s.year]);
+    if (s.mode === "classic" && CLASSIC_MILESTONES[s.year] && !HIST_EVENTS[s.year]) addNews(s, CLASSIC_MILESTONES[s.year]);
     s.history.push(snapshot(s));
     if (s.history.length > 300) s.history.shift();
     // 10年ごとの年代記（ルールベース生成、AI枠を使わない）
@@ -288,6 +664,7 @@
         "、最大企業は" + snap.topCompany + "。この10年で" + decadeNews + "件の出来事が記録された。";
       s.chronicle.push({ year: s.year, text: text });
       addNews(s, "📜 年代記 — " + text);
+      if (s.aiChronicle && s.aiChronicle.enabled && s.aiChronicle.used < 6) s.pendingChronicleYear = s.year;
     }
     checkGoals(s);
     // 決断イベントの発生（UIが時間を止めて選択肢を出す。おまかせ時は自動で選ぶ）
@@ -407,6 +784,29 @@
       var jp2 = find(s.countries, "jp"); jp2.gdp *= 0.96; jp2.happy = clamp(jp2.happy - 6, 0, 100);
       if (c.rivals.indexOf("jp") < 0) c.rivals.push("jp");
       msg = c.name + "と日本の間で武力衝突が発生。世界経済に衝撃";
+      var winner = c.military > jp2.military + 12 ? c : jp2.military > c.military + 12 ? jp2 : null;
+      if (winner) { var tmsg = transferTerritory(s, winner.id, winner.id === c.id ? "jp" : c.id); if (tmsg) msg += "。" + tmsg; }
+    } else if (action === "invade") {
+      var rivals = c.rivals.map(function (id) { return find(s.countries, id); }).filter(Boolean)
+        .sort(function (a, b) { return a.military - b.military; });
+      var target = rivals[0] || s.countries.filter(function (x) { return x.id !== id; })
+        .sort(function (a, b) { return a.military - b.military; })[0];
+      if (!target) return null;
+      if (target.rivals.indexOf(id) < 0) target.rivals.push(id);
+      if (c.rivals.indexOf(target.id) < 0) c.rivals.push(target.id);
+      var winChance = clamp(0.5 + (c.military - target.military) * 0.012, 0.12, 0.9);
+      c.military = clamp(c.military - 6, 0, 130); target.military = clamp(target.military - 8, 0, 130);
+      c.gdp *= 0.97; target.gdp *= 0.94;
+      c.happy = clamp(c.happy - 5, 0, 100); target.happy = clamp(target.happy - 8, 0, 100);
+      target.stability = clamp(target.stability - 10, 0, 100);
+      msg = c.name + "が" + target.name + "に侵攻";
+      if (rnd() < winChance) {
+        var tmsg2 = transferTerritory(s, c.id, target.id);
+        msg += "し、勝利した" + (tmsg2 ? "。" + tmsg2 : "");
+      } else {
+        msg += "したが、撃退された";
+        if (rnd() < 0.4) { var tmsg3 = transferTerritory(s, target.id, c.id); if (tmsg3) msg += "。" + tmsg3; }
+      }
     } else return null;
     addNews(s, msg); s.highlights.push(s.year + "年: " + msg);
     return msg;
@@ -480,7 +880,11 @@
       } else if (r.type === "rival" || r.type === "war") {
         if (a.rivals.indexOf(b.id) < 0) a.rivals.push(b.id);
         if (b.rivals.indexOf(a.id) < 0) b.rivals.push(a.id);
-        if (r.type === "war") { a.gdp *= 0.95; b.gdp *= 0.95; a.stability = clamp(a.stability - 8, 0, 100); b.stability = clamp(b.stability - 8, 0, 100); }
+        if (r.type === "war") { a.gdp *= 0.95; b.gdp *= 0.95; a.stability = clamp(a.stability - 8, 0, 100); b.stability = clamp(b.stability - 8, 0, 100);
+          if (Math.abs(a.military - b.military) > 12) {
+            var w = a.military > b.military ? a : b, l = w === a ? b : a;
+            var tm = transferTerritory(s, w.id, l.id); if (tm) applied.push(tm);
+          } }
         applied.push(a.name + "と" + b.name + (r.type === "war" ? "が開戦" : "が対立"));
       }
     });
@@ -530,11 +934,15 @@
   }
 
   function stateSummary(s) {
+    // 50か国でもAI入力に収まるよう配列形式で圧縮する
     return {
-      year: s.year, title: s.title,
-      countries: s.countries.map(function (c) { return { id: c.id, name: c.name, gdp: r2(c.gdp), military: Math.round(c.military), tech: Math.round(c.tech), happy: Math.round(c.happy), stability: Math.round(c.stability), allies: c.allies, rivals: c.rivals }; }),
-      companies: s.companies.map(function (c) { return { id: c.id, name: c.name, sector: c.sector, country: c.country, cap: r2(c.cap), innovation: Math.round(c.innovation) }; }),
-      people: s.people.map(function (p) { return { id: p.id, name: p.name, role: p.role, country: p.country, age: p.age, influence: Math.round(p.influence) }; })
+      year: s.year, title: s.title, playerCountry: s.playerCountry,
+      countryFields: "id,name,gdp(兆ドル),military,tech,happy,stability",
+      countries: s.countries.map(function (c) { return [c.id, c.name, r2(c.gdp), Math.round(c.military), Math.round(c.tech), Math.round(c.happy), Math.round(c.stability)]; }),
+      companies: s.companies.slice(0, 20).map(function (c) { return { id: c.id, name: c.name, sector: c.sector, country: c.country, cap: r2(c.cap), innovation: Math.round(c.innovation) }; }),
+      people: s.people.slice(0, 20).map(function (p) { return { id: p.id, name: p.name, role: p.role, country: p.country, age: p.age, influence: Math.round(p.influence) }; }),
+      recentNews: s.news.slice(0, 8).map(function (n) { return n.year + "年 " + n.text; }),
+      highlights: s.highlights.slice(-8)
     };
   }
   function r2(v) { return Math.round(v * 100) / 100; }
@@ -546,7 +954,10 @@
       localParse: localParse, stateSummary: stateSummary, PRESETS: PRESETS,
       dailyIf: dailyIf, DAILY_IFS: DAILY_IFS, divergence: divergence, worldScore: worldScore,
       makeDecision: makeDecision, applyDecision: applyDecision, normalizeState: normalizeState,
-      MAP_POS: MAP_POS };
+      MAP_POS: MAP_POS, ERAS: ERAS, HIST_EVENTS: HIST_EVENTS, DISASTER_TYPES: DISASTER_TYPES,
+      triggerDisaster: triggerDisaster, makeAvatar: makeAvatar, avatarChoice: avatarChoice,
+      applyAvatarChoice: applyAvatarChoice, compareStates: compareStates,
+      territoryOf: territoryOf, transferTerritory: transferTerritory, baseCountries: baseCountries };
     return;
   }
 
@@ -554,6 +965,10 @@
   var root = document.getElementById("ifw-root");
   if (!root) return;
   var state = null, timer = null, speed = 1, tab = "country", selected = null;
+  var mapMetric = "gdp", mapView = "world", listQuery = "", listSort = "gdp";
+  var BRANCH_KEY = "blayce.ifWorld.branches.v1";
+  function loadBranches() { try { return JSON.parse(localStorage.getItem(BRANCH_KEY) || "[]"); } catch (e) { return []; } }
+  function saveBranches(b) { try { localStorage.setItem(BRANCH_KEY, JSON.stringify(b.slice(0, 12))); } catch (e) {} }
   var chatLog = [];
 
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
@@ -561,7 +976,7 @@
   function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) {} }
   function load() { try { var raw = localStorage.getItem(SAVE_KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; } }
 
-  var startOpts = { mode: "alternative", playerCountry: "jp", startYear: 2026 };
+  var startOpts = { mode: "alternative", playerCountry: "jp", startYear: 2026, avatar: false, aiChronicle: false };
   function renderStart() {
     stopTimer();
     var saved = load();
@@ -580,9 +995,11 @@
       '<h2>治める国と時代</h2><div class="ifw-optrow">' +
       '<select id="ifw-player-country" aria-label="治める国">' +
       baseCountries().map(function (c) { return '<option value="' + c.id + '">' + c.flag + " " + esc(c.name) + "</option>"; }).join("") +
-      '</select><span class="ifw-optrow" id="ifw-era-row">' +
-      '<button class="ifw-opt small" data-era="2026"><b>現代 2026年</b></button>' +
-      '<button class="ifw-opt small" data-era="2050"><b>近未来 2050年</b></button></span></div>' +
+      '</select></div><div class="ifw-optrow" id="ifw-era-row">' +
+      ERAS.map(function (e) { return '<button class="ifw-opt small" data-era="' + e.year + '"><b>' + esc(e.label) + '</b></button>'; }).join("") +
+      '</div><div class="ifw-optrow" style="margin-top:10px">' +
+      '<button class="ifw-opt small" id="ifw-opt-avatar"><b>🧑 人物に成り代わる</b><small>1人の人生として決断していく</small></button>' +
+      '<button class="ifw-opt small" id="ifw-opt-aichron"><b>🤖 AI年代記</b><small>10年ごとにAIが歴史を書く（1プレイ最大6回）</small></button></div>' +
       '<h2>どんなIF世界にする？</h2><div class="ifw-presets">' +
       PRESETS.map(function (p) {
         return '<button class="ifw-preset" data-preset="' + p.id + '"><span class="ifw-preset-icon">' + p.icon + '</span><b>' + esc(p.title) + '</b><small>' + esc(p.desc) + '</small></button>';
@@ -593,12 +1010,16 @@
       }).join("") + '</div>' +
       '<div class="ifw-free"><input id="ifw-free-input" maxlength="80" placeholder="例: 日本が世界一の軍事大国だったら">' +
       '<button class="ifw-btn primary" id="ifw-free-start">この世界で開始</button></div>' +
-      '<p class="ifw-note">チャット指示はAI（無料枠）が解釈します。今日のAI枠が終わっても、世界は動き続けます。会社・人物は架空です。</p></div>';
+      '<p class="ifw-note">チャット指示とAI年代記はAI（無料枠）が解釈します。今日のAI枠が終わっても、世界は動き続けます。会社・人物は架空です。国の初期値は概算です。地図出典: Natural Earth（パブリックドメイン）簡略化。</p></div>';
     function markOpts() {
       root.querySelectorAll("[data-mode]").forEach(function (b) { b.classList.toggle("on", b.dataset.mode === startOpts.mode); });
       root.querySelectorAll("[data-era]").forEach(function (b) { b.classList.toggle("on", Number(b.dataset.era) === startOpts.startYear); });
       document.getElementById("ifw-player-country").value = startOpts.playerCountry;
+      document.getElementById("ifw-opt-avatar").classList.toggle("on", startOpts.avatar);
+      document.getElementById("ifw-opt-aichron").classList.toggle("on", startOpts.aiChronicle);
     }
+    document.getElementById("ifw-opt-avatar").addEventListener("click", function () { startOpts.avatar = !startOpts.avatar; markOpts(); });
+    document.getElementById("ifw-opt-aichron").addEventListener("click", function () { startOpts.aiChronicle = !startOpts.aiChronicle; markOpts(); });
     root.querySelectorAll("[data-mode]").forEach(function (b) {
       b.addEventListener("click", function () { startOpts.mode = b.dataset.mode; markOpts(); });
     });
@@ -640,7 +1061,9 @@
     var interval = speed === 0.2 ? 8000 : speed === 1 ? 2500 : 700;
     timer = setInterval(function () {
       if (state.pendingDecision) return; // 決断待ちのあいだ時間は止まる（ひと息）
+      if (state.avatar && state.avatar.alive && state.avatar.pendingChoice) return; // 人生の岐路でも止まる
       tickYear(state); save(); renderDynamic();
+      if (state.pendingChronicleYear) requestAiChronicle(state.pendingChronicleYear);
     }, interval);
   }
   function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
@@ -653,10 +1076,19 @@
       '<button class="ifw-btn" data-speed="0">⏸</button><button class="ifw-btn" data-speed="0.2">🐢 ゆっくり</button><button class="ifw-btn" data-speed="1">▶ 1年</button><button class="ifw-btn" data-speed="4">⏩ 高速</button>' +
       '<button class="ifw-btn" id="ifw-auto">🤖 決断おまかせ</button>' +
       '<button class="ifw-btn" id="ifw-record">📜 この世界の記録</button>' +
+      '<button class="ifw-btn" id="ifw-branch">🌿 分岐・比較</button>' +
+      '<button class="ifw-btn" id="ifw-ranking">🏆 ランキング</button>' +
+      '<button class="ifw-btn" id="ifw-aichron-toggle">🤖 AI年代記</button>' +
       '<button class="ifw-btn" id="ifw-share">結果をシェア</button><button class="ifw-btn" id="ifw-reset">最初から</button></div></header>' +
       '<div class="ifw-stats" id="ifw-stats"></div>' +
-      '<div id="ifw-decision"></div><div id="ifw-record-box"></div>' +
-      '<div class="ifw-map" id="ifw-map" aria-label="世界地図（模式図）"></div>' +
+      '<div id="ifw-decision"></div><div id="ifw-avatar-box"></div><div id="ifw-record-box"></div><div id="ifw-branch-box"></div><div id="ifw-ranking-box"></div>' +
+      '<div class="ifw-map-wrap"><div class="ifw-map-controls">' +
+      '<span>🗺️ 世界地図</span><select id="ifw-map-metric" aria-label="地図の色分け">' +
+      [["gdp","GDP"],["happy","幸福度"],["tech","技術"],["military","軍事"],["stability","安定度"]].map(function(m){return '<option value="'+m[0]+'">'+m[1]+'で色分け</option>';}).join("") +
+      '</select><span class="ifw-map-views">' +
+      [["world","世界"],["asia","アジア"],["europe","ヨーロッパ"],["americas","アメリカ大陸"]].map(function(v){return '<button class="ifw-chip" data-mapview="'+v[0]+'">'+v[1]+'</button>';}).join("") +
+      '</span></div><div class="ifw-map" id="ifw-map" aria-label="世界地図"></div>' +
+      '<p class="ifw-note">国をタップで詳細。戦争・侵攻で領土の色が変わります。地図出典: Natural Earth（パブリックドメイン）簡略化・海外領土省略。</p></div>' +
       '<canvas id="ifw-graph" width="900" height="150" aria-label="世界GDPの推移グラフ"></canvas>' +
       '<div class="ifw-citizens" id="ifw-citizens"></div>' +
       '<div class="ifw-grid"><section class="ifw-panel">' +
@@ -701,6 +1133,25 @@
     });
     markAuto();
     document.getElementById("ifw-record").addEventListener("click", renderRecord);
+    document.getElementById("ifw-branch").addEventListener("click", renderBranches);
+    document.getElementById("ifw-ranking").addEventListener("click", renderRanking);
+    var aiChronBtn = document.getElementById("ifw-aichron-toggle");
+    function markAiChron() {
+      aiChronBtn.classList.toggle("on", !!(state.aiChronicle && state.aiChronicle.enabled));
+      aiChronBtn.textContent = "🤖 AI年代記" + (state.aiChronicle && state.aiChronicle.enabled ? "ON（残り" + Math.max(0, 6 - state.aiChronicle.used) + "回）" : "OFF");
+    }
+    aiChronBtn.addEventListener("click", function () {
+      state.aiChronicle = state.aiChronicle || { enabled: false, used: 0 };
+      state.aiChronicle.enabled = !state.aiChronicle.enabled;
+      markAiChron(); save();
+      pushChat("system", state.aiChronicle.enabled ? "AI年代記をONにしました。次の10年区切りでAIが歴史を書きます（1プレイ最大6回、AI枠を消費）" : "AI年代記をOFFにしました");
+    });
+    markAiChron();
+    document.getElementById("ifw-map-metric").value = mapMetric;
+    document.getElementById("ifw-map-metric").addEventListener("change", function (ev) { mapMetric = ev.target.value; renderMap(); });
+    root.querySelectorAll("[data-mapview]").forEach(function (b) {
+      b.addEventListener("click", function () { mapView = b.dataset.mapview; renderMap(); });
+    });
     markSpeed(); renderDynamic(); renderChat();
   }
   function markSpeed() {
@@ -728,24 +1179,69 @@
       "<span>現実との乖離 <b>" + ws.divergence + "</b></span>" +
       "<span>世界スコア <b>" + ws.score + "（" + ws.rank + "）</b></span>" +
       "<span>この世界で生まれた人 <b>" + fmt(state.births / 10) + "億人</b> / 去った人 <b>" + fmt(state.deaths / 10) + "億人</b></span>";
+    if (state.activeDisasters && state.activeDisasters.length) {
+      document.getElementById("ifw-stats").innerHTML += "<span>" + state.activeDisasters.map(function (d) {
+        return d.icon + " " + esc(d.name) + " 復興中（" + d.year + "年〜）";
+      }).join(" / ") + "</span>";
+    }
     drawGraph();
-    renderMap(); renderCitizens(); renderDecision();
+    renderMap(); renderCitizens(); renderDecision(); renderAvatar();
     renderList();
     if (selected) renderDetail();
   }
   function renderMap() {
     var el = document.getElementById("ifw-map"); if (!el) return;
-    var maxGdp = Math.max.apply(null, state.countries.map(function (c) { return c.gdp; }));
-    el.innerHTML = state.countries.map(function (c) {
-      var pos = MAP_POS[c.id] || [50, 50];
-      var size = 34 + Math.round(30 * Math.sqrt(c.gdp / maxGdp));
-      var hue = Math.round(clamp(c.happy, 0, 100) * 1.2); // 幸福度で色が変わる
-      return '<button class="ifw-map-chip' + (c.id === state.playerCountry ? " player" : "") + '" data-map="' + c.id + '"' +
-        ' style="left:' + pos[0] + "%;top:" + pos[1] + "%;width:" + size + "px;height:" + size + "px;background:hsl(" + hue + ',65%,82%)"' +
-        ' title="' + esc(c.name) + " GDP " + fmt(c.gdp) + '兆ドル">' + c.flag + "<small>" + esc(c.name) + "</small></button>";
+    var polys = (typeof window !== "undefined" && window.IFW_MAP) || {};
+    ensureTerritory(state);
+    var views = { world: "0 18 1000 430", asia: "560 40 360 300", europe: "430 30 260 220", americas: "0 30 380 400" };
+    function proj(lon, lat) { return [((lon + 180) / 360 * 1000).toFixed(1), ((85 - lat) / 145 * 500).toFixed(1)]; }
+    var vals = state.countries.map(function (c) { return mapMetric === "gdp" ? Math.log10(c.gdp + 0.01) : c[mapMetric]; });
+    var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
+    function colorFor(owner) {
+      var v = mapMetric === "gdp" ? Math.log10(owner.gdp + 0.01) : owner[mapMetric];
+      var t = max > min ? (v - min) / (max - min) : 0.5;
+      return "hsl(" + Math.round(210 - t * 190) + ",70%," + Math.round(82 - t * 34) + "%)";
+    }
+    var paths = state.countries.map(function (c) {
+      var owner = find(state.countries, state.territory[c.id]) || c;
+      var rings = polys[c.id] || [];
+      var d = rings.map(function (ring) {
+        return ring.map(function (pt, i) { var xy = proj(pt[0], pt[1]); return (i === 0 ? "M" : "L") + xy[0] + " " + xy[1]; }).join("") + "Z";
+      }).join("");
+      if (!d) return "";
+      var label = c.flag + c.name + (owner.id !== c.id ? "（" + owner.name + "領）" : "") +
+        " GDP " + fmt(c.gdp) + "兆 / 幸福 " + Math.round(c.happy) + " / 技術 " + Math.round(c.tech);
+      return '<path class="ifw-country' + (owner.id === state.playerCountry ? " player" : "") + (c.id === state.playerCountry ? " home" : "") +
+        '" data-map="' + c.id + '" d="' + d + '" fill="' + colorFor(owner) + '"><title>' + esc(label) + "</title></path>";
     }).join("");
+    el.innerHTML = '<svg viewBox="' + (views[mapView] || views.world) + '" role="img" aria-label="世界地図（国境ポリゴン）" preserveAspectRatio="xMidYMid meet">' + paths + "</svg>";
     el.querySelectorAll("[data-map]").forEach(function (b) {
       b.addEventListener("click", function () { tab = "country"; selected = "country:" + b.dataset.map; renderMain(); });
+    });
+    root.querySelectorAll("[data-mapview]").forEach(function (b) { b.classList.toggle("on", b.dataset.mapview === mapView); });
+  }
+  function renderAvatar() {
+    var el = document.getElementById("ifw-avatar-box"); if (!el) return;
+    var a = state.avatar;
+    if (!a) { el.innerHTML = ""; return; }
+    var home = find(state.countries, a.country);
+    var html = "<div class='ifw-avatar'><h2>🧑 成り代わり: " + esc(a.name) + "（" + a.age + "歳・" + esc(a.job) + "）</h2>" +
+      "<p>" + (home ? home.flag + esc(home.name) : "") + "在住 / 資産 <b>" + Math.round(a.wealth).toLocaleString() + "万円</b>" +
+      " / 影響力 " + Math.round(a.influence) + " / 幸福度 " + Math.round(a.happy) +
+      (a.alive ? "" : " / 🕯️ " + a.endYear + "年に生涯を閉じた") + "</p>";
+    if (a.alive && a.pendingChoice) {
+      html += "<div class='ifw-avatar-choice'><b>⏸ 人生の岐路: " + esc(a.pendingChoice.title) + "</b><p>" + esc(a.pendingChoice.body) + "</p><div class='ifw-actions'>" +
+        a.pendingChoice.choices.map(function (ch, i) { return '<button class="ifw-btn primary" data-avatar-choice="' + i + '">' + esc(ch.label) + "</button>"; }).join("") + "</div></div>";
+    }
+    html += "<ul class='ifw-news'>" + a.log.slice(-6).reverse().map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul>";
+    if (!a.alive) html += "<p class='ifw-note'>市民カードの「この人になる」から別の人生を始められます。</p>";
+    el.innerHTML = html + "</div>";
+    el.querySelectorAll("[data-avatar-choice]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var msg = applyAvatarChoice(state, Number(b.dataset.avatarChoice));
+        if (msg) pushChat("system", msg);
+        save(); renderDynamic();
+      });
     });
   }
   function renderCitizens() {
@@ -754,8 +1250,17 @@
       state.citizens.map(function (cz) {
         var c = find(state.countries, cz.country);
         return "<div class='ifw-citizen'><b>" + esc(cz.name) + "</b>（" + cz.age + "歳・" + esc(cz.job) + "）<br>" +
-          "<span>" + (c ? c.flag + esc(c.name) : "") + " / 幸福度 " + Math.round(cz.happy) + "</span><br><small>" + esc(cz.log) + "</small></div>";
+          "<span>" + (c ? c.flag + esc(c.name) : "") + " / 幸福度 " + Math.round(cz.happy) + "</span><br><small>" + esc(cz.log) + "</small><br>" +
+          '<button class="ifw-chip" data-become="' + esc(cz.name) + "|" + cz.country + "|" + cz.age + "|" + esc(cz.job) + "|" + Math.round(cz.happy) + '">🧑 この人になる</button></div>';
       }).join("") + "</div>";
+    el.querySelectorAll("[data-become]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var parts = b.dataset.become.split("|");
+        state.avatar = makeAvatar(state, { name: parts[0], country: parts[1], age: Number(parts[2]), job: parts[3], happy: Number(parts[4]) });
+        pushChat("system", parts[0] + "の人生に成り代わりました");
+        save(); renderDynamic();
+      });
+    });
   }
   function renderDecision() {
     var el = document.getElementById("ifw-decision"); if (!el) return;
@@ -833,9 +1338,17 @@
     }
     var rows = "";
     if (tab === "country") {
-      rows = state.countries.slice().sort(function (a, b) { return b.gdp - a.gdp; }).map(function (c) {
-        return '<button class="ifw-row" data-sel="country:' + c.id + '"><span>' + c.flag + " " + esc(c.name) + (c.id === state.playerCountry ? " 👑治める国" : "") + '</span><span class="ifw-row-sub">GDP ' + fmt(c.gdp) + "兆 / 技術 " + Math.round(c.tech) + " / 幸福 " + Math.round(c.happy) + "</span>" + bar(c.gdp, 30) + "</button>";
-      }).join("");
+      var list = state.countries.filter(function (c) { return !listQuery || c.name.indexOf(listQuery) >= 0; })
+        .sort(function (a, b) { return (b[listSort] || 0) - (a[listSort] || 0); });
+      rows = '<div class="ifw-list-tools"><input id="ifw-country-search" placeholder="国名で検索（50か国）" value="' + esc(listQuery) + '">' +
+        '<select id="ifw-country-sort" aria-label="並び替え">' +
+        [["gdp","GDP順"],["pop","人口順"],["happy","幸福度順"],["tech","技術順"],["military","軍事順"]].map(function(o){return '<option value="'+o[0]+'"'+(listSort===o[0]?" selected":"")+'>'+o[1]+'</option>';}).join("") +
+        "</select></div><div class='ifw-scroll-list'>" +
+        list.map(function (c) {
+        var owner = find(state.countries, state.territory[c.id]);
+        return '<button class="ifw-row" data-sel="country:' + c.id + '"><span>' + c.flag + " " + esc(c.name) + (c.id === state.playerCountry ? " 👑治める国" : "") +
+          (owner && owner.id !== c.id ? "（" + esc(owner.name) + "領）" : "") + '</span><span class="ifw-row-sub">GDP ' + fmt(c.gdp) + "兆 / 人口 " + fmt(c.pop / 10, 2) + "億 / 技術 " + Math.round(c.tech) + " / 幸福 " + Math.round(c.happy) + "</span>" + bar(c.gdp, 30) + "</button>";
+      }).join("") + "</div>";
     } else if (tab === "company") {
       rows = state.companies.slice().sort(function (a, b) { return b.cap - a.cap; }).map(function (co) {
         var c = find(state.countries, co.country);
@@ -848,6 +1361,17 @@
       }).join("");
     }
     el.innerHTML = rows;
+    var searchEl = document.getElementById("ifw-country-search");
+    if (searchEl) {
+      searchEl.addEventListener("input", function () {
+        listQuery = searchEl.value.trim();
+        var pos = searchEl.selectionStart;
+        renderList();
+        var again = document.getElementById("ifw-country-search");
+        if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+      });
+      document.getElementById("ifw-country-sort").addEventListener("change", function (ev) { listSort = ev.target.value; renderList(); });
+    }
     el.querySelectorAll("[data-sel]").forEach(function (b) {
       b.addEventListener("click", function () { selected = b.dataset.sel; renderDetail(); });
     });
@@ -855,7 +1379,7 @@
 
   function actionButtons(type, id) {
     var defs = {
-      country: [["invest-tech", "🔬 技術投資"], ["welfare", "🏥 福祉拡充"], ["military", "🪖 軍備増強"], ["reform", "🏛️ 改革"], ["ally-jp", "🤝 日本と同盟"], ["war-jp", "⚔️ 日本と開戦"]],
+      country: [["invest-tech", "🔬 技術投資"], ["welfare", "🏥 福祉拡充"], ["military", "🪖 軍備増強"], ["reform", "🏛️ 改革"], ["ally-jp", "🤝 日本と同盟"], ["war-jp", "⚔️ 日本と開戦"], ["invade", "🗺️ 対立国に侵攻（領土）"]],
       company: [["product", "📦 新製品発表"], ["invest", "🔬 研究投資"], ["acquire", "🤝 最小企業を買収"], ["space", "🚀 宇宙事業参入"], ["scandal", "💥 不祥事を起こす"]],
       person: [["speech", "🎤 演説させる"], ["startup", "🏢 起業させる"], ["retire", "🌅 引退させる"], ["scandal", "💥 スキャンダル"]]
     }[type];
@@ -874,7 +1398,8 @@
         "<li>人口 " + fmt(c.pop / 10, 2) + "億人</li><li>GDP " + fmt(c.gdp, 2) + "兆ドル</li>" +
         "<li>軍事 " + Math.round(c.military) + " / 技術 " + Math.round(c.tech) + "</li>" +
         "<li>幸福度 " + Math.round(c.happy) + " / 安定度 " + Math.round(c.stability) + "</li>" +
-        "<li>同盟: " + esc(names(c.allies)) + "</li><li>対立: " + esc(names(c.rivals)) + "</li></ul>";
+        "<li>同盟: " + esc(names(c.allies)) + "</li><li>対立: " + esc(names(c.rivals)) + "</li>" +
+        "<li>領土: " + esc(territoryOf(state, c.id).map(function (id) { var x = find(state.countries, id); return x ? x.flag + x.name : id; }).join("、")) + "</li></ul>";
     } else if (type === "company") {
       var co = find(state.companies, id); if (!co) { el.innerHTML = ""; return; }
       var cc = find(state.countries, co.country);
@@ -937,6 +1462,143 @@
       chatLog[pendingIdx] = { who: "ai", text: "今日のAI枠は終了か、通信できませんでした。" + result.reply +
         (applied.length ? "\n［反映: " + applied.join(" / ") + "］" : "") };
       save(); renderChat(); renderDynamic();
+    });
+  }
+
+
+  // ---------- AI年代記（10年ごと、1プレイ最大6回、既存AI枠内） ----------
+  function requestAiChronicle(decadeYear) {
+    state.pendingChronicleYear = null;
+    if (!state.aiChronicle || !state.aiChronicle.enabled || state.aiChronicle.used >= 6) return;
+    state.aiChronicle.used += 1; save();
+    pushChat("ai", "🤖 AIが" + (decadeYear - 10) + "年代の年代記を書いています……");
+    var pendingIdx = chatLog.length - 1;
+    fetch(WORKER_URL + "/chronicle", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ decade: decadeYear - 10, state: stateSummary(state) })
+    }).then(function (res) { return res.json().then(function (d) { return { ok: res.ok, data: d }; }); })
+    .then(function (r) {
+      if (!r.ok || !r.data || !r.data.text) throw new Error("ai-unavailable");
+      var entry = state.chronicle.filter(function (ch) { return ch.year === decadeYear; })[0];
+      if (entry) { entry.text = r.data.text; entry.ai = true; }
+      else state.chronicle.push({ year: decadeYear, text: r.data.text, ai: true });
+      chatLog[pendingIdx] = { who: "ai", text: "📜 AI年代記 " + (decadeYear - 10) + "年代:\n" + r.data.text };
+      save(); renderChat(); renderDynamic();
+    }).catch(function () {
+      chatLog[pendingIdx] = { who: "ai", text: "今日のAI枠は終了か、通信できませんでした。年代記は通常版のままです。" };
+      renderChat();
+    });
+  }
+
+  // ---------- 分岐保存・比較（localStorage内） ----------
+  function renderBranches() {
+    var el = document.getElementById("ifw-branch-box"); if (!el) return;
+    if (el.innerHTML) { el.innerHTML = ""; return; }
+    var branches = loadBranches();
+    el.innerHTML = "<div class='ifw-record'><h2>🌿 世界の分岐</h2>" +
+      "<p class='ifw-note'>今の世界を分岐として保存して、別の展開と並べて比較できます（この端末内だけに保存、最大12件）。</p>" +
+      "<div class='ifw-form'><input id='ifw-branch-name' maxlength='30' placeholder='分岐名（例: 石油なしの世界）'>" +
+      "<button class='ifw-btn primary' id='ifw-branch-save'>今を分岐として保存</button></div>" +
+      (branches.length ? "<ul class='ifw-news'>" + branches.map(function (b, i) {
+        return "<li><b>" + esc(b.name) + "</b>（" + b.state.year + "年「" + esc(b.state.title) + "」） " +
+          '<button class="ifw-chip" data-branch-compare="' + i + '">今と比較</button> ' +
+          '<button class="ifw-chip" data-branch-load="' + i + '">この分岐から再開</button> ' +
+          '<button class="ifw-chip" data-branch-del="' + i + '">削除</button></li>';
+      }).join("") + "</ul>" : "<p class='ifw-note'>まだ分岐がありません。</p>") +
+      "<div id='ifw-branch-compare-box'></div></div>";
+    document.getElementById("ifw-branch-save").addEventListener("click", function () {
+      var name = document.getElementById("ifw-branch-name").value.trim() ||
+        (state.title + " " + state.year + "年");
+      var list = loadBranches();
+      list.unshift({ name: name, savedAt: new Date().toISOString(), state: JSON.parse(JSON.stringify(state)) });
+      saveBranches(list);
+      pushChat("system", "分岐「" + name + "」を保存しました");
+      el.innerHTML = ""; renderBranches();
+    });
+    el.querySelectorAll("[data-branch-del]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var list = loadBranches(); list.splice(Number(b.dataset.branchDel), 1); saveBranches(list);
+        el.innerHTML = ""; renderBranches();
+      });
+    });
+    el.querySelectorAll("[data-branch-load]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var list = loadBranches();
+        var target = list[Number(b.dataset.branchLoad)];
+        if (!target) return;
+        if (!confirm("分岐「" + target.name + "」から再開しますか？ 今の世界は分岐として自動保存されます。")) return;
+        list.unshift({ name: state.title + " " + state.year + "年（自動保存）", savedAt: new Date().toISOString(), state: JSON.parse(JSON.stringify(state)) });
+        saveBranches(list);
+        startWorld(normalizeState(JSON.parse(JSON.stringify(target.state))));
+      });
+    });
+    el.querySelectorAll("[data-branch-compare]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var target = loadBranches()[Number(b.dataset.branchCompare)];
+        if (!target) return;
+        var cmp = compareStates(normalizeState(JSON.parse(JSON.stringify(target.state))), state);
+        function row(label, va, vb) { return "<tr><th>" + label + "</th><td>" + esc(String(va)) + "</td><td>" + esc(String(vb)) + "</td></tr>"; }
+        document.getElementById("ifw-branch-compare-box").innerHTML =
+          "<h3>比較: 分岐「" + esc(target.name) + "」 vs 今の世界</h3><table class='ifw-compare'>" +
+          row("年", cmp.a.year + "年", cmp.b.year + "年（差 " + cmp.diff.year + "年）") +
+          row("世界GDP", cmp.a.worldGdp + "兆ドル", cmp.b.worldGdp + "兆ドル（差 " + cmp.diff.worldGdp + "）") +
+          row("経済1位", cmp.a.topCountry, cmp.b.topCountry) +
+          row("最大企業", cmp.a.topCompany, cmp.b.topCompany) +
+          row("現実との乖離", cmp.a.divergence, cmp.b.divergence + "（差 " + cmp.diff.divergence + "）") +
+          row("世界スコア", cmp.a.score + "（" + cmp.a.rank + "）", cmp.b.score + "（" + cmp.b.rank + "）差 " + cmp.diff.score) +
+          row("治める国GDP", cmp.a.playerGdp + "兆ドル", cmp.b.playerGdp + "兆ドル") +
+          row("領土数", cmp.a.territories, cmp.b.territories) +
+          row("目標達成", cmp.a.goals + "/5", cmp.b.goals + "/5") +
+          row("ハイライト数", cmp.a.highlights, cmp.b.highlights + "（差 " + cmp.diff.highlights + "）") +
+          "</table>";
+      });
+    });
+  }
+
+  // ---------- みんなの世界ランキング ----------
+  function renderRanking() {
+    var el = document.getElementById("ifw-ranking-box"); if (!el) return;
+    if (el.innerHTML) { el.innerHTML = ""; return; }
+    var ws = worldScore(state);
+    el.innerHTML = "<div class='ifw-record'><h2>🏆 みんなの世界ランキング</h2>" +
+      "<p>今の世界: スコア <b>" + ws.score + "（ランク" + ws.rank + "）</b> / 乖離 " + ws.divergence +
+      " / " + (state.year - state.startYear) + "年進めた世界</p>" +
+      "<div class='ifw-form'><input id='ifw-rank-name' maxlength='12' placeholder='ニックネーム（12文字まで、任意）'>" +
+      "<button class='ifw-btn primary' id='ifw-rank-submit'>スコアを登録</button></div>" +
+      "<p class='ifw-note'>登録されるのはニックネーム・スコア・世界名・年数だけです。個人情報は送りません。</p>" +
+      "<div id='ifw-rank-list'><p class='ifw-note'>読み込み中……</p></div></div>";
+    function loadList() {
+      fetch(WORKER_URL + "/ranking").then(function (r) { return r.json(); }).then(function (data) {
+        var box = document.getElementById("ifw-rank-list"); if (!box) return;
+        var rows = (data && data.ranking) || [];
+        box.innerHTML = rows.length ? "<ol class='ifw-ranking-list'>" + rows.map(function (r) {
+          return "<li><b>" + esc(r.name || "名無し") + "</b> スコア " + r.score + "（" + esc(r.rank || "-") + "）" +
+            "<br><small>「" + esc(r.title || "") + "」" + r.years + "年 / 乖離 " + r.divergence + "</small></li>";
+        }).join("") + "</ol>" : "<p class='ifw-note'>まだ登録がありません。最初の1人になろう。</p>";
+      }).catch(function () {
+        var box = document.getElementById("ifw-rank-list");
+        if (box) box.innerHTML = "<p class='ifw-note'>ランキングを読み込めませんでした。</p>";
+      });
+    }
+    loadList();
+    document.getElementById("ifw-rank-submit").addEventListener("click", function () {
+      var name = document.getElementById("ifw-rank-name").value.trim().slice(0, 12) || "名無し";
+      var btn = document.getElementById("ifw-rank-submit");
+      btn.disabled = true; btn.textContent = "登録中……";
+      fetch(WORKER_URL + "/ranking", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name, score: ws.score, rank: ws.rank, title: state.title,
+          years: state.year - state.startYear, divergence: ws.divergence })
+      }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+      .then(function (r) {
+        btn.disabled = false; btn.textContent = "スコアを登録";
+        if (!r.ok) { pushChat("system", "ランキング登録に失敗しました（今日の上限か、値が不正です）"); return; }
+        pushChat("system", "ランキングに登録しました" + (r.data && r.data.position ? "（現在" + r.data.position + "位）" : ""));
+        loadList();
+      }).catch(function () {
+        btn.disabled = false; btn.textContent = "スコアを登録";
+        pushChat("system", "ランキング登録に失敗しました");
+      });
     });
   }
 

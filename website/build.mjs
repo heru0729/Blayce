@@ -804,8 +804,9 @@ function ifWorldPage(lang) {
   <div id="ifw-root">
     <p>読み込んでいます……</p>
   </div>
-  <p class="ifw-attribution">会社・人物は架空です。チャット指示はAIが解釈します（無料枠あり）　<a href="/ja/game-lab/">← ゲーム研究所</a>　<a href="/ja/">Blayceトップ</a></p>
+  <p class="ifw-attribution">会社・人物は架空です。国の初期値は概算、地図出典: Natural Earth（パブリックドメイン）簡略化。チャット指示・AI年代記はAIが解釈します（無料枠あり）　<a href="/ja/game-lab/">← ゲーム研究所</a>　<a href="/ja/">Blayceトップ</a></p>
 </div>
+<script src="/assets/game/if-world-map-data.js" defer></script>
 <script src="/assets/game/if-world.js" defer></script>`;
 }
 

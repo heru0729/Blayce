@@ -121,4 +121,81 @@ console.log("presets + 50yr tick: OK");
   assert.ok(old.goals.length >= 5 && old.baseline);
   console.log("motif improvements: OK (score", ws.score, ws.rank, "/ divergence", ws.divergence + ")");
 }
+
+// --- 8項目追加分 ---
+{
+  // 7. 50か国
+  const s50 = game.newWorld("real", "50か国");
+  assert.strictEqual(s50.countries.length, 50);
+  assert.strictEqual(new Set(s50.countries.map(c => c.id)).size, 50);
+  // 1. 地図データ50か国分 + 領土移転
+  global.window = {};
+  require("../../assets/game/if-world-map-data.js");
+  assert.strictEqual(Object.keys(global.window.IFW_MAP).length, 50);
+  for (const c of s50.countries) assert.ok(global.window.IFW_MAP[c.id].length >= 1, c.id);
+  game.transferTerritory(s50, "jp", "kr"); // krは自国領のみ→賠償
+  s50.territory["tw"] = "kr";
+  const tm = game.transferTerritory(s50, "jp", "kr");
+  assert.ok(tm.includes("併合") && s50.territory["tw"] === "jp");
+  assert.ok(game.countryAction(s50, "us", "invade"));
+  // 2. 歴史モード各時代 + 歴史事件
+  for (const era of [1900, 1945, 2000, 2026, 2050]) {
+    const h = game.newWorld("real", "歴史" + era, { startYear: era, mode: "classic" });
+    assert.strictEqual(h.year, era);
+    for (let i = 0; i < 60; i++) {
+      game.tickYear(h);
+      if (h.pendingDecision) game.applyDecision(h, 1);
+    }
+    assert.strictEqual(h.year, era + 60);
+    for (const c of h.countries) assert.ok(isFinite(c.gdp) && c.gdp > 0, era + " " + c.id);
+  }
+  const h1900 = game.newWorld("real", "1900", { startYear: 1900, mode: "classic" });
+  for (let i = 0; i < 20; i++) { game.tickYear(h1900); if (h1900.pendingDecision) game.applyDecision(h1900, 0); }
+  assert.ok(h1900.highlights.some(x => x.includes("第一次世界大戦")), "WWI event");
+  // 3. 成り代わり: 選択肢を消化しながら人生を進める
+  const av = game.newWorld("real", "人生", { avatar: true });
+  assert.ok(av.avatar && av.avatar.alive);
+  let choices = 0;
+  for (let i = 0; i < 120 && av.avatar.alive; i++) {
+    game.tickYear(av);
+    if (av.pendingDecision) game.applyDecision(av, 0);
+    if (av.avatar.pendingChoice) { assert.ok(game.applyAvatarChoice(av, choices % 3)); choices++; }
+  }
+  assert.ok(choices >= 3, "avatar choices " + choices);
+  assert.ok(av.avatar.log.length >= 3);
+  // 4. AI年代記フラグ（実AI呼び出しはUI側。ここでは発火条件）
+  const ac = game.newWorld("real", "年代記", { aiChronicle: true });
+  for (let i = 0; i < 10; i++) { game.tickYear(ac); if (ac.pendingDecision) game.applyDecision(ac, 0); }
+  assert.strictEqual(ac.pendingChronicleYear, 2030);
+  assert.ok(ac.chronicle.length >= 1);
+  // 5. 分岐比較
+  const a = game.newWorld("oil", "A");
+  const b = JSON.parse(JSON.stringify(a));
+  game.normalizeState(b);
+  for (let i = 0; i < 30; i++) { game.tickYear(b); if (b.pendingDecision) game.applyDecision(b, 2); }
+  const cmp = game.compareStates(a, b);
+  assert.strictEqual(cmp.diff.year, 30);
+  assert.ok(isFinite(cmp.diff.score) && cmp.b.territories >= 1);
+  // 8. 大イベントと復興
+  const d = game.newWorld("real", "災害");
+  const gdpBefore = d.countries.find(c => c.id === "jp").gdp;
+  const dmsg = game.triggerDisaster(d, "meteor", "jp", 1.2);
+  assert.ok(dmsg.includes("隕石"));
+  assert.ok(d.countries.find(c => c.id === "jp").gdp < gdpBefore);
+  assert.strictEqual(d.activeDisasters.length, 1);
+  assert.ok(d.pendingDecision && d.pendingDecision.kind === "復興");
+  game.applyDecision(d, 0);
+  for (let i = 0; i < 12; i++) { game.tickYear(d); if (d.pendingDecision) game.applyDecision(d, 0); }
+  assert.ok(!d.activeDisasters.some(x => x.type === "meteor"), "recovery done");
+  const pmsg = game.triggerDisaster(d, "pandemic", null, 0.8);
+  assert.ok(pmsg.includes("疫病"));
+  // 旧セーブ（12か国）からの補完
+  const old12 = game.newWorld("real", "旧12");
+  old12.countries = old12.countries.slice(0, 12);
+  delete old12.territory; delete old12.avatar; delete old12.activeDisasters; delete old12.aiChronicle;
+  game.normalizeState(old12);
+  assert.strictEqual(old12.countries.length, 50);
+  assert.ok(old12.territory.jp === "jp" && old12.aiChronicle);
+  console.log("8 additions: OK (avatar choices", choices, "/ avatar alive", av.avatar.alive, "age", av.avatar.age + ")");
+}
 console.log("ALL PASS");
