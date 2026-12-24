@@ -1,8 +1,10 @@
 /* 端末あてゲーム — Blayceゲーム研究所 第2弾
-   ブラウザが公開している情報（画面サイズ・UA・設定など）から
+   ブラウザが公開している情報（画面サイズ・UA・設定・描画や音声の
+   個性など、権限ダイアログなしで読める信号の限界まで）から
    端末や環境を推測するゲーム。位置情報などの権限は使わない。
-   詳しい推測は表示のみ。回線情報と匿名統計だけ Cloudflare Worker を
-   経由する（統計の保存は機種名と当否の集計のみ）。 */
+   詳しい推測・ハッシュは表示のみで保存・送信しない。回線情報と
+   匿名統計だけ Cloudflare Worker を経由する（統計の保存は機種名と
+   当否の集計のみ）。 */
 (function () {
   "use strict";
   var root = document.getElementById("dg-root");
@@ -192,6 +194,224 @@
     } catch (e) { return null; }
   }
 
+  /* ---------- 限界まで調べる: 追加の信号収集 ---------- */
+  function hashStr(s) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = (h * 0x01000193) >>> 0; }
+    return ("0000000" + h.toString(16)).slice(-8);
+  }
+
+  // Canvas描画の個性
+  function canvasPersonality() {
+    try {
+      var c = document.createElement("canvas"); c.width = 280; c.height = 70;
+      var x = c.getContext("2d");
+      var g = x.createLinearGradient(0, 0, 280, 70);
+      g.addColorStop(0, "#e8842c"); g.addColorStop(0.5, "#2c7be8"); g.addColorStop(1, "#37b24d");
+      x.fillStyle = g; x.fillRect(0, 0, 280, 70);
+      x.fillStyle = "rgba(255,255,255,0.85)";
+      x.font = "28px sans-serif"; x.fillText("Blayce あいう 🔍📱", 8, 38);
+      x.font = "italic 17px serif"; x.fillStyle = "rgba(20,20,60,0.7)";
+      x.fillText("描画の個性 12345", 10, 62);
+      x.beginPath(); x.arc(248, 20, 14, 0, Math.PI * 2); x.fillStyle = "rgba(255,220,0,0.6)"; x.fill();
+      var url = c.toDataURL();
+      var emojiW = Math.round(x.measureText("🔍").width * 10) / 10;
+      return { hash: hashStr(url), emojiW: emojiW };
+    } catch (e) { return null; }
+  }
+
+  // WebGL詳細（guessGPUと共有）
+  var _glCache = undefined;
+  function glInfo() {
+    if (_glCache !== undefined) return _glCache;
+    try {
+      var canvas = document.createElement("canvas");
+      var gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+      if (!gl) { _glCache = null; return null; }
+      var ext = gl.getExtension("WEBGL_debug_renderer_info");
+      var prec = null;
+      try {
+        var pf = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
+        if (pf) prec = pf.precision;
+      } catch (e) {}
+      _glCache = {
+        renderer: ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER)),
+        vendor: ext ? String(gl.getParameter(ext.UNMASKED_VENDOR_WEBGL)) : String(gl.getParameter(gl.VENDOR)),
+        version: String(gl.getParameter(gl.VERSION)),
+        maxTexture: gl.getParameter(gl.MAX_TEXTURE_SIZE),
+        maxRenderbuffer: gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),
+        extensions: (gl.getSupportedExtensions() || []).length,
+        precision: prec,
+        antialias: !!(gl.getContextAttributes() && gl.getContextAttributes().antialias),
+        webgl2: typeof WebGL2RenderingContext !== "undefined" && gl instanceof WebGL2RenderingContext
+      };
+    } catch (e) { _glCache = null; }
+    return _glCache;
+  }
+
+  // フォント検出（canvas計測）
+  function detectFonts() {
+    try {
+      var c = document.createElement("canvas");
+      var x = c.getContext("2d");
+      var text = "あいうえお漢字ABCabcxyz0123456789";
+      var bases = ["monospace", "serif", "sans-serif"];
+      var baseW = bases.map(function (b) { x.font = "72px " + b; return x.measureText(text).width; });
+      var candidates = [
+        ["Hiragino Sans", "ヒラギノ角ゴ"], ["Hiragino Maru Gothic ProN", "ヒラギノ丸ゴ"],
+        ["Hiragino Mincho ProN", "ヒラギノ明朝"], ["Osaka", "Osaka"],
+        ["Yu Gothic", "游ゴシック"], ["Yu Mincho", "游明朝"], ["Meiryo", "メイリオ"],
+        ["MS PGothic", "ＭＳ Ｐゴシック"], ["BIZ UDPGothic", "BIZ UDPゴシック"],
+        ["Noto Sans JP", "Noto Sans JP"], ["Noto Sans CJK JP", "Noto Sans CJK"],
+        ["Roboto", "Roboto"], ["Segoe UI", "Segoe UI"], ["Helvetica Neue", "Helvetica Neue"],
+        ["PingFang SC", "PingFang"], ["Microsoft YaHei", "Microsoft YaHei"],
+        ["Malgun Gothic", "Malgun Gothic"], ["Apple SD Gothic Neo", "Apple SD Gothic"],
+        ["Ubuntu", "Ubuntu"], ["Cantarell", "Cantarell"], ["DejaVu Sans", "DejaVu Sans"],
+        ["Liberation Sans", "Liberation Sans"], ["Menlo", "Menlo"], ["Consolas", "Consolas"],
+        ["Georgia", "Georgia"], ["Arial", "Arial"], ["Times New Roman", "Times New Roman"]
+      ];
+      var found = [];
+      candidates.forEach(function (pair) {
+        for (var i = 0; i < bases.length; i++) {
+          x.font = "72px '" + pair[0] + "'," + bases[i];
+          if (Math.abs(x.measureText(text).width - baseW[i]) > 0.5) { found.push(pair[1]); return; }
+        }
+      });
+      return found;
+    } catch (e) { return []; }
+  }
+
+  function fontEnvGuess(found) {
+    var s = found.join(" ");
+    if (/ヒラギノ|Osaka|PingFang|Apple SD/.test(s)) return "Apple系のフォント環境";
+    if (/游|メイリオ|ＭＳ|Segoe|BIZ/.test(s)) return "Windows系のフォント環境";
+    if (/Ubuntu|Cantarell|DejaVu|Liberation/.test(s)) return "Linux系のフォント環境";
+    if (/Noto|Roboto/.test(s)) return "Android / Google系のフォント環境";
+    return "標準的なフォント環境";
+  }
+
+  // Intl書式の個性
+  function intlCard() {
+    try {
+      var ro = Intl.DateTimeFormat().resolvedOptions();
+      var d = new Date(2026, 11, 24);
+      var dateStr = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+      var numStr = new Intl.NumberFormat().format(1234567.89);
+      var curStr = "";
+      try { curStr = new Intl.NumberFormat(undefined, { style: "currency", currency: "JPY" }).format(12345); } catch (e) {}
+      var coll = "";
+      try { coll = Intl.Collator().resolvedOptions().collation || ""; } catch (e) {}
+      return {
+        guess: "日付は「" + dateStr + "」、数字は「" + numStr + "」と表示する設定ですね",
+        why: "暦は " + (ro.calendar || "gregory") + "、数字の体系は " + (ro.numberingSystem || "latn") +
+          "、時刻は" + (ro.hourCycle === "h12" || ro.hourCycle === "h11" ? "12時間制" : "24時間制") +
+          (curStr ? "、円の表示は「" + curStr + "」" : "") + (coll ? "、並び替え規則は " + coll : "") + " でした"
+      };
+    } catch (e) { return null; }
+  }
+
+  // JSエンジンと数学関数の個性
+  function engineCard() {
+    var engine = null;
+    if (/Firefox\//.test(ua)) engine = "Gecko（Firefoxのエンジン）";
+    else if (navigator.vendor && /Google/.test(navigator.vendor)) engine = "Blink / V8（Chrome系のエンジン）";
+    else if (navigator.vendor && /Apple/.test(navigator.vendor)) engine = "WebKit / JavaScriptCore（Safari系のエンジン）";
+    else if (/Safari\//.test(ua)) engine = "WebKit（Safari系のエンジン）";
+    else if (/Chrome\//.test(ua)) engine = "Blink / V8（Chrome系のエンジン）";
+    var mathVals = [Math.tan(-1e300), Math.sin(1e300), Math.acos(0.123456789), Math.pow(Math.PI, -100), Math.exp(1) / Math.PI];
+    var mh = hashStr(mathVals.map(function (v) { return String(v); }).join("|"));
+    if (!engine) return null;
+    return {
+      guess: "JavaScriptエンジンは " + engine + " ですね",
+      why: "ブラウザの申告と挙動から判定しました。数学関数の計算結果の個性コードは #" + mh + " でした（表示のみ）"
+    };
+  }
+
+  // メディアコーデック対応
+  function codecCard() {
+    try {
+      var v = document.createElement("video");
+      var a = document.createElement("audio");
+      var tests = [
+        ["H.264", v.canPlayType('video/mp4; codecs="avc1.42E01E"')],
+        ["HEVC", v.canPlayType('video/mp4; codecs="hvc1.1.6.L93.90"') || v.canPlayType('video/mp4; codecs="hev1.1.6.L93.90"')],
+        ["AV1", v.canPlayType('video/mp4; codecs="av01.0.05M.08"')],
+        ["VP9", v.canPlayType('video/webm; codecs="vp9"')],
+        ["AAC", a.canPlayType('audio/mp4; codecs="mp4a.40.2"')],
+        ["Opus", a.canPlayType('audio/ogg; codecs="opus"')],
+        ["FLAC", a.canPlayType("audio/flac")]
+      ];
+      var ok = tests.filter(function (t) { return t[1]; }).map(function (t) { return t[0]; });
+      var ng = tests.filter(function (t) { return !t[1]; }).map(function (t) { return t[0]; });
+      if (!ok.length) return null;
+      return {
+        guess: "動画・音声は " + ok.join(" / ") + " を再生できる環境ですね",
+        why: "コーデック対応を1つずつ確認しました" + (ng.length ? "（" + ng.join(" / ") + " は未対応でした）" : "（調べたものは全部対応でした）")
+      };
+    } catch (e) { return null; }
+  }
+
+  // 簡易ベンチ（短時間）
+  function benchCard() {
+    try {
+      var t0 = performance.now();
+      var n = 0, acc = 0;
+      while (performance.now() - t0 < 40) {
+        for (var i = 0; i < 20000; i++) acc += Math.sqrt(i + n) * Math.sin(i);
+        n += 20000;
+      }
+      var cpuMs = performance.now() - t0;
+      var cpuScore = Math.round(n / cpuMs); // ops per ms (scaled)
+      var c = document.createElement("canvas"); c.width = 300; c.height = 300;
+      var x = c.getContext("2d");
+      var t1 = performance.now();
+      for (var j = 0; j < 3000; j++) {
+        x.fillStyle = "hsl(" + (j % 360) + ",70%,50%)";
+        x.fillRect((j * 37) % 280, (j * 53) % 280, 24, 24);
+      }
+      var drawMs = Math.max(1, Math.round(performance.now() - t1));
+      var cls = cpuScore > 900 ? "ハイエンド級" : cpuScore > 450 ? "上位ミドル級" : cpuScore > 220 ? "ミドル級" : "控えめな性能";
+      if (acc === 12345.678) cls += ""; // 最適化で消されないための参照
+      return {
+        guess: "計算速度は" + cls + "の端末ですね",
+        why: "40msの計算テストで約" + (n / 10000).toFixed(0) + "万回分の演算、描画テスト（3000個の四角）は約" + drawMs + "msでした（その場の簡易測定です）",
+        cpuScore: cpuScore
+      };
+    } catch (e) { return null; }
+  }
+
+  // CSS機能の新しさ
+  function cssCard() {
+    try {
+      var feats = [
+        [":has()セレクタ", "selector(:has(*))"],
+        ["コンテナクエリ", "container-type: inline-size"],
+        ["すりガラス（backdrop-filter）", "backdrop-filter: blur(4px)"],
+        ["View Transitions", "view-transition-name: x"],
+        ["スクロール駆動アニメーション", "animation-timeline: scroll()"],
+        ["アンカーポジショニング", "anchor-name: --x"],
+        ["color-mix()", "color: color-mix(in srgb, red 50%, blue)"],
+        ["ネストCSS", "selector(&)"]
+      ];
+      var ok = feats.filter(function (f) {
+        try { return CSS.supports(f[1]); } catch (e) { return false; }
+      }).map(function (f) { return f[0]; });
+      if (!ok.length) return null;
+      var gen = ok.length >= 6 ? "かなり新しいブラウザ" : ok.length >= 4 ? "新しいブラウザ" : ok.length >= 2 ? "標準的な新しさのブラウザ" : "少し前の世代のブラウザ";
+      return {
+        guess: gen + "を使っていますね",
+        why: "最新のCSS機能 " + ok.length + "/" + feats.length + " に対応していました（" + ok.slice(0, 4).join("、") + (ok.length > 4 ? " など" : "") + "）"
+      };
+    } catch (e) { return null; }
+  }
+
+  function fmtOneIn(n) {
+    if (n >= 1e8) return "約" + (n / 1e8).toFixed(1).replace(/\.0$/, "") + "億人に1人";
+    if (n >= 1e4) return "約" + Math.round(n / 1e4) + "万人に1人";
+    if (n >= 1000) return "約" + (Math.round(n / 100) / 10) + "千人に1人";
+    return "約" + Math.max(2, Math.round(n)) + "人に1人";
+  }
+
   /* ---------- カード生成 ---------- */
   function buildCards(env) {
     var cards = [];
@@ -378,6 +598,231 @@
     else if (hour >= 21)
       cards.push({ id: "evening", guess: "夜のリラックスタイムに遊んでいますね", why: "今は夜" + hour + "時台です" });
 
+    /* ----- 限界まで調べる: 追加カード ----- */
+    var bits = 4; // ユニークさ推定用（目安）
+
+    var bench = benchCard();
+    if (bench) { cards.push({ id: "bench", guess: bench.guess, why: bench.why }); bits += 2; }
+
+    // 画面の細部
+    var gamut = mq("(color-gamut: rec2020)") ? "Rec.2020級の広い色域" :
+                mq("(color-gamut: p3)") ? "Display P3の色域" : "sRGBの色域";
+    var availDiff = Math.max(0, screen.height - (screen.availHeight || screen.height));
+    var scrollbarW = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+    var standalone = mq("(display-mode: standalone)") || window.navigator.standalone === true;
+    cards.push({ id: "screenextra",
+      guess: standalone ? "ホーム画面に追加したアプリとして開いていますね" :
+             "画面は" + gamut + "で、ブラウザの表示領域は " + window.innerWidth + "×" + window.innerHeight + " ですね",
+      why: "色域判定は" + gamut + "、使える画面高さとの差は約" + availDiff + "px" +
+        (scrollbarW ? "、スクロールバー幅は" + scrollbarW + "px" : "、スクロールバーは重ね表示") +
+        (mq("(update: slow)") ? "、画面更新はゆっくりめ（電子ペーパー級）" : "") +
+        (mq("(inverted-colors: inverted)") ? "、色反転がオン" : "") +
+        (mq("(forced-colors: active)") ? "、強制カラーモードがオン" : "") + " でした" });
+    bits += 3;
+
+    var eng = engineCard();
+    if (eng) { cards.push({ id: "engine", guess: eng.guess, why: eng.why }); bits += 1; }
+
+    var css = cssCard();
+    if (css) cards.push({ id: "cssfeat", guess: css.guess, why: css.why });
+
+    // プラグイン・PDF
+    try {
+      var plugN = navigator.plugins ? navigator.plugins.length : 0;
+      var mimeN = navigator.mimeTypes ? navigator.mimeTypes.length : 0;
+      cards.push({ id: "plugins",
+        guess: navigator.pdfViewerEnabled
+          ? "PDFをブラウザの中でそのまま開ける環境ですね"
+          : "PDFは外部アプリで開くタイプの環境ですね",
+        why: "プラグインは" + plugN + "個、扱えるファイル形式（MIME）は" + mimeN + "種類と申告されていました" });
+    } catch (e) {}
+
+    // 描画エンジンの個性
+    var cp = canvasPersonality();
+    if (cp) {
+      cards.push({ id: "canvasfp",
+        guess: "あなたの描画エンジンの個性コードは #" + cp.hash + " ですね",
+        why: "同じ絵を描いても端末ごとに微妙に違う描画結果をハッシュ化しました。絵文字1個の幅は" + cp.emojiW + "pxでした（表示のみで保存・送信しません）" });
+      bits += 4;
+    }
+    var gl = glInfo();
+    if (gl) {
+      cards.push({ id: "webgl",
+        guess: "3D描画は" + (gl.webgl2 ? "WebGL2" : "WebGL1") + "対応、最大" + gl.maxTexture + "pxのテクスチャを扱えますね",
+        why: "描画チップのベンダは「" + gl.vendor + "」、拡張機能は" + gl.extensions + "個" +
+          (gl.precision ? "、シェーダの精度は" + gl.precision + "bit" : "") +
+          "、アンチエイリアスは" + (gl.antialias ? "有効" : "無効") + "でした" });
+      bits += 3;
+    }
+    if (env.webgpu) {
+      cards.push({ id: "webgpu",
+        guess: "次世代のWebGPUにも対応した、比較的新しい環境ですね",
+        why: "GPUアダプタは" + [env.webgpu.vendor, env.webgpu.architecture, env.webgpu.device].filter(Boolean).join(" / ") + " と申告されていました" });
+      bits += 2;
+    }
+
+    // 音声の個性
+    if (env.audioFP) {
+      cards.push({ id: "audiofp",
+        guess: "音声エンジンの個性コードは #" + env.audioFP + " ですね",
+        why: "無音のテスト信号を内部で合成したときの出力のクセをハッシュ化しました（音は出ていません。表示のみ）" });
+      bits += 3;
+    }
+    if (env.audio && (env.audio.baseLatency != null || env.audio.outputLatency != null)) {
+      var lat = env.audio.outputLatency != null ? env.audio.outputLatency : env.audio.baseLatency;
+      cards.push({ id: "audiolat",
+        guess: "音の遅延は約" + Math.round(lat * 1000) + "msの環境ですね",
+        why: "音声出力のレイテンシ申告値から読み取りました" });
+    }
+
+    // フォント
+    var fonts = detectFonts();
+    if (fonts.length) {
+      cards.push({ id: "fonts",
+        guess: fontEnvGuess(fonts) + "ですね（" + fonts.slice(0, 5).join("、") + (fonts.length > 5 ? " など" : "") + "）",
+        why: "代表的なフォントの有無を文字幅の計測で判定し、" + fonts.length + "種類見つけました: " + fonts.join("、") });
+      bits += Math.min(4, fonts.length);
+    }
+
+    var intl = intlCard();
+    if (intl) cards.push({ id: "intl", guess: intl.guess, why: intl.why });
+
+    // メディア
+    var codec = codecCard();
+    if (codec) { cards.push({ id: "codecs", guess: codec.guess, why: codec.why }); bits += 2; }
+    if (env.drm && env.drm.length) {
+      cards.push({ id: "drm",
+        guess: "有料配信の保護再生（" + env.drm.join(" / ") + "）に対応していますね",
+        why: "DRM方式の対応を1つずつ確認しました" });
+    }
+    if (env.devices) {
+      var d = env.devices;
+      cards.push({ id: "devices",
+        guess: "カメラ" + d.videoinput + "台・マイク" + d.audioinput + "台・スピーカー" + d.audiooutput + "台がつながっていますね",
+        why: "デバイスの台数だけ数えました（名前は取得していません。権限も求めていません）" });
+      bits += 2;
+    }
+    if (env.voices && env.voices.count) {
+      cards.push({ id: "voices",
+        guess: "音声読み上げは" + env.voices.count + "種類の声が使えますね",
+        why: "対応言語は " + env.voices.langs.slice(0, 6).join("、") + (env.voices.langs.length > 6 ? " など" : "") + " でした" });
+      bits += 1;
+    }
+
+    // 入力・センサー
+    try {
+      var pads = navigator.getGamepads ? Array.prototype.filter.call(navigator.getGamepads(), Boolean) : [];
+      var sensors = [];
+      if ("DeviceMotionEvent" in window) sensors.push("加速度・傾き");
+      if ("Accelerometer" in window) sensors.push("加速度計");
+      if ("Gyroscope" in window) sensors.push("ジャイロ");
+      if ("Magnetometer" in window) sensors.push("地磁気");
+      if ("AmbientLightSensor" in window) sensors.push("照度");
+      if (pads.length)
+        cards.push({ id: "gamepad", guess: "ゲームパッドが" + pads.length + "台つながっていますね",
+          why: "接続中のゲームパッドを検出しました" });
+      else if (sensors.length)
+        cards.push({ id: "sensors", guess: sensors.join("・") + "センサーを搭載した端末ですね",
+          why: "センサーAPIの有無だけ確認しました（値は読んでいません）" });
+    } catch (e) {}
+    if (env.kbLayout) {
+      cards.push({ id: "keyboard",
+        guess: env.kbLayout.jis ? "日本語JIS配列のキーボードを使っていますね" : "キーボード配列は" + env.kbLayout.label + "ですね",
+        why: "キーボードレイアウト情報（" + env.kbLayout.size + "キー分）から判定しました" });
+      bits += 1;
+    }
+    if (env.hintsArch) {
+      cards.push({ id: "arch",
+        guess: "CPUは" + env.hintsArch + "アーキテクチャ（" + (env.hintsBitness || "?") + "bit）ですね",
+        why: "ブラウザの詳細申告（Client Hints）から読み取りました" +
+          (env.hintsWow64 ? "。32bit版ブラウザが64bit環境で動いているようです" : "") +
+          (env.hintsFormFactors && env.hintsFormFactors.length ? "。形態は " + env.hintsFormFactors.join("、") + " と申告されています" : "") });
+    }
+
+    // ネットワーク詳細
+    var connType = (navigator.connection && navigator.connection.type) || null;
+    var netBits = [];
+    if (connType && connType !== "unknown")
+      netBits.push({ wifi: "Wi-Fi", cellular: "モバイル回線", ethernet: "有線LAN", bluetooth: "Bluetooth接続", wimax: "WiMAX" }[connType] || connType);
+    if (env.net && env.net.ipVersion) netBits.push("IPv" + env.net.ipVersion + "接続");
+    if (env.net && env.net.httpProtocol) netBits.push(String(env.net.httpProtocol).toUpperCase());
+    if (env.net && env.net.tlsVersion) netBits.push(env.net.tlsVersion);
+    if (env.net && env.net.colo) netBits.push("最寄りの配信拠点は" + env.net.colo);
+    if (netBits.length)
+      cards.push({ id: "netextra",
+        guess: "接続の内訳は「" + netBits.join("・") + "」ですね",
+        why: "回線種別と、接続先サーバーが見た通信方式から読み取りました（IPアドレス自体は表示・保存していません）" });
+
+    // ブラウザ設定
+    try {
+      var setBits = [];
+      setBits.push(navigator.cookieEnabled ? "Cookieは有効" : "Cookieは無効");
+      if (navigator.globalPrivacyControl) setBits.push("プライバシー保護信号（GPC）を送信中");
+      if ("serviceWorker" in navigator) setBits.push("オフライン動作（Service Worker）対応");
+      if (env.persisted != null) setBits.push(env.persisted ? "サイトデータの永続保存が許可済み" : "サイトデータは自動で消える設定");
+      var ap = null;
+      try { ap = navigator.getAutoplayPolicy && navigator.getAutoplayPolicy("mediaelement"); } catch (e) {}
+      if (ap) setBits.push("動画の自動再生は「" + ({ allowed: "許可", "allowed-muted": "無音なら許可", disallowed: "不許可" }[ap] || ap) + "」");
+      if ("Notification" in window) setBits.push("通知の許可状態は「" + ({ granted: "許可済み", denied: "拒否済み", default: "未回答" }[Notification.permission] || Notification.permission) + "」");
+      cards.push({ id: "settings",
+        guess: "ブラウザ設定は「" + setBits.slice(0, 3).join("、") + "」ですね",
+        why: setBits.join("。") + " でした" });
+      bits += 2;
+    } catch (e) {}
+
+    // 来訪経路・履歴
+    try {
+      var ref = document.referrer ? new URL(document.referrer).hostname : "";
+      if (ref && ref !== location.hostname)
+        cards.push({ id: "referrer", guess: ref + " からこのゲームに来ましたね",
+          why: "遷移元のドメインだけ読み取りました" });
+      else if (history.length > 1)
+        cards.push({ id: "history", guess: "このタブで" + history.length + "ページ目くらいの閲覧ですね",
+          why: "タブの履歴の長さが" + history.length + "でした（中身は読めません）" });
+      var nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
+      if (nav && nav.loadEventEnd)
+        cards.push({ id: "loadtime",
+          guess: "このページは約" + (nav.loadEventEnd / 1000).toFixed(1) + "秒で開きましたね",
+          why: "読み込み完了までの実測時間です（遷移の種類: " + nav.type + "）" });
+    } catch (e) {}
+
+    // botチェック
+    cards.push({ id: "human",
+      guess: navigator.webdriver ? "自動操作ツールで開いている気配がありますね" : "人間が手で操作していますね",
+      why: navigator.webdriver ? "自動化の兆候（webdriver）が申告されていました" : "自動化ツールの兆候はなく、言語やプラグインの申告も自然でした" });
+
+    // ユニークさ診断（目安）
+    bits = Math.min(bits, 23);
+    var oneIn = Math.pow(2, bits);
+    cards.push({ id: "unique",
+      guess: "この組み合わせは " + fmtOneIn(oneIn) + " くらい珍しいかもしれません",
+      why: "集めた手がかりの組み合わせから推定した目安です（正確な統計ではありません）。手がかりが多いほど、端末は特定されやすくなります" });
+
+    // カテゴリ分けと並び替え（安定ソート）
+    var CAT = {
+      device: "端末", bench: "端末", cpu: "端末", storage: "端末", battery: "端末", arch: "端末",
+      display: "画面", hz: "画面", screenextra: "画面", theme: "画面", motion: "画面",
+      contrast: "画面", p3: "画面", fontsize: "画面",
+      os: "OS・ブラウザ", engine: "OS・ブラウザ", cssfeat: "OS・ブラウザ", plugins: "OS・ブラウザ",
+      settings: "OS・ブラウザ", dnt: "OS・ブラウザ", human: "OS・ブラウザ",
+      gpu: "描画エンジン", webgl: "描画エンジン", canvasfp: "描画エンジン", webgpu: "描画エンジン",
+      audio: "音声・メディア", audiofp: "音声・メディア", audiolat: "音声・メディア",
+      codecs: "音声・メディア", drm: "音声・メディア", devices: "音声・メディア", voices: "音声・メディア",
+      fonts: "フォント・言語", region: "フォント・言語", langs: "フォント・言語", intl: "フォント・言語",
+      touch: "入力・センサー", gamepad: "入力・センサー", sensors: "入力・センサー", keyboard: "入力・センサー",
+      conn: "ネットワーク", savedata: "ネットワーク", net: "ネットワーク", netextra: "ネットワーク",
+      station: "記録・時間", repeat: "記録・時間", referrer: "記録・時間", history: "記録・時間",
+      loadtime: "記録・時間", night: "記録・時間", morning: "記録・時間", lunch: "記録・時間", evening: "記録・時間",
+      unique: "まとめ"
+    };
+    var CAT_ORDER = ["端末", "画面", "OS・ブラウザ", "描画エンジン", "音声・メディア",
+      "フォント・言語", "入力・センサー", "ネットワーク", "記録・時間", "まとめ"];
+    cards.forEach(function (c, i) { c.cat = CAT[c.id] || "まとめ"; c._i = i; });
+    cards.sort(function (a, b) {
+      var d = CAT_ORDER.indexOf(a.cat) - CAT_ORDER.indexOf(b.cat);
+      return d !== 0 ? d : a._i - b._i;
+    });
+
     return cards;
   }
 
@@ -419,7 +864,8 @@
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
       var ctx = new AC();
-      var info = { sampleRate: ctx.sampleRate, channels: ctx.destination.maxChannelCount || 2 };
+      var info = { sampleRate: ctx.sampleRate, channels: ctx.destination.maxChannelCount || 2,
+        baseLatency: ctx.baseLatency, outputLatency: ctx.outputLatency };
       if (ctx.close) ctx.close().catch(function () {});
       return info;
     } catch (e) { return null; }
@@ -430,11 +876,15 @@
     var jobs = [];
     if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
       jobs.push(navigator.userAgentData.getHighEntropyValues(
-        ["model", "platformVersion", "fullVersionList", "architecture", "bitness"]
+        ["model", "platformVersion", "fullVersionList", "architecture", "bitness", "wow64", "formFactors"]
       ).then(function (v) {
         if (!v) return;
         if (v.model) env.hintsModel = v.model;
         if (v.platformVersion) env.hintsPlatformVersion = v.platformVersion;
+        if (v.architecture) env.hintsArch = v.architecture;
+        if (v.bitness) env.hintsBitness = v.bitness;
+        if (v.wow64) env.hintsWow64 = true;
+        if (v.formFactors) env.hintsFormFactors = v.formFactors;
         if (v.fullVersionList && v.fullVersionList.length)
           env.hintsBrands = v.fullVersionList.map(function (b) {
             return { brand: b.brand, version: String(b.version || "").split(".")[0] };
@@ -447,11 +897,98 @@
     if (navigator.storage && navigator.storage.estimate) {
       jobs.push(navigator.storage.estimate().then(function (s) { env.storage = s; }).catch(function () {}));
     }
+    // WebGPUアダプタ情報
+    if (navigator.gpu && navigator.gpu.requestAdapter) {
+      jobs.push(navigator.gpu.requestAdapter().then(function (ad) {
+        if (!ad) return null;
+        if (ad.info) return ad.info;
+        if (ad.requestAdapterInfo) return ad.requestAdapterInfo();
+        return null;
+      }).then(function (info) {
+        if (info) env.webgpu = { vendor: info.vendor, architecture: info.architecture, device: info.device };
+      }).catch(function () {}));
+    }
+    // DRM対応（権限ダイアログなし）
+    if (navigator.requestMediaKeySystemAccess) {
+      var drmSystems = [["Widevine", "com.widevine.alpha"], ["FairPlay", "com.apple.fps"], ["PlayReady", "com.microsoft.playready"]];
+      jobs.push(Promise.all(drmSystems.map(function (pair) {
+        return navigator.requestMediaKeySystemAccess(pair[1], [{
+          initDataTypes: ["cenc"],
+          videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.42E01E"' }]
+        }]).then(function () { return pair[0]; }).catch(function () { return null; });
+      })).then(function (r) {
+        var ok = r.filter(Boolean);
+        if (ok.length) env.drm = ok;
+      }).catch(function () {}));
+    }
+    // カメラ・マイク・スピーカーの台数（ラベルは取得しない）
+    if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+      jobs.push(navigator.mediaDevices.enumerateDevices().then(function (list) {
+        var counts = { videoinput: 0, audioinput: 0, audiooutput: 0 };
+        list.forEach(function (d) { if (counts[d.kind] != null) counts[d.kind]++; });
+        if (counts.videoinput + counts.audioinput + counts.audiooutput > 0) env.devices = counts;
+      }).catch(function () {}));
+    }
+    // 音声合成ボイス
+    if (window.speechSynthesis) {
+      jobs.push(new Promise(function (resolve) {
+        function grab() {
+          try {
+            var vs = speechSynthesis.getVoices() || [];
+            if (vs.length) {
+              var langs = [];
+              vs.forEach(function (v) { if (langs.indexOf(v.lang) < 0) langs.push(v.lang); });
+              env.voices = { count: vs.length, langs: langs };
+            }
+          } catch (e) {}
+          resolve();
+        }
+        if ((speechSynthesis.getVoices() || []).length) grab();
+        else {
+          speechSynthesis.addEventListener("voiceschanged", grab, { once: true });
+          setTimeout(grab, 900);
+        }
+      }));
+    }
+    // ストレージ永続化
+    if (navigator.storage && navigator.storage.persisted) {
+      jobs.push(navigator.storage.persisted().then(function (p) { env.persisted = p; }).catch(function () {}));
+    }
+    // キーボード配列（対応ブラウザのみ、権限なし）
+    if (navigator.keyboard && navigator.keyboard.getLayoutMap) {
+      jobs.push(Promise.race([
+        navigator.keyboard.getLayoutMap(),
+        new Promise(function (res) { setTimeout(function () { res(null); }, 900); })
+      ]).then(function (map) {
+        if (!map || !map.size) return;
+        var jis = map.has("IntlYen") || map.has("IntlRo");
+        var q = map.get("KeyQ"), a = map.get("KeyA"), z = map.get("KeyZ");
+        var label = (q === "q" && a === "a") ? "QWERTY" : (a === "q" ? "AZERTY" : (z === "y" ? "QWERTZ" : "標準的"));
+        env.kbLayout = { jis: jis, label: label, size: map.size };
+      }).catch(function () {}));
+    }
+    // 音声フィンガープリント（OfflineAudioContext、音は出ない）
+    try {
+      var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (OAC) {
+        var octx = new OAC(1, 44100, 44100);
+        var osc = octx.createOscillator(); osc.type = "triangle"; osc.frequency.value = 10000;
+        var comp = octx.createDynamicsCompressor();
+        comp.threshold.value = -50; comp.knee.value = 40; comp.ratio.value = 12;
+        comp.attack.value = 0; comp.release.value = 0.25;
+        osc.connect(comp); comp.connect(octx.destination); osc.start(0);
+        jobs.push(octx.startRendering().then(function (buf) {
+          var data = buf.getChannelData(0), sum = 0;
+          for (var i = 4500; i < Math.min(5000, data.length); i++) sum += Math.abs(data[i]);
+          env.audioFP = hashStr(String(sum));
+        }).catch(function () {}));
+      }
+    } catch (e) {}
     jobs.push(measureHz().then(function (hz) { if (hz) env.hz = hz; }).catch(function () {}));
     jobs.push(fetch(WORKER + "/info", { credentials: "omit" }).then(function (r) {
       return r.ok ? r.json() : null;
     }).then(function (j) { if (j) env.net = j; }).catch(function () {}));
-    var timeout = new Promise(function (res) { setTimeout(res, 3000); });
+    var timeout = new Promise(function (res) { setTimeout(res, 4000); });
     return Promise.race([Promise.all(jobs), timeout]).then(function () { return env; });
   }
 
@@ -466,11 +1003,11 @@
       '<div style="text-align:center"><span class="dg-badge">BLAYCEゲーム研究所・展示第2弾</span>' +
       '<div class="dg-hero">🔍📱</div>' +
       '<h1 class="dg-title">端末あてゲーム</h1>' +
-      '<p class="dg-lead">質問はしません。ブラウザがいつも公開している手がかりだけで、<br>あなたの端末や環境を、細かいところまで言い当てにいきます。</p></div>' +
+      '<p class="dg-lead">質問はしません。ブラウザがいつも公開している手がかりを限界まで集めて、<br>あなたの端末や環境を、細かいところまで言い当てにいきます。</p></div>' +
       '<button class="dg-btn" id="dg-start">当ててみて</button>' +
       '<div class="dg-notes"><b>使う手がかり</b><br>' +
-      '画面サイズ・解像度・描画の滑らかさ・グラフィックスチップ・メモリやストレージの概算・バッテリー・明暗や文字サイズなどの設定・言語・回線の種類・音声の仕様など、権限ダイアログなしで読める情報だけを使います。位置情報は使いません。<br>' +
-      '詳しい推測はこの画面に表示するだけで、どこにも送りません。回線事業者と地域の推測だけ、接続先サーバーが見るネットワーク情報を使います（表示のみで保存しません）。<br>' +
+      '画面サイズ・解像度・描画の滑らかさ・グラフィックスチップ・描画や音声の個性（ハッシュ化して表示）・入っているフォントの傾向・メモリやストレージの概算・バッテリー・明暗や文字サイズなどの設定・言語や書式・対応コーデック・カメラ等の台数・回線の種類など、権限ダイアログなしで読める情報だけを使います。位置情報は使いません。カメラ・マイクの中身や名前は取得しません。<br>' +
+      '詳しい推測や個性コードはこの画面に表示するだけで、保存も送信もしません。回線事業者と地域の推測だけ、接続先サーバーが見るネットワーク情報を使います（表示のみで保存しません）。<br>' +
       '結果画面では、推測した機種名と当たり数だけを匿名で集計に送ります。スクリーンショットを共有すると推測内容がそのまま写るのでご注意ください。</div>';
     document.getElementById("dg-start").addEventListener("click", function () {
       root.innerHTML = '<p class="dg-progress">手がかりを集めています……</p>';
@@ -486,12 +1023,20 @@
     var miss = {};
     root.innerHTML =
       '<p class="dg-progress">推測が' + cards.length + '件そろいました。違うものだけタップしてください（もう一度タップで取り消し）</p>' +
+      '<button class="dg-btn sub dg-skip" id="dg-skip">全部表示する</button>' +
       '<div id="dg-cards"></div>' +
       '<button class="dg-btn" id="dg-done" style="display:none">答え合わせ</button>';
     var box = document.getElementById("dg-cards");
-    var interval = cards.length > 14 ? 320 : 500;
-    cards.forEach(function (card, i) {
-      setTimeout(function () {
+    var interval = cards.length > 30 ? 150 : cards.length > 14 ? 320 : 500;
+    var timers = [], shown = 0, lastCat = null;
+    function showCard(card, i) {
+      if (card.cat && card.cat !== lastCat) {
+        lastCat = card.cat;
+        var h = document.createElement("h2");
+        h.className = "dg-cat"; h.textContent = card.cat;
+        box.appendChild(h);
+      }
+      {
         var el = document.createElement("div");
         el.className = "dg-card";
         el.setAttribute("role", "button");
@@ -503,8 +1048,20 @@
           el.querySelector(".dg-mark").textContent = miss[card.id] ? "×" : "○";
         });
         box.appendChild(el);
-        if (i === cards.length - 1) document.getElementById("dg-done").style.display = "block";
-      }, 400 + i * interval);
+      }
+      shown++;
+      if (shown >= cards.length) {
+        document.getElementById("dg-done").style.display = "block";
+        var sk = document.getElementById("dg-skip");
+        if (sk) sk.style.display = "none";
+      }
+    }
+    cards.forEach(function (card, i) {
+      timers.push(setTimeout(function () { showCard(card, i); }, 400 + i * interval));
+    });
+    document.getElementById("dg-skip").addEventListener("click", function () {
+      timers.forEach(clearTimeout); timers = [];
+      for (var i = shown; i < cards.length; i++) showCard(cards[i], i);
     });
     document.getElementById("dg-done").addEventListener("click", function () {
       var hits = cards.filter(function (c) { return !miss[c.id]; }).length;

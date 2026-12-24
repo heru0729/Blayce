@@ -56,10 +56,17 @@ export default {
     }
     if (url.pathname === "/info" && request.method === "GET") {
       const cf = request.cf || {};
+      // Only the IP version is derived; the address itself is never
+      // returned or stored.
+      const ip = request.headers.get("CF-Connecting-IP") || "";
       return json(request, {
         org: cf.asOrganization || null,
         region: cf.region || null,
         country: cf.country || null,
+        ipVersion: ip ? (ip.includes(":") ? 6 : 4) : null,
+        colo: cf.colo || null,
+        httpProtocol: cf.httpProtocol || null,
+        tlsVersion: cf.tlsVersion || null,
       });
     }
     if (url.pathname === "/result" && request.method === "POST") {
@@ -68,7 +75,7 @@ export default {
       const model = String(body.model || "").slice(0, 60);
       const hits = Number(body.hits), total = Number(body.total);
       if (!model || !Number.isInteger(hits) || !Number.isInteger(total) ||
-          hits < 0 || total < 1 || total > 30 || hits > total) {
+          hits < 0 || total < 1 || total > 80 || hits > total) {
         return json(request, { error: "bad input" }, 400);
       }
       await env.DB.batch([
