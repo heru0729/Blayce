@@ -544,10 +544,26 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 34px 0; }
   .reveal { opacity: 1; transform: none; }
 }
 
-/* AdMax ad slot: reserve height (728x90 PC / 320x50 SP) to avoid layout shift */
-.admax-slot { text-align: center; margin: 28px auto 4px; max-width: 100%; min-height: 90px; }
-.admax-slot--top { margin: 18px auto 2px; }
-@media (max-width: 767px) { .admax-slot { min-height: 50px; } }
+/* AdMax ad slot: reserve height (728x90 PC / 320x50 SP) to avoid layout
+   shift. The small label above the banner is a pseudo-element so the
+   no-fill fallback detection (which scans child elements) is unaffected. */
+.admax-slot { text-align: center; margin: 40px auto 8px; max-width: 100%; min-height: calc(90px + 24px); }
+.admax-slot::before {
+  content: attr(data-ad-label);
+  display: block; margin-bottom: 8px;
+  font-size: 11px; line-height: 1.4; letter-spacing: .14em;
+  color: #9ca3af;
+}
+.admax-slot--top { margin: 16px auto 0; }
+@media (max-width: 767px) { .admax-slot { min-height: calc(50px + 24px); } }
+/* The top slot sits right under the header; without this the hero/section
+   top padding stacks on top of the banner and leaves a long empty gap. */
+main > .container:first-child + .hero { padding-top: clamp(40px, 6vw, 64px); }
+main > .container:first-child + .product-hero { padding-top: 36px; }
+main > .container:first-child + .section { padding-top: 36px; }
+main > .container:first-child + .docs-shell { padding-top: 28px; }
+/* Footer slot: keep the gap to the footer from stacking up. */
+.container:has(> .admax-slot) + .site-footer { margin-top: 24px; }
 .admax-slot div[id^="admax-banner-"] { margin: 0 auto; max-width: 100%; overflow: hidden; }
 .admax-slot div[id^="admax-banner-"] img,
 .admax-slot div[id^="admax-banner-"] iframe { max-width: 100%; }
@@ -563,14 +579,25 @@ body.game-fullscreen main { display: flex; flex-direction: column; height: auto;
 body.game-fullscreen main > div[class$="-fullscreen"] { flex: 0 0 auto; min-height: 0; height: 100dvh; }
 /* 今日の駅 grows with its content instead of scrolling internally. */
 body.game-fullscreen main > div.kne-fullscreen { height: auto; min-height: 100dvh; }
+/* The slot is a distinct footer zone below the game (border + breathing
+   room + label), not a white strip glued to the game's bottom bar.
+   It follows the OS colour scheme so it does not glare under dark games. */
+body.game-fullscreen { background: #f7f8fa; }
 .admax-slot--game { flex: 0 0 auto; width: 100%; box-sizing: border-box; margin: 0 auto;
-  padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); min-height: calc(90px + 12px);
-  background: #ffffff; }
+  padding: 20px 12px calc(24px + env(safe-area-inset-bottom));
+  min-height: calc(90px + 24px + 44px);
+  background: #f7f8fa; border-top: 1px solid #e5e7eb; }
 .admax-slot--game .admax-fallback { height: 90px; padding: 8px 12px; overflow: hidden;
   font-size: 12px; line-height: 1.5; color: #6b7280; background: #ffffff; border-color: #d1d5db; }
 @media (max-width: 767px) {
-  .admax-slot--game { min-height: calc(50px + 12px + env(safe-area-inset-bottom)); }
+  .admax-slot--game { min-height: calc(50px + 24px + 44px + env(safe-area-inset-bottom)); }
   .admax-slot--game .admax-fallback { height: 50px; }
+}
+@media (prefers-color-scheme: dark) {
+  body.game-fullscreen { background: #0b1220; }
+  .admax-slot--game { background: #0b1220; border-top-color: #1e293b; }
+  .admax-slot--game::before { color: #64748b; }
+  .admax-slot--game .admax-fallback { color: #94a3b8; background: #111827; border-color: #334155; }
 }
 
 /* Tools pages: simple light theme (rakko.tools style) */
