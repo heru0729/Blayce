@@ -29,6 +29,7 @@ const pages = [
   "game-lab/device-guess",
   "game-lab/rakugaki-ken",
   "game-lab/kyou-no-eki",
+  "game-lab/typing-kuse",
   "tools/char-counter",
   "tools/password",
   "tools/json-formatter",
