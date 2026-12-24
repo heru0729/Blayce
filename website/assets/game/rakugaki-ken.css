@@ -27,3 +27,11 @@
 .rk-attribution { margin: 0; padding: 4px 10px calc(4px + env(safe-area-inset-bottom));
   font-size: 11px; line-height: 1.5; text-align: center; color: #6a7194; background: #f3ead2; }
 .rk-attribution a { color: inherit; padding: 2px 4px; white-space: nowrap; }
+.rk-modes { display: flex; gap: 8px; justify-content: center; margin: 4px 0 8px; flex-wrap: wrap; }
+.rk-mode { min-height: 44px; padding: 8px 18px; font-size: 15px; font-weight: 700;
+  border-radius: 999px; border: 2px solid #d9c9a3; background: #fff; color: #555b73; cursor: pointer; }
+.rk-mode.is-active { background: #f59e0b; border-color: #f59e0b; color: #fff; }
+.rk-prompt { margin: 0 0 8px; padding: 8px 14px; background: #fff; border: 2px solid #f59e0b;
+  border-radius: 12px; font-weight: 800; font-size: clamp(15px, 4.2vw, 19px); white-space: pre-line; }
+.rk-actions button.rk-primary-action { background: #2563eb; border-color: #2563eb; color: #fff; }
+.rk-cands { white-space: pre-line; }

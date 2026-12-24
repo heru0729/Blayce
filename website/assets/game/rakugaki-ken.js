@@ -69,8 +69,23 @@ function guess(drawnPts) {
   return results;
 }
 
+
+function scoreAgainst(drawnPts, targetName) {
+  const res = guess(drawnPts);
+  const target = res.find(r => r.name === targetName) || res[0];
+  return { target, results: res, aiTop: res[0] };
+}
+function rankFor(pct) {
+  if (pct >= 90) return { rank: "S", comment: "地図職人レベル！ほぼ本物だよ。" };
+  if (pct >= 80) return { rank: "A", comment: "かなり正確！形がしっかり頭に入ってるね。" };
+  if (pct >= 70) return { rank: "B", comment: "いい線いってる！特徴は掴めてるよ。" };
+  if (pct >= 55) return { rank: "C", comment: "雰囲気は伝わる。もう少し角を思い出してみて。" };
+  if (pct >= 40) return { rank: "D", comment: "惜しい……本物と見比べてみよう。" };
+  return { rank: "E", comment: "自由な発想！本物の形を覚えてリベンジだ。" };
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { PREFS, guess, normalize };
+  module.exports = { PREFS, guess, normalize, scoreAgainst, rankFor };
 }
 
 if (typeof document !== "undefined") {
@@ -78,7 +93,12 @@ if (typeof document !== "undefined") {
   root.innerHTML = `
     <header class="rk-head">
       <h1>✏️ 落書き県当て</h1>
-      <p>都道府県の形を一筆で描いてみて。何県か当てにいくよ。</p>
+      <div class="rk-modes" role="tablist" aria-label="モード選択">
+        <button id="rk-mode-guess" type="button" class="rk-mode is-active" aria-pressed="true">🤖 AIが当てる</button>
+        <button id="rk-mode-challenge" type="button" class="rk-mode" aria-pressed="false">🎯 お題に挑戦</button>
+      </div>
+      <p id="rk-subtitle">都道府県の形を一筆で描いてみて。何県か当てにいくよ。</p>
+      <p id="rk-prompt" class="rk-prompt" hidden></p>
     </header>
     <div class="rk-stage">
       <canvas id="rk-canvas" aria-label="都道府県の形を描くキャンバス"></canvas>
@@ -89,6 +109,7 @@ if (typeof document !== "undefined") {
         <div class="rk-actions">
           <button id="rk-share" type="button">結果をシェア</button>
           <button id="rk-save" type="button">画像を保存</button>
+          <button id="rk-next" type="button" class="rk-primary-action" hidden>次のお題へ</button>
           <button id="rk-again" type="button">もう一回描く</button>
         </div>
       </div>
@@ -101,7 +122,15 @@ if (typeof document !== "undefined") {
   const canvas = document.getElementById("rk-canvas");
   const ctx = canvas.getContext("2d");
   const guessBtn = document.getElementById("rk-guess");
-  let strokes = [], current = null, lastResult = null, lastDrawn = null;
+  const subtitle = document.getElementById("rk-subtitle");
+  const promptEl = document.getElementById("rk-prompt");
+  const nextBtn = document.getElementById("rk-next");
+  const againBtn = document.getElementById("rk-again");
+  const CHALLENGE_TOTAL = 5;
+  let mode = "guess"; // "guess" | "challenge"
+  let strokes = [], current = null;
+  let lastShare = null; // {text, title, lines, shapePts, drawn}
+  let challenge = null; // {queue:[pref], index, scores:[{name,pct,rank}]}
 
   function resize() {
     const r = canvas.getBoundingClientRect();
@@ -123,6 +152,9 @@ if (typeof document !== "undefined") {
       for (const [x, y] of s) ctx.lineTo(x * w, y * h);
       ctx.stroke();
     }
+  }
+  function clearDrawing() {
+    strokes = []; current = null; redraw(); guessBtn.disabled = true;
   }
   function pos(e) {
     const r = canvas.getBoundingClientRect();
@@ -147,9 +179,7 @@ if (typeof document !== "undefined") {
   }
   canvas.addEventListener("pointerup", endStroke);
   canvas.addEventListener("pointercancel", endStroke);
-  document.getElementById("rk-clear").addEventListener("click", () => {
-    strokes = []; current = null; redraw(); guessBtn.disabled = true;
-  });
+  document.getElementById("rk-clear").addEventListener("click", clearDrawing);
 
   function drawShape(c, pts, w, h, fill, stroke, lw) {
     const norm = normalize(pts);
@@ -160,53 +190,157 @@ if (typeof document !== "undefined") {
     if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); }
     return norm;
   }
-  guessBtn.addEventListener("click", () => {
-    // 一番長いストロークを輪郭として使う
-    const drawn = strokes.slice().sort((a, b) => b.length - a.length)[0];
-    lastDrawn = drawn;
-    const res = guess(drawn);
-    lastResult = res;
-    const top = res[0];
+  function showOverlay(shapePts, drawn) {
     const oc = document.getElementById("rk-overlay");
+    oc.hidden = false;
     const octx = oc.getContext("2d");
     octx.clearRect(0, 0, 640, 640);
     octx.fillStyle = "#fffdf5"; octx.fillRect(0, 0, 640, 640);
-    drawShape(octx, top.pts, 640, 640, "rgba(245,158,11,.35)", "#d97706", 4);
-    drawShape(octx, drawn, 640, 640, "rgba(37,99,235,.18)", "#2563eb", 6);
-    document.getElementById("rk-verdict").textContent =
-      `これは…${top.name}！ 似てる度 ${top.pct}%`;
-    document.getElementById("rk-cands").textContent =
-      `次点: ${res[1].name} ${res[1].pct}% ／ ${res[2].name} ${res[2].pct}%　（青=あなたの線、橙=本物）`;
+    drawShape(octx, shapePts, 640, 640, "rgba(245,158,11,.35)", "#d97706", 4);
+    if (drawn) drawShape(octx, drawn, 640, 640, "rgba(37,99,235,.18)", "#2563eb", 6);
     document.getElementById("rk-result").hidden = false;
-  });
-  document.getElementById("rk-again").addEventListener("click", () => {
+  }
+
+  function setMode(next) {
+    mode = next;
+    for (const [id, m] of [["rk-mode-guess", "guess"], ["rk-mode-challenge", "challenge"]]) {
+      const b = document.getElementById(id);
+      b.classList.toggle("is-active", mode === m);
+      b.setAttribute("aria-pressed", String(mode === m));
+    }
     document.getElementById("rk-result").hidden = true;
-    strokes = []; redraw(); guessBtn.disabled = true;
+    clearDrawing();
+    if (mode === "guess") {
+      challenge = null;
+      subtitle.textContent = "都道府県の形を一筆で描いてみて。何県か当てにいくよ。";
+      promptEl.hidden = true;
+      guessBtn.textContent = "当てる！";
+    } else {
+      startChallenge();
+    }
+  }
+  function startChallenge() {
+    const pool = PREFS.slice();
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    challenge = { queue: pool.slice(0, CHALLENGE_TOTAL), index: 0, scores: [] };
+    subtitle.textContent = `お題の県を記憶で描いて、正確度を測ろう。全${CHALLENGE_TOTAL}問チャレンジ！`;
+    guessBtn.textContent = "採点する！";
+    updatePrompt();
+  }
+  function updatePrompt() {
+    if (!challenge) { promptEl.hidden = true; return; }
+    const target = challenge.queue[challenge.index];
+    const done = challenge.scores.map(s => `${s.name} ${s.pct}%`).join(" ／ ");
+    promptEl.hidden = false;
+    promptEl.textContent =
+      `第${challenge.index + 1}問 / ${CHALLENGE_TOTAL}：「${target.name}」を描いてください` +
+      (done ? `\nここまで: ${done}` : "");
+  }
+  document.getElementById("rk-mode-guess").addEventListener("click", () => setMode("guess"));
+  document.getElementById("rk-mode-challenge").addEventListener("click", () => setMode("challenge"));
+
+  guessBtn.addEventListener("click", () => {
+    // 一番長いストロークを輪郭として使う
+    const drawn = strokes.slice().sort((a, b) => b.length - a.length)[0];
+    if (!drawn) return;
+    if (mode === "guess") {
+      const res = guess(drawn);
+      const top = res[0];
+      showOverlay(top.pts, drawn);
+      document.getElementById("rk-verdict").textContent =
+        `これは…${top.name}！ 似てる度 ${top.pct}%`;
+      document.getElementById("rk-cands").textContent =
+        `次点: ${res[1].name} ${res[1].pct}% ／ ${res[2].name} ${res[2].pct}%　（青=あなたの線、橙=本物）`;
+      nextBtn.hidden = true;
+      againBtn.textContent = "もう一回描く";
+      lastShare = {
+        text: `落書き県当てで「${top.name}」と判定された！似てる度${top.pct}%✏️\nhttps://blayce.f5.si/ja/game-lab/rakugaki-ken/\n#落書き県当て #Blayce`,
+        lines: [`判定: ${top.name}`, `似てる度 ${top.pct}%`],
+        shapePts: top.pts, drawn,
+      };
+    } else {
+      const target = challenge.queue[challenge.index];
+      const { target: scored, aiTop } = scoreAgainst(drawn, target.name);
+      const { rank, comment } = rankFor(scored.pct);
+      challenge.scores.push({ name: target.name, pct: scored.pct, rank });
+      showOverlay(target.pts, drawn);
+      document.getElementById("rk-verdict").textContent =
+        `お題「${target.name}」正確度 ${scored.pct}%　ランク${rank}`;
+      document.getElementById("rk-cands").textContent =
+        `${comment}` +
+        (aiTop.name !== target.name ? `　AI判定は「${aiTop.name}」だったよ。` : "　AIも同じ県だと判定！") +
+        `（青=あなたの線、橙=本物）`;
+      const isLast = challenge.index >= CHALLENGE_TOTAL - 1;
+      nextBtn.hidden = false;
+      nextBtn.textContent = isLast ? "最終結果を見る" : "次のお題へ";
+      againBtn.textContent = "最初から挑戦";
+      lastShare = {
+        text: `落書き県当て お題モード「${target.name}」正確度${scored.pct}% ランク${rank}✏️\nhttps://blayce.f5.si/ja/game-lab/rakugaki-ken/\n#落書き県当て #Blayce`,
+        lines: [`お題: ${target.name}`, `正確度 ${scored.pct}% ランク${rank}`],
+        shapePts: target.pts, drawn,
+      };
+    }
+  });
+
+  nextBtn.addEventListener("click", () => {
+    if (!challenge) return;
+    if (challenge.index < CHALLENGE_TOTAL - 1) {
+      challenge.index++;
+      document.getElementById("rk-result").hidden = true;
+      clearDrawing();
+      updatePrompt();
+      return;
+    }
+    // 最終結果
+    const scores = challenge.scores;
+    const avg = Math.round(scores.reduce((a, s) => a + s.pct, 0) / scores.length);
+    const { rank, comment } = rankFor(avg);
+    const best = scores.slice().sort((a, b) => b.pct - a.pct)[0];
+    const bestPref = PREFS.find(p => p.name === best.name);
+    showOverlay(bestPref.pts, null);
+    document.getElementById("rk-verdict").textContent =
+      `${CHALLENGE_TOTAL}問チャレンジ結果：平均正確度 ${avg}%　ランク${rank}`;
+    document.getElementById("rk-cands").textContent =
+      scores.map(s => `${s.name} ${s.pct}%(${s.rank})`).join(" ／ ") + `\n${comment}`;
+    nextBtn.hidden = true;
+    againBtn.textContent = "もう一回挑戦";
+    lastShare = {
+      text: `落書き県当て ${CHALLENGE_TOTAL}問チャレンジ 平均正確度${avg}% ランク${rank}✏️\nhttps://blayce.f5.si/ja/game-lab/rakugaki-ken/\n#落書き県当て #Blayce`,
+      lines: [`${CHALLENGE_TOTAL}問チャレンジ`, `平均正確度 ${avg}% ランク${rank}`],
+      shapePts: bestPref.pts, drawn: null,
+    };
+    challenge = null;
+    promptEl.hidden = true;
+  });
+
+  againBtn.addEventListener("click", () => {
+    document.getElementById("rk-result").hidden = true;
+    clearDrawing();
+    if (mode === "challenge") startChallenge();
   });
   document.getElementById("rk-share").addEventListener("click", () => {
-    if (!lastResult) return;
-    const top = lastResult[0];
-    const text = `落書き県当てで「${top.name}」と判定された！似てる度${top.pct}%✏️\nhttps://blayce.f5.si/ja/game-lab/rakugaki-ken/\n#落書き県当て #Blayce`;
-    window.open("https://twitter.com/intent/tweet?text=" + encodeURIComponent(text),
+    if (!lastShare) return;
+    window.open("https://twitter.com/intent/tweet?text=" + encodeURIComponent(lastShare.text),
                 "_blank", "noopener");
   });
   document.getElementById("rk-save").addEventListener("click", () => {
-    if (!lastResult || !lastDrawn) return;
-    const top = lastResult[0];
+    if (!lastShare) return;
     const c = document.createElement("canvas");
     c.width = 1200; c.height = 630;
     const x = c.getContext("2d");
     x.fillStyle = "#fff8e7"; x.fillRect(0, 0, 1200, 630);
     x.save(); x.translate(60, 15);
-    drawShape(x, top.pts, 600, 600, "rgba(245,158,11,.35)", "#d97706", 5);
-    drawShape(x, lastDrawn, 600, 600, "rgba(37,99,235,.18)", "#2563eb", 8);
+    drawShape(x, lastShare.shapePts, 600, 600, "rgba(245,158,11,.35)", "#d97706", 5);
+    if (lastShare.drawn) drawShape(x, lastShare.drawn, 600, 600, "rgba(37,99,235,.18)", "#2563eb", 8);
     x.restore();
     x.fillStyle = "#1f2430";
     x.font = "900 64px sans-serif";
     x.fillText("落書き県当て", 700, 200);
     x.font = "700 52px sans-serif";
-    x.fillText(`判定: ${top.name}`, 700, 300);
-    x.fillText(`似てる度 ${top.pct}%`, 700, 380);
+    lastShare.lines.forEach((line, i) => x.fillText(line, 700, 300 + i * 80));
     x.font = "400 30px sans-serif"; x.fillStyle = "#6a7194";
     x.fillText("blayce.f5.si/ja/game-lab/rakugaki-ken/", 700, 480);
     const a = document.createElement("a");

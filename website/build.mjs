@@ -463,8 +463,8 @@ const labGames = [
     status: "experimental",
     en: "Doodle Prefecture",
     ja: "落書き県当て",
-    cardEn: "Draw the outline of a Japanese prefecture from memory and the lab guesses which one it is, with a similarity score.",
-    cardJa: "都道府県の形を一筆で描くと、何県か当てにいきます。似てる度と本物の形との重ね表示つき。",
+    cardEn: "Draw a Japanese prefecture from memory: the lab guesses which one it is, or take the challenge mode and get your accuracy scored.",
+    cardJa: "都道府県の形を一筆で描くと何県か当てにいくモードと、お題の県を描いて正確度を測る5問チャレンジの2モード。",
   },
 ];
 

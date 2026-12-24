@@ -1,4 +1,4 @@
-const {PREFS, guess} = require('/home/hatch/workspace/nexus/repo/website/assets/game/rakugaki-ken.js');
+const {PREFS, guess, scoreAgainst, rankFor} = require('/home/hatch/workspace/nexus/repo/website/assets/game/rakugaki-ken.js');
 // simulate hand drawing: jitter + scale/translate + slight rotation, subsample
 function simulate(pts, seed){
   let s=seed; const rnd=()=>{s=(s*1103515245+12345)%2147483648; return s/2147483648;};
@@ -17,3 +17,18 @@ for(const p of PREFS){
   console.log(p.name, '->', res[0].name, res[0].pct+'%', 'rank', rank);
 }
 console.log(`top1 ${hit1}/47 top3 ${hit3}/47`);
+
+// お題モード: なぞり入力は高スコア、別県の形は低スコアになること
+let traceMin = 100, traceSum = 0, otherMax = 0, otherSum = 0;
+for (let i = 0; i < PREFS.length; i++) {
+  const p = PREFS[i];
+  const traced = scoreAgainst(simulate(p.pts, p.name.length * 777 + 13), p.name).target.pct;
+  traceMin = Math.min(traceMin, traced); traceSum += traced;
+  const other = PREFS[(i + 23) % PREFS.length]; // 遠い別県の形をお題県として採点
+  const wrong = scoreAgainst(simulate(other.pts, other.name.length * 777 + 13), p.name).target.pct;
+  otherMax = Math.max(otherMax, wrong); otherSum += wrong;
+}
+console.log(`challenge trace: avg ${(traceSum/47).toFixed(1)}% min ${traceMin}% rank ${rankFor(Math.round(traceSum/47)).rank}`);
+console.log(`challenge wrong-shape: avg ${(otherSum/47).toFixed(1)}% max ${otherMax}%`);
+if (traceSum / 47 < 80 || otherSum / 47 > 55) { console.error('challenge self-test FAILED'); process.exit(1); }
+console.log('challenge self-test PASSED');
