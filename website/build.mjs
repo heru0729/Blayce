@@ -58,6 +58,7 @@ const pages = [
   { key: "rakugaki-ken", path: "game-lab/rakugaki-ken", nav: "gamelab", ogImage: "og-rakugaki-ken.png", en: "Doodle Prefecture — BLAYCE Game Lab", ja: "落書き県当て — Blayceゲーム研究所" },
   { key: "kyou-no-eki", path: "game-lab/kyou-no-eki", nav: "gamelab", ogImage: "og-kyou-no-eki.png", en: "Station of the Day — BLAYCE Game Lab", ja: "今日の駅 — Blayceゲーム研究所" },
   { key: "typing-kuse", path: "game-lab/typing-kuse", nav: "gamelab", ogImage: "og-typing-kuse.png", en: "Typing Habit Diagnosis — BLAYCE Game Lab", ja: "タイピング癖診断 — Blayceゲーム研究所" },
+  { key: "route-guess", path: "game-lab/route-guess", nav: "gamelab", ogImage: "og-route-guess.png", en: "Route Guess — BLAYCE Game Lab", ja: "路線当て — Blayceゲーム研究所" },
   ...tools.map((tool) => ({
     key: tool.slug,
     path: `tools/${tool.slug}`,
@@ -486,6 +487,15 @@ const labGames = [
     cardEn: "Type one short sentence: your rhythm, speed and mistakes reveal your typing type.",
     cardJa: "お題文を打つだけ。打鍵のリズム・速度・ミスの癖から、あなたのタイピングタイプを診断します。",
   },
+  {
+    slug: "route-guess",
+    icon: "🚃",
+    status: "experimental",
+    en: "Route Guess",
+    ja: "路線当て",
+    cardEn: "Guess the railway line from its shape alone — or draw a line and let the lab guess it back.",
+    cardJa: "路線の形だけで何線か当てるモードと、形を描いて当ててもらうモードの2本立て。全64路線。",
+  },
 ];
 
 function gameLabGrid(lang) {
@@ -628,6 +638,29 @@ function typingKusePage(lang) {
   <p class="tk-attribution">計測データは端末内だけで処理します　<a href="/ja/game-lab/">← ゲーム研究所</a>　<a href="/ja/">Blayceトップ</a></p>
 </div>
 <script src="/assets/game/typing-kuse.js" defer></script>`;
+}
+
+function routeGuessPage(lang) {
+  if (lang === "en") {
+    return `
+<section class="section"><div class="container" style="text-align:center">
+  <h1>Route Guess</h1>
+  <p class="small" style="margin-top:12px">Guess the Japanese railway line from its shape alone, or draw a line and let the lab guess it. This game is in Japanese.</p>
+  <div class="hero-actions" style="margin-top:18px;justify-content:center">
+    <a class="btn primary" href="/ja/game-lab/route-guess/">Play (Japanese)</a>
+  </div>
+  <p class="small muted" style="margin-top:24px">Route shapes: National Land Numerical Information (railway data, MLIT Japan), simplified.</p>
+</div></section>`;
+  }
+  return `
+<link rel="stylesheet" href="/assets/game/route-guess.css">
+<div class="rg-fullscreen">
+  <div id="rg-game-root">
+    <p>読み込んでいます……</p>
+  </div>
+  <p class="rg-attribution">路線形状出典: 国土数値情報 鉄道データ（国土交通省）を簡略化　<a href="/ja/game-lab/">← ゲーム研究所</a>　<a href="/ja/">Blayceトップ</a></p>
+</div>
+<script src="/assets/game/route-guess.js" defer></script>`;
 }
 
 function worksPage(lang) {
@@ -1388,6 +1421,7 @@ function bodyFor(page, lang) {
     case "rakugaki-ken": return rakugakiKenPage(lang);
     case "kyou-no-eki": return kyouNoEkiPage(lang);
     case "typing-kuse": return typingKusePage(lang);
+    case "route-guess": return routeGuessPage(lang);
     default: {
       const tool = tools.find((item) => item.slug === page.key);
       return tool ? tool.body(lang) + relatedTools(lang, tool) : "";
@@ -1404,6 +1438,7 @@ function descriptionFor(page, lang) {
     "device-guess": t(lang, "A game that guesses your phone model and environment from clues your browser already shares — screen size, settings, connection.", "画面サイズや設定、回線など、ブラウザが公開している手がかりだけで端末や環境を言い当てるゲーム。"),
     "rakugaki-ken": t(lang, "Draw the outline of a Japanese prefecture from memory and the lab guesses which one it is, with a similarity score and an overlay of the real shape.", "都道府県の形を一筆で描くと何県か当てにいく落書き県当て。似てる度と本物の形との重ね表示つき。"),
     "typing-kuse": t(lang, "Typing Habit Diagnosis: type a short sentence and your rhythm, speed and mistakes reveal your typing type, with a six-axis radar chart.", "タイピング癖診断: お題文を打つと、打鍵のリズム・速度・ミスの癖からタイプを診断。6指標のレーダーチャートつき。"),
+    "route-guess": t(lang, "Route Guess: guess the Japanese railway line from its shape alone, or draw a line from memory and the lab guesses which one it is. 64 lines, two modes.", "路線当て: 路線の形だけで何線か当てるモードと、形を描いて当ててもらうモード。全64路線。"),
     "kyou-no-eki": t(lang, "Station of the Day: one Japanese station a day, same for everyone. Guess it in six tries from hints, distance and direction.", "今日の駅: 毎日1駅、全員同じ問題。ヒントと距離・方角を頼りに6回以内に当てるデイリーゲーム。"),
     "nearest-station": t(lang, "A deduction game that guesses your nearest station from the feel of the place — the view from the platform, the walk home, the sound of the station front.", "ホームからの眺めや帰り道、駅前の音といった暮らしの手触りから最寄駅を当てる推理ゲーム。"),
     products: t(lang, "NEXUS Runtime, Web GUI, and local API Server.", "NEXUS Runtime、Web GUI、ローカルAPI Server。"),
@@ -1448,8 +1483,8 @@ function build() {
     for (const page of pages) {
       const html = layout(lang, page, descriptionFor(page, lang),
                           bodyFor(page, lang),
-                          { noAds: ["nearest-station", "device-guess", "rakugaki-ken", "kyou-no-eki", "typing-kuse"].includes(page.key),
-                            fullscreen: lang === "ja" && ["nearest-station", "device-guess", "rakugaki-ken", "kyou-no-eki", "typing-kuse"].includes(page.key) });
+                          { noAds: ["nearest-station", "device-guess", "rakugaki-ken", "kyou-no-eki", "typing-kuse", "route-guess"].includes(page.key),
+                            fullscreen: lang === "ja" && ["nearest-station", "device-guess", "rakugaki-ken", "kyou-no-eki", "typing-kuse", "route-guess"].includes(page.key) });
       const target = fileFor(lang, page.path);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, html);
