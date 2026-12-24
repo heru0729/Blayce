@@ -81,4 +81,44 @@ console.log("presets + 50yr tick: OK");
   assert.ok(summary.length < 6000, "summary " + summary.length);
   console.log("stateSummary size:", summary.length);
 }
+// モチーフ改良: モード/治める国/時代/市民/決断/年代記/スコア/今日のお題
+{
+  const classic = game.newWorld("real", "クラシック", { mode: "classic", playerCountry: "de", startYear: 2026 });
+  assert.strictEqual(classic.mode, "classic");
+  assert.strictEqual(classic.playerCountry, "de");
+  assert.strictEqual(classic.citizens.length, 4);
+  const future = game.newWorld("real", "近未来", { startYear: 2050 });
+  assert.strictEqual(future.year, 2050);
+  assert.ok(future.countries[0].tech > 88);
+  for (let i = 0; i < 60; i++) {
+    game.tickYear(classic);
+    if (classic.pendingDecision) {
+      const msg = game.applyDecision(classic, 0);
+      assert.ok(msg && msg.includes("決断"));
+      assert.strictEqual(classic.pendingDecision, null);
+    }
+  }
+  assert.ok(classic.chronicle.length >= 5, "chronicle " + classic.chronicle.length);
+  assert.ok(classic.births > 0 && classic.deaths > 0);
+  assert.strictEqual(classic.citizens.length, 4);
+  for (const cz of classic.citizens) assert.ok(cz.age >= 0 && cz.age <= 130);
+  const ws = game.worldScore(classic);
+  assert.ok(isFinite(ws.score) && ws.score >= 0 && "SABCD".includes(ws.rank));
+  assert.ok(game.divergence(classic) >= 0);
+  // おまかせ決断は自動で消化される
+  const auto = game.newWorld("real", "おまかせ", {});
+  auto.autoDecisions = true;
+  for (let i = 0; i < 40; i++) game.tickYear(auto);
+  assert.strictEqual(auto.pendingDecision, null);
+  // 今日のお題は日付で決定的
+  assert.strictEqual(game.dailyIf("2026-12-25"), game.dailyIf("2026-12-25"));
+  assert.ok(game.DAILY_IFS.includes(game.dailyIf("2027-1-1")));
+  // 旧セーブの補完
+  const old = game.newWorld("real", "旧");
+  delete old.citizens; delete old.goals; delete old.baseline; delete old.mode;
+  game.normalizeState(old);
+  assert.strictEqual(old.citizens.length, 4);
+  assert.ok(old.goals.length >= 5 && old.baseline);
+  console.log("motif improvements: OK (score", ws.score, ws.rank, "/ divergence", ws.divergence + ")");
+}
 console.log("ALL PASS");

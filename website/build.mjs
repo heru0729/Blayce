@@ -570,7 +570,7 @@ const labGames = [
     en: "IF World Simulator",
     ja: "IF世界シミュレーター",
     cardEn: "Time flows in a simulated world. Give chat commands, steer countries, companies and people, and rewrite history with AI.",
-    cardJa: "時間がどんどん進む世界にチャットで指示して、国・会社・人を操作。AIが解釈して歴史が書き換わる世界シミュレーションです。",
+    cardJa: "時間がどんどん進む世界で国を治め、決断を下し、チャットで指示して歴史を書き換える。今日のお題IF、並行する市民の人生、年代記と世界スコア付き。",
   },
 ];
 
