@@ -988,10 +988,12 @@
   if (!root) return;
   var state = null, timer = null, speed = 1, tab = "country", selected = null;
   var mapMetric = "gdp", mapView = "world", listQuery = "", listSort = "gdp";
+  var mapCam = null; // 地図カメラ {cx, cy, w}（地図座標系の中心と表示幅）
+  var mapDragged = false;
   var BRANCH_KEY = "blayce.ifWorld.branches.v1";
   function loadBranches() { try { return JSON.parse(localStorage.getItem(BRANCH_KEY) || "[]"); } catch (e) { return []; } }
   function saveBranches(b) { try { localStorage.setItem(BRANCH_KEY, JSON.stringify(b.slice(0, 12))); } catch (e) {} }
-  var chatLog = [];
+  var chatLog = []; var sheet = null; var chatUnread = 0;
 
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function fmt(v, d) { return Number(v).toFixed(d == null ? 1 : d); }
@@ -999,7 +1001,45 @@
   function load() { try { var raw = localStorage.getItem(SAVE_KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; } }
 
   var startOpts = { mode: "alternative", playerCountry: "jp", startYear: 2026, avatar: false, aiChronicle: false };
+
+  // ---------- シート/広告の配置（ページスクロールなしレイアウト） ----------
+  function stashAd() {
+    var ad = document.querySelector(".admax-slot--game");
+    var main = document.querySelector("main");
+    if (ad && main && root.contains(ad)) main.appendChild(ad);
+  }
+  function placeAd() {
+    var ad = document.querySelector(".admax-slot--game");
+    var slot = document.getElementById("ifw-ad-slot");
+    if (ad && slot && !slot.contains(ad)) slot.appendChild(ad);
+  }
+  function openSheet(name) {
+    sheet = name;
+    var menu = document.getElementById("ifw-sheet-menu");
+    var chat = document.getElementById("ifw-sheet-chat");
+    if (menu) menu.hidden = name !== "menu";
+    if (chat) chat.hidden = name !== "chat";
+    root.querySelectorAll("[data-sheet]").forEach(function (b) {
+      b.classList.toggle("on", b.dataset.sheet === name);
+      b.setAttribute("aria-expanded", b.dataset.sheet === name ? "true" : "false");
+    });
+    if (name === "chat") { chatUnread = 0; markChatBadge(); renderChat(); }
+  }
+  function markChatBadge() {
+    var badge = document.getElementById("ifw-chat-badge");
+    if (!badge) return;
+    badge.hidden = !chatUnread;
+    badge.textContent = chatUnread > 9 ? "9+" : String(chatUnread);
+  }
+  function markMenuBadge() {
+    var badge = document.getElementById("ifw-menu-badge");
+    if (!badge || !state) return;
+    var pending = !!(state.pendingDecision || (state.avatar && state.avatar.alive && state.avatar.pendingChoice));
+    badge.hidden = !pending;
+  }
+
   function renderStart() {
+    stashAd(); sheet = null;
     stopTimer();
     var saved = load();
     var today = new Date();
@@ -1074,7 +1114,7 @@
   }
 
   function startWorld(s) {
-    state = s; selected = null; chatLog = [];
+    state = s; selected = null; chatLog = []; mapCam = null; mapView = "world";
     renderMain(); save(); startTimer();
   }
   function startTimer() {
@@ -1091,34 +1131,40 @@
   function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
 
   function renderMain() {
+    stashAd();
     root.innerHTML =
       '<div class="ifw-app">' +
-      '<header class="ifw-head"><div><b>🌐 ' + esc(state.title) + '</b><span class="ifw-year" id="ifw-year"></span></div>' +
+      '<header class="ifw-head"><div class="ifw-title"><b>🌐 ' + esc(state.title) + '</b><span class="ifw-year" id="ifw-year"></span></div>' +
+      '<div class="ifw-stats" id="ifw-stats"></div></header>' +
+      '<div class="ifw-map-wrap"><div class="ifw-map-controls">' +
+      '<select id="ifw-map-metric" aria-label="地図の色分け">' +
+      [["gdp","GDP"],["happy","幸福度"],["tech","技術"],["military","軍事"],["stability","安定度"]].map(function(m){return '<option value="'+m[0]+'">'+m[1]+'で色分け</option>';}).join("") +
+      '</select><span class="ifw-map-views">' +
+      [["world","世界"],["asia","アジア"],["europe","ヨーロッパ"],["americas","アメリカ大陸"]].map(function(v){return '<button class="ifw-chip" data-mapview="'+v[0]+'">'+v[1]+'</button>';}).join("") +
+      '</span></div><div class="ifw-map" id="ifw-map" aria-label="世界地図"></div></div>' +
+      '<div id="ifw-decision" class="ifw-overlay"></div>' +
+      '<section class="ifw-sheet" id="ifw-sheet-menu" hidden aria-label="メニュー">' +
+      '<div class="ifw-sheet-head"><b>☰ メニュー</b><button class="ifw-btn ifw-sheet-close" data-close-sheet aria-label="閉じる">✕</button></div>' +
+      '<div class="ifw-sheet-body">' +
       '<div class="ifw-controls">' +
-      '<button class="ifw-btn" data-speed="0">⏸</button><button class="ifw-btn" data-speed="0.2">🐢 ゆっくり</button><button class="ifw-btn" data-speed="1">▶ 1年</button><button class="ifw-btn" data-speed="4">⏩ 高速</button>' +
       '<button class="ifw-btn" id="ifw-auto">🤖 決断おまかせ</button>' +
       '<button class="ifw-btn" id="ifw-record">📜 この世界の記録</button>' +
       '<button class="ifw-btn" id="ifw-branch">🌿 分岐・比較</button>' +
       '<button class="ifw-btn" id="ifw-ranking">🏆 ランキング</button>' +
       '<button class="ifw-btn" id="ifw-aichron-toggle">🤖 AI年代記</button>' +
-      '<button class="ifw-btn" id="ifw-share">結果をシェア</button><button class="ifw-btn" id="ifw-reset">最初から</button></div></header>' +
-      '<div class="ifw-stats" id="ifw-stats"></div>' +
-      '<div id="ifw-decision"></div><div id="ifw-avatar-box"></div><div id="ifw-record-box"></div><div id="ifw-branch-box"></div><div id="ifw-ranking-box"></div>' +
-      '<div class="ifw-map-wrap"><div class="ifw-map-controls">' +
-      '<span>🗺️ 世界地図</span><select id="ifw-map-metric" aria-label="地図の色分け">' +
-      [["gdp","GDP"],["happy","幸福度"],["tech","技術"],["military","軍事"],["stability","安定度"]].map(function(m){return '<option value="'+m[0]+'">'+m[1]+'で色分け</option>';}).join("") +
-      '</select><span class="ifw-map-views">' +
-      [["world","世界"],["asia","アジア"],["europe","ヨーロッパ"],["americas","アメリカ大陸"]].map(function(v){return '<button class="ifw-chip" data-mapview="'+v[0]+'">'+v[1]+'</button>';}).join("") +
-      '</span></div><div class="ifw-map" id="ifw-map" aria-label="世界地図"></div>' +
-      '<p class="ifw-note">色の付いた国をタップで詳細（小さい国は丸マーカー）。グレーの国は背景表示です。戦争・侵攻で領土の色が変わります。地図出典: Natural Earth（パブリックドメイン）簡略化・海外領土省略。</p></div>' +
-      '<canvas id="ifw-graph" width="900" height="150" aria-label="世界GDPの推移グラフ"></canvas>' +
-      '<div class="ifw-citizens" id="ifw-citizens"></div>' +
-      '<div class="ifw-grid"><section class="ifw-panel">' +
+      '<button class="ifw-btn" id="ifw-share">結果をシェア</button><button class="ifw-btn" id="ifw-reset">最初から</button></div>' +
+      '<div id="ifw-avatar-box"></div><div id="ifw-record-box"></div><div id="ifw-branch-box"></div><div id="ifw-ranking-box"></div>' +
       '<nav class="ifw-tabs">' +
       [["country", "🏳️ 国"], ["company", "🏢 会社"], ["person", "🧑 人"], ["news", "📰 ニュース"], ["chronicle", "📜 年表・目標"]].map(function (t) {
         return '<button class="ifw-tab' + (tab === t[0] ? " on" : "") + '" data-tab="' + t[0] + '">' + t[1] + '</button>';
-      }).join("") + '</nav><div id="ifw-list"></div><div id="ifw-detail"></div></section>' +
-      '<section class="ifw-panel ifw-chat-panel"><h2>💬 世界に指示する</h2>' +
+      }).join("") + '</nav><div id="ifw-list"></div><div id="ifw-detail"></div>' +
+      '<canvas id="ifw-graph" width="900" height="150" aria-label="世界GDPの推移グラフ"></canvas>' +
+      '<div class="ifw-citizens" id="ifw-citizens"></div>' +
+      '<p class="ifw-note">色の付いた国をタップで詳細（小さい国は丸マーカー）。グレーの国は背景表示です。戦争・侵攻で領土の色が変わります。地図出典: Natural Earth（パブリックドメイン）簡略化・海外領土省略。</p>' +
+      '<div id="ifw-ad-slot" class="ifw-ad-slot"></div>' +
+      '</div></section>' +
+      '<section class="ifw-sheet ifw-sheet-chat" id="ifw-sheet-chat" hidden aria-label="世界に指示するチャット">' +
+      '<div class="ifw-sheet-head"><b>💬 世界に指示する</b><button class="ifw-btn ifw-sheet-close" data-close-sheet aria-label="閉じる">✕</button></div>' +
       '<div class="ifw-examples">' +
       ["日本で石油が発見された", "アメリカと中国が同盟した", "サクラ重工が宇宙事業に参入", "魔法学校が日本にできた"].map(function (ex) {
         return '<button class="ifw-chip" data-ex="' + esc(ex) + '">' + esc(ex) + '</button>';
@@ -1126,12 +1172,32 @@
       '<div id="ifw-chat" class="ifw-chat"></div>' +
       '<form id="ifw-form" class="ifw-form"><input id="ifw-input" maxlength="200" placeholder="例: インドが月面基地を建設した" autocomplete="off">' +
       '<button class="ifw-btn primary" type="submit">指示する</button></form>' +
-      '<p class="ifw-note">指示はAIが解釈して世界に反映します（1日の無料枠あり）。</p></section></div></div>';
+      '<p class="ifw-note ifw-chat-note">指示はAIが解釈して世界に反映します（1日の無料枠あり）。</p></section>' +
+      '<nav class="ifw-bottombar" aria-label="操作バー">' +
+      '<button class="ifw-bar-btn" data-speed="0" aria-label="一時停止">⏸<small>停止</small></button>' +
+      '<button class="ifw-bar-btn" data-speed="0.2" aria-label="ゆっくり">🐢<small>ゆっくり</small></button>' +
+      '<button class="ifw-bar-btn" data-speed="1" aria-label="通常速度">▶<small>1年</small></button>' +
+      '<button class="ifw-bar-btn" data-speed="4" aria-label="高速">⏩<small>高速</small></button>' +
+      '<button class="ifw-bar-btn ifw-bar-chat" data-sheet="chat" aria-expanded="false">💬<small>指示</small><span class="ifw-badge" id="ifw-chat-badge" hidden></span></button>' +
+      '<button class="ifw-bar-btn" data-sheet="menu" aria-expanded="false">☰<small>メニュー</small><span class="ifw-badge" id="ifw-menu-badge" hidden>!</span></button>' +
+      '</nav></div>';
+    placeAd();
     root.querySelectorAll("[data-speed]").forEach(function (b) {
       b.addEventListener("click", function () { speed = Number(b.dataset.speed); startTimer(); markSpeed(); });
     });
+    root.querySelectorAll("[data-sheet]").forEach(function (b) {
+      b.addEventListener("click", function () { openSheet(sheet === b.dataset.sheet ? null : b.dataset.sheet); });
+    });
+    root.querySelectorAll("[data-close-sheet]").forEach(function (b) {
+      b.addEventListener("click", function () { openSheet(null); });
+    });
     root.querySelectorAll("[data-tab]").forEach(function (b) {
-      b.addEventListener("click", function () { tab = b.dataset.tab; selected = null; renderMain(); });
+      b.addEventListener("click", function () {
+        tab = b.dataset.tab; selected = null;
+        root.querySelectorAll("[data-tab]").forEach(function (x) { x.classList.toggle("on", x.dataset.tab === tab); });
+        renderList();
+        var d = document.getElementById("ifw-detail"); if (d) d.innerHTML = "";
+      });
     });
     root.querySelectorAll("[data-ex]").forEach(function (b) {
       b.addEventListener("click", function () { document.getElementById("ifw-input").value = b.dataset.ex; });
@@ -1174,7 +1240,9 @@
     root.querySelectorAll("[data-mapview]").forEach(function (b) {
       b.addEventListener("click", function () { mapView = b.dataset.mapview; renderMap(); });
     });
-    markSpeed(); renderDynamic(); renderChat();
+    var keepSheet = sheet;
+    markSpeed(); renderDynamic(); renderChat(); markChatBadge();
+    if (keepSheet) openSheet(keepSheet);
   }
   function markSpeed() {
     root.querySelectorAll("[data-speed]").forEach(function (b) {
@@ -1206,10 +1274,74 @@
         return d.icon + " " + esc(d.name) + " 復興中（" + d.year + "年〜）";
       }).join(" / ") + "</span>";
     }
+    var hud = document.getElementById("ifw-hud");
+    if (hud) hud.innerHTML = "<b class='ifw-hud-year'>" + state.year + "年</b>" +
+      "<span>世界GDP " + fmt(snap.worldGdp) + "兆ドル</span>" +
+      "<span>スコア " + ws.score + "（" + ws.rank + "）</span>";
+    var ticker = document.getElementById("ifw-ticker");
+    if (ticker) {
+      var latest = state.news[0];
+      ticker.textContent = latest ? "📰 " + latest.year + "年 " + latest.text : "📰 世界は動き出している…";
+      ticker.title = ticker.textContent;
+    }
     drawGraph();
-    renderMap(); renderCitizens(); renderDecision(); renderAvatar();
+    renderMap(); renderCitizens(); renderDecision(); renderAvatar(); markMenuBadge();
     renderList();
     if (selected) renderDetail();
+  }
+  function viewCam(name) {
+    return { world: { cx: 500, cy: 198, w: 1000 }, asia: { cx: 812, cy: 180, w: 380 },
+      europe: { cx: 531, cy: 86, w: 240 }, americas: { cx: 222, cy: 197, w: 410 } }[name] || { cx: 500, cy: 198, w: 1000 };
+  }
+  function zoomMap(factor) {
+    if (!mapCam) mapCam = viewCam(mapView);
+    mapCam.w = clamp(mapCam.w * factor, 150, 1050);
+    renderMap();
+  }
+  function attachMapPan() {
+    var el = document.getElementById("ifw-map"); if (!el) return;
+    var pointers = {}, lastDist = 0, moved = 0;
+    el.addEventListener("pointerdown", function (ev) {
+      pointers[ev.pointerId] = { x: ev.clientX, y: ev.clientY };
+      moved = 0; mapDragged = false;
+      try { el.setPointerCapture(ev.pointerId); } catch (e) {}
+    });
+    el.addEventListener("pointermove", function (ev) {
+      var prev = pointers[ev.pointerId]; if (!prev) return;
+      var dx = ev.clientX - prev.x, dy = ev.clientY - prev.y;
+      pointers[ev.pointerId] = { x: ev.clientX, y: ev.clientY };
+      var ids = Object.keys(pointers);
+      if (!mapCam) mapCam = viewCam(mapView);
+      if (ids.length === 2) { // ピンチ拡大
+        var a = pointers[ids[0]], b = pointers[ids[1]];
+        var dist = Math.hypot(a.x - b.x, a.y - b.y);
+        if (lastDist > 0 && dist > 0) { mapCam.w = clamp(mapCam.w * lastDist / dist, 150, 1050); renderMap(); }
+        lastDist = dist; mapDragged = true; return;
+      }
+      moved += Math.abs(dx) + Math.abs(dy);
+      if (moved > 6) mapDragged = true;
+      if (mapDragged && el.clientWidth) {
+        var unit = mapCam.w / el.clientWidth;
+        mapCam.cx -= dx * unit; mapCam.cy -= dy * unit;
+        renderMap();
+      }
+    });
+    function endPointer(ev) { delete pointers[ev.pointerId]; if (!Object.keys(pointers).length) lastDist = 0; }
+    el.addEventListener("pointerup", endPointer);
+    el.addEventListener("pointercancel", endPointer);
+    el.addEventListener("wheel", function (ev) {
+      ev.preventDefault();
+      zoomMap(ev.deltaY < 0 ? 0.85 : 1.18);
+    }, { passive: false });
+  }
+  function selectCountry(id) {
+    tab = "country"; selected = "country:" + id;
+    root.querySelectorAll("[data-tab]").forEach(function (b) { b.classList.toggle("on", b.dataset.tab === tab); });
+    renderList(); renderDetail(); renderMap();
+    if (window.innerWidth < 860) {
+      var detail = document.getElementById("ifw-detail");
+      if (detail) detail.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
   }
   function renderMap() {
     var el = document.getElementById("ifw-map"); if (!el) return;
@@ -1218,7 +1350,24 @@
     ensureTerritory(state);
     // 正距円筒図法。x: 経度-180..180 -> 0..1000、y: 緯度84..-58 -> 0..395。
     // 全50か国（アラスカ・パタゴニア・ニュージーランド含む）が切れずに入る範囲。
-    var views = { world: "0 0 1000 395", asia: "625 17 375 350", europe: "428 31 206 111", americas: "22 0 400 394" };
+    // カメラ（中心+表示幅）で viewBox を決める。ステージの縦横比に合わせるので
+    // スマホでも地図が画面いっぱいに広がり、ドラッグ/ピンチで見回せる。
+    var cw = el.clientWidth || 1000, ch = el.clientHeight || 430;
+    if (!mapCam) {
+      if (cw < ch * 1.15) { // 縦長画面は治める国を中心に寄せて開始
+        var homeRings = polys[state.playerCountry] || [];
+        var hx = 0, hy = 0, hn = 0;
+        homeRings.forEach(function (ring) { ring.forEach(function (pt) { hx += pt[0]; hy += pt[1]; hn++; }); });
+        mapCam = hn ? { cx: (hx / hn + 180) / 360 * 1000, cy: (84 - hy / hn) / 360 * 1000, w: 470 }
+                    : viewCam("world");
+      } else mapCam = viewCam(mapView);
+    }
+    mapCam.w = clamp(mapCam.w, 150, 1050);
+    var vbH = mapCam.w * ch / cw;
+    mapCam.cx = mapCam.w >= 1060 ? 500 : clamp(mapCam.cx, mapCam.w / 2 - 70, 1070 - mapCam.w / 2);
+    mapCam.cy = vbH >= 500 ? 198 : clamp(mapCam.cy, vbH / 2 - 50, 445 - vbH / 2);
+    var viewBox = (mapCam.cx - mapCam.w / 2).toFixed(1) + " " + (mapCam.cy - vbH / 2).toFixed(1) + " " +
+      mapCam.w.toFixed(1) + " " + vbH.toFixed(1);
     function proj(lon, lat) { return [((lon + 180) / 360 * 1000).toFixed(1), ((84 - lat) / 360 * 1000).toFixed(1)]; }
     function ringPath(ring) {
       return ring.map(function (pt, i) { var xy = proj(pt[0], pt[1]); return (i === 0 ? "M" : "L") + xy[0] + " " + xy[1]; }).join("") + "Z";
@@ -1240,7 +1389,13 @@
       if (!d) return "";
       var label = c.flag + c.name + (owner.id !== c.id ? "（" + owner.name + "領）" : "") +
         " GDP " + fmt(c.gdp) + "兆 / 幸福 " + Math.round(c.happy) + " / 技術 " + Math.round(c.tech);
-      var cls = "ifw-country" + (owner.id === state.playerCountry ? " player" : "") + (c.id === state.playerCountry ? " home" : "");
+      var pc0 = find(state.countries, state.playerCountry);
+      var cls = "ifw-country" + (owner.id === state.playerCountry ? " player" : "") + (c.id === state.playerCountry ? " home" : "") +
+        (owner.id !== c.id ? " annexed" : "") +
+        (selected === "country:" + c.id ? " selected" : "") +
+        (pc0 && pc0.allies.indexOf(c.id) >= 0 ? " ally" : "") +
+        (pc0 && pc0.rivals.indexOf(c.id) >= 0 ? " rival" : "") +
+        ((state.activeDisasters || []).some(function (d) { return d.country === c.id; }) ? " disaster" : "");
       // 小さい国（シンガポール・イスラエル・台湾等）は消えて見えないよう丸マーカーを重ねる
       var minLon = 999, maxLon = -999, minLat = 999, maxLat = -999, big = rings[0];
       rings.forEach(function (ring) {
@@ -1255,19 +1410,35 @@
         big.forEach(function (pt) { cx += pt[0]; cy += pt[1]; });
         var cxy = proj(cx / big.length, cy / big.length);
         markers += '<circle class="' + cls + ' ifw-marker" data-map="' + c.id + '" cx="' + cxy[0] + '" cy="' + cxy[1] +
-          '" r="' + (mapView === "world" ? 4.5 : 3) + '" fill="' + colorFor(owner) + '"><title>' + esc(label) + "</title></circle>";
+          '" r="' + Math.max(2.4, mapCam.w * 0.0048).toFixed(1) + '" fill="' + colorFor(owner) + '"><title>' + esc(label) + "</title></circle>";
       }
       return '<path class="' + cls + '" data-map="' + c.id + '" d="' + d + '" fill="' + colorFor(owner) + '"><title>' + esc(label) + "</title></path>";
     }).join("");
-    el.innerHTML = '<svg viewBox="' + (views[mapView] || views.world) + '" role="img" aria-label="世界地図（国境ポリゴン）" preserveAspectRatio="xMidYMid meet">' + bgPath + paths + markers + "</svg>";
+    el.innerHTML = '<svg viewBox="' + viewBox + '" role="img" aria-label="世界地図（国境ポリゴン）" preserveAspectRatio="xMidYMid meet">' + bgPath + paths + markers + "</svg>";
     el.querySelectorAll("[data-map]").forEach(function (b) {
-      b.addEventListener("click", function () { tab = "country"; selected = "country:" + b.dataset.map; renderMain(); });
+      b.addEventListener("click", function () { if (!mapDragged) selectCountry(b.dataset.map); });
     });
     root.querySelectorAll("[data-mapview]").forEach(function (b) { b.classList.toggle("on", b.dataset.mapview === mapView); });
+    // 凡例と右下アラート（治める国・災害）
+    var metricLabels = { gdp: "GDP", happy: "幸福度", tech: "技術", military: "軍事", stability: "安定度" };
+    var legend = document.getElementById("ifw-legend");
+    if (legend) legend.innerHTML = "<span>" + metricLabels[mapMetric] + " 低</span><span class='ifw-legend-bar'></span><span>高</span>" +
+      "<span class='ifw-legend-note'>👑治める国　緑枠=同盟　赤破線=対立</span>";
+    var alertEl = document.getElementById("ifw-map-alert");
+    if (alertEl) {
+      var pc1 = find(state.countries, state.playerCountry);
+      var alerts = (state.activeDisasters || []).map(function (d) {
+        var dc = find(state.countries, d.country);
+        return d.icon + " " + esc(d.name) + (dc ? "（" + dc.flag + esc(dc.name) + "）" : "") + " 復興中";
+      });
+      alertEl.innerHTML = (pc1 ? "👑 " + pc1.flag + " " + esc(pc1.name) : "") +
+        (alerts.length ? "<br>" + alerts.join("<br>") : "");
+    }
   }
   function renderAvatar() {
     var el = document.getElementById("ifw-avatar-box"); if (!el) return;
     var a = state.avatar;
+    el.classList.toggle("ifw-avatar-overlay", !!(a && a.alive && a.pendingChoice));
     if (!a) { el.innerHTML = ""; return; }
     var home = find(state.countries, a.country);
     var html = "<div class='ifw-avatar'><h2>🧑 成り代わり: " + esc(a.name) + "（" + a.age + "歳・" + esc(a.job) + "）</h2>" +
@@ -1474,6 +1645,7 @@
 
   function pushChat(who, text) {
     chatLog.push({ who: who, text: text });
+    if (who !== "user" && sheet !== "chat") { chatUnread += 1; markChatBadge(); }
     if (chatLog.length > 60) chatLog.shift();
     renderChat();
   }

@@ -579,6 +579,18 @@ body.game-fullscreen main { display: flex; flex-direction: column; height: auto;
 body.game-fullscreen main > div[class$="-fullscreen"] { flex: 0 0 auto; min-height: 0; height: 100dvh; }
 /* 今日の駅 grows with its content instead of scrolling internally. */
 body.game-fullscreen main > div.kne-fullscreen { height: auto; min-height: 100dvh; }
+/* IF世界: page itself never scrolls. The game fills 100dvh and its
+   bottom bar / sheets handle everything; the ad slot is relocated by
+   the game into its menu sheet (compact strip as no-JS fallback). */
+body.game-fullscreen:has(main > div.ifw-fullscreen) { overflow: hidden; }
+body.game-fullscreen main:has(> div.ifw-fullscreen) { height: 100dvh; min-height: 0; overflow: hidden; }
+body.game-fullscreen main > div.ifw-fullscreen { flex: 1 1 auto; min-height: 0; height: auto; }
+body.game-fullscreen main:has(> div.ifw-fullscreen) > .admax-slot--game {
+  padding: 6px 12px calc(6px + env(safe-area-inset-bottom));
+  min-height: calc(50px + 12px + 18px); }
+@media (min-width: 768px) {
+  body.game-fullscreen main:has(> div.ifw-fullscreen) > .admax-slot--game { min-height: calc(90px + 12px + 18px); }
+}
 /* The slot is a distinct footer zone below the game (border + breathing
    room + label), not a white strip glued to the game's bottom bar.
    It follows the OS colour scheme so it does not glare under dark games. */
