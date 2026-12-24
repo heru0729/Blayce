@@ -554,12 +554,15 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 34px 0; }
 .admax-fallback { width: 728px; max-width: 100%; box-sizing: border-box; margin: 0 auto; padding: 18px 16px; border: 1px dashed var(--border-strong); border-radius: var(--radius); color: var(--muted); background: var(--surface); font-size: 14px; line-height: 1.7; }
 @media (max-width: 767px) { .admax-fallback { width: 320px; } }
 
-/* Game pages: one ad slot under the game, inside the fixed-height layout.
-   The game area flexes to make room, so the slot never overlays controls
-   (canvas, drag pieces, answer buttons) and its reserved height keeps the
-   game from shifting when the ad (or the fallback note) appears. */
-body.game-fullscreen main { display: flex; flex-direction: column; }
-body.game-fullscreen main > div[class$="-fullscreen"] { flex: 1 1 auto; min-height: 0; height: auto; }
+/* Game pages: one ad slot under the game, in normal page flow.
+   The game keeps its full 100dvh height (as before ads were added) and
+   the page scrolls down to the slot. Shrinking the game inside a
+   fixed-height, overflow:hidden page instead clipped tall screens
+   (e.g. the station game's title/result) with nowhere to scroll. */
+body.game-fullscreen main { display: flex; flex-direction: column; height: auto; min-height: 100dvh; }
+body.game-fullscreen main > div[class$="-fullscreen"] { flex: 0 0 auto; min-height: 0; height: 100dvh; }
+/* 今日の駅 grows with its content instead of scrolling internally. */
+body.game-fullscreen main > div.kne-fullscreen { height: auto; min-height: 100dvh; }
 .admax-slot--game { flex: 0 0 auto; width: 100%; box-sizing: border-box; margin: 0 auto;
   padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); min-height: calc(90px + 12px);
   background: #ffffff; }
@@ -686,10 +689,8 @@ body.tools-light .admax-fallback { background: #ffffff; border-color: #d1d5db; }
 .ns-correct { display: flex; gap: 10px; margin: 8px 0 14px; flex-wrap: wrap; }
 .ns-correct input { flex: 1; min-width: 200px; min-height: 48px; font-size: 16px; padding: 8px 12px; border: 1px solid #bbb; border-radius: 10px; }
 
-/* 最寄駅当てゲーム専用ページ: ゲームをページ全体に表示 */
-html:has(body.game-fullscreen), body.game-fullscreen { height: 100%; }
-body.game-fullscreen { margin: 0; overflow: hidden; }
-body.game-fullscreen main { height: 100dvh; }
+/* ゲーム専用ページ: ゲームをページ全体に表示し、広告は下にスクロール */
+body.game-fullscreen { margin: 0; }
 .ns-fullscreen { display: flex; flex-direction: column; height: 100dvh; width: 100%; }
 .ns-fullscreen #ns-game-root { flex: 1; min-height: 0; }
 .ns-attribution {
