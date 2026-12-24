@@ -55,6 +55,7 @@ const pages = [
   { key: "gamelab", path: "game-lab", nav: "gamelab", ogImage: "og-game-lab.png", en: "BLAYCE Game Lab — BLAYCE", ja: "Blayceゲーム研究所 — BLAYCE" },
   { key: "nearest-station", path: "game-lab/nearest-station", nav: "gamelab", ogImage: "og-nearest-station.png", en: "Guess My Nearest Station — BLAYCE Game Lab", ja: "最寄駅当てゲーム — Blayceゲーム研究所" },
   { key: "device-guess", path: "game-lab/device-guess", nav: "gamelab", ogImage: "og-device-guess.png", en: "Guess My Device — BLAYCE Game Lab", ja: "端末あてゲーム — Blayceゲーム研究所" },
+  { key: "rakugaki-ken", path: "game-lab/rakugaki-ken", nav: "gamelab", ogImage: "og-rakugaki-ken.png", en: "Doodle Prefecture — BLAYCE Game Lab", ja: "落書き県当て — Blayceゲーム研究所" },
   ...tools.map((tool) => ({
     key: tool.slug,
     path: `tools/${tool.slug}`,
@@ -456,6 +457,15 @@ const labGames = [
     cardEn: "No questions asked: the game guesses your phone model and environment from clues your browser already shares.",
     cardJa: "質問なし。画面サイズや設定など、ブラウザが公開している手がかりだけで端末や環境を言い当てるゲームです。",
   },
+  {
+    slug: "rakugaki-ken",
+    icon: "✏️",
+    status: "experimental",
+    en: "Doodle Prefecture",
+    ja: "落書き県当て",
+    cardEn: "Draw the outline of a Japanese prefecture from memory and the lab guesses which one it is, with a similarity score.",
+    cardJa: "都道府県の形を一筆で描くと、何県か当てにいきます。似てる度と本物の形との重ね表示つき。",
+  },
 ];
 
 function gameLabGrid(lang) {
@@ -529,6 +539,29 @@ function deviceGuessPage(lang) {
   <p class="dg-attribution">手がかりはブラウザが公開している情報だけを使います　<a href="/ja/game-lab/">← ゲーム研究所</a>　<a href="/ja/">Blayceトップ</a></p>
 </div>
 <script src="/assets/game/device-guess.js" defer></script>`;
+}
+
+function rakugakiKenPage(lang) {
+  if (lang === "en") {
+    return `
+<section class="section"><div class="container" style="text-align:center">
+  <h1>Doodle Prefecture</h1>
+  <p class="small" style="margin-top:12px">Draw a Japanese prefecture from memory and the lab guesses which one it is. This game is in Japanese.</p>
+  <div class="hero-actions" style="margin-top:18px;justify-content:center">
+    <a class="btn primary" href="/ja/game-lab/rakugaki-ken/">Play (Japanese)</a>
+  </div>
+  <p class="small muted" style="margin-top:24px">Prefecture outlines: Natural Earth (public domain), simplified; remote islands omitted.</p>
+</div></section>`;
+  }
+  return `
+<link rel="stylesheet" href="/assets/game/rakugaki-ken.css">
+<div class="rk-fullscreen">
+  <div id="rk-game-root">
+    <p>読み込んでいます……</p>
+  </div>
+  <p class="rk-attribution">県の形出典: Natural Earth（パブリックドメイン）を簡略化・離島省略　<a href="/ja/game-lab/">← ゲーム研究所</a>　<a href="/ja/">Blayceトップ</a></p>
+</div>
+<script src="/assets/game/rakugaki-ken.js" defer></script>`;
 }
 
 function worksPage(lang) {
@@ -1286,6 +1319,7 @@ function bodyFor(page, lang) {
     case "gamelab": return gameLabPage(lang);
     case "nearest-station": return nearestStationPage(lang);
     case "device-guess": return deviceGuessPage(lang);
+    case "rakugaki-ken": return rakugakiKenPage(lang);
     default: {
       const tool = tools.find((item) => item.slug === page.key);
       return tool ? tool.body(lang) + relatedTools(lang, tool) : "";
@@ -1300,6 +1334,7 @@ function descriptionFor(page, lang) {
     tools: t(lang, "Free browser tools: character counter, password generator, JSON formatter, and more.", "無料のブラウザツール集: 文字数カウンター、パスワード生成、JSON整形など。"),
     gamelab: t(lang, "BLAYCE Game Lab: experimental games, starting with a station-guessing game that uses only indirect questions.", "Blayceゲーム研究所: 実験的なゲームの展示。第一弾は間接質問だけで最寄駅を当てる推理ゲーム。"),
     "device-guess": t(lang, "A game that guesses your phone model and environment from clues your browser already shares — screen size, settings, connection.", "画面サイズや設定、回線など、ブラウザが公開している手がかりだけで端末や環境を言い当てるゲーム。"),
+    "rakugaki-ken": t(lang, "Draw the outline of a Japanese prefecture from memory and the lab guesses which one it is, with a similarity score and an overlay of the real shape.", "都道府県の形を一筆で描くと何県か当てにいく落書き県当て。似てる度と本物の形との重ね表示つき。"),
     "nearest-station": t(lang, "A deduction game that guesses your nearest station from the feel of the place — the view from the platform, the walk home, the sound of the station front.", "ホームからの眺めや帰り道、駅前の音といった暮らしの手触りから最寄駅を当てる推理ゲーム。"),
     products: t(lang, "NEXUS Runtime, Web GUI, and local API Server.", "NEXUS Runtime、Web GUI、ローカルAPI Server。"),
     runtime: t(lang, "Independent C++ inference runtime with CPU and AMD Vulkan backends.", "CPUとAMD Vulkanを備えた独自C++推論ランタイム。"),
@@ -1343,8 +1378,8 @@ function build() {
     for (const page of pages) {
       const html = layout(lang, page, descriptionFor(page, lang),
                           bodyFor(page, lang),
-                          { noAds: page.key === "nearest-station" || page.key === "device-guess",
-                            fullscreen: lang === "ja" && (page.key === "nearest-station" || page.key === "device-guess") });
+                          { noAds: page.key === "nearest-station" || page.key === "device-guess" || page.key === "rakugaki-ken",
+                            fullscreen: lang === "ja" && (page.key === "nearest-station" || page.key === "device-guess" || page.key === "rakugaki-ken") });
       const target = fileFor(lang, page.path);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, html);
