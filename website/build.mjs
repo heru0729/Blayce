@@ -15,6 +15,18 @@ const CONTACT_FORM_URL =
 const CONTACT_FORM_EMBED_URL =
   "https://docs.google.com/forms/d/e/1FAIpQLScdN6D25VTEMAvp0nkEiqIKmIoQ0ThbqGcr7lAdiER8zUIpWg/viewform?embedded=true";
 
+// Google Analytics (GA4), shared measurement ID with textimg.net.
+// Loaded async so it never blocks page or game start.
+const GA_MEASUREMENT_ID = "G-6CG10ZPVW3";
+const GA_TAG = `  <!-- Google tag (gtag.js) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', '${GA_MEASUREMENT_ID}');
+  </script>`;
+
 const ADMAX_SWITCH_TAG = "https://adm.shinobi.jp/o/52f2816e695957123a2cb503b6c58889";
 const ADMAX_SWITCH_TAG_TOP = "https://adm.shinobi.jp/o/2dddf435edcd257fec53a8222fabfee6";
 
@@ -225,6 +237,7 @@ function layout(lang, page, description, body, options = {}) {
   return `<!doctype html>
 <html lang="${lang}">
 <head>
+${GA_TAG}
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1${options.fullscreen ? ", viewport-fit=cover" : ""}">
   <title>${esc(page[lang])}</title>
@@ -1436,10 +1449,12 @@ function downloadPage(lang) {
 
 function privacyPage(lang) {
   return `
-<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "PRIVACY", "プライバシー")}</span><h1>${t(lang, "Privacy Policy", "プライバシーポリシー")}</h1><p class="lead">${t(lang, "This policy covers the BLAYCE website at blayce.f5.si. It does not describe data handling inside the NEXUS application.", "このポリシーは blayce.f5.si のBLAYCEウェブサイトに適用されます。NEXUSアプリケーション内部のデータ処理を説明するものではありません。")}</p><p class="small muted">${t(lang, "Last updated: 2026-12-08", "最終更新: 2026-12-08")}</p></div></section>
+<section class="product-hero"><div class="container"><span class="eyebrow">${t(lang, "PRIVACY", "プライバシー")}</span><h1>${t(lang, "Privacy Policy", "プライバシーポリシー")}</h1><p class="lead">${t(lang, "This policy covers the BLAYCE website at blayce.f5.si. It does not describe data handling inside the NEXUS application.", "このポリシーは blayce.f5.si のBLAYCEウェブサイトに適用されます。NEXUSアプリケーション内部のデータ処理を説明するものではありません。")}</p><p class="small muted">${t(lang, "Last updated: 2026-12-24", "最終更新: 2026-12-24")}</p></div></section>
 <section class="section" style="padding-top:10px"><div class="container grid cols-2">
   <div class="panel reveal"><h3>${t(lang, "What this site collects", "本サイトが収集する情報")}</h3><ul class="checklist">
-    <li>${t(lang, "No account, login, analytics, advertising, or telemetry is provided by BLAYCE on this site.", "本サイトにはBLAYCEによるアカウント、ログイン、分析、広告、テレメトリはありません。")}</li>
+    <li>${t(lang, "This site has no BLAYCE account or login, and the NEXUS application receives no telemetry from this website.", "本サイトにBLAYCEのアカウントやログインはなく、このWebsiteからNEXUSアプリケーションへテレメトリが送信されることもありません。")}</li>
+    <li>${t(lang, "This site uses Google Analytics (GA4) to understand how pages are used. Google may collect usage data such as pages viewed, device and browser information, and approximate location, using cookies and similar technologies, under Google's privacy policy. You can opt out with the Google Analytics opt-out browser add-on or by blocking cookies in your browser.", "本サイトは利用状況の把握のためGoogle Analytics（GA4）を使用します。GoogleはCookie等を用いて、閲覧ページ、端末・ブラウザ情報、おおよその位置などの利用データを、Googleのプライバシーポリシーに基づき収集する場合があります。Google AnalyticsオプトアウトアドオンやブラウザのCookie設定で無効化できます。")}</li>
+    <li>${t(lang, "This site displays advertising provided by Ninja AdMax, which may use cookies and similar technologies under its own policy.", "本サイトは忍者AdMaxの広告を表示します。AdMaxはそのポリシーに基づきCookie等を使用する場合があります。")}</li>
     <li>${t(lang, "A language preference may be stored in your browser's localStorage (nexus.lang).", "言語設定をブラウザのlocalStorage (nexus.lang) に保存する場合があります。")}</li>
     <li>${t(lang, "The hosting provider may keep standard access logs (IP address, user agent, time) for security and operations.", "ホスティング事業者はセキュリティと運用のため、標準的なアクセスログ（IPアドレス、User-Agent、時刻）を保持する場合があります。")}</li>
   </ul></div>

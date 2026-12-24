@@ -167,10 +167,15 @@ for (const lang of ["en", "ja"]) {
           `${label}: en alternate`);
     check(!html.includes("undefined"), `${label}: literal undefined`);
     check(!html.includes("NaN"), `${label}: literal NaN`);
-    // The AdMax switching tag is the one allowed external script (ads).
-    const htmlWithoutAdmax = html.replace(
-      /<script src="https:\/\/adm\.shinobi\.jp\/o\/[a-f0-9]+"><\/script>/g, "");
-    check(!/<script[^>]+src="https?:/.test(htmlWithoutAdmax),
+    // Allowed external scripts: the AdMax switching tag (ads) and the
+    // Google Analytics gtag.js tag, exactly once per page.
+    const gaCount = (html.match(
+      /googletagmanager\.com\/gtag\/js\?id=G-6CG10ZPVW3/g) || []).length;
+    check(gaCount === 1, `${label}: GA tag count ${gaCount}`);
+    const htmlWithoutAllowed = html
+      .replace(/<script src="https:\/\/adm\.shinobi\.jp\/o\/[a-f0-9]+"><\/script>/g, "")
+      .replace(/<script async src="https:\/\/www\.googletagmanager\.com\/gtag\/js\?id=G-6CG10ZPVW3"><\/script>/g, "");
+    check(!/<script[^>]+src="https?:/.test(htmlWithoutAllowed),
           `${label}: external script dependency`);
     check(!/<link[^>]+href="https?:[^"]*stylesheet/.test(html),
           `${label}: external stylesheet dependency`);
@@ -213,6 +218,9 @@ for (const lang of ["en", "ja"]) {
           `${lang}: 404 stylesheet absolute path`);
     check(!/(?:href|src)="(?:\.\.\/)*assets\//.test(html),
           `${lang}: 404 no relative asset paths`);
+    check((html.match(/googletagmanager\.com\/gtag\/js\?id=G-6CG10ZPVW3/g)
+            || []).length === 1,
+          `${lang}: 404 GA tag count`);
     checkLinks(notFound, `${lang}/404`, html);
   }
 }
