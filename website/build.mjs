@@ -60,6 +60,7 @@ const pages = [
   { key: "typing-kuse", path: "game-lab/typing-kuse", nav: "gamelab", ogImage: "og-typing-kuse.png", en: "Typing Habit Diagnosis — BLAYCE Game Lab", ja: "タイピング癖診断 — Blayceゲーム研究所" },
   { key: "kuni-ate", path: "game-lab/kuni-ate", nav: "gamelab", ogImage: "og-kuni-ate.png", en: "Guess the Country — BLAYCE Game Lab", ja: "国当て — Blayceゲーム研究所" },
   { key: "route-guess", path: "game-lab/route-guess", nav: "gamelab", ogImage: "og-route-guess.png", en: "Route Guess — BLAYCE Game Lab", ja: "路線当て — Blayceゲーム研究所" },
+  { key: "japan-map-puzzle", path: "game-lab/japan-map-puzzle", nav: "gamelab", ogImage: "og-japan-map-puzzle.png", en: "Japan Map Puzzle — BLAYCE Game Lab", ja: "日本地図パズル — Blayceゲーム研究所" },
   ...tools.map((tool) => ({
     key: tool.slug,
     path: `tools/${tool.slug}`,
@@ -506,6 +507,15 @@ const labGames = [
     cardEn: "Guess the country from its silhouette, or draw a country and let the lab guess it back. 140 countries.",
     cardJa: "国のシルエットを見て当てるクイズと、形を描いて当ててもらう落書き国当ての2モード。全140か国。",
   },
+  {
+    slug: "japan-map-puzzle",
+    icon: "🧩",
+    status: "experimental",
+    en: "Japan Map Puzzle",
+    ja: "日本地図パズル",
+    cardEn: "Drag each prefecture piece onto its correct place on the map. Region modes or all 47, against the clock.",
+    cardJa: "県ピースをドラッグして正しい位置に置くタイムアタック。地方別モードと全47県モードがあります。",
+  },
 ];
 
 function gameLabGrid(lang) {
@@ -694,6 +704,30 @@ function kuniAtePage(lang) {
   <p class="ka-attribution">国の形出典: Natural Earth（パブリックドメイン）を簡略化・海外領土や離島は省略　<a href="/ja/game-lab/">← ゲーム研究所</a>　<a href="/ja/">Blayceトップ</a></p>
 </div>
 <script src="/assets/game/kuni-ate.js" defer></script>`;
+}
+
+function japanMapPuzzlePage(lang) {
+  if (lang === "en") {
+    return `
+<section class="section"><div class="container" style="text-align:center">
+  <h1>Japan Map Puzzle</h1>
+  <p class="small" style="margin-top:12px">Drag each prefecture piece onto its correct place on the map, against the clock. This game is in Japanese.</p>
+  <div class="hero-actions" style="margin-top:18px;justify-content:center">
+    <a class="btn primary" href="/ja/game-lab/japan-map-puzzle/">Play (Japanese)</a>
+  </div>
+  <p class="small muted" style="margin-top:24px">Prefecture outlines: Natural Earth (public domain), simplified; remote islands omitted.</p>
+</div></section>`;
+  }
+  return `
+<link rel="stylesheet" href="/assets/game/japan-map-puzzle.css">
+<div class="jm-fullscreen">
+  <div id="jm-game-root">
+    <p>読み込んでいます……</p>
+  </div>
+  <p class="jm-attribution">県の形出典: Natural Earth（パブリックドメイン）を簡略化・離島省略　<a href="/ja/game-lab/">← ゲーム研究所</a>　<a href="/ja/">Blayceトップ</a></p>
+</div>
+<script src="/assets/game/japan-map-data.js" defer></script>
+<script src="/assets/game/japan-map-puzzle.js" defer></script>`;
 }
 
 function worksPage(lang) {
@@ -1456,6 +1490,7 @@ function bodyFor(page, lang) {
     case "typing-kuse": return typingKusePage(lang);
     case "kuni-ate": return kuniAtePage(lang);
     case "route-guess": return routeGuessPage(lang);
+    case "japan-map-puzzle": return japanMapPuzzlePage(lang);
     default: {
       const tool = tools.find((item) => item.slug === page.key);
       return tool ? tool.body(lang) + relatedTools(lang, tool) : "";
@@ -1475,6 +1510,7 @@ function descriptionFor(page, lang) {
     "typing-kuse": t(lang, "Typing Habit Diagnosis: type a short sentence and your rhythm, speed and mistakes reveal your typing type, with a six-axis radar chart.", "タイピング癖診断: お題文を打つと、打鍵のリズム・速度・ミスの癖からタイプを診断。6指標のレーダーチャートつき。"),
     "route-guess": t(lang, "Route Guess: guess the Japanese railway line from its shape alone, or draw a line from memory and the lab guesses which one it is. 64 lines, two modes.", "路線当て: 路線の形だけで何線か当てるモードと、形を描いて当ててもらうモード。全64路線。"),
     "kyou-no-eki": t(lang, "Station of the Day: one Japanese station a day, same for everyone. Guess it in six tries from hints, distance and direction.", "今日の駅: 毎日1駅、全員同じ問題。ヒントと距離・方角を頼りに6回以内に当てるデイリーゲーム。"),
+    "japan-map-puzzle": t(lang, "A time-attack puzzle: drag each Japanese prefecture piece onto its correct place on the map. Region modes and an all-47 mode.", "県ピースをドラッグして正しい位置に置く日本地図パズル。地方別と全47県のタイムアタック。"),
     "nearest-station": t(lang, "A deduction game that guesses your nearest station from the feel of the place — the view from the platform, the walk home, the sound of the station front.", "ホームからの眺めや帰り道、駅前の音といった暮らしの手触りから最寄駅を当てる推理ゲーム。"),
     products: t(lang, "NEXUS Runtime, Web GUI, and local API Server.", "NEXUS Runtime、Web GUI、ローカルAPI Server。"),
     runtime: t(lang, "Independent C++ inference runtime with CPU and AMD Vulkan backends.", "CPUとAMD Vulkanを備えた独自C++推論ランタイム。"),
@@ -1518,8 +1554,8 @@ function build() {
     for (const page of pages) {
       const html = layout(lang, page, descriptionFor(page, lang),
                           bodyFor(page, lang),
-                          { noAds: ["nearest-station", "device-guess", "rakugaki-ken", "kyou-no-eki", "typing-kuse", "route-guess", "kuni-ate"].includes(page.key),
-                            fullscreen: lang === "ja" && ["nearest-station", "device-guess", "rakugaki-ken", "kyou-no-eki", "typing-kuse", "route-guess", "kuni-ate"].includes(page.key) });
+                          { noAds: ["nearest-station", "device-guess", "rakugaki-ken", "kyou-no-eki", "typing-kuse", "route-guess", "kuni-ate", "japan-map-puzzle"].includes(page.key),
+                            fullscreen: lang === "ja" && ["nearest-station", "device-guess", "rakugaki-ken", "kyou-no-eki", "typing-kuse", "route-guess", "kuni-ate", "japan-map-puzzle"].includes(page.key) });
       const target = fileFor(lang, page.path);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, html);

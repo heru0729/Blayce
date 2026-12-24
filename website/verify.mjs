@@ -32,6 +32,7 @@ const pages = [
   "game-lab/typing-kuse",
   "game-lab/route-guess",
   "game-lab/kuni-ate",
+  "game-lab/japan-map-puzzle",
   "tools/char-counter",
   "tools/password",
   "tools/json-formatter",
