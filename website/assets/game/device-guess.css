@@ -1,0 +1,41 @@
+/* 端末あてゲーム — Blayceゲーム研究所 第2弾 */
+.dg-fullscreen{display:flex;flex-direction:column;height:100dvh;background:#fdf6ec;color:#33302a;font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
+#dg-root{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;width:100%;max-width:640px;margin:0 auto;padding:24px 16px 32px;box-sizing:border-box}
+.dg-attribution{font-size:12px;color:#8a8172;text-align:center;padding:8px 12px calc(8px + env(safe-area-inset-bottom));margin:0}
+.dg-attribution a{color:#b06a2c;text-decoration:none;padding:4px 2px}
+.dg-badge{display:inline-block;background:#f3e2c7;color:#8a5a1e;border-radius:999px;padding:3px 12px;font-size:12px;font-weight:700;letter-spacing:.08em}
+.dg-title{font-size:clamp(30px,8vw,44px);font-weight:900;line-height:1.25;margin:14px 0 8px;color:#4a3a20}
+.dg-lead{font-size:16px;line-height:1.8;color:#5c5546}
+.dg-hero{font-size:72px;text-align:center;margin:18px 0 4px}
+.dg-btn{display:block;width:100%;border:none;cursor:pointer;border-radius:16px;padding:16px;font-size:18px;font-weight:800;font-family:inherit;background:#e8842c;color:#fff;box-shadow:0 4px 0 #c46a1d;margin-top:18px}
+.dg-btn:active{transform:translateY(2px);box-shadow:0 2px 0 #c46a1d}
+.dg-btn.sub{background:#fff;color:#8a5a1e;box-shadow:0 3px 0 #e5d5b8;border:2px solid #f3e2c7}
+.dg-notes{background:#fff;border:2px dashed #ecd9b8;border-radius:16px;padding:14px 18px;margin-top:22px;font-size:13px;line-height:1.9;color:#6b6350}
+.dg-notes b{color:#8a5a1e}
+.dg-progress{font-size:13px;color:#8a8172;text-align:center;margin:6px 0 14px}
+.dg-card{background:#fff;border:2px solid #f3e2c7;border-radius:18px;padding:16px 18px;margin-bottom:12px;cursor:pointer;animation:dg-in .45s ease both;user-select:none;-webkit-tap-highlight-color:transparent}
+@keyframes dg-in{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+.dg-card .dg-guess{font-size:19px;font-weight:800;line-height:1.5;display:flex;gap:10px;align-items:flex-start}
+.dg-card .dg-mark{flex:none;width:30px;height:30px;border-radius:50%;background:#e8842c;color:#fff;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:900;margin-top:1px}
+.dg-card .dg-why{font-size:13px;color:#8a8172;margin:8px 0 0 40px;line-height:1.7}
+.dg-card.miss{opacity:.55;border-color:#e3ded2;background:#faf8f2}
+.dg-card.miss .dg-mark{background:#b8b0a0}
+.dg-card.miss .dg-guess span:last-child{text-decoration:line-through}
+.dg-hint{text-align:center;font-size:13px;color:#8a8172;line-height:1.8}
+.dg-score{text-align:center;margin:10px 0}
+.dg-score .dg-num{font-size:64px;font-weight:900;color:#e8842c;line-height:1}
+.dg-model{text-align:center;font-size:clamp(24px,6.5vw,34px);font-weight:900;color:#4a3a20;margin:8px 0 4px;line-height:1.35}
+.dg-comment{text-align:center;font-size:16px;line-height:1.8;color:#5c5546}
+.dg-stats{background:#fff;border:2px solid #f3e2c7;border-radius:16px;padding:14px 18px;margin-top:20px;font-size:14px;line-height:2;color:#5c5546}
+.dg-stats b{color:#8a5a1e}
+.dg-row{display:flex;gap:10px}
+.dg-row .dg-btn{flex:1}
+@media (prefers-color-scheme:dark){
+.dg-fullscreen{background:#221d16;color:#efe7d8}
+.dg-title,.dg-model{color:#f5e9d2}.dg-lead,.dg-comment{color:#cfc4ae}
+.dg-card{background:#2e2820;border-color:#4a3f2e}.dg-card.miss{background:#282219;border-color:#3a332a}
+.dg-card .dg-why,.dg-progress,.dg-hint{color:#a99c84}
+.dg-notes,.dg-stats{background:#2e2820;border-color:#4a3f2e;color:#cfc4ae}
+.dg-btn.sub{background:#2e2820;color:#f0c98a;border-color:#4a3f2e;box-shadow:0 3px 0 #191510}
+.dg-badge{background:#4a3a20;color:#f0c98a}
+}

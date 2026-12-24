@@ -54,6 +54,7 @@ const pages = [
   { key: "tools", path: "tools", nav: "tools", en: "Tools — BLAYCE", ja: "ツール集 — BLAYCE" },
   { key: "gamelab", path: "game-lab", nav: "gamelab", ogImage: "og-game-lab.png", en: "BLAYCE Game Lab — BLAYCE", ja: "Blayceゲーム研究所 — BLAYCE" },
   { key: "nearest-station", path: "game-lab/nearest-station", nav: "gamelab", ogImage: "og-nearest-station.png", en: "Guess My Nearest Station — BLAYCE Game Lab", ja: "最寄駅当てゲーム — Blayceゲーム研究所" },
+  { key: "device-guess", path: "game-lab/device-guess", nav: "gamelab", ogImage: "og-device-guess.png", en: "Guess My Device — BLAYCE Game Lab", ja: "端末あてゲーム — Blayceゲーム研究所" },
   ...tools.map((tool) => ({
     key: tool.slug,
     path: `tools/${tool.slug}`,
@@ -446,6 +447,15 @@ const labGames = [
     cardEn: "A deduction game that guesses your nearest station from the feel of the place: the view from the platform, the walk home, the sound of the station front.",
     cardJa: "ホームからの眺め、帰り道、駅前の音。暮らしの手触りだけを手がかりに、最寄駅を言い当てる推理ゲームです。",
   },
+  {
+    slug: "device-guess",
+    icon: "🔍",
+    status: "experimental",
+    en: "Guess My Device",
+    ja: "端末あてゲーム",
+    cardEn: "No questions asked: the game guesses your phone model and environment from clues your browser already shares.",
+    cardJa: "質問なし。画面サイズや設定など、ブラウザが公開している手がかりだけで端末や環境を言い当てるゲームです。",
+  },
 ];
 
 function gameLabGrid(lang) {
@@ -497,6 +507,28 @@ function nearestStationPage(lang) {
   <p class="ns-attribution">駅データ出典: HeartRails Express API／海岸線: Natural Earth／標高: Terrain Tiles／地図タイル: © OpenStreetMap contributors　<a href="/ja/game-lab/">← ゲーム研究所</a>　<a href="/ja/">Blayceトップ</a></p>
 </div>
 <script src="/assets/game/nearest-station.js" defer></script>`;
+}
+
+function deviceGuessPage(lang) {
+  if (lang === "en") {
+    return `
+<section class="section"><div class="container" style="text-align:center">
+  <h1>Guess My Device</h1>
+  <p class="small" style="margin-top:12px">This game is in Japanese.</p>
+  <div class="hero-actions" style="margin-top:18px;justify-content:center">
+    <a class="btn primary" href="/ja/game-lab/device-guess/">Play (Japanese)</a>
+  </div>
+</div></section>`;
+  }
+  return `
+<link rel="stylesheet" href="/assets/game/device-guess.css">
+<div class="dg-fullscreen">
+  <div id="dg-root">
+    <p>読み込んでいます……</p>
+  </div>
+  <p class="dg-attribution">手がかりはブラウザが公開している情報だけを使います　<a href="/ja/game-lab/">← ゲーム研究所</a>　<a href="/ja/">Blayceトップ</a></p>
+</div>
+<script src="/assets/game/device-guess.js" defer></script>`;
 }
 
 function worksPage(lang) {
@@ -1253,6 +1285,7 @@ function bodyFor(page, lang) {
     case "tools": return toolsIndexPage(lang);
     case "gamelab": return gameLabPage(lang);
     case "nearest-station": return nearestStationPage(lang);
+    case "device-guess": return deviceGuessPage(lang);
     default: {
       const tool = tools.find((item) => item.slug === page.key);
       return tool ? tool.body(lang) + relatedTools(lang, tool) : "";
@@ -1266,6 +1299,7 @@ function descriptionFor(page, lang) {
     works: t(lang, "Works by Heru: TextImg and NEXUS.", "Heruの作品一覧: TextImgとNEXUS。"),
     tools: t(lang, "Free browser tools: character counter, password generator, JSON formatter, and more.", "無料のブラウザツール集: 文字数カウンター、パスワード生成、JSON整形など。"),
     gamelab: t(lang, "BLAYCE Game Lab: experimental games, starting with a station-guessing game that uses only indirect questions.", "Blayceゲーム研究所: 実験的なゲームの展示。第一弾は間接質問だけで最寄駅を当てる推理ゲーム。"),
+    "device-guess": t(lang, "A game that guesses your phone model and environment from clues your browser already shares — screen size, settings, connection.", "画面サイズや設定、回線など、ブラウザが公開している手がかりだけで端末や環境を言い当てるゲーム。"),
     "nearest-station": t(lang, "A deduction game that guesses your nearest station from the feel of the place — the view from the platform, the walk home, the sound of the station front.", "ホームからの眺めや帰り道、駅前の音といった暮らしの手触りから最寄駅を当てる推理ゲーム。"),
     products: t(lang, "NEXUS Runtime, Web GUI, and local API Server.", "NEXUS Runtime、Web GUI、ローカルAPI Server。"),
     runtime: t(lang, "Independent C++ inference runtime with CPU and AMD Vulkan backends.", "CPUとAMD Vulkanを備えた独自C++推論ランタイム。"),
@@ -1309,8 +1343,8 @@ function build() {
     for (const page of pages) {
       const html = layout(lang, page, descriptionFor(page, lang),
                           bodyFor(page, lang),
-                          { noAds: page.key === "nearest-station",
-                            fullscreen: lang === "ja" && page.key === "nearest-station" });
+                          { noAds: page.key === "nearest-station" || page.key === "device-guess",
+                            fullscreen: lang === "ja" && (page.key === "nearest-station" || page.key === "device-guess") });
       const target = fileFor(lang, page.path);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, html);

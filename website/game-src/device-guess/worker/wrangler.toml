@@ -1,0 +1,12 @@
+name = "blayce-device-guess"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# Network org/region display + aggregate model/hit counts only.
+# Free plan: exceeding Workers/D1 free limits errors until the
+# daily reset instead of billing.
+[[d1_databases]]
+binding = "DB"
+database_name = "blayce-device-guess"
+database_id = "d8533a83-d62b-43df-96c9-c90151fcc4f3"
