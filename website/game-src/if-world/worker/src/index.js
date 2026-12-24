@@ -2,11 +2,11 @@
 // 無料枠運用: Workers AI 無料枠は 10,000 Neurons/日（00:00 UTC リセット）。
 // モデル @cf/zai-org/glm-4.7-flash は入力 5,500 / 出力 36,400 Neurons per 1M tokens。
 // 1指示あたり入力≦約1,000tok・出力≦400tok に制限するので最大でも約20 Neurons。
-// 全体上限 450回/日 で最悪でも約9,000 Neurons < 無料枠。超過時は課金されず
+// 全体上限 400回/日 で最悪でも約8,000 Neurons < 無料枠。超過時は課金されず
 // エラーになるだけ（Workers Free）。カウンタは D1 に日次集計のみ保存し、
 // IPはハッシュ化した日次カウントだけを持つ（生IPは保存しない）。
 const MODEL = "@cf/zai-org/glm-4.7-flash";
-const DAILY_LIMIT = 450;
+const DAILY_LIMIT = 400;
 const PER_IP_LIMIT = 60;
 const ALLOWED_ORIGINS = new Set(["https://blayce.f5.si"]);
 
