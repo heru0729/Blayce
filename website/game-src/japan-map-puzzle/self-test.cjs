@@ -39,11 +39,14 @@ const byName = Object.fromEntries(prefs.map((p) => [p.name, p]));
 check(byName["北海道"].c[1] < byName["沖縄県"].c[1], "Hokkaido north of Okinawa (y down)");
 check(byName["東京都"].c[0] > byName["大阪府"].c[0], "Tokyo east of Osaka");
 
-// Snap logic: exact drop snaps, far drop does not, threshold clamps.
+// Snap logic: tight radius only (was min 34 / max 72, now min 14 / max 28).
 check(game.jmShouldSnap(0, 20), "exact drop snaps");
-check(game.jmShouldSnap(34, 20), "small piece snaps within min threshold");
-check(!game.jmShouldSnap(35, 20), "small piece misses beyond min threshold");
-check(game.jmSnapThresholdPx(1000) === 72, "threshold capped at 72");
+check(game.jmShouldSnap(14, 20), "small piece snaps within min threshold");
+check(!game.jmShouldSnap(15, 20), "small piece misses beyond min threshold");
+check(!game.jmShouldSnap(34, 20), "old min radius no longer snaps");
+check(game.jmSnapThresholdPx(80) === 20, "mid piece threshold scales at 0.25x diag");
+check(game.jmSnapThresholdPx(1000) === 28, "threshold capped at 28");
+check(!game.jmShouldSnap(29, 1000), "big piece misses beyond cap");
 check(!game.jmShouldSnap(100, 1000), "far drop misses even for big piece");
 
 // Rank + time format.

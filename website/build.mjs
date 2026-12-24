@@ -547,7 +547,7 @@ const labGames = [
     en: "Japan Map Puzzle",
     ja: "日本地図パズル",
     cardEn: "Drag each prefecture piece onto its correct place on the map. Region modes or all 47, against the clock.",
-    cardJa: "県ピースをドラッグして正しい位置に置くタイムアタック。地方別モードと全47県モードがあります。",
+    cardJa: "県境のない白地図に、県ピースをドラッグして正しい位置に置くタイムアタック。地方別モードと全47県モードがあります。",
   },
 ];
 

@@ -14,7 +14,8 @@ const JM_REGION_COLOR = Object.fromEntries(JM_REGIONS.map((r) => [r.id, r.color]
 
 /* ---- pure helpers (self-testable) ---- */
 function jmSnapThresholdPx(pieceDiagPx) {
-  return Math.max(34, Math.min(72, pieceDiagPx * 0.55));
+  // Deliberately tight: only snaps when dropped quite precisely on the spot.
+  return Math.max(14, Math.min(28, pieceDiagPx * 0.25));
 }
 function jmShouldSnap(distPx, pieceDiagPx) {
   return distPx <= jmSnapThresholdPx(pieceDiagPx);
@@ -64,6 +65,8 @@ if (typeof document !== "undefined") {
   let mode = null; // {id, label, codes:[...]}
   let showNames = true;
   let namesAtStart = true;
+  let showGuide = false; // prefecture borders: off by default (silhouette only)
+  let guideUsed = false;
   let placed = new Set();
   let misses = 0;
   let hints = 0;
@@ -82,6 +85,7 @@ if (typeof document !== "undefined") {
       </div>
       <div class="jm-head-btns">
         <button id="jm-names" type="button">県名 ON</button>
+        <button id="jm-guide" type="button">県境 OFF</button>
         <button id="jm-hint" type="button" disabled>ヒント +5秒</button>
         <button id="jm-quit" type="button" disabled>やめる</button>
       </div>
@@ -93,15 +97,18 @@ if (typeof document !== "undefined") {
       </div>
       <div class="jm-tray" id="jm-tray" aria-label="ピース置き場"></div>
     </div>
-    <p class="jm-note">ピースをドラッグして正しい場所へ。タップで選んで地図をタップでも置けます。離島は省略しています。</p>`;
+    <p class="jm-note">県境のない白地図に、ピースをドラッグして正しい場所へ。タップで選んで地図をタップでも置けます。離島は省略しています。</p>`;
 
   const $ = (id) => document.getElementById(id);
   const mapEl = $("jm-map");
   const trayEl = $("jm-tray");
   const overlayEl = $("jm-overlay");
 
+  function bestKeyFor(modeId, names, guide) {
+    return `jmp-best-${modeId}-${names ? "names" : "nonames"}-${guide ? "guide" : "noguide"}`;
+  }
   function bestKey() {
-    return `jmp-best-${mode.id}-${namesAtStart ? "names" : "nonames"}`;
+    return bestKeyFor(mode.id, namesAtStart, guideUsed);
   }
   function loadBest(key) {
     try {
@@ -127,17 +134,17 @@ if (typeof document !== "undefined") {
     drawMap(prefs.map((p) => p.code), null);
     const regionBtns = JM_REGIONS.map((r) => {
       const codes = prefs.filter((p) => p.region === r.id).map((p) => p.code);
-      const best = loadBest(`jmp-best-${r.id}-${showNames ? "names" : "nonames"}`);
+      const best = loadBest(bestKeyFor(r.id, showNames, showGuide));
       return `<button type="button" class="jm-mode" data-mode="${r.id}">
         <span class="jm-dot" style="background:${r.color}"></span>${r.label}
         <small>${codes.length}県${best ? ` ・ ベスト ${jmFormatTime(best.time)}` : ""}</small>
       </button>`;
     }).join("");
-    const bestAll = loadBest(`jmp-best-all-${showNames ? "names" : "nonames"}`);
+    const bestAll = loadBest(bestKeyFor("all", showNames, showGuide));
     overlayEl.hidden = false;
     overlayEl.innerHTML = `
       <div class="jm-panel">
-        <p class="jm-lead">県ピースを正しい位置に置くタイムアタック。<br>地方別か、全47県か選んでね。</p>
+        <p class="jm-lead">県境のない白地図に、県ピースを正しい位置に置くタイムアタック。<br>地方別か、全47県か選んでね。</p>
         <div class="jm-modes">${regionBtns}
           <button type="button" class="jm-mode jm-mode-all" data-mode="all">
             🗾 全47県
@@ -145,6 +152,7 @@ if (typeof document !== "undefined") {
           </button>
         </div>
         <label class="jm-check"><input type="checkbox" id="jm-names-check" ${showNames ? "checked" : ""}> ピースに県名を表示する</label>
+        <label class="jm-check"><input type="checkbox" id="jm-guide-check" ${showGuide ? "checked" : ""}> 県境ガイドを表示する（易しくなる）</label>
       </div>`;
     overlayEl.querySelectorAll(".jm-mode").forEach((btn) => {
       btn.addEventListener("click", () => startGame(btn.dataset.mode));
@@ -152,6 +160,11 @@ if (typeof document !== "undefined") {
     $("jm-names-check").addEventListener("change", (e) => {
       showNames = e.target.checked;
       syncNamesBtn();
+      showStart();
+    });
+    $("jm-guide-check").addEventListener("change", (e) => {
+      showGuide = e.target.checked;
+      syncGuideBtn();
       showStart();
     });
   }
@@ -167,6 +180,19 @@ if (typeof document !== "undefined") {
     syncNamesBtn();
     if (!mode) showStart();
   });
+  function syncGuideBtn() {
+    $("jm-guide").textContent = showGuide ? "県境 ON" : "県境 OFF";
+  }
+  $("jm-guide").addEventListener("click", () => {
+    showGuide = !showGuide;
+    syncGuideBtn();
+    if (!mode) {
+      showStart();
+    } else {
+      if (showGuide) guideUsed = true;
+      redrawMapKeepingPlaced();
+    }
+  });
 
   function startGame(modeId) {
     const codes =
@@ -179,6 +205,7 @@ if (typeof document !== "undefined") {
         : JM_REGIONS.find((r) => r.id === modeId).label;
     mode = { id: modeId, label, codes };
     namesAtStart = showNames;
+    guideUsed = showGuide;
     placed = new Set();
     misses = 0;
     hints = 0;
@@ -227,15 +254,41 @@ if (typeof document !== "undefined") {
       "viewBox",
       `${minX - pad} ${minY - pad} ${maxX - minX + pad * 2} ${maxY - minY + pad * 2}`
     );
+    // Default: silhouette only. Every prefecture is filled (and stroked) in
+    // the same colour so no borders show; placed pieces get coloured in.
+    // With the guide on, target borders are drawn dashed instead.
     mapEl.innerHTML = prefs
       .map((p) => {
         const isTarget = targets.has(p.code);
+        if (showGuide) {
+          return `<path class="jm-land${isTarget ? " jm-target" : ""}" data-code="${p.code}"
+            d="${pathOf(p)}" fill="${isTarget ? "#fffdf5" : "#e9e2cf"}"
+            stroke="${isTarget ? "#c9b98a" : "#d8cfb4"}" stroke-width="0.03"
+            ${isTarget ? 'stroke-dasharray="0.09 0.06"' : ""}/>`;
+        }
         return `<path class="jm-land${isTarget ? " jm-target" : ""}" data-code="${p.code}"
-          d="${pathOf(p)}" fill="${isTarget ? "#fffdf5" : "#e9e2cf"}"
-          stroke="${isTarget ? "#c9b98a" : "#d8cfb4"}" stroke-width="0.03"
-          ${isTarget ? 'stroke-dasharray="0.09 0.06"' : ""}/>`;
+          d="${pathOf(p)}" fill="#f1e8cf" stroke="#f1e8cf" stroke-width="0.05"
+          stroke-linejoin="round"/>`;
       })
       .join("");
+  }
+
+  function markPlacedOnMap(code) {
+    const p = byCode.get(code);
+    const land = mapEl.querySelector(`.jm-land[data-code="${code}"]`);
+    if (land) {
+      land.setAttribute("fill", JM_REGION_COLOR[p.region]);
+      land.setAttribute("stroke", "#1f2430");
+      land.setAttribute("stroke-width", "0.03");
+      land.removeAttribute("stroke-dasharray");
+      land.classList.add("jm-placed");
+    }
+  }
+
+  function redrawMapKeepingPlaced() {
+    if (!mode) return;
+    drawMap(mode.codes, mode.id === "all" ? null : mode.id);
+    for (const code of placed) markPlacedOnMap(code);
   }
 
   function buildTray(codes) {
@@ -283,7 +336,7 @@ if (typeof document !== "undefined") {
     const { scale } = mapTransform();
     const trueW = p.bbox.w * scale;
     const trueH = p.bbox.h * scale;
-    const boost = Math.max(1, Math.min(3, 58 / Math.max(trueW, trueH)));
+    const boost = Math.max(1, Math.min(2.5, 46 / Math.max(trueW, trueH)));
     const w = trueW * boost;
     const h = trueH * boost;
     const el = document.createElement("div");
@@ -320,15 +373,8 @@ if (typeof document !== "undefined") {
     drag.el.style.top = `${cy - drag.h / 2}px`;
     drag.cx = cx;
     drag.cy = cy;
-    // highlight when close enough to snap
-    const p = byCode.get(drag.code);
-    const m = screenToMap(cx, cy);
-    const distPx = Math.hypot(m.x - p.c[0], m.y - p.c[1]) * m.scale;
-    const diagPx = Math.hypot(p.bbox.w, p.bbox.h) * m.scale;
-    const near = jmShouldSnap(distPx, diagPx);
-    const land = mapEl.querySelector(`.jm-land[data-code="${drag.code}"]`);
-    if (land) land.classList.toggle("jm-near", near);
-    drag.el.classList.toggle("jm-floating-near", near);
+    // No "near" highlight: the player judges the position visually, and the
+    // piece only sticks when dropped precisely on the spot.
   }
   function onDragMove(e) {
     if (!drag || e.pointerId !== drag.pointerId) return;
@@ -338,8 +384,6 @@ if (typeof document !== "undefined") {
     moveDrag(e.clientX, e.clientY);
   }
   function endDrag() {
-    const land = mapEl.querySelector(`.jm-land[data-code="${drag.code}"]`);
-    if (land) land.classList.remove("jm-near");
     drag.el.remove();
     window.removeEventListener("pointermove", onDragMove);
     window.removeEventListener("pointerup", onDragUp);
@@ -381,13 +425,7 @@ if (typeof document !== "undefined") {
     const diagPx = Math.hypot(p.bbox.w, p.bbox.h) * m.scale;
     if (jmShouldSnap(distPx, diagPx)) {
       placed.add(code);
-      const land = mapEl.querySelector(`.jm-land[data-code="${code}"]`);
-      if (land) {
-        land.setAttribute("fill", JM_REGION_COLOR[p.region]);
-        land.setAttribute("stroke", "#1f2430");
-        land.removeAttribute("stroke-dasharray");
-        land.classList.add("jm-placed");
-      }
+      markPlacedOnMap(code);
       const piece = trayEl.querySelector(`.jm-piece[data-code="${code}"]`);
       if (piece) piece.remove();
       if (selectedCode === code) selectPiece(null);
@@ -439,7 +477,7 @@ if (typeof document !== "undefined") {
       } catch {}
     }
     const shareText =
-      `日本地図パズル（${mode.label}・${mode.codes.length}県${namesAtStart ? "" : "・県名なし"}）を` +
+      `日本地図パズル（${mode.label}・${mode.codes.length}県${namesAtStart ? "" : "・県名なし"}${guideUsed ? "・県境ガイドあり" : ""}）を` +
       `${jmFormatTime(finalTime)}で完成！ミス${misses}回 ランク${rank}🧩`;
     const shareUrl =
       "https://twitter.com/intent/tweet?text=" +
@@ -451,7 +489,7 @@ if (typeof document !== "undefined") {
       <div class="jm-panel jm-result">
         <p class="jm-rank">ランク ${rank}</p>
         <p class="jm-final">${jmFormatTime(finalTime)}</p>
-        <p class="jm-result-sub">${mode.label}・${mode.codes.length}県${namesAtStart ? "" : "・県名なし"}／ミス ${misses}回${hints ? `／ヒント ${hints}回` : ""}</p>
+        <p class="jm-result-sub">${mode.label}・${mode.codes.length}県${namesAtStart ? "" : "・県名なし"}${guideUsed ? "・県境ガイドあり" : ""}／ミス ${misses}回${hints ? `／ヒント ${hints}回` : ""}</p>
         <p class="jm-result-sub">${isRecord ? "🎉 ベストタイム更新！" : `ベスト ${jmFormatTime(prev.time)}`}</p>
         <div class="jm-actions">
           <a class="jm-btn jm-btn-primary" href="${shareUrl}" target="_blank" rel="noopener noreferrer">結果をシェア</a>
