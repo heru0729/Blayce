@@ -554,6 +554,22 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 34px 0; }
 .admax-fallback { width: 728px; max-width: 100%; box-sizing: border-box; margin: 0 auto; padding: 18px 16px; border: 1px dashed var(--border-strong); border-radius: var(--radius); color: var(--muted); background: var(--surface); font-size: 14px; line-height: 1.7; }
 @media (max-width: 767px) { .admax-fallback { width: 320px; } }
 
+/* Game pages: one ad slot under the game, inside the fixed-height layout.
+   The game area flexes to make room, so the slot never overlays controls
+   (canvas, drag pieces, answer buttons) and its reserved height keeps the
+   game from shifting when the ad (or the fallback note) appears. */
+body.game-fullscreen main { display: flex; flex-direction: column; }
+body.game-fullscreen main > div[class$="-fullscreen"] { flex: 1 1 auto; min-height: 0; height: auto; }
+.admax-slot--game { flex: 0 0 auto; width: 100%; box-sizing: border-box; margin: 0 auto;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); min-height: calc(90px + 12px);
+  background: #ffffff; }
+.admax-slot--game .admax-fallback { height: 90px; padding: 8px 12px; overflow: hidden;
+  font-size: 12px; line-height: 1.5; color: #6b7280; background: #ffffff; border-color: #d1d5db; }
+@media (max-width: 767px) {
+  .admax-slot--game { min-height: calc(50px + 12px + env(safe-area-inset-bottom)); }
+  .admax-slot--game .admax-fallback { height: 50px; }
+}
+
 /* Tools pages: simple light theme (rakko.tools style) */
 body.tools-light { background: #f7f8fa; color: #1f2937; color-scheme: light; }
 body.tools-light a:hover { color: #2563eb; }

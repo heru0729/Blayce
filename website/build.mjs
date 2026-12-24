@@ -18,6 +18,47 @@ const CONTACT_FORM_EMBED_URL =
 const ADMAX_SWITCH_TAG = "https://adm.shinobi.jp/o/52f2816e695957123a2cb503b6c58889";
 const ADMAX_SWITCH_TAG_TOP = "https://adm.shinobi.jp/o/2dddf435edcd257fec53a8222fabfee6";
 
+// One AdMax switching tag per slot; the same tag must never appear twice
+// on a page (fixed banner div ID / single window.admaxbanner global).
+function adSlot(lang, tag, extraClass = "") {
+  return `    <div class="admax-slot${extraClass ? ` ${extraClass}` : ""}">
+      <div class="admax-fallback" style="display:none">${t(lang,
+        "An ad should have appeared here \uD83E\uDD7A<br>BLAYCE runs on ad revenue. We would be grateful if you could turn off your ad blocker for this site.",
+        "\u3053\u3053\u306B\u306F\u5E83\u544A\u304C\u8868\u793A\u3055\u308C\u308B\u306F\u305A\u3067\u3057\u305F\uD83E\uDD7A<br>BLAYCE\u306F\u5E83\u544A\u53CE\u76CA\u3067\u904B\u55B6\u3057\u3066\u3044\u307E\u3059\u3002\u3088\u304B\u3063\u305F\u3089\u5E83\u544A\u30D6\u30ED\u30C3\u30AF\u3092\u30AA\u30D5\u306B\u3057\u3066\u3082\u3089\u3048\u308B\u3068\u5B09\u3057\u3044\u3067\u3059\u3002")}</div>
+      <script src="${tag}"></script>
+    </div>`;
+}
+
+// Game pages do not load app.js, so the no-fill fallback needs its own
+// copy of the same logic (gentle note inside the slot after 8s, hidden
+// again if an ad arrives late). Never a full-screen overlay.
+const AD_FALLBACK_SCRIPT = `<script>
+(function () {
+  var slot = document.querySelector(".admax-slot--game");
+  if (!slot) return;
+  var fb = slot.querySelector(".admax-fallback");
+  function hasAd() {
+    for (var i = 0; i < slot.children.length; i++) {
+      var el = slot.children[i];
+      if (el.tagName === "SCRIPT" || el === fb) continue;
+      if (el.offsetHeight > 0) return true;
+      if (el.querySelector && el.querySelector("iframe,img,ins,object,embed,video")) return true;
+    }
+    return false;
+  }
+  new MutationObserver(function () {
+    if (hasAd()) fb.style.display = "none";
+  }).observe(slot, { childList: true, subtree: true, attributes: true });
+  var elapsed = 0;
+  var timer = setInterval(function () {
+    elapsed += 3000;
+    if (hasAd()) fb.style.display = "none";
+    else if (elapsed >= 8000) fb.style.display = "block";
+    if (elapsed >= 180000) clearInterval(timer);
+  }, 3000);
+})();
+</script>`;
+
 const t = (lang, en, ja) => (lang === "ja" ? ja : en);
 const esc = (value) =>
   String(value).replace(/[&<>"']/g, (c) => ({
@@ -216,7 +257,9 @@ ${structured}
 ${options.fullscreen ? `<body class="game-fullscreen">
   <main id="main">
 ${body}
+${adSlot(lang, ADMAX_SWITCH_TAG, "admax-slot--game")}
   </main>
+${AD_FALLBACK_SCRIPT}
 </body>
 </html>` : `<body class="tools-light">
   <a class="skip-link" href="#main">${t(lang, "Skip to content", "本文へ移動")}</a>
@@ -237,24 +280,14 @@ ${body}
     </div>
   </header>
   <main id="main">
-${options.noAds ? "" : `  <div class="container">
-    <div class="admax-slot admax-slot--top">
-      <div class="admax-fallback" style="display:none">${t(lang,
-        "An ad should have appeared here \uD83E\uDD7A<br>BLAYCE runs on ad revenue. We would be grateful if you could turn off your ad blocker for this site.",
-        "\u3053\u3053\u306B\u306F\u5E83\u544A\u304C\u8868\u793A\u3055\u308C\u308B\u306F\u305A\u3067\u3057\u305F\uD83E\uDD7A<br>BLAYCE\u306F\u5E83\u544A\u53CE\u76CA\u3067\u904B\u55B6\u3057\u3066\u3044\u307E\u3059\u3002\u3088\u304B\u3063\u305F\u3089\u5E83\u544A\u30D6\u30ED\u30C3\u30AF\u3092\u30AA\u30D5\u306B\u3057\u3066\u3082\u3089\u3048\u308B\u3068\u5B09\u3057\u3044\u3067\u3059\u3002")}</div>
-      <script src="${ADMAX_SWITCH_TAG_TOP}"></script>
-    </div>
-  </div>`}
+  <div class="container">
+${adSlot(lang, ADMAX_SWITCH_TAG_TOP, "admax-slot--top")}
+  </div>
 ${body}
   </main>
-${options.noAds ? "" : `  <div class="container">
-    <div class="admax-slot">
-      <div class="admax-fallback" style="display:none">${t(lang,
-        "An ad should have appeared here \uD83E\uDD7A<br>BLAYCE runs on ad revenue. We would be grateful if you could turn off your ad blocker for this site.",
-        "\u3053\u3053\u306B\u306F\u5E83\u544A\u304C\u8868\u793A\u3055\u308C\u308B\u306F\u305A\u3067\u3057\u305F\uD83E\uDD7A<br>BLAYCE\u306F\u5E83\u544A\u53CE\u76CA\u3067\u904B\u55B6\u3057\u3066\u3044\u307E\u3059\u3002\u3088\u304B\u3063\u305F\u3089\u5E83\u544A\u30D6\u30ED\u30C3\u30AF\u3092\u30AA\u30D5\u306B\u3057\u3066\u3082\u3089\u3048\u308B\u3068\u5B09\u3057\u3044\u3067\u3059\u3002")}</div>
-      <script src="${ADMAX_SWITCH_TAG}"></script>
-    </div>
-  </div>`}
+  <div class="container">
+${adSlot(lang, ADMAX_SWITCH_TAG)}
+  </div>
   <footer class="site-footer">
     <div class="container">
       <div class="footer-grid">
@@ -1554,8 +1587,7 @@ function build() {
     for (const page of pages) {
       const html = layout(lang, page, descriptionFor(page, lang),
                           bodyFor(page, lang),
-                          { noAds: ["nearest-station", "device-guess", "rakugaki-ken", "kyou-no-eki", "typing-kuse", "route-guess", "kuni-ate", "japan-map-puzzle"].includes(page.key),
-                            fullscreen: lang === "ja" && ["nearest-station", "device-guess", "rakugaki-ken", "kyou-no-eki", "typing-kuse", "route-guess", "kuni-ate", "japan-map-puzzle"].includes(page.key) });
+                          { fullscreen: lang === "ja" && ["nearest-station", "device-guess", "rakugaki-ken", "kyou-no-eki", "typing-kuse", "route-guess", "kuni-ate", "japan-map-puzzle"].includes(page.key) });
       const target = fileFor(lang, page.path);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, html);

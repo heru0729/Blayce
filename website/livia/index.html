@@ -20,6 +20,7 @@ main{min-width:0}.topbar{height:70px;border-bottom:1px solid var(--line);display
 footer{color:#657087;font-size:10px;text-align:center;margin-top:36px}footer a{color:#9b91e8;text-decoration:none}
 @media(max-width:850px){.app{grid-template-columns:1fr}.sidebar{position:fixed;z-index:5;bottom:0;left:0;right:0;height:66px;padding:6px 10px;border-right:0;border-top:1px solid var(--line);background:#0c0f18f5;display:block}.brand,.nav-label,.side-bottom{display:none}.nav{display:flex;justify-content:space-around;height:100%}.nav button{flex:1;justify-content:center;flex-direction:column;gap:3px;padding:5px 2px;font-size:9px}.nav .ico{font-size:17px}.topbar{height:57px;padding:0 17px}.page{padding:27px 16px 90px}.welcome h1{font-size:25px}.dashboard{grid-template-columns:1fr}.hero{min-height:350px}.right-stack{grid-template-columns:1fr 1fr}.quick-grid{grid-template-columns:1fr 1fr}.avatar-layout{grid-template-columns:1fr}.avatar-stage{min-height:430px}.settings-grid{grid-template-columns:1fr}.chat-shell{height:calc(100vh - 190px)}.message{max-width:88%}}
 @media(max-width:480px){.right-stack{grid-template-columns:1fr}.quick-grid{grid-template-columns:1fr}.date{display:none}.hero{padding:22px}.hero-actions{flex-wrap:wrap;justify-content:center}.call-area{min-height:480px}.top-actions .pill:first-child{display:none}}
+.admax-slot{text-align:center;margin:36px auto 4px;max-width:100%;min-height:90px}.admax-slot div[id^="admax-banner-"]{margin:0 auto;max-width:100%;overflow:hidden}.admax-slot div[id^="admax-banner-"] img,.admax-slot div[id^="admax-banner-"] iframe{max-width:100%}.admax-fallback{width:728px;max-width:100%;box-sizing:border-box;margin:0 auto;padding:18px 16px;border:1px dashed var(--line);border-radius:13px;color:var(--muted);background:var(--panel);font-size:13px;line-height:1.7}@media(max-width:767px){.admax-slot{min-height:50px}.admax-fallback{width:320px}}
 </style>
 </head>
 <body>
@@ -79,6 +80,10 @@ footer{color:#657087;font-size:10px;text-align:center;margin-top:36px}footer a{c
         <div class="settings-card"><h3>ビルド情報</h3><p>LIVIA Preview 0.2<br>Static frontend / No backend<br>External AI: Not connected<br>3D・AR: Not implemented</p></div>
       </div>
     </section>
+    <div class="admax-slot">
+      <div class="admax-fallback" style="display:none">ここには広告が表示されるはずでした🥺<br>BLAYCEは広告収益で運営しています。よかったら広告ブロックをオフにしてもらえると嬉しいです。</div>
+      <script src="https://adm.shinobi.jp/o/52f2816e695957123a2cb503b6c58889"></script>
+    </div>
     <footer>LIVIA PREVIEW · A PERSONAL AI COMPANION CONCEPT · <a href="https://blayce.f5.si/">BLAYCE</a></footer>
   </div>
 </main>
@@ -99,6 +104,9 @@ document.getElementById('stopButton').addEventListener('click',()=>{if('speechSy
 function startRecognition(target){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){document.getElementById('callStatus').textContent='音声入力はこのブラウザで利用できません';return;}const rec=new SR();rec.lang='ja-JP';rec.interimResults=false;rec.onstart=()=>document.getElementById('callStatus').textContent='聞き取り中…';rec.onerror=e=>document.getElementById('callStatus').textContent='音声入力エラー: '+e.error;rec.onresult=e=>{const transcript=e.results[0][0].transcript;if(target){chatInput.value=transcript;chatInput.focus();}else{document.getElementById('callCaption').textContent='認識結果: '+transcript;}};rec.onend=()=>{if(document.getElementById('callStatus').textContent==='聞き取り中…')document.getElementById('callStatus').textContent='音声機能は待機中です';};rec.start();}
 document.getElementById('micButton').addEventListener('click',()=>startRecognition(false));
 document.getElementById('speakBtn').addEventListener('click',()=>startRecognition(true));
+</script>
+<script>
+(function(){var slot=document.querySelector(".admax-slot");if(!slot)return;var fb=slot.querySelector(".admax-fallback");function hasAd(){for(var i=0;i<slot.children.length;i++){var el=slot.children[i];if(el.tagName==="SCRIPT"||el===fb)continue;if(el.offsetHeight>0)return true;if(el.querySelector&&el.querySelector("iframe,img,ins,object,embed,video"))return true;}return false;}new MutationObserver(function(){if(hasAd())fb.style.display="none";}).observe(slot,{childList:true,subtree:true,attributes:true});var elapsed=0;var timer=setInterval(function(){elapsed+=3000;if(hasAd())fb.style.display="none";else if(elapsed>=8000)fb.style.display="block";if(elapsed>=180000)clearInterval(timer);},3000);})();
 </script>
 </body>
 </html>
