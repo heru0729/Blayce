@@ -1110,7 +1110,7 @@
       '</select><span class="ifw-map-views">' +
       [["world","世界"],["asia","アジア"],["europe","ヨーロッパ"],["americas","アメリカ大陸"]].map(function(v){return '<button class="ifw-chip" data-mapview="'+v[0]+'">'+v[1]+'</button>';}).join("") +
       '</span></div><div class="ifw-map" id="ifw-map" aria-label="世界地図"></div>' +
-      '<p class="ifw-note">国をタップで詳細。戦争・侵攻で領土の色が変わります。地図出典: Natural Earth（パブリックドメイン）簡略化・海外領土省略。</p></div>' +
+      '<p class="ifw-note">色の付いた国をタップで詳細（小さい国は丸マーカー）。グレーの国は背景表示です。戦争・侵攻で領土の色が変わります。地図出典: Natural Earth（パブリックドメイン）簡略化・海外領土省略。</p></div>' +
       '<canvas id="ifw-graph" width="900" height="150" aria-label="世界GDPの推移グラフ"></canvas>' +
       '<div class="ifw-citizens" id="ifw-citizens"></div>' +
       '<div class="ifw-grid"><section class="ifw-panel">' +
@@ -1214,9 +1214,15 @@
   function renderMap() {
     var el = document.getElementById("ifw-map"); if (!el) return;
     var polys = (typeof window !== "undefined" && window.IFW_MAP) || {};
+    var bgPolys = (typeof window !== "undefined" && window.IFW_MAP_BG) || [];
     ensureTerritory(state);
-    var views = { world: "0 18 1000 430", asia: "560 40 360 300", europe: "430 30 260 220", americas: "0 30 380 400" };
-    function proj(lon, lat) { return [((lon + 180) / 360 * 1000).toFixed(1), ((85 - lat) / 145 * 500).toFixed(1)]; }
+    // 正距円筒図法。x: 経度-180..180 -> 0..1000、y: 緯度84..-58 -> 0..395。
+    // 全50か国（アラスカ・パタゴニア・ニュージーランド含む）が切れずに入る範囲。
+    var views = { world: "0 0 1000 395", asia: "625 17 375 350", europe: "428 31 206 111", americas: "22 0 400 394" };
+    function proj(lon, lat) { return [((lon + 180) / 360 * 1000).toFixed(1), ((84 - lat) / 360 * 1000).toFixed(1)]; }
+    function ringPath(ring) {
+      return ring.map(function (pt, i) { var xy = proj(pt[0], pt[1]); return (i === 0 ? "M" : "L") + xy[0] + " " + xy[1]; }).join("") + "Z";
+    }
     var vals = state.countries.map(function (c) { return mapMetric === "gdp" ? Math.log10(c.gdp + 0.01) : c[mapMetric]; });
     var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
     function colorFor(owner) {
@@ -1224,19 +1230,36 @@
       var t = max > min ? (v - min) / (max - min) : 0.5;
       return "hsl(" + Math.round(210 - t * 190) + ",70%," + Math.round(82 - t * 34) + "%)";
     }
+    var bgPath = bgPolys.length
+      ? '<path class="ifw-bg-country" d="' + bgPolys.map(ringPath).join("") + '"></path>' : "";
+    var markers = "";
     var paths = state.countries.map(function (c) {
       var owner = find(state.countries, state.territory[c.id]) || c;
       var rings = polys[c.id] || [];
-      var d = rings.map(function (ring) {
-        return ring.map(function (pt, i) { var xy = proj(pt[0], pt[1]); return (i === 0 ? "M" : "L") + xy[0] + " " + xy[1]; }).join("") + "Z";
-      }).join("");
+      var d = rings.map(ringPath).join("");
       if (!d) return "";
       var label = c.flag + c.name + (owner.id !== c.id ? "（" + owner.name + "領）" : "") +
         " GDP " + fmt(c.gdp) + "兆 / 幸福 " + Math.round(c.happy) + " / 技術 " + Math.round(c.tech);
-      return '<path class="ifw-country' + (owner.id === state.playerCountry ? " player" : "") + (c.id === state.playerCountry ? " home" : "") +
-        '" data-map="' + c.id + '" d="' + d + '" fill="' + colorFor(owner) + '"><title>' + esc(label) + "</title></path>";
+      var cls = "ifw-country" + (owner.id === state.playerCountry ? " player" : "") + (c.id === state.playerCountry ? " home" : "");
+      // 小さい国（シンガポール・イスラエル・台湾等）は消えて見えないよう丸マーカーを重ねる
+      var minLon = 999, maxLon = -999, minLat = 999, maxLat = -999, big = rings[0];
+      rings.forEach(function (ring) {
+        if (ring.length > big.length) big = ring;
+        ring.forEach(function (pt) {
+          if (pt[0] < minLon) minLon = pt[0]; if (pt[0] > maxLon) maxLon = pt[0];
+          if (pt[1] < minLat) minLat = pt[1]; if (pt[1] > maxLat) maxLat = pt[1];
+        });
+      });
+      if (Math.hypot(maxLon - minLon, maxLat - minLat) * 1000 / 360 < 12) {
+        var cx = 0, cy = 0;
+        big.forEach(function (pt) { cx += pt[0]; cy += pt[1]; });
+        var cxy = proj(cx / big.length, cy / big.length);
+        markers += '<circle class="' + cls + ' ifw-marker" data-map="' + c.id + '" cx="' + cxy[0] + '" cy="' + cxy[1] +
+          '" r="' + (mapView === "world" ? 4.5 : 3) + '" fill="' + colorFor(owner) + '"><title>' + esc(label) + "</title></circle>";
+      }
+      return '<path class="' + cls + '" data-map="' + c.id + '" d="' + d + '" fill="' + colorFor(owner) + '"><title>' + esc(label) + "</title></path>";
     }).join("");
-    el.innerHTML = '<svg viewBox="' + (views[mapView] || views.world) + '" role="img" aria-label="世界地図（国境ポリゴン）" preserveAspectRatio="xMidYMid meet">' + paths + "</svg>";
+    el.innerHTML = '<svg viewBox="' + (views[mapView] || views.world) + '" role="img" aria-label="世界地図（国境ポリゴン）" preserveAspectRatio="xMidYMid meet">' + bgPath + paths + markers + "</svg>";
     el.querySelectorAll("[data-map]").forEach(function (b) {
       b.addEventListener("click", function () { tab = "country"; selected = "country:" + b.dataset.map; renderMain(); });
     });

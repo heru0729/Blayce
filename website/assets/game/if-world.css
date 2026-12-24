@@ -106,7 +106,9 @@
 .ifw-chip.on{background:#2563eb;color:#fff;border-color:#2563eb}
 .ifw-map{height:auto;padding:6px}
 .ifw-map svg{width:100%;height:auto;display:block}
+.ifw-bg-country{fill:#cbd5e1;stroke:#fff;stroke-width:.5;pointer-events:none}
 .ifw-country{stroke:#fff;stroke-width:.7;cursor:pointer}
+.ifw-marker{stroke-width:1.2}
 .ifw-country:hover{stroke:#2563eb;stroke-width:1.6}
 .ifw-country.player{stroke:#93c5fd;stroke-width:1}
 .ifw-country.home{stroke:#2563eb;stroke-width:2}
@@ -132,4 +134,5 @@
 .ifw-compare th,.ifw-compare td{border-color:#334155}
 .ifw-ranking-list li{border-color:#334155}
 .ifw-country{stroke:#0f172a}
+.ifw-bg-country{fill:#334155;stroke:#0f172a}
 }

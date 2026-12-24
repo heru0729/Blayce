@@ -133,6 +133,21 @@ console.log("presets + 50yr tick: OK");
   require("../../assets/game/if-world-map-data.js");
   assert.strictEqual(Object.keys(global.window.IFW_MAP).length, 50);
   for (const c of s50.countries) assert.ok(global.window.IFW_MAP[c.id].length >= 1, c.id);
+  // 地図の欠け・飛び散り防止: 背景国があり、全リングが表示範囲内・長い辺なし
+  assert.ok(global.window.IFW_MAP_BG.length >= 100, "background countries");
+  const allRings = [...Object.values(global.window.IFW_MAP).flat(), ...global.window.IFW_MAP_BG];
+  for (const ring of allRings) {
+    assert.ok(ring.length >= 3);
+    ring.forEach((pt, i) => {
+      const q = ring[(i + 1) % ring.length];
+      assert.ok(pt[0] >= -180 && pt[0] <= 180 && pt[1] >= -58.2 && pt[1] <= 84, "in world view " + pt);
+      assert.ok(Math.hypot(q[0] - pt[0], q[1] - pt[1]) <= 35, "no scattered edge " + pt + "->" + q);
+    });
+  }
+  // アラスカ（アメリカ）とパタゴニア（アルゼンチン）が含まれている
+  assert.ok(global.window.IFW_MAP.us.flat().some(p => p[0] < -150 && p[1] > 60), "alaska");
+  assert.ok(global.window.IFW_MAP.ar.flat().some(p => p[1] < -50), "patagonia");
+  assert.ok(global.window.IFW_MAP.nz.flat().some(p => p[1] < -45), "nz south island");
   game.transferTerritory(s50, "jp", "kr"); // krは自国領のみ→賠償
   s50.territory["tw"] = "kr";
   const tm = game.transferTerritory(s50, "jp", "kr");
