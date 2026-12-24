@@ -56,6 +56,7 @@ const pages = [
   { key: "nearest-station", path: "game-lab/nearest-station", nav: "gamelab", ogImage: "og-nearest-station.png", en: "Guess My Nearest Station — BLAYCE Game Lab", ja: "最寄駅当てゲーム — Blayceゲーム研究所" },
   { key: "device-guess", path: "game-lab/device-guess", nav: "gamelab", ogImage: "og-device-guess.png", en: "Guess My Device — BLAYCE Game Lab", ja: "端末あてゲーム — Blayceゲーム研究所" },
   { key: "rakugaki-ken", path: "game-lab/rakugaki-ken", nav: "gamelab", ogImage: "og-rakugaki-ken.png", en: "Doodle Prefecture — BLAYCE Game Lab", ja: "落書き県当て — Blayceゲーム研究所" },
+  { key: "kyou-no-eki", path: "game-lab/kyou-no-eki", nav: "gamelab", ogImage: "og-kyou-no-eki.png", en: "Station of the Day — BLAYCE Game Lab", ja: "今日の駅 — Blayceゲーム研究所" },
   ...tools.map((tool) => ({
     key: tool.slug,
     path: `tools/${tool.slug}`,
@@ -466,6 +467,15 @@ const labGames = [
     cardEn: "Draw a Japanese prefecture from memory: the lab guesses which one it is, or take the challenge mode and get your accuracy scored.",
     cardJa: "都道府県の形を一筆で描くと何県か当てにいくモードと、お題の県を描いて正確度を測る5問チャレンジの2モード。",
   },
+  {
+    slug: "kyou-no-eki",
+    icon: "🚉",
+    status: "experimental",
+    en: "Station of the Day",
+    ja: "今日の駅",
+    cardEn: "One station a day, same for everyone. Guess it in six tries from hints, distance and direction.",
+    cardJa: "毎日1駅、全員同じ問題。ヒントと距離・方角を頼りに6回以内に当てるデイリーゲームです。",
+  },
 ];
 
 function gameLabGrid(lang) {
@@ -562,6 +572,30 @@ function rakugakiKenPage(lang) {
   <p class="rk-attribution">県の形出典: Natural Earth（パブリックドメイン）を簡略化・離島省略　<a href="/ja/game-lab/">← ゲーム研究所</a>　<a href="/ja/">Blayceトップ</a></p>
 </div>
 <script src="/assets/game/rakugaki-ken.js" defer></script>`;
+}
+
+function kyouNoEkiPage(lang) {
+  if (lang === "en") {
+    return `
+<section class="section"><div class="container" style="text-align:center">
+  <h1>Station of the Day</h1>
+  <p class="small" style="margin-top:12px">One Japanese station a day, same for everyone — guess it in six tries. This game is in Japanese.</p>
+  <div class="hero-actions" style="margin-top:18px;justify-content:center">
+    <a class="btn primary" href="/ja/game-lab/kyou-no-eki/">Play (Japanese)</a>
+  </div>
+  <p class="small muted" style="margin-top:24px">Station data: HeartRails Express API</p>
+</div></section>`;
+  }
+  return `
+<link rel="stylesheet" href="/assets/game/kyou-no-eki.css">
+<div class="kne-fullscreen">
+  <div id="kne-root">
+    <p>読み込んでいます……</p>
+  </div>
+  <p class="kne-attribution">駅データ出典: HeartRails Express API　<a href="/ja/game-lab/">← ゲーム研究所</a>　<a href="/ja/">Blayceトップ</a></p>
+</div>
+<script src="/assets/game/kyou-no-eki-data.js" defer></script>
+<script src="/assets/game/kyou-no-eki.js" defer></script>`;
 }
 
 function worksPage(lang) {
@@ -1320,6 +1354,7 @@ function bodyFor(page, lang) {
     case "nearest-station": return nearestStationPage(lang);
     case "device-guess": return deviceGuessPage(lang);
     case "rakugaki-ken": return rakugakiKenPage(lang);
+    case "kyou-no-eki": return kyouNoEkiPage(lang);
     default: {
       const tool = tools.find((item) => item.slug === page.key);
       return tool ? tool.body(lang) + relatedTools(lang, tool) : "";
@@ -1335,6 +1370,7 @@ function descriptionFor(page, lang) {
     gamelab: t(lang, "BLAYCE Game Lab: experimental games, starting with a station-guessing game that uses only indirect questions.", "Blayceゲーム研究所: 実験的なゲームの展示。第一弾は間接質問だけで最寄駅を当てる推理ゲーム。"),
     "device-guess": t(lang, "A game that guesses your phone model and environment from clues your browser already shares — screen size, settings, connection.", "画面サイズや設定、回線など、ブラウザが公開している手がかりだけで端末や環境を言い当てるゲーム。"),
     "rakugaki-ken": t(lang, "Draw the outline of a Japanese prefecture from memory and the lab guesses which one it is, with a similarity score and an overlay of the real shape.", "都道府県の形を一筆で描くと何県か当てにいく落書き県当て。似てる度と本物の形との重ね表示つき。"),
+    "kyou-no-eki": t(lang, "Station of the Day: one Japanese station a day, same for everyone. Guess it in six tries from hints, distance and direction.", "今日の駅: 毎日1駅、全員同じ問題。ヒントと距離・方角を頼りに6回以内に当てるデイリーゲーム。"),
     "nearest-station": t(lang, "A deduction game that guesses your nearest station from the feel of the place — the view from the platform, the walk home, the sound of the station front.", "ホームからの眺めや帰り道、駅前の音といった暮らしの手触りから最寄駅を当てる推理ゲーム。"),
     products: t(lang, "NEXUS Runtime, Web GUI, and local API Server.", "NEXUS Runtime、Web GUI、ローカルAPI Server。"),
     runtime: t(lang, "Independent C++ inference runtime with CPU and AMD Vulkan backends.", "CPUとAMD Vulkanを備えた独自C++推論ランタイム。"),
@@ -1378,8 +1414,8 @@ function build() {
     for (const page of pages) {
       const html = layout(lang, page, descriptionFor(page, lang),
                           bodyFor(page, lang),
-                          { noAds: page.key === "nearest-station" || page.key === "device-guess" || page.key === "rakugaki-ken",
-                            fullscreen: lang === "ja" && (page.key === "nearest-station" || page.key === "device-guess" || page.key === "rakugaki-ken") });
+                          { noAds: page.key === "nearest-station" || page.key === "device-guess" || page.key === "rakugaki-ken" || page.key === "kyou-no-eki",
+                            fullscreen: lang === "ja" && (page.key === "nearest-station" || page.key === "device-guess" || page.key === "rakugaki-ken" || page.key === "kyou-no-eki") });
       const target = fileFor(lang, page.path);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, html);

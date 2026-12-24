@@ -28,6 +28,7 @@ const pages = [
   "game-lab/nearest-station",
   "game-lab/device-guess",
   "game-lab/rakugaki-ken",
+  "game-lab/kyou-no-eki",
   "tools/char-counter",
   "tools/password",
   "tools/json-formatter",
