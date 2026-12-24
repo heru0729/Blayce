@@ -1,0 +1,15 @@
+name = "blayce-if-world"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# IF世界シミュレーターのチャット指示を Workers AI (GLM-4.7-Flash) で解釈。
+# 無料枠 10,000 Neurons/日。全体450回/日・1IP 60回/日の上限をD1で数え、
+# 最悪でも無料枠内に収まる。超過時は課金されずエラーになるだけ。
+[ai]
+binding = "AI"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "blayce-if-world"
+database_id = "3b79ecb6-6e15-4581-9ba9-4abfb4c1fb4f"

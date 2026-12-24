@@ -114,6 +114,7 @@ const pages = [
   { key: "kuni-ate", path: "game-lab/kuni-ate", nav: "gamelab", ogImage: "og-kuni-ate.png", en: "Guess the Country — BLAYCE Game Lab", ja: "国当て — Blayceゲーム研究所" },
   { key: "route-guess", path: "game-lab/route-guess", nav: "gamelab", ogImage: "og-route-guess.png", en: "Route Guess — BLAYCE Game Lab", ja: "路線当て — Blayceゲーム研究所" },
   { key: "japan-map-puzzle", path: "game-lab/japan-map-puzzle", nav: "gamelab", ogImage: "og-japan-map-puzzle.png", en: "Japan Map Puzzle — BLAYCE Game Lab", ja: "日本地図パズル — Blayceゲーム研究所" },
+  { key: "if-world", path: "game-lab/if-world", nav: "gamelab", ogImage: "og-if-world.png", en: "IF World Simulator — BLAYCE Game Lab", ja: "IF世界シミュレーター — Blayceゲーム研究所" },
   ...tools.map((tool) => ({
     key: tool.slug,
     path: `tools/${tool.slug}`,
@@ -562,6 +563,15 @@ const labGames = [
     cardEn: "Drag each prefecture piece onto its correct place on the map. Region modes or all 47, against the clock.",
     cardJa: "県境のない白地図に、県ピースをドラッグして正しい位置に置くタイムアタック。地方別モードと全47県モードがあります。",
   },
+  {
+    slug: "if-world",
+    icon: "🌐",
+    status: "experimental",
+    en: "IF World Simulator",
+    ja: "IF世界シミュレーター",
+    cardEn: "Time flows in a simulated world. Give chat commands, steer countries, companies and people, and rewrite history with AI.",
+    cardJa: "時間がどんどん進む世界にチャットで指示して、国・会社・人を操作。AIが解釈して歴史が書き換わる世界シミュレーションです。",
+  },
 ];
 
 function gameLabGrid(lang) {
@@ -774,6 +784,29 @@ function japanMapPuzzlePage(lang) {
 </div>
 <script src="/assets/game/japan-map-data.js" defer></script>
 <script src="/assets/game/japan-map-puzzle.js" defer></script>`;
+}
+
+function ifWorldPage(lang) {
+  if (lang === "en") {
+    return `
+<section class="section"><div class="container" style="text-align:center">
+  <h1>IF World Simulator</h1>
+  <p class="small" style="margin-top:12px">Time flows in a simulated world: give chat commands, steer countries, companies and people, and let AI rewrite history. This game is in Japanese.</p>
+  <div class="hero-actions" style="margin-top:18px;justify-content:center">
+    <a class="btn primary" href="/ja/game-lab/if-world/">Play (Japanese)</a>
+  </div>
+  <p class="small muted" style="margin-top:24px">Companies and people in the simulation are fictional.</p>
+</div></section>`;
+  }
+  return `
+<link rel="stylesheet" href="/assets/game/if-world.css">
+<div class="ifw-fullscreen">
+  <div id="ifw-root">
+    <p>読み込んでいます……</p>
+  </div>
+  <p class="ifw-attribution">会社・人物は架空です。チャット指示はAIが解釈します（無料枠あり）　<a href="/ja/game-lab/">← ゲーム研究所</a>　<a href="/ja/">Blayceトップ</a></p>
+</div>
+<script src="/assets/game/if-world.js" defer></script>`;
 }
 
 function worksPage(lang) {
@@ -1539,6 +1572,7 @@ function bodyFor(page, lang) {
     case "kuni-ate": return kuniAtePage(lang);
     case "route-guess": return routeGuessPage(lang);
     case "japan-map-puzzle": return japanMapPuzzlePage(lang);
+    case "if-world": return ifWorldPage(lang);
     default: {
       const tool = tools.find((item) => item.slug === page.key);
       return tool ? tool.body(lang) + relatedTools(lang, tool) : "";
@@ -1559,6 +1593,7 @@ function descriptionFor(page, lang) {
     "route-guess": t(lang, "Route Guess: guess the Japanese railway line from its shape alone, or draw a line from memory and the lab guesses which one it is. 64 lines, two modes.", "路線当て: 路線の形だけで何線か当てるモードと、形を描いて当ててもらうモード。全64路線。"),
     "kyou-no-eki": t(lang, "Station of the Day: one Japanese station a day, same for everyone. Guess it in six tries from hints, distance and direction.", "今日の駅: 毎日1駅、全員同じ問題。ヒントと距離・方角を頼りに6回以内に当てるデイリーゲーム。"),
     "japan-map-puzzle": t(lang, "A time-attack puzzle: drag each Japanese prefecture piece onto its correct place on the map. Region modes and an all-47 mode.", "県ピースをドラッグして正しい位置に置く日本地図パズル。地方別と全47県のタイムアタック。"),
+    "if-world": t(lang, "IF World Simulator: time flows in a simulated world. Give chat commands, steer countries, companies and people, and let AI rewrite history.", "IF世界シミュレーター: 時間が進む世界にチャットで指示して、国・会社・人を操作。AIが解釈して歴史が書き換わる。"),
     "nearest-station": t(lang, "A deduction game that guesses your nearest station from the feel of the place — the view from the platform, the walk home, the sound of the station front.", "ホームからの眺めや帰り道、駅前の音といった暮らしの手触りから最寄駅を当てる推理ゲーム。"),
     products: t(lang, "NEXUS Runtime, Web GUI, and local API Server.", "NEXUS Runtime、Web GUI、ローカルAPI Server。"),
     runtime: t(lang, "Independent C++ inference runtime with CPU and AMD Vulkan backends.", "CPUとAMD Vulkanを備えた独自C++推論ランタイム。"),
@@ -1602,7 +1637,7 @@ function build() {
     for (const page of pages) {
       const html = layout(lang, page, descriptionFor(page, lang),
                           bodyFor(page, lang),
-                          { fullscreen: lang === "ja" && ["nearest-station", "device-guess", "rakugaki-ken", "kyou-no-eki", "typing-kuse", "route-guess", "kuni-ate", "japan-map-puzzle"].includes(page.key) });
+                          { fullscreen: lang === "ja" && ["nearest-station", "device-guess", "rakugaki-ken", "kyou-no-eki", "typing-kuse", "route-guess", "kuni-ate", "japan-map-puzzle", "if-world"].includes(page.key) });
       const target = fileFor(lang, page.path);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, html);
