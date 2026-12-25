@@ -105,9 +105,9 @@ console.log("presets + 50yr tick: OK");
   const ws = game.worldScore(classic);
   assert.ok(isFinite(ws.score) && ws.score >= 0 && "SABCD".includes(ws.rank));
   assert.ok(game.divergence(classic) >= 0);
-  // おまかせ決断は自動で消化される
-  const auto = game.newWorld("real", "おまかせ", {});
-  auto.autoDecisions = true;
+  // 神モード（決断なし）の自動選択は自動で消化される
+  const auto = game.newWorld("real", "神モード", {});
+  game.setGodMode(auto, true);
   for (let i = 0; i < 40; i++) game.tickYear(auto);
   assert.strictEqual(auto.pendingDecision, null);
   // 今日のお題は日付で決定的
@@ -200,8 +200,9 @@ console.log("presets + 50yr tick: OK");
   assert.strictEqual(d.activeDisasters.length, 1);
   assert.ok(d.pendingDecision && d.pendingDecision.kind === "復興");
   game.applyDecision(d, 0);
+  const meteorYear = d.year;
   for (let i = 0; i < 12; i++) { game.tickYear(d); if (d.pendingDecision) game.applyDecision(d, 0); }
-  assert.ok(!d.activeDisasters.some(x => x.type === "meteor"), "recovery done");
+  assert.ok(!d.activeDisasters.some(x => x.type === "meteor" && x.year === meteorYear), "recovery done");
   const pmsg = game.triggerDisaster(d, "pandemic", null, 0.8);
   assert.ok(pmsg.includes("疫病"));
   // 旧セーブ（12か国）からの補完
@@ -339,3 +340,100 @@ console.log("ALL PASS");
   console.log("world systems/settings: OK (climate", climate0, "->", s.world.climate.toFixed(2), "/ space", Math.round(s.world.space), "/ tech", s.world.techUnlocked.join(",") + ")");
 }
 console.log("ALL PASS (extended)");
+
+// 神モード（決断なしモードと同一・設定でカスタム）
+{
+  // 開始時から神モード: 決断も人生の岐路も自動選択され、時間は止まらない
+  const g = game.newWorld("real", "神モード", { godMode: true, avatar: true });
+  assert.ok(game.isGodMode(g) && game.autoDecisionOn(g) && game.autoAvatarOn(g));
+  for (let i = 0; i < 120; i++) {
+    game.tickYear(g);
+    assert.strictEqual(g.pendingDecision, null, "decision auto-resolved " + g.year);
+    assert.ok(!g.avatar || !g.avatar.pendingChoice, "avatar auto-resolved " + g.year);
+  }
+  assert.strictEqual(g.year, 2146);
+  assert.ok(g.autoLog.length >= 5, "auto log " + g.autoLog.length);
+  assert.ok(g.news.some(n => n.text.includes("神モード自動選択")), "auto news visible");
+  assert.ok(g.autoLog.every(l => l.title && l.label));
+
+  // カスタム: 決断は自分で選ぶ / 人生は自動、のように個別に切れる
+  const c = game.newWorld("real", "カスタム", { godMode: true, avatar: true });
+  c.god.autoDecision = false;
+  game.normalizeState(c);
+  assert.ok(game.isGodMode(c) && !game.autoDecisionOn(c) && game.autoAvatarOn(c));
+  let sawPending = false;
+  for (let i = 0; i < 40 && !sawPending; i++) {
+    game.tickYear(c);
+    assert.ok(!c.avatar || !c.avatar.pendingChoice, "avatar still auto");
+    if (c.pendingDecision) sawPending = true;
+  }
+  assert.ok(sawPending, "manual decision appears when autoDecision off");
+  // 自動選択ONに戻すと待ちが消化される
+  c.god.autoDecision = true;
+  const msgs = game.resolvePendingAuto(c);
+  assert.ok(msgs.length >= 1 && c.pendingDecision === null);
+
+  // 傾向で重みが変わる（平和寄りは同盟・幸福を、カオスは対立を選びやすい）
+  const w = game.newWorld("real", "傾向", { godMode: true });
+  const pc = w.countries.find(x => x.id === w.playerCountry);
+  const fake = { kind: "外交", title: "テスト", choices: [
+    { label: "同盟", effects: [{ t: "ally", a: pc.id, b: "us" }, { t: "stat", id: pc.id, field: "happy", delta: 5 }] },
+    { label: "対立", effects: [{ t: "rival", a: pc.id, b: "us" }, { t: "stat", id: pc.id, field: "military", delta: 7 }] },
+  ] };
+  w.god.tendency = "peace";
+  const peaceW = game.decisionWeights(w, fake);
+  assert.ok(peaceW[0] > peaceW[1] * 3, "peace weights " + peaceW);
+  w.god.tendency = "chaos";
+  const chaosW = game.decisionWeights(w, fake);
+  assert.ok(chaosW[1] > peaceW[1], "chaos rival weight up");
+  w.god.tendency = "growth";
+  const growthFake = { kind: "経済", title: "テスト", choices: [
+    { label: "技術投資", effects: [{ t: "stat", id: pc.id, field: "tech", delta: 6 }, { t: "gdp", id: pc.id, ratio: 0.03 }] },
+    { label: "様子見", effects: [{ t: "gdp", id: pc.id, ratio: -0.04 }] },
+  ] };
+  const growthW = game.decisionWeights(w, growthFake);
+  assert.ok(growthW[0] > growthW[1] * 2, "growth weights " + growthW);
+
+  // 神の介入: 指標直接編集
+  const jp = g.countries.find(x => x.id === "jp");
+  jp.tech = 50; const techBefore = jp.tech, gdpBefore = jp.gdp;
+  assert.ok(game.godEditStat(g, "jp", "tech", 10).includes("神の介入"));
+  assert.ok(jp.tech > techBefore);
+  assert.ok(game.godEditStat(g, "jp", "gdp", 0.25));
+  assert.ok(jp.gdp > gdpBefore);
+  assert.strictEqual(game.godEditStat(g, "jp", "evil", 10), null);
+  assert.strictEqual(game.godEditStat(g, "xx", "tech", 10), null);
+
+  // 災害発動でも復興決断は自動消化される
+  const d = game.newWorld("real", "神災害", { godMode: true });
+  game.triggerDisaster(d, "meteor", d.playerCountry, 1.0);
+  assert.strictEqual(d.pendingDecision, null, "recovery decision auto-resolved");
+  assert.ok(d.autoLog.some(l => l.kind === "復興"));
+
+  // 歴史決断も自動消化（1900年開始でWWIを跨ぐ）
+  const h = game.newWorld("real", "神歴史", { godMode: true, startYear: 1900, mode: "classic" });
+  for (let i = 0; i < 30; i++) { game.tickYear(h); assert.strictEqual(h.pendingDecision, null); }
+  assert.ok(h.autoLog.some(l => l.kind === "歴史"), "history decision auto");
+
+  // 旧セーブ: autoDecisions=true は神モードONとして引き継がれる
+  const old = game.newWorld("real", "旧おまかせ");
+  delete old.god; delete old.autoLog; old.autoDecisions = true;
+  game.normalizeState(old);
+  assert.ok(game.isGodMode(old) && game.autoDecisionOn(old) && Array.isArray(old.autoLog));
+  // 神モードOFFの旧セーブはOFFのまま
+  const old2 = game.newWorld("real", "旧通常");
+  delete old2.god; old2.autoDecisions = false;
+  game.normalizeState(old2);
+  assert.ok(!game.isGodMode(old2));
+  // setGodMode ONで待ちが消化され、OFFで通常に戻る
+  const t = game.newWorld("real", "切替", { avatar: true });
+  t.pendingDecision = game.makeDecision(t);
+  game.avatarChoice(t);
+  assert.ok(t.pendingDecision && t.avatar.pendingChoice);
+  const resolved = game.setGodMode(t, true);
+  assert.ok(resolved.length === 2 && !t.pendingDecision && !t.avatar.pendingChoice);
+  game.setGodMode(t, false);
+  assert.ok(!game.isGodMode(t) && !game.autoDecisionOn(t));
+  console.log("god mode (decision-free unified): OK (autoLog", g.autoLog.length, "/ year", g.year + ")");
+}
+console.log("ALL PASS (god mode)");

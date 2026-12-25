@@ -315,3 +315,15 @@ body.game-fullscreen main > div.ifw-fullscreen{height:auto;min-height:100dvh}
 .ifw-fold{background:#1e293b;border-color:#334155}
 }
 @media(prefers-reduced-motion:reduce){.ifw-sheet{animation:none}.ifw-country{transition:none}}
+/* 神モード（決断なし） */
+.ifw-ticker-god{background:#fffbeb;border:2px solid #f59e0b;font-size:14.5px;font-weight:700;color:#92400e}
+.ifw-god{border-color:#f59e0b}
+.ifw-god h3{margin:14px 0 8px}
+.ifw-god-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ifw-god-row select{min-height:44px;padding:8px;border:2px solid #dbe4f0;border-radius:12px;font-size:15px;background:#fff;color:inherit;max-width:48%}
+@media(prefers-color-scheme:dark){
+.ifw-ticker-god{background:#451a03;color:#fde68a;border-color:#b45309}
+.ifw-god-row select{background:#1e293b;border-color:#334155;color:#e2e8f0}
+}
+.ifw-theme-dark .ifw-ticker-god{background:#451a03;color:#fde68a}
+.ifw-theme-dark .ifw-god-row select{background:#1e293b;border-color:#334155;color:#e2e8f0}
