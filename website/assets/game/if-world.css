@@ -327,3 +327,22 @@ body.game-fullscreen main > div.ifw-fullscreen{height:auto;min-height:100dvh}
 }
 .ifw-theme-dark .ifw-ticker-god{background:#451a03;color:#fde68a}
 .ifw-theme-dark .ifw-god-row select{background:#1e293b;border-color:#334155;color:#e2e8f0}
+
+/* 神モード（決断なし＋直接介入） */
+.ifw-god-badge{display:inline-block;margin-left:8px;padding:2px 10px;border-radius:999px;background:linear-gradient(90deg,#f59e0b,#facc15);color:#451a03;font-size:12px;font-weight:800;vertical-align:middle;box-shadow:0 0 10px rgba(245,158,11,.55)}
+.ifw-god-on .ifw-map-stage{box-shadow:0 0 0 2px #f59e0b,0 0 22px rgba(245,158,11,.45)}
+.ifw-god{border-color:#f59e0b}
+.ifw-god-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.ifw-god-row select,.ifw-god-row input[type="text"],.ifw-god-row input:not([type]){min-height:44px;padding:8px;border:2px solid #dbe4f0;border-radius:12px;font-size:15px;background:#fff;color:inherit;max-width:100%}
+.ifw-god-row input{flex:1;min-width:140px;min-height:44px;padding:8px 12px;border:2px solid #dbe4f0;border-radius:12px;font-size:16px;background:#fff;color:inherit;box-sizing:border-box}
+.ifw-god-field{display:grid;grid-template-columns:130px 1fr 92px;gap:8px;align-items:center;margin:6px 0;font-size:13.5px}
+.ifw-god-field input[type="range"]{width:100%;min-height:32px}
+.ifw-god-field input[type="number"]{min-height:40px;padding:6px 8px;border:2px solid #dbe4f0;border-radius:10px;font-size:15px;background:#fff;color:inherit;box-sizing:border-box;width:100%}
+.ifw-god-fieldset{border:none;margin:0;padding:0;min-width:0}
+.ifw-god-fieldset:disabled{opacity:.45}
+.ifw-god h3{margin:16px 0 8px;font-size:15px}
+@media(max-width:640px){.ifw-god-field{grid-template-columns:104px 1fr 78px}}
+@media(prefers-color-scheme:dark){
+.ifw-god-row select,.ifw-god-row input,.ifw-god-field input[type="number"]{background:#1e293b;border-color:#334155;color:#e2e8f0}
+}
+.ifw-theme-dark .ifw-god-row select,.ifw-theme-dark .ifw-god-row input,.ifw-theme-dark .ifw-god-field input[type="number"]{background:#1e293b;border-color:#334155;color:#e2e8f0}

@@ -245,22 +245,29 @@ function validateRanking(body) {
   const rank = ["S", "A", "B", "C", "D"].includes(body.rank) ? body.rank : "D";
   // 世界名は登録時に共有を選んだ場合だけ保存・表示する
   const share = body.share === true;
+  const god = body.god === true ? 1 : 0; // 神モード使用マーク（公平性のため表示）
   const title = share ? cleanSharedText(body.title || "", 40) : "";
   if (!isFinite(score) || score < 0 || score > 60000) return null;
   if (!isFinite(years) || years < 0 || years > 600) return null;
   if (!isFinite(divergence) || divergence < 0 || divergence > 999) return null;
   // 年数に対してスコアが極端に大きいものは弾く（簡易的な不正対策）
   if (score > 4000 + years * 120) return null;
-  return { name, score, years, divergence, rank, title, share };
+  return { name, score, years, divergence, rank, title, share, god };
 }
 // === みんなのIFここまで ===
 
 async function ensureRankingTables(env) {
   await env.DB.batch([
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS ranking (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, score INTEGER, rank TEXT, title TEXT, years INTEGER, divergence REAL, created_at TEXT)"),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS recent_worlds (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, score INTEGER, rank TEXT, title TEXT, years INTEGER, divergence REAL, created_at TEXT)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS ranking (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, score INTEGER, rank TEXT, title TEXT, years INTEGER, divergence REAL, god INTEGER DEFAULT 0, created_at TEXT)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS recent_worlds (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, score INTEGER, rank TEXT, title TEXT, years INTEGER, divergence REAL, god INTEGER DEFAULT 0, created_at TEXT)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS if_themes (theme TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0, updated_at TEXT)"),
   ]);
+}
+async function ensureGodColumn(env) {
+  // 既存テーブルへの後付けカラム（既にあればエラーになるので握りつぶす）
+  for (const table of ["ranking", "recent_worlds"]) {
+    try { await env.DB.prepare("ALTER TABLE " + table + " ADD COLUMN god INTEGER DEFAULT 0").run(); } catch (e) {}
+  }
 }
 async function countThemes(env, instruction) {
   const themes = extractThemes(instruction);
@@ -296,13 +303,14 @@ export default {
     if (url.pathname === "/ranking") {
       try {
         await ensureRankingTables(env);
+        await ensureGodColumn(env);
         if (request.method === "GET") {
           const [rows, recent, themes, total] = await Promise.all([
             env.DB.prepare(
-              "SELECT name, score, rank, title, years, divergence FROM ranking ORDER BY score DESC, id ASC LIMIT 50"
+              "SELECT name, score, rank, title, years, divergence, god FROM ranking ORDER BY score DESC, id ASC LIMIT 50"
             ).all(),
             env.DB.prepare(
-              "SELECT name, score, rank, title, years, divergence, created_at FROM recent_worlds ORDER BY id DESC LIMIT 20"
+              "SELECT name, score, rank, title, years, divergence, god, created_at FROM recent_worlds ORDER BY id DESC LIMIT 20"
             ).all(),
             env.DB.prepare(
               "SELECT theme, count FROM if_themes ORDER BY count DESC, theme ASC LIMIT 12"
@@ -328,8 +336,8 @@ export default {
         if (limitError) return json({ error: limitError }, 429, origin);
         const now = new Date().toISOString();
         await env.DB.prepare(
-          "INSERT INTO ranking(name,score,rank,title,years,divergence,created_at) VALUES(?,?,?,?,?,?,?)"
-        ).bind(entry.name, entry.score, entry.rank, entry.title, entry.years, entry.divergence, now).run();
+          "INSERT INTO ranking(name,score,rank,title,years,divergence,god,created_at) VALUES(?,?,?,?,?,?,?,?)"
+        ).bind(entry.name, entry.score, entry.rank, entry.title, entry.years, entry.divergence, entry.god, now).run();
         // 上位500件だけ残す（D1無料枠の容量対策）
         await env.DB.prepare(
           "DELETE FROM ranking WHERE id NOT IN (SELECT id FROM ranking ORDER BY score DESC, id ASC LIMIT ?)"
@@ -337,8 +345,8 @@ export default {
         // 共有を選んだ世界だけ「最近の世界」に新着として残す（最大100件）
         if (entry.share && entry.title) {
           await env.DB.prepare(
-            "INSERT INTO recent_worlds(name,score,rank,title,years,divergence,created_at) VALUES(?,?,?,?,?,?,?)"
-          ).bind(entry.name, entry.score, entry.rank, entry.title, entry.years, entry.divergence, now).run();
+            "INSERT INTO recent_worlds(name,score,rank,title,years,divergence,god,created_at) VALUES(?,?,?,?,?,?,?,?)"
+          ).bind(entry.name, entry.score, entry.rank, entry.title, entry.years, entry.divergence, entry.god, now).run();
           await env.DB.prepare(
             "DELETE FROM recent_worlds WHERE id NOT IN (SELECT id FROM recent_worlds ORDER BY id DESC LIMIT ?)"
           ).bind(RECENT_KEEP).run();

@@ -305,6 +305,8 @@ console.log("presets + 50yr tick: OK");
   // スコア上限チェック維持
   assert.strictEqual(validateRanking({ score: 999999, years: 1, divergence: 0 }), null);
   assert.strictEqual(validateRanking({ score: 50000, years: 1, divergence: 0 }), null);
+  assert.strictEqual(validateRanking({ score: 100, years: 10, divergence: 5, god: true }).god, 1);
+  assert.strictEqual(validateRanking({ score: 100, years: 10, divergence: 5 }).god, 0);
   console.log("everyone IF themes/share: OK");
 }
 console.log("ALL PASS");
@@ -437,3 +439,125 @@ console.log("ALL PASS (extended)");
   console.log("god mode (decision-free unified): OK (autoLog", g.autoLog.length, "/ year", g.year + ")");
 }
 console.log("ALL PASS (god mode)");
+// 神モード（決断なしと同一・設定カスタム・直接介入）
+{
+  // OFFでは自動選択も介入も効かない
+  const off = game.newWorld("real", "神OFF");
+  assert.strictEqual(game.isGodMode(off), false);
+  assert.strictEqual(game.godEdit(off, "country", "jp", "gdp", 99), null);
+  assert.strictEqual(game.godVoice(off, "聞こえるか"), null);
+
+  // ON + 自動選択: 決断・人生の岐路で時間が止まらない
+  const s = game.newWorld("real", "神", { godMode: true, avatar: true });
+  assert.strictEqual(game.isGodMode(s), true);
+  assert.strictEqual(game.autoDecisionOn(s), true);
+  for (let i = 0; i < 60; i++) {
+    game.tickYear(s);
+    assert.strictEqual(s.pendingDecision, null, "decision auto-resolved " + s.year);
+    assert.ok(!s.avatar.pendingChoice, "avatar auto-resolved " + s.year);
+  }
+  assert.ok(s.autoLog.length >= 3, "auto log " + s.autoLog.length);
+  assert.ok(s.news.some((n) => n.text.includes("神モード自動選択")));
+
+  // カスタム: 自動選択OFFなら決断で止まる。編集許可OFFなら介入できない
+  const custom = game.newWorld("real", "カスタム", { godMode: true });
+  custom.god.autoDecision = false; custom.god.editStats = false;
+  game.normalizeState(custom);
+  assert.strictEqual(game.autoDecisionOn(custom), false);
+  assert.strictEqual(game.godEdit(custom, "country", "jp", "gdp", 99), null);
+  let stopped = false;
+  for (let i = 0; i < 40 && !stopped; i++) { game.tickYear(custom); stopped = !!custom.pendingDecision; }
+  assert.ok(stopped, "manual decision stops time");
+  // 傾向が重み付けに効く（平和寄りは対立選択を嫌う）
+  const crisis = { choices: [
+    { label: "対話", effects: [{ t: "stat", id: "jp", field: "stability", delta: 4 }] },
+    { label: "牽制", effects: [{ t: "stat", id: "jp", field: "military", delta: 7 }, { t: "rival", a: "jp", b: "cn" }] },
+  ] };
+  custom.god.tendency = "peace";
+  const wPeace = game.decisionWeights(custom, crisis);
+  assert.ok(wPeace[0] > wPeace[1], "peace tendency weights");
+  custom.god.tendency = "chaos";
+  const wChaos = game.decisionWeights(custom, crisis);
+  assert.ok(wChaos[1] > wPeace[1], "chaos tendency weights");
+
+  // 直接編集（国・会社・人物）とクランプ、神マーク
+  const jp = s.countries.find((c) => c.id === "jp");
+  assert.ok(game.godEdit(s, "country", "jp", "gdp", 50).includes("神の介入"));
+  assert.strictEqual(jp.gdp, 50);
+  game.godEdit(s, "country", "jp", "happy", 999);
+  assert.strictEqual(jp.happy, 100);
+  assert.strictEqual(game.godEdit(s, "country", "jp", "evil", 1), null);
+  assert.ok(game.godEdit(s, "company", "nova", "cap", 9));
+  assert.ok(game.godEdit(s, "person", "p1", "influence", 120));
+  assert.strictEqual(s.god.used, true);
+
+  // 会社・人物の作成と削除（最後の1つは消せない）
+  const co = game.godAddCompany(s, { name: "神社", sector: "神業", country: "jp" });
+  assert.ok(co && s.companies.some((x) => x.id === co.id));
+  assert.ok(game.godRemoveCompany(s, co.id));
+  assert.ok(!s.companies.some((x) => x.id === co.id));
+  const pp = game.godAddPerson(s, { name: "神様", role: "神", country: "jp" });
+  assert.ok(pp && game.godRemovePerson(s, pp.id));
+
+  // 関係変更（同盟/対立/戦争/和平）と領土（併合/独立）
+  assert.ok(game.godRelation(s, "us", "cn", "ally"));
+  assert.ok(s.countries.find((c) => c.id === "us").allies.includes("cn"));
+  assert.ok(game.godRelation(s, "us", "cn", "war"));
+  assert.ok(s.countries.find((c) => c.id === "us").rivals.includes("cn"));
+  assert.ok(!s.countries.find((c) => c.id === "us").allies.includes("cn"));
+  assert.ok(game.godRelation(s, "us", "cn", "peace"));
+  assert.ok(!s.countries.find((c) => c.id === "us").rivals.includes("cn"));
+  assert.strictEqual(game.godRelation(s, "us", "us", "ally"), null);
+  assert.ok(game.godTerritory(s, "tw", "jp"));
+  assert.strictEqual(s.territory["tw"], "jp");
+  assert.ok(game.godTerritory(s, "tw", "tw").includes("独立"));
+  assert.strictEqual(s.territory["tw"], "tw");
+
+  // 災害発動と停止（許可OFFでは効かない）
+  const dmsg = game.godDisaster(s, "meteor", "jp");
+  assert.ok(dmsg.includes("隕石") && s.activeDisasters.length >= 1);
+  assert.strictEqual(s.pendingDecision, null, "recovery decision auto-resolved in god mode");
+  assert.ok(game.godStopDisasters(s));
+  assert.strictEqual(s.activeDisasters.length, 0);
+  s.god.disasters = false;
+  assert.strictEqual(game.godDisaster(s, "quake", "jp"), null);
+  s.god.disasters = true;
+
+  // 世界全体（GDP一括・技術解放・気候・宇宙・貿易）と時間ジャンプ（前後・許可OFF）
+  const gdpBefore = s.countries.reduce((a, c) => a + c.gdp, 0);
+  assert.ok(game.godWorld(s, "gdp-scale", 1.5));
+  assert.ok(Math.abs(s.countries.reduce((a, c) => a + c.gdp, 0) - gdpBefore * 1.5) < 0.01);
+  assert.ok(game.godWorld(s, "unlock-tech", "all"));
+  assert.strictEqual(s.world.techUnlocked.length, game.TECH_TREE.length);
+  assert.strictEqual(game.godWorld(s, "unlock-tech", "all"), null);
+  assert.ok(game.godWorld(s, "climate", 0.5));
+  assert.strictEqual(s.world.climate, 0.5);
+  assert.ok(game.godWorld(s, "space", 100) && s.world.space === 100);
+  assert.ok(game.godWorld(s, "trade", 200) && s.world.tradeVolume === 200);
+  const yearBefore = s.year;
+  assert.ok(game.godWorld(s, "jump-year", yearBefore + 30));
+  assert.strictEqual(s.year, yearBefore + 30);
+  assert.ok(game.godWorld(s, "jump-year", 2000));
+  assert.strictEqual(s.year, 2000);
+  s.god.timeJump = false;
+  assert.strictEqual(game.godWorld(s, "jump-year", 2100), null);
+  s.god.timeJump = true;
+
+  // 神の声
+  assert.ok(game.godVoice(s, "平和であれ").includes("神の声"));
+  assert.ok(s.news.some((n) => n.text.includes("平和であれ")));
+
+  // 旧セーブ（godなし・決断おまかせON）から神モードへ引き継ぎ
+  const legacy = game.newWorld("real", "旧おまかせ");
+  delete legacy.god; legacy.autoDecisions = true;
+  game.normalizeState(legacy);
+  assert.strictEqual(game.isGodMode(legacy), true);
+  assert.strictEqual(game.autoDecisionOn(legacy), true);
+  const legacy2 = game.newWorld("real", "旧通常");
+  delete legacy2.god; legacy2.autoDecisions = false;
+  game.normalizeState(legacy2);
+  assert.strictEqual(game.isGodMode(legacy2), false);
+  assert.ok(legacy2.god.tendency === "balanced" && legacy2.god.editStats === true);
+  console.log("god mode: OK (autoLog", s.autoLog.length, "/ year", s.year + ")");
+}
+console.log("ALL PASS (god)");

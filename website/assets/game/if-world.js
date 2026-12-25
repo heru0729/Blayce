@@ -525,9 +525,9 @@
     s.flags = s.flags || {};
     // 神モード（決断なしモードと同一）。旧セーブの「決断おまかせ」は神モードONとして引き継ぐ
     var legacyAuto = !!(s.autoDecisions || s.watchMode);
-    var hadGod = !!s.god;
     s.god = Object.assign(defaultGod(), s.god || {});
-    if (!hadGod && legacyAuto) { s.god.enabled = true; s.god.autoDecision = true; }
+    if (legacyAuto && !s.god.enabled) s.god.enabled = true;
+    s.god._migrated = true;
     if (["balanced","peace","growth","chaos"].indexOf(s.god.tendency) < 0) s.god.tendency = "balanced";
     s.autoDecisions = autoDecisionOn(s); s.watchMode = s.autoDecisions;
     s.autoLog = Array.isArray(s.autoLog) ? s.autoLog.slice(-50) : [];
@@ -797,7 +797,7 @@
   // 決断・人生の岐路の自動選択、指標の直接編集、災害発動、時間ジャンプを
   // 1つのモードにまとめ、各項目は state.god で個別にON/OFFできる。
   function defaultGod() {
-    return { enabled: false, autoDecision: true, autoAvatar: true, editStats: true,
+    return { enabled: false, used: false, autoDecision: true, autoAvatar: true, editStats: true,
       disasters: true, timeJump: true, pauseImportant: false, tendency: "balanced" };
   }
   function godSettings(s) { return Object.assign(defaultGod(), (s && s.god) || {}); }
@@ -890,7 +890,188 @@
       c[field] = clamp(c[field] + delta, 0, 130);
       label = ({ military: "軍事", tech: "技術", happy: "幸福度", stability: "安定度" })[field] + " " + (delta > 0 ? "+" : "") + delta;
     } else return null;
+    s.god = Object.assign(defaultGod(), s.god || {}); s.god.used = true;
     var msg = "⚡ 神の介入: " + c.flag + c.name + "の" + label;
+    addNews(s, msg); s.highlights.push(s.year + "年: " + msg);
+    return msg;
+  }
+
+
+  // 神の介入: 直接編集・関係・領土・災害・世界全体・神の声
+  // 許可項目は state.god の設定（editStats / disasters / timeJump）でカスタムできる
+  function godLog(s, msg) {
+    s.god = Object.assign(defaultGod(), s.god || {});
+    s.god.used = true;
+    var text = "⚡ 神の介入: " + msg;
+    addNews(s, text); s.highlights.push(s.year + "年: " + text);
+    return text;
+  }
+  var GOD_FIELDS = {
+    country: { pop: [0.1, 3000, "人口（百万人）"], gdp: [0.005, 200, "GDP（兆ドル）"], military: [0, 130, "軍事"], tech: [0, 130, "技術"], happy: [0, 100, "幸福度"], stability: [0, 100, "安定度"], resources: [0, 130, "資源"], trade: [0, 130, "貿易"], climateRisk: [0, 130, "気候リスク"] },
+    company: { cap: [0.001, 50, "時価総額（兆ドル）"], innovation: [0, 130, "革新性"], mood: [0, 100, "市場の期待"] },
+    person: { age: [0, 150, "年齢"], influence: [0, 130, "影響力"], wealth: [0, 1000, "資産（億ドル）"] }
+  };
+  function godGate(s, kind) {
+    var g = godSettings(s);
+    if (!g.enabled) return false;
+    if (kind === "edit" && !g.editStats) return false;
+    if (kind === "disaster" && !g.disasters) return false;
+    if (kind === "time" && !g.timeJump) return false;
+    return true;
+  }
+  function godEdit(s, type, id, field, value) {
+    if (!godGate(s, "edit")) return null;
+    var spec = GOD_FIELDS[type] && GOD_FIELDS[type][field];
+    var list = type === "country" ? s.countries : type === "company" ? s.companies : type === "person" ? s.people : null;
+    var target = list && find(list, id);
+    var v = Number(value);
+    if (!spec || !target || !isFinite(v)) return null;
+    var before = target[field];
+    target[field] = clamp(v, spec[0], spec[1]);
+    return godLog(s, target.name + "の" + spec[2] + "を " + Math.round(before * 100) / 100 + " → " + Math.round(target[field] * 100) / 100 + " に変えた");
+  }
+  function godAddCompany(s, data) {
+    if (!godGate(s, "edit") || !data || !String(data.name || "").trim() || s.companies.length >= 60) return null;
+    var co = { id: "god-co-" + Date.now().toString(36) + Math.floor(rnd() * 9999),
+      name: String(data.name).trim().slice(0, 30), sector: String(data.sector || "新興").slice(0, 20),
+      country: find(s.countries, data.country) ? data.country : s.playerCountry,
+      cap: clamp(Number(data.cap) || 0.1, 0.001, 50), innovation: clamp(Number(data.innovation) || 80, 0, 130), mood: 65, rivalId: null };
+    s.companies.push(co);
+    godLog(s, "新会社「" + co.name + "」を創造した");
+    return co;
+  }
+  function godRemoveCompany(s, id) {
+    if (!godGate(s, "edit") || s.companies.length <= 1) return null;
+    var co = find(s.companies, id); if (!co) return null;
+    s.companies = s.companies.filter(function (x) { return x.id !== id; });
+    s.companies.forEach(function (x) { if (x.rivalId === id) x.rivalId = null; });
+    return godLog(s, "会社「" + co.name + "」を世界から消した");
+  }
+  function godAddPerson(s, data) {
+    if (!godGate(s, "edit") || !data || !String(data.name || "").trim() || s.people.length >= 60) return null;
+    var p = { id: "god-p-" + Date.now().toString(36) + Math.floor(rnd() * 9999),
+      name: String(data.name).trim().slice(0, 30), role: String(data.role || "謎の人物").slice(0, 30),
+      country: find(s.countries, data.country) ? data.country : s.playerCountry,
+      age: clamp(Number(data.age) || 40, 0, 150), influence: clamp(Number(data.influence) || 60, 0, 130),
+      wealth: clamp(Number(data.wealth) || 0.1, 0, 1000), successor: "", relations: [] };
+    s.people.push(p);
+    godLog(s, "新人物「" + p.name + "」を世界に送り込んだ");
+    return p;
+  }
+  function godRemovePerson(s, id) {
+    if (!godGate(s, "edit") || s.people.length <= 1) return null;
+    var p = find(s.people, id); if (!p) return null;
+    s.people = s.people.filter(function (x) { return x.id !== id; });
+    s.people.forEach(function (x) { x.relations = (x.relations || []).filter(function (r) { return r.id !== id; }); });
+    return godLog(s, "人物「" + p.name + "」を世界から消した");
+  }
+  function godRelation(s, aId, bId, type) {
+    if (!godGate(s, "edit") || aId === bId) return null;
+    var a = find(s.countries, aId), b = find(s.countries, bId);
+    if (!a || !b) return null;
+    function add(list, id) { if (list.indexOf(id) < 0) list.push(id); }
+    function remove(list, id) { return list.filter(function (x) { return x !== id; }); }
+    var label;
+    if (type === "ally") {
+      add(a.allies, b.id); add(b.allies, a.id);
+      a.rivals = remove(a.rivals, b.id); b.rivals = remove(b.rivals, a.id);
+      label = a.name + "と" + b.name + "を同盟にした";
+    } else if (type === "rival" || type === "war") {
+      add(a.rivals, b.id); add(b.rivals, a.id);
+      a.allies = remove(a.allies, b.id); b.allies = remove(b.allies, a.id);
+      if (type === "war") {
+        [a, b].forEach(function (c) { c.gdp *= 0.98; c.stability = clamp(c.stability - 5, 0, 100); c.happy = clamp(c.happy - 4, 0, 100); });
+        label = a.name + "と" + b.name + "を開戦させた";
+      } else label = a.name + "と" + b.name + "を対立させた";
+    } else if (type === "peace") {
+      a.allies = remove(a.allies, b.id); b.allies = remove(b.allies, a.id);
+      a.rivals = remove(a.rivals, b.id); b.rivals = remove(b.rivals, a.id);
+      [a, b].forEach(function (c) { c.happy = clamp(c.happy + 3, 0, 100); c.stability = clamp(c.stability + 3, 0, 100); });
+      label = a.name + "と" + b.name + "に和平をもたらした";
+    } else return null;
+    return godLog(s, label);
+  }
+  function godTerritory(s, territoryId, ownerId) {
+    if (!godGate(s, "edit")) return null;
+    var land = find(s.countries, territoryId), owner = find(s.countries, ownerId);
+    if (!land || !owner) return null;
+    ensureTerritory(s);
+    s.territory[territoryId] = ownerId;
+    return godLog(s, territoryId === ownerId
+      ? land.name + "を独立させた"
+      : land.name + "の領土を" + owner.name + "領にした");
+  }
+  function godDisaster(s, typeId, countryId) {
+    if (!godGate(s, "disaster")) return null;
+    s.god = Object.assign(defaultGod(), s.god || {}); s.god.used = true;
+    var msg = triggerDisaster(s, typeId, countryId);
+    addNews(s, "⚡ 神の介入: 天変地異を呼び起こした");
+    return msg;
+  }
+  function godStopDisasters(s, countryId) {
+    if (!godGate(s, "disaster")) return null;
+    if (!(s.activeDisasters || []).length) return null;
+    var stopped = s.activeDisasters.filter(function (d) { return !countryId || d.country === countryId || d.country === "*"; });
+    if (!stopped.length) return null;
+    s.activeDisasters = s.activeDisasters.filter(function (d) { return stopped.indexOf(d) < 0; });
+    stopped.forEach(function (d) {
+      var targets = d.country === "*" ? s.countries : [find(s.countries, d.country)].filter(Boolean);
+      targets.forEach(function (c) { c.happy = clamp(c.happy + 4, 0, 100); c.stability = clamp(c.stability + 4, 0, 100); });
+    });
+    return godLog(s, "災害を止め、復興を完了させた（" + stopped.length + "件）");
+  }
+  function godWorld(s, action, value) {
+    if (action === "jump-year") {
+      if (!godGate(s, "time")) return null;
+      var target = Math.round(Number(value));
+      if (!isFinite(target)) return null;
+      target = clamp(target, 1800, 3000);
+      var from = s.year, delta = target - from;
+      s.year = target;
+      s.pendingDecision = null; s.pendingChronicleYear = null;
+      if (s.nextDecisionYear <= s.year) s.nextDecisionYear = s.year + 6;
+      if (s.avatar && s.avatar.nextChoiceYear != null) s.avatar.nextChoiceYear += delta;
+      s.history.push(snapshot(s));
+      return godLog(s, "時を" + from + "年から" + target + "年へ" + (delta >= 0 ? "進めた" : "戻した"));
+    }
+    if (!godGate(s, "edit")) return null;
+    var v = Number(value);
+    if (action === "gdp-scale") {
+      if (!isFinite(v)) return null;
+      var ratio = clamp(v, 0.1, 5);
+      s.countries.forEach(function (c) { c.gdp = Math.max(0.005, c.gdp * ratio); });
+      return godLog(s, "世界全体のGDPを" + Math.round(ratio * 100) + "%にした");
+    }
+    if (action === "unlock-tech") {
+      var targets = value === "all" ? TECH_TREE : TECH_TREE.filter(function (t) { return t.id === value; });
+      var added = [];
+      targets.forEach(function (t) {
+        if (s.world.techUnlocked.indexOf(t.id) < 0) { s.world.techUnlocked.push(t.id); added.push(t.name); }
+      });
+      if (!added.length) return null;
+      if (added.indexOf("気候制御") >= 0) s.world.climate = Math.max(0.6, s.world.climate - 0.5);
+      return godLog(s, "技術「" + added.join("、") + "」を解放した");
+    }
+    if (action === "climate" && isFinite(v)) {
+      s.world.climate = clamp(v, 0, 6);
+      return godLog(s, "気温上昇を+" + Math.round(s.world.climate * 100) / 100 + "℃に変えた");
+    }
+    if (action === "space" && isFinite(v)) {
+      s.world.space = clamp(v, 0, 100);
+      return godLog(s, "宇宙開発の進捗を" + Math.round(s.world.space) + "%にした");
+    }
+    if (action === "trade" && isFinite(v)) {
+      s.world.tradeVolume = clamp(v, 0, 300);
+      return godLog(s, "世界貿易指数を" + Math.round(s.world.tradeVolume) + "にした");
+    }
+    return null;
+  }
+  function godVoice(s, text) {
+    if (!godGate(s, "voice")) return null;
+    var t = String(text || "").trim().slice(0, 120);
+    if (!t) return null;
+    s.god = Object.assign(defaultGod(), s.god || {}); s.god.used = true;
+    var msg = "📣 神の声: 「" + t + "」";
     addNews(s, msg); s.highlights.push(s.year + "年: " + msg);
     return msg;
   }
@@ -1174,7 +1355,11 @@
       defaultGod: defaultGod, godSettings: godSettings, isGodMode: isGodMode, setGodMode: setGodMode,
       autoDecisionOn: autoDecisionOn, autoAvatarOn: autoAvatarOn, decisionWeights: decisionWeights,
       avatarWeights: avatarWeights, autoApplyDecision: autoApplyDecision, autoApplyAvatarChoice: autoApplyAvatarChoice,
-      resolvePendingAuto: resolvePendingAuto, godEditStat: godEditStat };
+      resolvePendingAuto: resolvePendingAuto, godEditStat: godEditStat,
+      godEdit: godEdit, godAddCompany: godAddCompany, godRemoveCompany: godRemoveCompany,
+      godAddPerson: godAddPerson, godRemovePerson: godRemovePerson, godRelation: godRelation,
+      godTerritory: godTerritory, godDisaster: godDisaster, godStopDisasters: godStopDisasters,
+      godWorld: godWorld, godVoice: godVoice, GOD_FIELDS: GOD_FIELDS };
     return;
   }
 
@@ -1244,6 +1429,9 @@
       menuBtn.setAttribute("aria-pressed", on ? "true" : "false");
       menuBtn.textContent = on ? "⚡ 神モード中（決断なし・眺めるだけ）" : "⚡ 神モード（決断なし）";
     }
+    root.classList.toggle("ifw-god-on", on);
+    var badge = document.getElementById("ifw-god-badge");
+    if (badge) badge.hidden = !on;
     var barBtn = document.getElementById("ifw-bar-god");
     if (barBtn) {
       barBtn.classList.toggle("on", on);
@@ -1449,41 +1637,23 @@
   // 神パネル（メニューシート内）: 設定＋指標編集＋災害発動＋時間ジャンプ＋自動選択ログ
   function renderGodPanel() {
     var el = document.getElementById("ifw-god-box"); if (!el || !state) return;
+    var sheetBody = el.closest ? el.closest(".ifw-sheet-body") : null;
+    var keepScroll = sheetBody ? sheetBody.scrollTop : 0;
+    var restoreScroll = function () { if (sheetBody) sheetBody.scrollTop = keepScroll; };
     var g = godSettings(state);
     if (!g.enabled) {
       el.innerHTML = "<div class='ifw-record ifw-god'><h2>⚡ 神モード（決断なし）</h2>" +
         "<p class='ifw-note'>決断も人生の岐路も自動で選ばれて、時間は止まらず流れます。眺めるだけでOK。指標編集・災害・時間ジャンプもここでカスタムできます。</p>" +
         '<div class="ifw-actions"><button class="ifw-btn primary" data-god-enabled>⚡ 神モードをONにする</button></div></div>';
       bindGodSettings(el, null);
+      restoreScroll();
       return;
     }
     var countryOpts = state.countries.map(function (c) {
       return '<option value="' + c.id + '"' + (c.id === state.playerCountry ? " selected" : "") + ">" + c.flag + " " + esc(c.name) + "</option>";
     }).join("");
-    var html = "<div class='ifw-record ifw-god'><h2>⚡ 神モード中（決断なし・眺めるだけ）</h2>" + godSettingsHtml();
-    if (g.editStats) {
-      html += "<h3>✏️ 指標の直接編集</h3><div class='ifw-god-row'>" +
-        '<select id="ifw-god-country" aria-label="編集する国">' + countryOpts + "</select>" +
-        '<select id="ifw-god-field" aria-label="編集する指標">' +
-        '<option value="gdp">GDP</option><option value="pop">人口</option><option value="military">軍事</option>' +
-        '<option value="tech">技術</option><option value="happy">幸福度</option><option value="stability">安定度</option></select>' +
-        '<button class="ifw-chip" data-god-edit="-1">大きく下げる</button>' +
-        '<button class="ifw-chip" data-god-edit="-0.2">少し下げる</button>' +
-        '<button class="ifw-chip" data-god-edit="0.2">少し上げる</button>' +
-        '<button class="ifw-chip" data-god-edit="1">大きく上げる</button></div>';
-    }
-    if (g.disasters) {
-      html += "<h3>🌋 災害を発動</h3><div class='ifw-god-row'>" +
-        '<select id="ifw-god-disaster" aria-label="災害の種類">' +
-        DISASTER_TYPES.map(function (t) { return '<option value="' + t.id + '">' + t.icon + " " + esc(t.name) + "</option>"; }).join("") + "</select>" +
-        '<select id="ifw-god-disaster-country" aria-label="災害の対象国">' + countryOpts + "</select>" +
-        '<button class="ifw-btn" id="ifw-god-disaster-go">発動する</button></div>' +
-        "<p class='ifw-note'>疫病・太陽嵐は世界各地に発生します。</p>";
-    }
-    if (g.timeJump) {
-      html += "<h3>⏩ 時間ジャンプ</h3><div class='ifw-actions'>" +
-        [10, 50, 100].map(function (n) { return '<button class="ifw-btn" data-god-jump="' + n + '">+' + n + "年</button>"; }).join("") + "</div>";
-    }
+    var html = "<div class='ifw-record ifw-god'><h2>⚡ 神モード中（決断なし・眺めるだけ）</h2>" + godSettingsHtml() +
+      '<div id="ifw-god-full"></div>';
     if (state.autoLog && state.autoLog.length) {
       html += "<h3>🤖 自動選択ログ</h3><ul class='ifw-news'>" +
         state.autoLog.slice(-8).reverse().map(function (l) {
@@ -1492,31 +1662,8 @@
     }
     el.innerHTML = html + "</div>";
     bindGodSettings(el, null);
-    el.querySelectorAll("[data-god-edit]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        var cid = document.getElementById("ifw-god-country").value;
-        var field = document.getElementById("ifw-god-field").value;
-        var amt = Number(b.dataset.godEdit);
-        var delta = (field === "gdp" || field === "pop") ? amt * 0.25 : amt * 10;
-        pushUndo("神の介入前");
-        var msg = godEditStat(state, cid, field, delta);
-        if (msg) pushChat("system", msg);
-        save(); renderDynamic();
-      });
-    });
-    var dgo = document.getElementById("ifw-god-disaster-go");
-    if (dgo) dgo.addEventListener("click", function () {
-      if (!confirm("災害を発動します。よろしいですか？（取り消しもできます）")) return;
-      pushUndo("災害発動前");
-      var msg = triggerDisaster(state, document.getElementById("ifw-god-disaster").value,
-        document.getElementById("ifw-god-disaster-country").value);
-      resolvePendingAuto(state).forEach(function (m) { pushChat("system", m); });
-      if (msg) pushChat("system", msg);
-      save(); renderDynamic();
-    });
-    el.querySelectorAll("[data-god-jump]").forEach(function (b) {
-      b.addEventListener("click", function () { godJumpYears(Number(b.dataset.godJump)); });
-    });
+    renderGodFull();
+    restoreScroll();
   }
   function godJumpYears(n) {
     if (!state) return;
@@ -1561,7 +1708,7 @@
       html += "<h3>🆕 最近の世界</h3><ul class='ifw-news'>" +
         recent.slice(0, compact ? 5 : 20).map(function (r) {
           return "<li><button class='ifw-recent-pick' data-recent-pick='" + esc(r.title || "") + "'>「" +
-            esc(r.title || "") + "」</button> <small>" + esc(r.name || "名無し") + " / スコア " + r.score +
+            esc(r.title || "") + "」</button> <small>" + esc(r.name || "名無し") + (r.god ? " ⚡神" : "") + " / スコア " + r.score +
             "（" + esc(r.rank || "-") + "）/ " + r.years + "年</small></li>";
         }).join("") + "</ul>";
     }
@@ -1709,7 +1856,7 @@
     stashAd();
     root.innerHTML =
       '<div class="ifw-app">' +
-      '<header class="ifw-head"><div class="ifw-title"><b>🌐 ' + esc(state.title) + '</b><span class="ifw-year" id="ifw-year"></span></div>' +
+      '<header class="ifw-head"><div class="ifw-title"><b>🌐 ' + esc(state.title) + '</b><span class="ifw-year" id="ifw-year"></span><span class="ifw-god-badge" id="ifw-god-badge" hidden>⚡神モード</span></div>' +
       '<div class="ifw-stats" id="ifw-stats"></div></header>' +
       '<div class="ifw-map-wrap"><div class="ifw-map-controls">' +
       '<select id="ifw-map-metric" aria-label="地図の色分け">' +
@@ -1945,6 +2092,7 @@
     }
     markGodButtons();
     drawGraph();
+    markGodButtons();
     renderMap(); renderCitizens(); renderDecision(); renderAvatar(); markMenuBadge();
     renderList();
     if (selected) renderDetail();
@@ -2536,6 +2684,297 @@
     });
   }
 
+  // ---------- 神モードパネル（決断なし＋直接介入。設定でカスタム可能） ----------
+  var godSel = { country: "jp", company: null, person: null, relA: "jp", relB: "us",
+    land: "tw", owner: "jp", disasterType: "quake", disasterCountry: "jp" };
+  function godDo(fn) {
+    pushUndo("神の介入前");
+    var msg = fn();
+    if (!msg) {
+      undoStack.pop(); markUndo();
+      pushChat("system", "神の力を使えませんでした（神モードOFFか、設定でその項目が無効です）");
+      return;
+    }
+    pushChat("system", msg);
+    save(); renderDynamic(); renderGodPanel();
+  }
+  function renderGodFull() {
+    var body = document.getElementById("ifw-god-full"); if (!body || !state) return;
+    normalizeState(state);
+    var g = state.god;
+    if (selected) {
+      var sp = selected.split(":");
+      if (sp[0] === "country" && find(state.countries, sp[1])) godSel.country = sp[1];
+      if (sp[0] === "company" && find(state.companies, sp[1])) godSel.company = sp[1];
+      if (sp[0] === "person" && find(state.people, sp[1])) godSel.person = sp[1];
+    }
+    if (!find(state.companies, godSel.company)) godSel.company = state.companies[0] && state.companies[0].id;
+    if (!find(state.people, godSel.person)) godSel.person = state.people[0] && state.people[0].id;
+    function countryOpts(sel) {
+      return state.countries.map(function (c) {
+        return '<option value="' + c.id + '"' + (c.id === sel ? " selected" : "") + ">" + c.flag + " " + esc(c.name) + "</option>";
+      }).join("");
+    }
+    function tog(key, label, desc) {
+      return '<button class="ifw-btn' + (g[key] ? " on" : "") + '" data-god-toggle="' + key + '" aria-pressed="' + !!g[key] + '" title="' + esc(desc || "") + '">' +
+        label + (g[key] ? " ON" : " OFF") + "</button>";
+    }
+    function editor(type, id) {
+      var list = type === "country" ? state.countries : type === "company" ? state.companies : state.people;
+      var target = find(list, id); if (!target) return "";
+      return Object.keys(GOD_FIELDS[type]).map(function (field) {
+        var spec = GOD_FIELDS[type][field];
+        var step = spec[1] <= 1 ? 0.01 : spec[1] <= 60 ? 0.1 : 1;
+        var val = Math.round(target[field] * 100) / 100;
+        return '<label class="ifw-god-field"><span>' + spec[2] + '</span>' +
+          '<input type="range" min="' + spec[0] + '" max="' + spec[1] + '" step="' + step + '" value="' + val + '" data-god-range="' + type + ":" + field + '" aria-label="' + spec[2] + '">' +
+          '<input type="number" min="' + spec[0] + '" max="' + spec[1] + '" step="' + step + '" value="' + val + '" data-god-num="' + type + ":" + field + '" aria-label="' + spec[2] + 'の数値"></label>';
+      }).join("") +
+      '<div class="ifw-actions"><button class="ifw-btn primary" data-god-apply="' + type + '">⚡ ' + esc(target.name) + 'に適用</button></div>';
+    }
+    var editOff = !g.enabled || !g.editStats;
+    var disasterOff = !g.enabled || !g.disasters;
+    var timeOff = !g.enabled || !g.timeJump;
+    var html =
+      "<fieldset class='ifw-god-fieldset'" + (editOff ? " disabled" : "") + ">" +
+      "<h3>🏳️ 国の指標を直接編集</h3>" +
+      '<div class="ifw-god-row"><select id="ifw-god-country" aria-label="編集する国">' + countryOpts(godSel.country) + "</select></div>" +
+      editor("country", godSel.country) +
+      "<h3>🏢 会社の指標・作成・削除</h3>" +
+      '<div class="ifw-god-row"><select id="ifw-god-company" aria-label="編集する会社">' +
+      state.companies.map(function (co) { return '<option value="' + co.id + '"' + (co.id === godSel.company ? " selected" : "") + ">" + esc(co.name) + "</option>"; }).join("") +
+      '</select><button class="ifw-btn" id="ifw-god-company-del">🗑️ この会社を消す</button></div>' +
+      editor("company", godSel.company) +
+      '<div class="ifw-god-row"><input id="ifw-god-new-company" maxlength="30" placeholder="新会社名">' +
+      '<input id="ifw-god-new-company-sector" maxlength="20" placeholder="業種（任意）">' +
+      '<button class="ifw-btn" id="ifw-god-company-add">🏢 会社を創造</button></div>' +
+      "<h3>🧑 人物の指標・作成・削除</h3>" +
+      '<div class="ifw-god-row"><select id="ifw-god-person" aria-label="編集する人物">' +
+      state.people.map(function (pp) { return '<option value="' + pp.id + '"' + (pp.id === godSel.person ? " selected" : "") + ">" + esc(pp.name) + "</option>"; }).join("") +
+      '</select><button class="ifw-btn" id="ifw-god-person-del">🗑️ この人物を消す</button></div>' +
+      editor("person", godSel.person) +
+      '<div class="ifw-god-row"><input id="ifw-god-new-person" maxlength="30" placeholder="新人物名">' +
+      '<input id="ifw-god-new-person-role" maxlength="30" placeholder="肩書き（任意）">' +
+      '<button class="ifw-btn" id="ifw-god-person-add">🧑 人物を送り込む</button></div>' +
+      "<h3>🤝 関係を自由に変更</h3>" +
+      '<div class="ifw-god-row"><select id="ifw-god-rel-a" aria-label="国A">' + countryOpts(godSel.relA) + "</select>" +
+      '<select id="ifw-god-rel-b" aria-label="国B">' + countryOpts(godSel.relB) + "</select></div>" +
+      '<div class="ifw-actions">' +
+      [["ally", "🤝 同盟にする"], ["rival", "⚡ 対立させる"], ["war", "⚔️ 開戦させる"], ["peace", "🕊️ 和平にする"]].map(function (o) {
+        return '<button class="ifw-btn" data-god-relation="' + o[0] + '">' + o[1] + "</button>";
+      }).join("") + "</div>" +
+      "<h3>🗺️ 領土の併合・独立</h3>" +
+      '<div class="ifw-god-row"><select id="ifw-god-land" aria-label="領土">' + countryOpts(godSel.land) + "</select><span>を</span>" +
+      '<select id="ifw-god-owner" aria-label="領有国">' + countryOpts(godSel.owner) + "</select><span>領に</span></div>" +
+      '<div class="ifw-actions"><button class="ifw-btn" id="ifw-god-annex">🗺️ 併合する</button>' +
+      '<button class="ifw-btn" id="ifw-god-independent">🏳️ 独立させる</button></div>' +
+      "<h3>🌐 世界全体への神の力</h3>" +
+      '<div class="ifw-actions"><button class="ifw-btn" data-god-gdp="1.1">📈 世界GDP +10%</button>' +
+      '<button class="ifw-btn" data-god-gdp="0.9">📉 世界GDP -10%</button>' +
+      '<button class="ifw-btn" data-god-gdp="1.5">🚀 世界GDP +50%</button>' +
+      '<button class="ifw-btn" id="ifw-god-unlock-all">🔬 技術ツリー全解放</button></div>' +
+      '<div class="ifw-god-row"><select id="ifw-god-tech" aria-label="解放する技術">' +
+      TECH_TREE.map(function (t) {
+        var on = state.world.techUnlocked.indexOf(t.id) >= 0;
+        return '<option value="' + t.id + '">' + (on ? "✅ " : "🔒 ") + esc(t.name) + "</option>";
+      }).join("") + '</select><button class="ifw-btn" id="ifw-god-unlock">🔬 この技術を解放</button></div>' +
+      '<label class="ifw-god-field"><span>🌡️ 気温上昇（℃）</span>' +
+      '<input type="range" min="0" max="6" step="0.05" value="' + state.world.climate + '" id="ifw-god-climate" aria-label="気温上昇">' +
+      '<input type="number" min="0" max="6" step="0.05" value="' + Math.round(state.world.climate * 100) / 100 + '" id="ifw-god-climate-num" aria-label="気温上昇の数値"></label>' +
+      '<div class="ifw-actions"><button class="ifw-btn" id="ifw-god-climate-apply">🌡️ 気候を変える</button>' +
+      '<button class="ifw-btn" id="ifw-god-climate-reset">🌱 気候をリセット（+1.2℃）</button></div>' +
+      '<label class="ifw-god-field"><span>🚀 宇宙開発（%）</span>' +
+      '<input type="range" min="0" max="100" step="1" value="' + Math.round(state.world.space) + '" id="ifw-god-space" aria-label="宇宙開発">' +
+      '<input type="number" min="0" max="100" step="1" value="' + Math.round(state.world.space) + '" id="ifw-god-space-num" aria-label="宇宙開発の数値"></label>' +
+      '<label class="ifw-god-field"><span>🌐 世界貿易指数</span>' +
+      '<input type="range" min="0" max="300" step="1" value="' + Math.round(state.world.tradeVolume) + '" id="ifw-god-trade" aria-label="世界貿易指数">' +
+      '<input type="number" min="0" max="300" step="1" value="' + Math.round(state.world.tradeVolume) + '" id="ifw-god-trade-num" aria-label="世界貿易指数の数値"></label>' +
+      '<div class="ifw-actions"><button class="ifw-btn" id="ifw-god-world-apply">🌐 宇宙・貿易を適用</button></div>' +
+      "</fieldset>" +
+      "<fieldset class='ifw-god-fieldset'" + (disasterOff ? " disabled" : "") + ">" +
+      "<h3>🌋 大イベントを任意発動</h3>" +
+      '<div class="ifw-god-row"><select id="ifw-god-disaster-type" aria-label="災害の種類">' +
+      DISASTER_TYPES.map(function (t) {
+        return '<option value="' + t.id + '"' + (t.id === godSel.disasterType ? " selected" : "") + ">" + t.icon + " " + esc(t.name) + (t.scope === "world" ? "（世界）" : "") + "</option>";
+      }).join("") + '</select><select id="ifw-god-disaster-country" aria-label="発生国">' + countryOpts(godSel.disasterCountry) + "</select></div>" +
+      '<div class="ifw-actions"><button class="ifw-btn" id="ifw-god-disaster-fire">🌋 発動する</button>' +
+      '<button class="ifw-btn" id="ifw-god-disaster-stop">🌱 災害を止めて復興完了</button></div>' +
+      "</fieldset>" +
+      "<fieldset class='ifw-god-fieldset'" + (timeOff ? " disabled" : "") + ">" +
+      "<h3>⏳ 時間ジャンプ</h3>" +
+      '<div class="ifw-god-row"><input type="number" id="ifw-god-year" min="1800" max="3000" step="1" value="' + state.year + '" aria-label="ジャンプ先の年"><span>年へ</span>' +
+      '<button class="ifw-btn" id="ifw-god-jump">⏳ ジャンプ</button>' +
+      '<button class="ifw-btn" data-god-jump-delta="10">+10年</button>' +
+      '<button class="ifw-btn" data-god-jump-delta="-10">-10年</button>' +
+      '<button class="ifw-btn" data-god-jump-delta="50">+50年</button></div>' +
+      '<div class="ifw-actions"><button class="ifw-btn" data-god-tickjump="10">⏩ 10年分シミュレーションを進める</button>' +
+      '<button class="ifw-btn" data-god-tickjump="50">⏩ 50年分進める</button></div>' +
+      "</fieldset>" +
+      "<h3>📣 神の声</h3>" +
+      '<div class="ifw-god-row"><input id="ifw-god-voice" maxlength="120" placeholder="世界に流す言葉（ニュースに出ます）"' + (g.enabled ? "" : " disabled") + ">" +
+      '<button class="ifw-btn primary" id="ifw-god-voice-send"' + (g.enabled ? "" : " disabled") + ">📣 流す</button></div>" +
+      "<p class='ifw-note'>神の介入はすべてニュース・ハイライトに残り、メニューの「取り消し」で戻せます。ランキング登録時は神マークが付きます。AI枠は消費しません。</p>";
+    body.innerHTML = html;
+
+    // スライダーと数値入力を同期
+    body.querySelectorAll("[data-god-range]").forEach(function (r) {
+      r.addEventListener("input", function () {
+        var num = body.querySelector('[data-god-num="' + r.dataset.godRange + '"]');
+        if (num) num.value = r.value;
+      });
+    });
+    body.querySelectorAll("[data-god-num]").forEach(function (n) {
+      n.addEventListener("input", function () {
+        var range = body.querySelector('[data-god-range="' + n.dataset.godNum + '"]');
+        if (range) range.value = n.value;
+      });
+    });
+    [["ifw-god-climate", "ifw-god-climate-num"], ["ifw-god-space", "ifw-god-space-num"], ["ifw-god-trade", "ifw-god-trade-num"]]
+      .forEach(function (pair) {
+        var r = document.getElementById(pair[0]), n = document.getElementById(pair[1]);
+        if (!r || !n) return;
+        r.addEventListener("input", function () { n.value = r.value; });
+        n.addEventListener("input", function () { r.value = n.value; });
+      });
+    function bindSelect(id, key, rerender) {
+      var el = document.getElementById(id); if (!el) return;
+      el.addEventListener("change", function () { godSel[key] = el.value; if (rerender) renderGodPanel(); });
+    }
+    bindSelect("ifw-god-country", "country", true);
+    bindSelect("ifw-god-company", "company", true);
+    bindSelect("ifw-god-person", "person", true);
+    bindSelect("ifw-god-rel-a", "relA", false);
+    bindSelect("ifw-god-rel-b", "relB", false);
+    bindSelect("ifw-god-land", "land", false);
+    bindSelect("ifw-god-owner", "owner", false);
+    bindSelect("ifw-god-disaster-type", "disasterType", false);
+    bindSelect("ifw-god-disaster-country", "disasterCountry", false);
+
+    body.querySelectorAll("[data-god-apply]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var type = b.dataset.godApply;
+        var id = type === "country" ? godSel.country : type === "company" ? godSel.company : godSel.person;
+        var list = type === "country" ? state.countries : type === "company" ? state.companies : state.people;
+        var target = find(list, id); if (!target) return;
+        var changes = [];
+        body.querySelectorAll('[data-god-num^="' + type + ':"]').forEach(function (n) {
+          var field = n.dataset.godNum.split(":")[1];
+          if (Math.abs(Number(n.value) - target[field]) > 1e-9) changes.push([field, Number(n.value)]);
+        });
+        if (!changes.length) { pushChat("system", "変更がありません。スライダーか数値を動かしてから適用してください"); return; }
+        godDo(function () {
+          var msgs = changes.map(function (ch) { return godEdit(state, type, id, ch[0], ch[1]); }).filter(Boolean);
+          return msgs.length ? msgs.join("\n") : null;
+        });
+      });
+    });
+    var companyAdd = document.getElementById("ifw-god-company-add");
+    if (companyAdd) companyAdd.addEventListener("click", function () {
+      var name = document.getElementById("ifw-god-new-company").value.trim();
+      var sector = document.getElementById("ifw-god-new-company-sector").value.trim();
+      if (!name) { pushChat("system", "新会社名を入れてください"); return; }
+      godDo(function () {
+        var co = godAddCompany(state, { name: name, sector: sector, country: godSel.country });
+        if (co) godSel.company = co.id;
+        return co ? "⚡ 神の介入: 新会社「" + co.name + "」を創造した" : null;
+      });
+    });
+    var companyDel = document.getElementById("ifw-god-company-del");
+    if (companyDel) companyDel.addEventListener("click", function () {
+      if (!confirm("この会社を世界から消しますか？（取り消しもできます）")) return;
+      godDo(function () { return godRemoveCompany(state, godSel.company); });
+    });
+    var personAdd = document.getElementById("ifw-god-person-add");
+    if (personAdd) personAdd.addEventListener("click", function () {
+      var name = document.getElementById("ifw-god-new-person").value.trim();
+      var role = document.getElementById("ifw-god-new-person-role").value.trim();
+      if (!name) { pushChat("system", "新人物名を入れてください"); return; }
+      godDo(function () {
+        var pp = godAddPerson(state, { name: name, role: role, country: godSel.country });
+        if (pp) godSel.person = pp.id;
+        return pp ? "⚡ 神の介入: 新人物「" + pp.name + "」を世界に送り込んだ" : null;
+      });
+    });
+    var personDel = document.getElementById("ifw-god-person-del");
+    if (personDel) personDel.addEventListener("click", function () {
+      if (!confirm("この人物を世界から消しますか？（取り消しもできます）")) return;
+      godDo(function () { return godRemovePerson(state, godSel.person); });
+    });
+    body.querySelectorAll("[data-god-relation]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        godDo(function () { return godRelation(state, godSel.relA, godSel.relB, b.dataset.godRelation); });
+      });
+    });
+    var annex = document.getElementById("ifw-god-annex");
+    if (annex) annex.addEventListener("click", function () {
+      godDo(function () { return godTerritory(state, godSel.land, godSel.owner); });
+    });
+    var independent = document.getElementById("ifw-god-independent");
+    if (independent) independent.addEventListener("click", function () {
+      godDo(function () { return godTerritory(state, godSel.land, godSel.land); });
+    });
+    body.querySelectorAll("[data-god-gdp]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        godDo(function () { return godWorld(state, "gdp-scale", Number(b.dataset.godGdp)); });
+      });
+    });
+    var unlockAll = document.getElementById("ifw-god-unlock-all");
+    if (unlockAll) unlockAll.addEventListener("click", function () {
+      godDo(function () { return godWorld(state, "unlock-tech", "all"); });
+    });
+    var unlock = document.getElementById("ifw-god-unlock");
+    if (unlock) unlock.addEventListener("click", function () {
+      var techId = document.getElementById("ifw-god-tech").value;
+      godDo(function () { return godWorld(state, "unlock-tech", techId); });
+    });
+    var climateApply = document.getElementById("ifw-god-climate-apply");
+    if (climateApply) climateApply.addEventListener("click", function () {
+      var v = Number(document.getElementById("ifw-god-climate-num").value);
+      godDo(function () { return godWorld(state, "climate", v); });
+    });
+    var climateReset = document.getElementById("ifw-god-climate-reset");
+    if (climateReset) climateReset.addEventListener("click", function () {
+      godDo(function () { return godWorld(state, "climate", 1.2); });
+    });
+    var worldApply = document.getElementById("ifw-god-world-apply");
+    if (worldApply) worldApply.addEventListener("click", function () {
+      var space = Number(document.getElementById("ifw-god-space-num").value);
+      var trade = Number(document.getElementById("ifw-god-trade-num").value);
+      godDo(function () {
+        var msgs = [godWorld(state, "space", space), godWorld(state, "trade", trade)].filter(Boolean);
+        return msgs.length ? msgs.join("\n") : null;
+      });
+    });
+    var disasterFire = document.getElementById("ifw-god-disaster-fire");
+    if (disasterFire) disasterFire.addEventListener("click", function () {
+      godDo(function () { return godDisaster(state, godSel.disasterType, godSel.disasterCountry); });
+    });
+    var disasterStop = document.getElementById("ifw-god-disaster-stop");
+    if (disasterStop) disasterStop.addEventListener("click", function () {
+      godDo(function () { return godStopDisasters(state); });
+    });
+    var jump = document.getElementById("ifw-god-jump");
+    if (jump) jump.addEventListener("click", function () {
+      var year = Number(document.getElementById("ifw-god-year").value);
+      godDo(function () { return godWorld(state, "jump-year", year); });
+    });
+    body.querySelectorAll("[data-god-jump-delta]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var year = state.year + Number(b.dataset.godJumpDelta);
+        godDo(function () { return godWorld(state, "jump-year", year); });
+      });
+    });
+    body.querySelectorAll("[data-god-tickjump]").forEach(function (b) {
+      b.addEventListener("click", function () { godJumpYears(Number(b.dataset.godTickjump)); });
+    });
+    var voiceSend = document.getElementById("ifw-god-voice-send");
+    if (voiceSend) voiceSend.addEventListener("click", function () {
+      var text = document.getElementById("ifw-god-voice").value.trim();
+      if (!text) return;
+      godDo(function () { return godVoice(state, text); });
+    });
+  }
+
   // ---------- ランキング・みんなのIF ----------
   function renderRanking() {
     var el = document.getElementById("ifw-ranking-box"); if (!el) return;
@@ -2551,6 +2990,7 @@
       "<button class='ifw-btn primary' id='ifw-rank-submit'>スコアを登録</button></div>" +
       "<label class='ifw-share-check'><input type='checkbox' id='ifw-rank-share' checked> 世界名「" + esc(state.title) +
       "」もみんなに共有する（最近の世界・ランキングに表示）</label>" +
+      (state.god && (state.god.enabled || state.god.used) ? "<p class='ifw-note'>⚡ この世界は神モードを使っているため、ランキングに神マークが付きます。</p>" : "") +
       "<p class='ifw-note'>登録されるのはニックネーム・スコア・年数と、共有を選んだ場合だけ世界名です。" +
       "チャット指示文そのものは保存されず、テーマだけ匿名で集計されます。個人情報は送りません。</p></div>";
     function loadList() {
@@ -2576,7 +3016,7 @@
         var box = document.getElementById("ifw-rank-list"); if (!box) return;
         var rows = (data && data.ranking) || [];
         box.innerHTML = rows.length ? "<ol class='ifw-ranking-list'>" + rows.map(function (r) {
-          return "<li><b>" + esc(r.name || "名無し") + "</b> スコア " + r.score + "（" + esc(r.rank || "-") + "）" +
+          return "<li><b>" + esc(r.name || "名無し") + "</b>" + (r.god ? " ⚡神モード" : "") + " スコア " + r.score + "（" + esc(r.rank || "-") + "）" +
             "<br><small>" + (r.title ? "「" + esc(r.title) + "」" : "（世界名は非公開）") +
             r.years + "年 / 乖離 " + r.divergence + "</small></li>";
         }).join("") + "</ol>" : "<p class='ifw-note'>まだ登録がありません。最初の1人になろう。</p>";
@@ -2597,7 +3037,8 @@
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: name, score: ws.score, rank: ws.rank,
           share: shareTitle, title: shareTitle ? state.title : "",
-          years: state.year - state.startYear, divergence: ws.divergence })
+          years: state.year - state.startYear, divergence: ws.divergence,
+          god: !!(state.god && (state.god.enabled || state.god.used)) })
       }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
       .then(function (r) {
         btn.disabled = false; btn.textContent = "スコアを登録";
@@ -2616,7 +3057,7 @@
     var ws = worldScore(state);
     var lines = ["🌐 IF世界「" + state.title + "」" + state.year + "年",
       "世界GDP " + fmt(snap.worldGdp) + "兆ドル / 経済1位 " + snap.topCountry + " / 最大企業 " + snap.topCompany,
-      "現実との乖離 " + ws.divergence + " / 世界スコア " + ws.score + "（ランク" + ws.rank + "）"];
+      "現実との乖離 " + ws.divergence + " / 世界スコア " + ws.score + "（ランク" + ws.rank + "）" + (state.god && (state.god.enabled || state.god.used) ? " ⚡神モード" : "")];
     state.highlights.slice(-3).forEach(function (h) { lines.push("・" + h); });
     lines.push("https://blayce.f5.si/ja/game-lab/if-world/");
     lines.push("#IF世界シミュレーター #Blayce");
@@ -2633,6 +3074,7 @@
     else if (ev.key === "ArrowRight") { ev.preventDefault(); stepYears(ev.shiftKey ? 10 : 1); }
     else if (ev.key.toLowerCase() === "c") openSheet(sheet === "chat" ? null : "chat");
     else if (ev.key.toLowerCase() === "m") openSheet(sheet === "menu" ? null : "menu");
+    else if (ev.key.toLowerCase() === "g") toggleGodMode();
     else if (ev.key === "Escape") openSheet(null);
   });
   (function boot() {
