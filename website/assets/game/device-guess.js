@@ -9,7 +9,7 @@
   "use strict";
   var root = document.getElementById("dg-root");
   if (!root) return;
-  var WORKER = "https://blayce-device-guess.chantesub0729.workers.dev";
+  var WORKER = "https://blayce-device-guess.heru0729.workers.dev";
   var PAGE_URL = "https://blayce.f5.si/ja/game-lab/device-guess/";
 
   var ua = navigator.userAgent || "";

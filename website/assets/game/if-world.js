@@ -4,7 +4,7 @@
    Cloudflare Worker (Workers AI 無料枠) に送り、構造化された変更を受け取る。
    AIが使えない日は簡易パーサーで指示を部分適用し、世界は動き続ける。 */
 (function () {
-  var WORKER_URL = "https://blayce-if-world.chantesub0729.workers.dev";
+  var WORKER_URL = "https://blayce-if-world.heru0729.workers.dev";
   var SAVE_KEY = "blayce.ifWorld.v1";
 
   // ---------- 初期データ（国は実在、会社・人物は架空） ----------

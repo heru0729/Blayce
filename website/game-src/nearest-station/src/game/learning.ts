@@ -78,7 +78,7 @@ export function lastLearnedLabel(): string | null {
 
 import type { AggregateStats } from "./engine";
 
-const AGGREGATE_BASE = "https://blayce-station-learning.chantesub0729.workers.dev";
+const AGGREGATE_BASE = "https://blayce-station-learning.heru0729.workers.dev";
 const AGGREGATE_CACHE_KEY = "blayce.nearest-station.aggregate.v1";
 const AGGREGATE_CACHE_MS = 6 * 60 * 60 * 1000;
 
