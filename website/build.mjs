@@ -104,17 +104,17 @@ const pages = [
   { key: "terms", path: "terms", nav: "", en: "Terms of Service — BLAYCE", ja: "利用規約 — BLAYCE" },
   { key: "contact", path: "contact", nav: "contact", en: "Contact BLAYCE", ja: "BLAYCE お問い合わせ" },
   { key: "works", path: "works", nav: "works", en: "Works — BLAYCE", ja: "作品 — BLAYCE" },
-  { key: "tools", path: "tools", nav: "tools", en: "Tools — BLAYCE", ja: "ツール集 — BLAYCE" },
-  { key: "gamelab", path: "game-lab", nav: "gamelab", ogImage: "og-game-lab.png", en: "BLAYCE Game Lab — BLAYCE", ja: "Blayceゲーム研究所 — BLAYCE" },
-  { key: "nearest-station", path: "game-lab/nearest-station", nav: "gamelab", ogImage: "og-nearest-station.png", en: "Guess My Nearest Station — BLAYCE Game Lab", ja: "最寄駅当てゲーム — Blayceゲーム研究所" },
-  { key: "device-guess", path: "game-lab/device-guess", nav: "gamelab", ogImage: "og-device-guess.png", en: "Guess My Device — BLAYCE Game Lab", ja: "端末あてゲーム — Blayceゲーム研究所" },
-  { key: "rakugaki-ken", path: "game-lab/rakugaki-ken", nav: "gamelab", ogImage: "og-rakugaki-ken.png", en: "Doodle Prefecture — BLAYCE Game Lab", ja: "落書き県当て — Blayceゲーム研究所" },
-  { key: "kyou-no-eki", path: "game-lab/kyou-no-eki", nav: "gamelab", ogImage: "og-kyou-no-eki.png", en: "Station of the Day — BLAYCE Game Lab", ja: "今日の駅 — Blayceゲーム研究所" },
-  { key: "typing-kuse", path: "game-lab/typing-kuse", nav: "gamelab", ogImage: "og-typing-kuse.png", en: "Typing Habit Diagnosis — BLAYCE Game Lab", ja: "タイピング癖診断 — Blayceゲーム研究所" },
-  { key: "kuni-ate", path: "game-lab/kuni-ate", nav: "gamelab", ogImage: "og-kuni-ate.png", en: "Guess the Country — BLAYCE Game Lab", ja: "国当て — Blayceゲーム研究所" },
-  { key: "route-guess", path: "game-lab/route-guess", nav: "gamelab", ogImage: "og-route-guess.png", en: "Route Guess — BLAYCE Game Lab", ja: "路線当て — Blayceゲーム研究所" },
-  { key: "japan-map-puzzle", path: "game-lab/japan-map-puzzle", nav: "gamelab", ogImage: "og-japan-map-puzzle.png", en: "Japan Map Puzzle — BLAYCE Game Lab", ja: "日本地図パズル — Blayceゲーム研究所" },
-  { key: "if-world", path: "game-lab/if-world", nav: "gamelab", ogImage: "og-if-world.png", en: "IF World Simulator — BLAYCE Game Lab", ja: "IF世界シミュレーター — Blayceゲーム研究所" },
+  { key: "tools", path: "tools", nav: "tools", en: "Free Browser Tools — BLAYCE", ja: "無料ブラウザツール集 — BLAYCE" },
+  { key: "gamelab", path: "game-lab", nav: "gamelab", ogImage: "og-game-lab.png", en: "BLAYCE Game Lab — Free Browser Games", ja: "Blayceゲーム研究所｜無料ブラウザゲーム集 — BLAYCE" },
+  { key: "nearest-station", path: "game-lab/nearest-station", nav: "gamelab", ogImage: "og-nearest-station.png", en: "Guess My Nearest Station — BLAYCE Game Lab", ja: "最寄駅当てゲーム｜質問で最寄り駅を当てる無料ブラウザゲーム" },
+  { key: "device-guess", path: "game-lab/device-guess", nav: "gamelab", ogImage: "og-device-guess.png", en: "Guess My Device — BLAYCE Game Lab", ja: "端末あてゲーム｜スマホの機種を当てる無料ブラウザゲーム" },
+  { key: "rakugaki-ken", path: "game-lab/rakugaki-ken", nav: "gamelab", ogImage: "og-rakugaki-ken.png", en: "Doodle Prefecture — BLAYCE Game Lab", ja: "落書き県当て｜都道府県の形を描いて当てる無料クイズ" },
+  { key: "kyou-no-eki", path: "game-lab/kyou-no-eki", nav: "gamelab", ogImage: "og-kyou-no-eki.png", en: "Station of the Day — BLAYCE Game Lab", ja: "今日の駅｜毎日1駅を当てるデイリー駅当てクイズ" },
+  { key: "typing-kuse", path: "game-lab/typing-kuse", nav: "gamelab", ogImage: "og-typing-kuse.png", en: "Typing Habit Diagnosis — BLAYCE Game Lab", ja: "タイピング癖診断｜打鍵のリズムでタイプを診断" },
+  { key: "kuni-ate", path: "game-lab/kuni-ate", nav: "gamelab", ogImage: "og-kuni-ate.png", en: "Guess the Country — BLAYCE Game Lab", ja: "国当て｜国の形シルエットクイズと落書き国当て" },
+  { key: "route-guess", path: "game-lab/route-guess", nav: "gamelab", ogImage: "og-route-guess.png", en: "Route Guess — BLAYCE Game Lab", ja: "路線当て｜路線の形で何線か当てる鉄道クイズ" },
+  { key: "japan-map-puzzle", path: "game-lab/japan-map-puzzle", nav: "gamelab", ogImage: "og-japan-map-puzzle.png", en: "Japan Map Puzzle — BLAYCE Game Lab", ja: "日本地図パズル｜都道府県ピースをはめる無料パズル" },
+  { key: "if-world", path: "game-lab/if-world", nav: "gamelab", ogImage: "og-if-world.png", en: "IF World Simulator — BLAYCE Game Lab", ja: "IF世界シミュレーター｜AI指示で歴史を変える世界シミュレーション" },
   ...tools.map((tool) => ({
     key: tool.slug,
     path: `tools/${tool.slug}`,
@@ -192,49 +192,83 @@ function layout(lang, page, description, body, options = {}) {
         <a href="${switchJa}" hreflang="ja"${lang === "ja" ? ' aria-current="true"' : ""}>日本語</a>
       </div>`;
   const toolForLd = tools.find((item) => item.slug === page.key);
-  const structured = toolForLd ? `
-  <script type="application/ld+json">${JSON.stringify({
-    "@context": "https://schema.org",
-    "@type": "WebApplication",
-    name: toolForLd.title[lang].replace(/ — BLAYCE.*$/, ""),
-    url: canonical,
-    description,
-    applicationCategory: "UtilitiesApplication",
-    operatingSystem: "Any",
-    offers: { "@type": "Offer", price: "0", priceCurrency: "JPY" },
-    inLanguage: lang,
-    isPartOf: { "@type": "WebSite", name: "BLAYCE", url: BASE + "/" },
-  })}</script>
-  <script type="application/ld+json">${JSON.stringify({
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: "BLAYCE", item: BASE + urlFor(lang, "") },
-      { "@type": "ListItem", position: 2, name: t(lang, "Tools", "ツール集"), item: BASE + urlFor(lang, "tools") },
-      { "@type": "ListItem", position: 3, name: toolForLd.title[lang].replace(/ — BLAYCE.*$/, ""), item: canonical },
-    ],
-  })}</script>` : page.key === "tools" ? `
-  <script type="application/ld+json">${JSON.stringify({
-    "@context": "https://schema.org",
-    "@type": "ItemList",
-    name: t(lang, "BLAYCE Tools", "BLAYCE ツール集"),
-    url: canonical,
-    itemListElement: tools.map((tool, i) => ({
-      "@type": "ListItem", position: i + 1,
-      name: tool.title[lang].replace(/ — BLAYCE.*$/, ""),
-      url: BASE + urlFor(lang, `tools/${tool.slug}`),
-    })),
-  })}</script>` : page.key === "home" ? `
-  <script type="application/ld+json">${JSON.stringify({
-    "@context": "https://schema.org",
-    "@type": "WebSite",
-    name: "BLAYCE",
-    url: BASE + "/",
-    publisher: { "@type": "Organization", name: "BLAYCE", url: BASE + "/" },
-    description: t(lang,
-      "BLAYCE is Heru's workshop: works like TextImg and NEXUS, plus a collection of free browser tools.",
-      "BLAYCEはHeruの作品置き場です。TextImgやNEXUSなどの作品と、無料のブラウザツール集を公開しています。"),
-  })}</script>` : "";
+  const gameForLd = labGames.find((item) => item.slug === page.key);
+  const ldScripts = [];
+  const addLd = (obj) => ldScripts.push(
+    `  <script type="application/ld+json">${JSON.stringify(obj)}</script>`);
+  const siteLd = { "@type": "WebSite", name: "BLAYCE", url: BASE + "/" };
+  if (page.key === "home") {
+    addLd({
+      "@context": "https://schema.org", ...siteLd,
+      alternateName: t(lang, "BLAYCE — Works & Tools by Heru", "BLAYCE — Heruの作品とツール集"),
+      inLanguage: lang,
+      publisher: { "@type": "Organization", name: "BLAYCE", url: BASE + "/" },
+      description,
+    });
+  }
+  if (toolForLd) {
+    addLd({
+      "@context": "https://schema.org", "@type": "WebApplication",
+      name: toolForLd.title[lang].replace(/ — BLAYCE.*$/, ""),
+      url: canonical, description,
+      applicationCategory: "UtilitiesApplication", operatingSystem: "Any",
+      browserRequirements: "Requires JavaScript",
+      offers: { "@type": "Offer", price: "0", priceCurrency: "JPY" },
+      inLanguage: lang, isPartOf: siteLd,
+    });
+  }
+  if (gameForLd) {
+    addLd({
+      "@context": "https://schema.org", "@type": "VideoGame",
+      name: t(lang, gameForLd.en, gameForLd.ja),
+      url: canonical, description,
+      image: `${BASE}/assets/${page.ogImage || "og.png"}`,
+      gamePlatform: "Web browser", operatingSystem: "Any",
+      applicationCategory: "Game", browserRequirements: "Requires JavaScript",
+      offers: { "@type": "Offer", price: "0", priceCurrency: "JPY" },
+      inLanguage: "ja", isPartOf: siteLd,
+      publisher: { "@type": "Organization", name: "BLAYCE", url: BASE + "/" },
+    });
+  }
+  if (page.key === "gamelab" || page.key === "tools" || page.key === "works") {
+    const items = page.key === "gamelab"
+      ? labGames.map((g) => ({ name: t(lang, g.en, g.ja), url: BASE + urlFor(lang, `game-lab/${g.slug}`) }))
+      : page.key === "tools"
+        ? tools.map((tool) => ({ name: tool.title[lang].replace(/ — BLAYCE.*$/, ""), url: BASE + urlFor(lang, `tools/${tool.slug}`) }))
+        : [
+            { name: "TextImg", url: "https://textimg.net" },
+            { name: "NEXUS", url: BASE + urlFor(lang, "products") },
+          ];
+    addLd({
+      "@context": "https://schema.org", "@type": "ItemList",
+      name: page[lang], url: canonical,
+      itemListElement: items.map((item, i) => ({
+        "@type": "ListItem", position: i + 1, name: item.name, url: item.url })),
+    });
+  }
+  if (["products", "download", "runtime", "gui", "api"].includes(page.key)) {
+    addLd({
+      "@context": "https://schema.org", "@type": "SoftwareApplication",
+      name: "NEXUS", url: BASE + urlFor(lang, "products"), description,
+      applicationCategory: "DeveloperApplication", operatingSystem: "Windows",
+      softwareVersion: VERSION,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "JPY" },
+      inLanguage: lang, isPartOf: siteLd,
+    });
+  }
+  if (page.key !== "home" && page.key !== "404") {
+    const crumbs = [{ name: "BLAYCE", item: BASE + urlFor(lang, "") }];
+    if (toolForLd) crumbs.push({ name: t(lang, "Tools", "ツール集"), item: BASE + urlFor(lang, "tools") });
+    else if (gameForLd) crumbs.push({ name: t(lang, "Game Lab", "ゲーム研究所"), item: BASE + urlFor(lang, "game-lab") });
+    else if (page.path.startsWith("products/")) crumbs.push({ name: "NEXUS", item: BASE + urlFor(lang, "products") });
+    crumbs.push({ name: page[lang], item: canonical });
+    addLd({
+      "@context": "https://schema.org", "@type": "BreadcrumbList",
+      itemListElement: crumbs.map((c, i) => ({
+        "@type": "ListItem", position: i + 1, name: c.name, item: c.item })),
+    });
+  }
+  const structured = ldScripts.length ? "\n" + ldScripts.join("\n") : "";
   return `<!doctype html>
 <html lang="${lang}">
 <head>
@@ -249,6 +283,8 @@ ${GA_TAG}
   <link rel="alternate" hreflang="en" href="${BASE}${urlFor("en", page.path)}">
   <link rel="alternate" hreflang="ja" href="${BASE}${urlFor("ja", page.path)}">
   <link rel="alternate" hreflang="x-default" href="${BASE}${urlFor("en", page.path)}">
+  <link rel="preconnect" href="https://www.googletagmanager.com">
+  <link rel="dns-prefetch" href="https://adm.shinobi.jp">
   <link rel="icon" href="${assets}nexus.ico">
   <link rel="stylesheet" href="${assets}style.css">
   <meta property="og:type" content="website">
@@ -266,10 +302,12 @@ ${GA_TAG}
   <meta name="twitter:title" content="${esc(page[lang])}">
   <meta name="twitter:description" content="${esc(description)}">
   <meta name="twitter:image" content="${BASE}/assets/${page.ogImage || "og.png"}">
+  <meta name="twitter:image:alt" content="${esc(page[lang])}">
 ${structured}
 </head>
 ${options.fullscreen ? `<body class="game-fullscreen">
   <main id="main">
+  <noscript><p style="padding:16px">${esc(description)} ${t(lang, "This game needs JavaScript.", "このゲームのプレイにはJavaScriptが必要です。")} <a href="/ja/game-lab/">${t(lang, "BLAYCE Game Lab", "Blayceゲーム研究所")}</a></p></noscript>
 ${body}
 ${adSlot(lang, ADMAX_SWITCH_TAG, "admax-slot--game")}
   </main>
@@ -590,8 +628,8 @@ function gameLabPage(lang) {
   <span class="eyebrow">GAME LAB</span>
   <h1>${t(lang, "BLAYCE Game Lab", "Blayceゲーム研究所")}</h1>
   <p class="lead">${t(lang,
-    "A small lab for experimental games: ideas that do not fit in the tools collection, built and tested one at a time.",
-    "ツール集には収まらない実験的なゲームを作って試す、小さな研究所です。")}</p>
+    "A small lab for experimental games: nine free browser games, from guessing your nearest station to an AI world simulator. No sign-up, playable on phone or PC.",
+    "ツール集には収まらない実験的なゲームを作って試す、小さな研究所です。最寄駅当てからAI世界シミュレーターまで無料ブラウザゲーム9作を展示中。登録不要、スマホ・PC対応。")}</p>
 </div></section>
 <section class="section" style="padding-top:20px"><div class="container">
   <div class="section-head reveal"><span class="eyebrow">${t(lang, "EXHIBITS", "展示")}</span>
@@ -602,17 +640,103 @@ function gameLabPage(lang) {
 </div></section>`;
 }
 
+
+// English pages for games are introductions (the games themselves are in
+// Japanese), so give each one real, unique content: what it is, how it
+// plays, and links to the other exhibits instead of a two-line stub.
+const gameIntroEn = {
+  "nearest-station": {
+    lead: "A deduction game that guesses your nearest station in Japan from the feel of the place — the view from the platform, the walk home, the sound of the station front — using only indirect yes/no questions.",
+    how: ["Answer questions about scenery, daily life and senses with yes, no, probably, or don't know.",
+          "A station-staff cat narrows down roughly 8,800 station groups across Japan.",
+          "Landmark travel-time questions and a candidate map help close in; you get up to three guesses to confirm or correct."],
+    note: "Station data: HeartRails Express API · Coastlines: Natural Earth · Elevation: Terrain Tiles · Map tiles: © OpenStreetMap contributors",
+  },
+  "device-guess": {
+    lead: "No questions asked: this game guesses your phone model, OS, browser and environment from clues your browser already shares, such as screen size, settings and connection type.",
+    how: ["Press start and guess cards appear one by one, each with its reasoning.",
+          "Tap only the cards that are wrong; everything else counts as a hit.",
+          "Your score and the guessed model can be shared at the end."],
+    note: "Detailed signals are shown on screen only; anonymous statistics store just the guessed model name and hit/miss counts.",
+  },
+  "rakugaki-ken": {
+    lead: "Draw the outline of a Japanese prefecture from memory in one stroke, and the lab guesses which of the 47 prefectures it is — with a similarity score and an overlay of the real shape.",
+    how: ["AI-guesses mode: draw any prefecture and get the top three candidates.",
+          "Challenge mode: draw five named prefectures and get an accuracy score and rank for each.",
+          "Works with finger or mouse; result images can be saved and shared."],
+    note: "Prefecture outlines: Natural Earth (public domain), simplified; remote islands omitted.",
+  },
+  "kyou-no-eki": {
+    lead: "Station of the Day is a daily guessing game: one Japanese station a day, the same problem for everyone, to identify within six guesses.",
+    how: ["Type a station name; suggestions cover more than 9,000 stations.",
+          "Each miss shows the distance and direction to the answer and opens one more hint.",
+          "Hints progress from region and line count to the first letter of the name. Past days can be replayed from the archive."],
+    note: "Station data: HeartRails Express API",
+  },
+  "typing-kuse": {
+    lead: "Type one short Japanese sentence and this diagnosis reads your typing habits — rhythm, speed, mistakes and pauses — to classify you into one of eight typing types.",
+    how: ["Romaji input on PC and flick/kana input on smartphones are both measured.",
+          "Six indicators (speed, accuracy, stability, explosiveness, concentration, persistence) are drawn as a radar chart.",
+          "Measurement data is processed only on your device."],
+    note: "The left/right hand speed estimate for romaji input is entertainment, not a medical measurement.",
+  },
+  "route-guess": {
+    lead: "Route Guess is a Japanese railway quiz with 64 lines: guess the line from its shape alone, or draw a line from memory and let the lab guess it back.",
+    how: ["Shape quiz: four choices with staged hints — region, station count, line color, endpoints. Fewer hints, higher score.",
+          "Drawing mode: sketch a line in one stroke and get a similarity score with an overlay of the real route.",
+          "Lines range from the Yamanote loop and subways to Shinkansen and rural JR routes."],
+    note: "Route shapes: National Land Numerical Information (railway data, MLIT Japan), simplified.",
+  },
+  "kuni-ate": {
+    lead: "Guess the Country covers 140 countries in two modes: name the country from its silhouette, or draw a country and let the lab guess what you drew.",
+    how: ["Silhouette quiz: four choices, preferring same-continent distractors, with staged hints for continent, population and capital.",
+          "Doodle mode: draw a country outline and get a similarity score, the top three candidates, and an overlay.",
+          "Result images can be saved and shared."],
+    note: "Country outlines: Natural Earth (public domain), simplified; overseas territories and remote islands omitted.",
+  },
+  "japan-map-puzzle": {
+    lead: "A time-attack map puzzle: drag each Japanese prefecture piece onto its correct place on a blank map, where only the coastline is drawn.",
+    how: ["Region modes (7–9 prefectures) or the full 47-prefecture mode, against the clock.",
+          "The prefecture-border guide is off by default; turning it on is recorded separately in your best times.",
+          "Hints cost five seconds; results are ranked S to C and can be shared."],
+    note: "Prefecture outlines: Natural Earth (public domain), simplified; remote islands omitted.",
+  },
+  "if-world": {
+    lead: "IF World Simulator is a world simulation where time keeps flowing: rule a country among 50, make decisions, and give free-text chat commands that an AI interprets to rewrite history.",
+    how: ["Start from a what-if preset (oil discovered in Japan, dinosaurs survive, magic, AI awakening) or your own premise, in 1900, 1945, 2000, 2026 or 2050.",
+          "Countries, companies and people change every year on a world map; disasters, wars and alliances reshape it.",
+          "Chat commands, an AI-written chronicle every ten years, branch saves with comparison, a daily what-if topic, and an anonymous world-score ranking."],
+    note: "Companies and people in the simulation are fictional. Country starting values are approximations; map: Natural Earth (public domain), simplified. AI features run on a free tier with a daily cap.",
+  },
+};
+
+function gameIntroPageEn(slug) {
+  const game = labGames.find((g) => g.slug === slug);
+  const intro = gameIntroEn[slug];
+  const related = labGames.filter((g) => g.slug !== slug);
+  return `
+<section class="section"><div class="container" style="max-width:760px">
+  <span class="eyebrow">BLAYCE GAME LAB</span>
+  <h1>${esc(game.en)}</h1>
+  <p class="lead" style="margin-top:12px">${esc(intro.lead)}</p>
+  <p class="small" style="margin-top:12px">This game is in Japanese. It is free, runs in your browser, and needs no sign-up.</p>
+  <div class="hero-actions" style="margin-top:18px">
+    <a class="btn primary" href="/ja/game-lab/${slug}/">Play (Japanese)</a>
+    <a class="btn" href="/game-lab/">All games in the lab</a>
+  </div>
+  <h2 style="margin-top:32px">How it plays</h2>
+  <ul class="checklist" style="margin-top:12px">${intro.how.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>
+  <p class="small muted" style="margin-top:20px">${esc(intro.note)}</p>
+  <h2 style="margin-top:32px">More from the Game Lab</h2>
+  <div class="related-grid" style="margin-top:12px">${related.map((g) => `
+    <a href="/game-lab/${g.slug}/"><b>${esc(g.en)}</b><span>${esc(g.cardEn)}</span></a>`).join("")}
+  </div>
+</div></section>`;
+}
+
 function nearestStationPage(lang) {
   if (lang === "en") {
-    return `
-<section class="section"><div class="container" style="text-align:center">
-  <h1>Guess My Nearest Station</h1>
-  <p class="small" style="margin-top:12px">This game is in Japanese.</p>
-  <div class="hero-actions" style="margin-top:18px;justify-content:center">
-    <a class="btn primary" href="/ja/game-lab/nearest-station/">Play (Japanese)</a>
-  </div>
-  <p class="small muted" style="margin-top:24px">Station data: HeartRails Express API · Coastlines: Natural Earth · Elevation: Terrain Tiles · Map tiles: © OpenStreetMap contributors</p>
-</div></section>`;
+    return gameIntroPageEn("nearest-station");
   }
   return `
 <link rel="stylesheet" href="/assets/game/nearest-station.css">
@@ -627,14 +751,7 @@ function nearestStationPage(lang) {
 
 function deviceGuessPage(lang) {
   if (lang === "en") {
-    return `
-<section class="section"><div class="container" style="text-align:center">
-  <h1>Guess My Device</h1>
-  <p class="small" style="margin-top:12px">This game is in Japanese.</p>
-  <div class="hero-actions" style="margin-top:18px;justify-content:center">
-    <a class="btn primary" href="/ja/game-lab/device-guess/">Play (Japanese)</a>
-  </div>
-</div></section>`;
+    return gameIntroPageEn("device-guess");
   }
   return `
 <link rel="stylesheet" href="/assets/game/device-guess.css">
@@ -649,15 +766,7 @@ function deviceGuessPage(lang) {
 
 function rakugakiKenPage(lang) {
   if (lang === "en") {
-    return `
-<section class="section"><div class="container" style="text-align:center">
-  <h1>Doodle Prefecture</h1>
-  <p class="small" style="margin-top:12px">Draw a Japanese prefecture from memory and the lab guesses which one it is. This game is in Japanese.</p>
-  <div class="hero-actions" style="margin-top:18px;justify-content:center">
-    <a class="btn primary" href="/ja/game-lab/rakugaki-ken/">Play (Japanese)</a>
-  </div>
-  <p class="small muted" style="margin-top:24px">Prefecture outlines: Natural Earth (public domain), simplified; remote islands omitted.</p>
-</div></section>`;
+    return gameIntroPageEn("rakugaki-ken");
   }
   return `
 <link rel="stylesheet" href="/assets/game/rakugaki-ken.css">
@@ -672,15 +781,7 @@ function rakugakiKenPage(lang) {
 
 function kyouNoEkiPage(lang) {
   if (lang === "en") {
-    return `
-<section class="section"><div class="container" style="text-align:center">
-  <h1>Station of the Day</h1>
-  <p class="small" style="margin-top:12px">One Japanese station a day, same for everyone — guess it in six tries. This game is in Japanese.</p>
-  <div class="hero-actions" style="margin-top:18px;justify-content:center">
-    <a class="btn primary" href="/ja/game-lab/kyou-no-eki/">Play (Japanese)</a>
-  </div>
-  <p class="small muted" style="margin-top:24px">Station data: HeartRails Express API</p>
-</div></section>`;
+    return gameIntroPageEn("kyou-no-eki");
   }
   return `
 <link rel="stylesheet" href="/assets/game/kyou-no-eki.css">
@@ -696,14 +797,7 @@ function kyouNoEkiPage(lang) {
 
 function typingKusePage(lang) {
   if (lang === "en") {
-    return `
-<section class="section"><div class="container" style="text-align:center">
-  <h1>Typing Habit Diagnosis</h1>
-  <p class="small" style="margin-top:12px">Type a short Japanese sentence and get your typing type from your rhythm, speed and mistakes. This game is in Japanese.</p>
-  <div class="hero-actions" style="margin-top:18px;justify-content:center">
-    <a class="btn primary" href="/ja/game-lab/typing-kuse/">Play (Japanese)</a>
-  </div>
-</div></section>`;
+    return gameIntroPageEn("typing-kuse");
   }
   return `
 <link rel="stylesheet" href="/assets/game/typing-kuse.css">
@@ -718,15 +812,7 @@ function typingKusePage(lang) {
 
 function routeGuessPage(lang) {
   if (lang === "en") {
-    return `
-<section class="section"><div class="container" style="text-align:center">
-  <h1>Route Guess</h1>
-  <p class="small" style="margin-top:12px">Guess the Japanese railway line from its shape alone, or draw a line and let the lab guess it. This game is in Japanese.</p>
-  <div class="hero-actions" style="margin-top:18px;justify-content:center">
-    <a class="btn primary" href="/ja/game-lab/route-guess/">Play (Japanese)</a>
-  </div>
-  <p class="small muted" style="margin-top:24px">Route shapes: National Land Numerical Information (railway data, MLIT Japan), simplified.</p>
-</div></section>`;
+    return gameIntroPageEn("route-guess");
   }
   return `
 <link rel="stylesheet" href="/assets/game/route-guess.css">
@@ -741,15 +827,7 @@ function routeGuessPage(lang) {
 
 function kuniAtePage(lang) {
   if (lang === "en") {
-    return `
-<section class="section"><div class="container" style="text-align:center">
-  <h1>Guess the Country</h1>
-  <p class="small" style="margin-top:12px">Guess the country from its silhouette, or draw a country and let the lab guess it. This game is in Japanese.</p>
-  <div class="hero-actions" style="margin-top:18px;justify-content:center">
-    <a class="btn primary" href="/ja/game-lab/kuni-ate/">Play (Japanese)</a>
-  </div>
-  <p class="small muted" style="margin-top:24px">Country outlines: Natural Earth (public domain), simplified; overseas territories and remote islands omitted.</p>
-</div></section>`;
+    return gameIntroPageEn("kuni-ate");
   }
   return `
 <link rel="stylesheet" href="/assets/game/kuni-ate.css">
@@ -764,15 +842,7 @@ function kuniAtePage(lang) {
 
 function japanMapPuzzlePage(lang) {
   if (lang === "en") {
-    return `
-<section class="section"><div class="container" style="text-align:center">
-  <h1>Japan Map Puzzle</h1>
-  <p class="small" style="margin-top:12px">Drag each prefecture piece onto its correct place on the map, against the clock. This game is in Japanese.</p>
-  <div class="hero-actions" style="margin-top:18px;justify-content:center">
-    <a class="btn primary" href="/ja/game-lab/japan-map-puzzle/">Play (Japanese)</a>
-  </div>
-  <p class="small muted" style="margin-top:24px">Prefecture outlines: Natural Earth (public domain), simplified; remote islands omitted.</p>
-</div></section>`;
+    return gameIntroPageEn("japan-map-puzzle");
   }
   return `
 <link rel="stylesheet" href="/assets/game/japan-map-puzzle.css">
@@ -788,15 +858,7 @@ function japanMapPuzzlePage(lang) {
 
 function ifWorldPage(lang) {
   if (lang === "en") {
-    return `
-<section class="section"><div class="container" style="text-align:center">
-  <h1>IF World Simulator</h1>
-  <p class="small" style="margin-top:12px">Time flows in a simulated world: give chat commands, steer countries, companies and people, and let AI rewrite history. This game is in Japanese.</p>
-  <div class="hero-actions" style="margin-top:18px;justify-content:center">
-    <a class="btn primary" href="/ja/game-lab/if-world/">Play (Japanese)</a>
-  </div>
-  <p class="small muted" style="margin-top:24px">Companies and people in the simulation are fictional.</p>
-</div></section>`;
+    return gameIntroPageEn("if-world");
   }
   return `
 <link rel="stylesheet" href="/assets/game/if-world.css">
@@ -853,6 +915,15 @@ function homePage(lang) {
     </div>
     ${categoryNav(lang, urlFor(lang, "tools"))}
     ${toolsGrid(lang)}
+  </div>
+</section>
+<section class="section" style="padding-top:0">
+  <div class="container">
+    <div class="section-head reveal"><span class="eyebrow">GAME LAB</span>
+      <h2>${t(lang, "Game Lab", "ゲーム研究所")}</h2>
+      <p>${t(lang, "Nine free browser games: guess your nearest station, doodle prefectures and countries, a daily station quiz, and an AI world simulator.", "無料ブラウザゲーム9作。最寄駅当て、落書き県当て、国当て、今日の駅、AIが歴史を書き換える世界シミュレーターまで。")}</p>
+    </div>
+    ${gameLabGrid(lang)}
   </div>
 </section>
 <section class="section" style="padding-top:0">
@@ -1584,33 +1655,33 @@ function bodyFor(page, lang) {
 function descriptionFor(page, lang) {
   const map = {
     home: t(lang, "BLAYCE is Heru's workshop on the web: works like TextImg and NEXUS, plus free browser tools.", "BLAYCEはHeruの作品置き場です。TextImgやNEXUSなどの作品と、無料のブラウザツール集を公開しています。"),
-    works: t(lang, "Works by Heru: TextImg and NEXUS.", "Heruの作品一覧: TextImgとNEXUS。"),
-    tools: t(lang, "Free browser tools: character counter, password generator, JSON formatter, and more.", "無料のブラウザツール集: 文字数カウンター、パスワード生成、JSON整形など。"),
-    gamelab: t(lang, "BLAYCE Game Lab: experimental games, starting with a station-guessing game that uses only indirect questions.", "Blayceゲーム研究所: 実験的なゲームの展示。第一弾は間接質問だけで最寄駅を当てる推理ゲーム。"),
-    "device-guess": t(lang, "A game that guesses your phone model and environment from clues your browser already shares — screen size, settings, connection.", "画面サイズや設定、回線など、ブラウザが公開している手がかりだけで端末や環境を言い当てるゲーム。"),
-    "rakugaki-ken": t(lang, "Draw the outline of a Japanese prefecture from memory and the lab guesses which one it is, with a similarity score and an overlay of the real shape.", "都道府県の形を一筆で描くと何県か当てにいく落書き県当て。似てる度と本物の形との重ね表示つき。"),
-    "kuni-ate": t(lang, "Guess the Country: name the country from its silhouette with staged hints, or draw a country and let the lab guess it with a similarity score. 140 countries.", "国当て: シルエットを見て国名を当てるクイズ（段階ヒントつき）と、国の形を描いて当ててもらう落書き国当ての2モード。全140か国。"),
-    "typing-kuse": t(lang, "Typing Habit Diagnosis: type a short sentence and your rhythm, speed and mistakes reveal your typing type, with a six-axis radar chart.", "タイピング癖診断: お題文を打つと、打鍵のリズム・速度・ミスの癖からタイプを診断。6指標のレーダーチャートつき。"),
-    "route-guess": t(lang, "Route Guess: guess the Japanese railway line from its shape alone, or draw a line from memory and the lab guesses which one it is. 64 lines, two modes.", "路線当て: 路線の形だけで何線か当てるモードと、形を描いて当ててもらうモード。全64路線。"),
-    "kyou-no-eki": t(lang, "Station of the Day: one Japanese station a day, same for everyone. Guess it in six tries from hints, distance and direction.", "今日の駅: 毎日1駅、全員同じ問題。ヒントと距離・方角を頼りに6回以内に当てるデイリーゲーム。"),
-    "japan-map-puzzle": t(lang, "A time-attack puzzle: drag each Japanese prefecture piece onto its correct place on the map. Region modes and an all-47 mode.", "県ピースをドラッグして正しい位置に置く日本地図パズル。地方別と全47県のタイムアタック。"),
-    "if-world": t(lang, "IF World Simulator: time flows in a simulated world. Give chat commands, steer countries, companies and people, and let AI rewrite history.", "IF世界シミュレーター: 時間が進む世界にチャットで指示して、国・会社・人を操作。AIが解釈して歴史が書き換わる。"),
-    "nearest-station": t(lang, "A deduction game that guesses your nearest station from the feel of the place — the view from the platform, the walk home, the sound of the station front.", "ホームからの眺めや帰り道、駅前の音といった暮らしの手触りから最寄駅を当てる推理ゲーム。"),
-    products: t(lang, "NEXUS Runtime, Web GUI, and local API Server.", "NEXUS Runtime、Web GUI、ローカルAPI Server。"),
-    runtime: t(lang, "Independent C++ inference runtime with CPU and AMD Vulkan backends.", "CPUとAMD Vulkanを備えた独自C++推論ランタイム。"),
+    works: t(lang, "Works by Heru: TextImg, a free tool for putting text on images, and NEXUS, a local AI platform with an independent C++ runtime.", "Heruの作品一覧: 画像に文字を入れられる無料ツールTextImgと、独自C++ランタイムのローカルAIプラットフォームNEXUS。"),
+    tools: t(lang, "60 free browser tools: character counter, password generator, JSON formatter, image resizer, calculators and more. No sign-up, input stays on your device.", "文字数カウンター、パスワード生成、JSON整形、画像リサイズ、各種計算など無料ブラウザツール60種。登録不要、入力は端末内で処理されます。"),
+    gamelab: t(lang, "BLAYCE Game Lab: nine free browser games — nearest-station guessing, doodle prefectures and countries, a daily station quiz, and an AI world simulator.", "Blayceゲーム研究所: 最寄駅当て、落書き県当て、国当て、今日の駅、タイピング癖診断、IF世界シミュレーターなど、無料で遊べるブラウザゲーム9作の展示。登録不要。"),
+    "device-guess": t(lang, "A game that guesses your phone model and environment from clues your browser already shares — screen size, settings, connection.", "質問なしでスマホの機種やOS、ブラウザ、回線を言い当てる無料ブラウザゲーム。画面サイズや設定など、ブラウザが公開している手がかりだけで端末と環境を推測します。登録不要。"),
+    "rakugaki-ken": t(lang, "Draw the outline of a Japanese prefecture from memory and the lab guesses which one it is, with a similarity score and an overlay of the real shape.", "都道府県の形を一筆で描くと何県か当てにいく無料クイズ「落書き県当て」。似てる度と本物の形との重ね表示、お題の県を描いて正確度を測る5問チャレンジ付き。登録不要、スマホ対応。"),
+    "kuni-ate": t(lang, "Guess the Country: name the country from its silhouette with staged hints, or draw a country and let the lab guess it with a similarity score. 140 countries.", "国のシルエットを見て国名を当てる無料クイズと、国の形を描いて当ててもらう落書き国当ての2モード。全140か国、段階ヒントと似てる度・重ね表示付き。登録不要、スマホ対応。"),
+    "typing-kuse": t(lang, "Typing Habit Diagnosis: type a short sentence and your rhythm, speed and mistakes reveal your typing type, with a six-axis radar chart.", "お題文を打つだけでタイピングの癖を診断する無料ツール。打鍵のリズム・速度・ミスの癖から8タイプを判定し、6指標のレーダーチャートで表示します。ローマ字入力もフリック入力も計測可能。"),
+    "route-guess": t(lang, "Route Guess: guess the Japanese railway line from its shape alone, or draw a line from memory and the lab guesses which one it is. 64 lines, two modes.", "路線の形だけで何線か当てる鉄道クイズと、形を描いて当ててもらう落書きモードの2本立て。山手線や地下鉄、新幹線から地方路線まで全64路線。無料・登録不要、スマホ対応。"),
+    "kyou-no-eki": t(lang, "Station of the Day: one Japanese station a day, same for everyone. Guess it in six tries from hints, distance and direction.", "毎日1駅、全員同じ問題の駅当てデイリークイズ。ヒントと距離・方角を頼りに6回以内に当てる無料ブラウザゲームで、過去の問題もアーカイブから遊べます。登録不要。"),
+    "japan-map-puzzle": t(lang, "A time-attack puzzle: drag each Japanese prefecture piece onto its correct place on the map. Region modes and an all-47 mode.", "県境のない白地図に都道府県ピースをはめる無料の日本地図パズル。地方別モードと全47県モードのタイムアタックで、ベストタイムとランクを記録します。登録不要、スマホ対応。"),
+    "if-world": t(lang, "IF World Simulator: time flows in a simulated world. Give chat commands, steer countries, companies and people, and let AI rewrite history.", "時間がどんどん進む世界シミュレーション。50か国の世界地図で国を治め、チャットで自由に指示するとAIが解釈して歴史が書き換わります。今日のお題IF、年代記、世界ランキング付き。無料・登録不要。"),
+    "nearest-station": t(lang, "A deduction game that guesses your nearest station from the feel of the place — the view from the platform, the walk home, the sound of the station front.", "質問に答えるだけで最寄り駅を当てる無料ブラウザゲーム。ホームからの眺めや帰り道、駅前の音といった暮らしの手触りから、駅員見習い猫が全国約8,800駅グループを絞り込みます。登録不要、スマホ対応。"),
+    products: t(lang, "NEXUS Runtime, Web GUI, and local API Server.", "NEXUSの製品構成: 独自C++推論ランタイム、ブラウザで使えるWeb GUI、ローカルAPI Server。モデルカタログからワンクリックでダウンロードして使えます。"),
+    runtime: t(lang, "Independent C++ inference runtime with CPU and AMD Vulkan backends.", "CPUとAMD Vulkanバックエンドを備えた独自C++推論ランタイム。GGUFモデルの量子化推論、Paged KV Cache、Prefix Cacheを実装しています。"),
     gui: t(lang, "NEXUS Web GUI: streaming chat, model catalog, dashboard, and settings in the browser.", "NEXUS Web GUI: ブラウザで使えるストリーミングチャット、モデルカタログ、ダッシュボード、設定。"),
     api: t(lang, "Local API with streaming, tool calling, sessions, model lifecycle, and experimental embeddings.", "ストリーミング、Tool Calling、セッション、モデルライフサイクル、実験的Embeddingsを備えたローカルAPI。"),
-    features: t(lang, "NEXUS feature status: available, experimental, and not implemented features, stated explicitly.", "NEXUSの機能状況: 利用可能、実験的、未実装を明示的に表示します。"),
+    features: t(lang, "NEXUS feature status: available, experimental, and not implemented features, stated explicitly.", "NEXUSの機能一覧と開発状況: 利用可能、実験的、未実装の機能を明示的に分けて表示します。ローカルLLMをGUIとAPIで使うための現状が分かります。"),
     download: t(lang, "NEXUS 2.0.0 download page for the Windows x64 package, SHA-256 checksums, and release notes.", "Windows x64パッケージ、SHA-256チェックサム、リリースノートを掲載したNEXUS 2.0.0ダウンロードページ。"),
     performance: t(lang, "Measured NEXUS prefix-cache performance on CPU, full-GPU, and hybrid Vulkan tiny models, with explicit limits.", "CPU/Full GPU/Hybrid Vulkan tiny modelでのPrefix Cache実測値と明示された制限。"),
     developers: t(lang, "NEXUS API, Python/TypeScript/C++ SDKs, tool calling, sessions, and MCP.", "NEXUS API、Python/TypeScript/C++ SDK、Tool Calling、セッション、MCP。"),
     explorer: t(lang, "Interactive local NEXUS API Explorer driven by the OpenAPI 3.1 specification.", "OpenAPI 3.1仕様に基づくローカルNEXUS API Explorer。"),
     docs: t(lang, "NEXUS documentation: installation, CLI, Runtime, API, models, and hardware.", "NEXUSドキュメント: インストール、CLI、Runtime、API、モデル、ハードウェア。"),
-    roadmap: t(lang, "NEXUS implementation roadmap with available, experimental, and planned features.", "利用可能・実験的・予定の機能を示すNEXUSロードマップ。"),
-    changelog: t(lang, "NEXUS release changelog.", "NEXUSの変更履歴。"),
+    roadmap: t(lang, "NEXUS implementation roadmap with available, experimental, and planned features.", "NEXUSの開発ロードマップ: 利用可能・実験的・予定の機能と、今後の実装計画を示します。"),
+    changelog: t(lang, "NEXUS release changelog: version history, new features and fixes for the local AI platform, with links to GitHub Releases.", "NEXUSの変更履歴: ローカルAIプラットフォームのバージョン履歴、新機能と修正をGitHub Releasesへのリンク付きで掲載しています。"),
     about: t(lang, "About BLAYCE and NEXUS: independent local AI, MIT license, project principles.", "BLAYCEとNEXUSについて: 独立系ローカルAI、MITライセンス、開発方針。"),
-    privacy: t(lang, "BLAYCE website privacy policy for blayce.f5.si.", "blayce.f5.si のBLAYCEウェブサイトプライバシーポリシー。"),
-    terms: t(lang, "BLAYCE website terms of service for NEXUS.", "NEXUSに関するBLAYCEウェブサイト利用規約。"),
+    privacy: t(lang, "BLAYCE website privacy policy for blayce.f5.si.", "blayce.f5.si のBLAYCEウェブサイトプライバシーポリシー。Google Analyticsと広告、Cookieの取り扱いについて説明します。"),
+    terms: t(lang, "BLAYCE website terms of service for NEXUS.", "BLAYCEウェブサイトの利用規約。NEXUSの製品状態、無保証、MITライセンスとの関係について説明します。"),
     contact: t(lang, "Contact BLAYCE / NEXUS using the existing Google Form: general questions, support, bugs, feature requests, development, partnership, and other topics.", "既存のGoogleフォームでBLAYCE / NEXUSへお問い合わせ: 一般的な質問、サポート、不具合、機能要望、開発、パートナーシップ、その他。"),
   };
   if (map[page.key]) return map[page.key];
@@ -1661,6 +1732,7 @@ function build() {
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
 ${pages.flatMap((page) => ["en", "ja"].map((lang) => `  <url><loc>${BASE}${urlFor(lang, page.path)}</loc><lastmod>${lastmod}</lastmod><xhtml:link rel="alternate" hreflang="en" href="${BASE}${urlFor("en", page.path)}"/><xhtml:link rel="alternate" hreflang="ja" href="${BASE}${urlFor("ja", page.path)}"/><xhtml:link rel="alternate" hreflang="x-default" href="${BASE}${urlFor("en", page.path)}"/></url>`)).join("\n")}
+  <url><loc>${BASE}/livia/</loc><lastmod>${lastmod}</lastmod></url>
 </urlset>
 `;
   fs.writeFileSync(path.join(dist, "sitemap.xml"), sitemap);

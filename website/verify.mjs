@@ -166,6 +166,29 @@ for (const lang of ["en", "ja"]) {
           `${label}: ja alternate`);
     check(html.includes('rel="alternate" hreflang="en"'),
           `${label}: en alternate`);
+    // SEO: description present and not a stub, structured data parses,
+    // breadcrumb everywhere except home, VideoGame on game pages.
+    const descMatch = html.match(/<meta name="description" content="([^"]+)"/);
+    check(descMatch && [...descMatch[1]].length >= 30,
+          `${label}: description too short`);
+    const ldBlocks = [...html.matchAll(
+      /<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+    for (const block of ldBlocks) {
+      try { JSON.parse(block[1]); }
+      catch { check(false, `${label}: ld+json parse`); }
+    }
+    if (pagePath) {
+      check(html.includes('"@type":"BreadcrumbList"'),
+            `${label}: breadcrumb ld`);
+    }
+    if (pagePath.startsWith("game-lab/")) {
+      check(html.includes('"@type":"VideoGame"'),
+            `${label}: VideoGame ld`);
+    }
+    if (pagePath === "game-lab" || pagePath === "tools" ||
+        pagePath === "works") {
+      check(html.includes('"@type":"ItemList"'), `${label}: ItemList ld`);
+    }
     check(!html.includes("undefined"), `${label}: literal undefined`);
     check(!html.includes("NaN"), `${label}: literal NaN`);
     // Allowed external scripts: the AdMax switching tag (ads) and the
@@ -288,8 +311,10 @@ if (fs.existsSync(path.join(dist, "openapi.json"))) {
 if (fs.existsSync(path.join(dist, "sitemap.xml"))) {
   const sitemap = fs.readFileSync(path.join(dist, "sitemap.xml"), "utf8");
   check(sitemap.includes("<urlset"), "sitemap urlset");
-  check((sitemap.match(/<loc>/g) || []).length === pages.length * 2,
+  check((sitemap.match(/<loc>/g) || []).length === pages.length * 2 + 1,
         "sitemap page count");
+  check(sitemap.includes("https://blayce.f5.si/livia/"),
+        "sitemap includes livia");
 }
 if (fs.existsSync(path.join(dist, "robots.txt"))) {
   const robots = fs.readFileSync(path.join(dist, "robots.txt"), "utf8");
