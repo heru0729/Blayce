@@ -3555,6 +3555,10 @@
       return res.json().then(function (data) { return { ok: res.ok, data: data }; });
     }).then(function (r) {
       if (!r.ok || !r.data || r.data.error) throw new Error((r.data && r.data.error) || "ai-unavailable");
+      if (!(r.data.railways || []).length) { // AIが鉄道を返し忘れても指示どおり建設する
+        var localRail = localParse(state, text).railways;
+        if (localRail && localRail.length) r.data.railways = localRail;
+      }
       var applied = applyEffects(state, r.data);
       chatLog[pendingIdx] = { who: "ai", text: sanitizeReply(r.data.reply) +
         (applied.length ? "\n［反映: " + applied.join(" / ") + "］" : "") };
