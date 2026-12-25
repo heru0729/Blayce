@@ -1038,6 +1038,60 @@
     badge.hidden = !pending;
   }
 
+  // ---------- みんなのIF（人気テーマ・最近の世界） ----------
+  var THEME_EXAMPLES = {
+    "石油・資源": "日本で石油が発見されたら", "魔法・ファンタジー": "魔法が使える世界だったら",
+    "恐竜": "恐竜が絶滅しなかったら", "AI・ロボット": "AIが自我を持ったら",
+    "宇宙": "人類が火星に移住したら", "戦争・軍事": "大国同士が戦争を始めたら",
+    "同盟・外交": "アメリカと中国が同盟したら", "動物": "猫が人間の言葉を話せたら",
+    "海・島": "海底都市が次々に建ったら", "気候・災害": "隕石が地球に近づいたら",
+    "寿命・健康": "人類の平均寿命が150歳になったら", "お金・経済": "お金が存在しない世界だったら",
+    "言語・文化": "全ての国が同じ言語を話したら", "技術・発明": "人類がテレパシーを使えたら",
+    "日本": "日本が世界一の大国だったら", "アメリカ": "アメリカが分裂したら",
+    "中国": "中国が民主化したら", "ヨーロッパ": "ヨーロッパが一つの国になったら"
+  };
+  function everyoneHtml(data, compact) {
+    var themes = (data && data.themes) || [];
+    var recent = (data && data.recent) || [];
+    var html = "";
+    if (themes.length) {
+      html += "<h3>🔥 人気のIFテーマ</h3><div class='ifw-theme-chips'>" + themes.map(function (t) {
+        return "<button class='ifw-chip' data-theme-pick='" + esc(t.theme) + "'>" + esc(t.theme) +
+          " <small>×" + t.count + "</small></button>";
+      }).join("") + "</div>";
+    }
+    if (recent.length) {
+      html += "<h3>🆕 最近の世界</h3><ul class='ifw-news'>" +
+        recent.slice(0, compact ? 5 : 20).map(function (r) {
+          return "<li><button class='ifw-recent-pick' data-recent-pick='" + esc(r.title || "") + "'>「" +
+            esc(r.title || "") + "」</button> <small>" + esc(r.name || "名無し") + " / スコア " + r.score +
+            "（" + esc(r.rank || "-") + "）/ " + r.years + "年</small></li>";
+        }).join("") + "</ul>";
+    }
+    if (!themes.length && !recent.length) {
+      html += "<p class='ifw-note'>まだみんなのIFがありません。最初の世界を作って、ランキング登録で共有してみよう。</p>";
+    }
+    return html;
+  }
+  function loadEveryone(boxId, compact, onPick) {
+    var box = document.getElementById(boxId); if (!box) return;
+    fetch(WORKER_URL + "/ranking").then(function (r) { return r.json(); }).then(function (data) {
+      var el = document.getElementById(boxId); if (!el) return;
+      el.innerHTML = everyoneHtml(data, compact);
+      el.querySelectorAll("[data-theme-pick]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          onPick(THEME_EXAMPLES[b.dataset.themePick] || b.dataset.themePick);
+        });
+      });
+      el.querySelectorAll("[data-recent-pick]").forEach(function (b) {
+        b.addEventListener("click", function () { onPick(b.dataset.recentPick); });
+      });
+    }).catch(function () {
+      var el = document.getElementById(boxId);
+      if (el) el.innerHTML = "<p class='ifw-note'>みんなのIFを読み込めませんでした。</p>";
+    });
+  }
+
   function renderStart() {
     stashAd(); sheet = null;
     stopTimer();
@@ -1051,6 +1105,8 @@
       (saved ? '<button class="ifw-btn primary big" id="ifw-continue">続きから（' + saved.year + '年「' + esc(saved.title) + '」）</button>' : "") +
       '<div class="ifw-daily"><span>📅 今日のお題IF（全員同じ）</span><b>「' + esc(daily) + '」</b>' +
       '<button class="ifw-btn primary" id="ifw-daily-start">今日の世界で開始</button></div>' +
+      '<div class="ifw-everyone"><h2>👀 みんなのIF</h2><div id="ifw-everyone-box"><p class="ifw-note">読み込み中……</p></div>' +
+      '<p class="ifw-note">テーマや世界名をタップすると、下の自由入力に入ります。指示文そのものは保存されず、テーマだけ匿名で集計しています。</p></div>' +
       '<h2>世界の進み方</h2><div class="ifw-optrow" id="ifw-mode-row">' +
       '<button class="ifw-opt" data-mode="classic"><b>📚 クラシック</b><small>現実に近い展開。歴史の節目も起きる</small></button>' +
       '<button class="ifw-opt" data-mode="alternative"><b>🌀 オルタナティブ</b><small>毎回違う展開。波乱万丈</small></button></div>' +
@@ -1072,7 +1128,7 @@
       }).join("") + '</div>' +
       '<div class="ifw-free"><input id="ifw-free-input" maxlength="80" placeholder="例: 日本が世界一の軍事大国だったら">' +
       '<button class="ifw-btn primary" id="ifw-free-start">この世界で開始</button></div>' +
-      '<p class="ifw-note">チャット指示とAI年代記はAI（無料枠）が解釈します。今日のAI枠が終わっても、世界は動き続けます。会社・人物は架空です。国の初期値は概算です。地図出典: Natural Earth（パブリックドメイン）簡略化。</p></div>';
+      '<p class="ifw-note">チャット指示とAI年代記はAI（無料枠）が解釈します。今日のAI枠が終わっても、世界は動き続けます。指示文そのものは保存せず、魔法・宇宙などのテーマだけ匿名で集計して「みんなのIF」に表示します。世界名はランキング登録時に共有を選んだ場合だけ表示されます。会社・人物は架空です。国の初期値は概算です。地図出典: Natural Earth（パブリックドメイン）簡略化。</p></div>';
     function markOpts() {
       root.querySelectorAll("[data-mode]").forEach(function (b) { b.classList.toggle("on", b.dataset.mode === startOpts.mode); });
       root.querySelectorAll("[data-era]").forEach(function (b) { b.classList.toggle("on", Number(b.dataset.era) === startOpts.startYear); });
@@ -1110,6 +1166,10 @@
       var text = document.getElementById("ifw-free-input").value.trim();
       if (!text) return;
       startFree(text);
+    });
+    loadEveryone("ifw-everyone-box", true, function (text) {
+      var input = document.getElementById("ifw-free-input");
+      if (input) { input.value = text.slice(0, 80); input.focus(); input.scrollIntoView({ block: "center" }); }
     });
   }
 
@@ -1155,7 +1215,7 @@
       '<button class="ifw-btn" id="ifw-auto">🤖 決断おまかせ</button>' +
       '<button class="ifw-btn" id="ifw-record">📜 この世界の記録</button>' +
       '<button class="ifw-btn" id="ifw-branch">🌿 分岐・比較</button>' +
-      '<button class="ifw-btn" id="ifw-ranking">🏆 ランキング</button>' +
+      '<button class="ifw-btn" id="ifw-ranking">🏆 ランキング・みんなのIF</button>' +
       '<button class="ifw-btn" id="ifw-aichron-toggle">🤖 AI年代記</button>' +
       '<button class="ifw-btn" id="ifw-share">結果をシェア</button><button class="ifw-btn" id="ifw-reset">最初から</button></div>' +
       '<div id="ifw-avatar-box"></div><div id="ifw-record-box"></div><div id="ifw-branch-box"></div><div id="ifw-ranking-box"></div>' +
@@ -1177,7 +1237,7 @@
       '<div id="ifw-chat" class="ifw-chat"></div>' +
       '<form id="ifw-form" class="ifw-form"><input id="ifw-input" maxlength="200" placeholder="例: インドが月面基地を建設した" autocomplete="off">' +
       '<button class="ifw-btn primary" type="submit">指示する</button></form>' +
-      '<p class="ifw-note ifw-chat-note">指示はAIが解釈して世界に反映します（1日の無料枠あり）。</p></section>' +
+      '<p class="ifw-note ifw-chat-note">指示はAIが解釈して世界に反映します（1日の無料枠あり）。指示文そのものは保存せず、テーマだけ匿名で集計して「みんなのIF」に表示します。</p></section>' +
       '<nav class="ifw-bottombar" aria-label="操作バー">' +
       '<button class="ifw-bar-btn" data-speed="0" aria-label="一時停止">⏸<small>停止</small></button>' +
       '<button class="ifw-bar-btn" data-speed="0.2" aria-label="ゆっくり">🐢<small>ゆっくり</small></button>' +
@@ -1779,39 +1839,67 @@
     });
   }
 
-  // ---------- みんなの世界ランキング ----------
+  // ---------- ランキング・みんなのIF ----------
   function renderRanking() {
     var el = document.getElementById("ifw-ranking-box"); if (!el) return;
     if (el.innerHTML) { el.innerHTML = ""; return; }
     var ws = worldScore(state);
-    el.innerHTML = "<div class='ifw-record'><h2>🏆 みんなの世界ランキング</h2>" +
-      "<p>今の世界: スコア <b>" + ws.score + "（ランク" + ws.rank + "）</b> / 乖離 " + ws.divergence +
+    el.innerHTML = "<div class='ifw-record'><h2>🏆 ランキング・みんなのIF</h2>" +
+      "<div id='ifw-everyone-menu-box'><p class='ifw-note'>みんなのIFを読み込み中……</p></div>" +
+      "<h3>🏆 世界スコアランキング</h3><div id='ifw-rank-list'><p class='ifw-note'>読み込み中……</p></div>" +
+      "<h3>この世界を登録する</h3>" +
+      "<p>今の世界「" + esc(state.title) + "」: スコア <b>" + ws.score + "（ランク" + ws.rank + "）</b> / 乖離 " + ws.divergence +
       " / " + (state.year - state.startYear) + "年進めた世界</p>" +
       "<div class='ifw-form'><input id='ifw-rank-name' maxlength='12' placeholder='ニックネーム（12文字まで、任意）'>" +
       "<button class='ifw-btn primary' id='ifw-rank-submit'>スコアを登録</button></div>" +
-      "<p class='ifw-note'>登録されるのはニックネーム・スコア・世界名・年数だけです。個人情報は送りません。</p>" +
-      "<div id='ifw-rank-list'><p class='ifw-note'>読み込み中……</p></div></div>";
+      "<label class='ifw-share-check'><input type='checkbox' id='ifw-rank-share' checked> 世界名「" + esc(state.title) +
+      "」もみんなに共有する（最近の世界・ランキングに表示）</label>" +
+      "<p class='ifw-note'>登録されるのはニックネーム・スコア・年数と、共有を選んだ場合だけ世界名です。" +
+      "チャット指示文そのものは保存されず、テーマだけ匿名で集計されます。個人情報は送りません。</p></div>";
     function loadList() {
       fetch(WORKER_URL + "/ranking").then(function (r) { return r.json(); }).then(function (data) {
+        var everyone = document.getElementById("ifw-everyone-menu-box");
+        if (everyone) {
+          everyone.innerHTML = everyoneHtml(data, false);
+          everyone.querySelectorAll("[data-theme-pick]").forEach(function (b) {
+            b.addEventListener("click", function () {
+              openSheet("chat");
+              var input = document.getElementById("ifw-input");
+              if (input) input.value = THEME_EXAMPLES[b.dataset.themePick] || b.dataset.themePick;
+            });
+          });
+          everyone.querySelectorAll("[data-recent-pick]").forEach(function (b) {
+            b.addEventListener("click", function () {
+              openSheet("chat");
+              var input = document.getElementById("ifw-input");
+              if (input) input.value = b.dataset.recentPick;
+            });
+          });
+        }
         var box = document.getElementById("ifw-rank-list"); if (!box) return;
         var rows = (data && data.ranking) || [];
         box.innerHTML = rows.length ? "<ol class='ifw-ranking-list'>" + rows.map(function (r) {
           return "<li><b>" + esc(r.name || "名無し") + "</b> スコア " + r.score + "（" + esc(r.rank || "-") + "）" +
-            "<br><small>「" + esc(r.title || "") + "」" + r.years + "年 / 乖離 " + r.divergence + "</small></li>";
+            "<br><small>" + (r.title ? "「" + esc(r.title) + "」" : "（世界名は非公開）") +
+            r.years + "年 / 乖離 " + r.divergence + "</small></li>";
         }).join("") + "</ol>" : "<p class='ifw-note'>まだ登録がありません。最初の1人になろう。</p>";
       }).catch(function () {
         var box = document.getElementById("ifw-rank-list");
         if (box) box.innerHTML = "<p class='ifw-note'>ランキングを読み込めませんでした。</p>";
+        var everyone = document.getElementById("ifw-everyone-menu-box");
+        if (everyone) everyone.innerHTML = "<p class='ifw-note'>みんなのIFを読み込めませんでした。</p>";
       });
     }
     loadList();
     document.getElementById("ifw-rank-submit").addEventListener("click", function () {
       var name = document.getElementById("ifw-rank-name").value.trim().slice(0, 12) || "名無し";
+      var shareTitle = document.getElementById("ifw-rank-share").checked;
       var btn = document.getElementById("ifw-rank-submit");
       btn.disabled = true; btn.textContent = "登録中……";
       fetch(WORKER_URL + "/ranking", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name, score: ws.score, rank: ws.rank, title: state.title,
+        body: JSON.stringify({ name: name, score: ws.score, rank: ws.rank,
+          share: shareTitle, title: shareTitle ? state.title : "",
           years: state.year - state.startYear, divergence: ws.divergence })
       }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
       .then(function (r) {

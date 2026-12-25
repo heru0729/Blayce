@@ -271,4 +271,39 @@ console.log("presets + 50yr tick: OK");
   assert.ok(lp2.relations.some((r) => r.type === "war"));
   console.log("ai response parse: OK");
 }
+// みんなのIF: テーマ抽出（指示文は保存せずテーマ名だけ）・共有テキスト整形・共有ON/OFF
+{
+  const fs = require("fs");
+  const workerSrc = fs.readFileSync(__dirname + "/worker/src/index.js", "utf8");
+  const start = workerSrc.indexOf("// === みんなのIF");
+  const end = workerSrc.indexOf("// === みんなのIFここまで ===");
+  assert.ok(start >= 0 && end > start, "everyone markers");
+  const { extractThemes, cleanSharedText, validateRanking } = new Function(
+    workerSrc.slice(start, end) + "\nreturn { extractThemes, cleanSharedText, validateRanking };")();
+
+  assert.deepStrictEqual(extractThemes("日本で石油が発見された"), ["石油・資源", "日本"]);
+  assert.ok(extractThemes("魔法学校でドラゴンと暮らす").includes("魔法・ファンタジー"));
+  assert.ok(extractThemes("AIが自我を持って宇宙へ行く").includes("AI・ロボット"));
+  assert.ok(extractThemes("AIが自我を持って宇宙へ行く").includes("宇宙"));
+  assert.deepStrictEqual(extractThemes("特に何も起きない"), []);
+  // 1指示あたり最大3テーマ
+  assert.ok(extractThemes("日本で石油と魔法と恐竜と宇宙と猫").length <= 3);
+  // 個人情報っぽいものは共有テキストに残らない
+  assert.ok(!cleanSharedText("連絡先 test@example.com です", 40).includes("@"));
+  assert.ok(!cleanSharedText("https://example.com/secret を見て", 40).includes("http"));
+  assert.ok(!cleanSharedText("電話 090-1234-5678", 40).includes("090"));
+  assert.ok(!cleanSharedText("<script>alert(1)</script>", 40).includes("<"));
+  assert.ok(!cleanSharedText("死ね", 40).includes("死ね"));
+  // 世界名は共有を選んだ場合だけ保存される
+  const shared = validateRanking({ name: "テスト", score: 100, years: 10, divergence: 5, rank: "B", share: true, title: "魔法の世界" });
+  assert.strictEqual(shared.title, "魔法の世界");
+  const unshared = validateRanking({ name: "テスト", score: 100, years: 10, divergence: 5, rank: "B", share: false, title: "秘密の世界" });
+  assert.strictEqual(unshared.title, "");
+  const legacy = validateRanking({ name: "テスト", score: 100, years: 10, divergence: 5, rank: "B", title: "旧形式" });
+  assert.strictEqual(legacy.title, "", "share未指定は非共有");
+  // スコア上限チェック維持
+  assert.strictEqual(validateRanking({ score: 999999, years: 1, divergence: 0 }), null);
+  assert.strictEqual(validateRanking({ score: 50000, years: 1, divergence: 0 }), null);
+  console.log("everyone IF themes/share: OK");
+}
 console.log("ALL PASS");

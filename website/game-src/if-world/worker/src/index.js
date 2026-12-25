@@ -12,6 +12,7 @@ const PER_IP_LIMIT = 60;
 const RANKING_DAILY_LIMIT = 2000; // ランキング登録の全体上限/日
 const RANKING_PER_IP_LIMIT = 20;
 const RANKING_KEEP = 500; // 保存する上位件数
+const RECENT_KEEP = 100; // 「最近の世界」に保存する新着件数
 const ALLOWED_ORIGINS = new Set(["https://blayce.f5.si"]);
 
 const SYSTEM_PROMPT = `あなたは世界シミュレーションゲームの進行役です。プレイヤーの指示（IFの出来事）を解釈し、世界の状態への変更をJSONだけで返してください。説明文やコードブロックは不要です。
@@ -189,19 +190,87 @@ async function checkAndCountUsage(env, day, ipHash, totalKey, totalLimit, ipLimi
   return null;
 }
 
+// === みんなのIF（テーマ集計・共有テキスト整形。self-testが抽出して検証する） ===
+// チャット指示文そのものは保存しない。固定辞書に一致したテーマ名だけを
+// 匿名で数え、「みんなのIF」の人気テーマとして表示する。
+const THEME_KEYWORDS = [
+  ["石油・資源", ["石油", "油田", "資源", "金鉱", "ダイヤ", "レアメタル"]],
+  ["魔法・ファンタジー", ["魔法", "魔女", "ドラゴン", "エルフ", "勇者", "魔王"]],
+  ["恐竜", ["恐竜"]],
+  ["AI・ロボット", ["AI", "人工知能", "ロボット", "アンドロイド", "自我"]],
+  ["宇宙", ["宇宙", "月面", "火星", "銀河", "ロケット", "移住"]],
+  ["戦争・軍事", ["戦争", "開戦", "侵攻", "軍事", "核兵器", "軍隊"]],
+  ["同盟・外交", ["同盟", "和平", "条約", "外交", "国境", "統合", "合併"]],
+  ["動物", ["猫", "犬", "動物", "鳥", "魚", "ペット"]],
+  ["海・島", ["海底", "海面", "海洋", "島国", "沈没", "浮島"]],
+  ["気候・災害", ["気候", "温暖化", "隕石", "地震", "疫病", "ウイルス", "パンデミック", "洪水"]],
+  ["寿命・健康", ["寿命", "不老", "病気", "医療", "健康", "老化"]],
+  ["お金・経済", ["お金", "通貨", "経済", "株価", "起業", "会社", "景気"]],
+  ["言語・文化", ["言語", "言葉", "文化", "宗教", "祭り", "音楽"]],
+  ["技術・発明", ["発明", "技術", "インターネット", "テレパシー", "重力", "睡眠", "光合成", "飛行"]],
+  ["日本", ["日本"]],
+  ["アメリカ", ["アメリカ", "米国"]],
+  ["中国", ["中国"]],
+  ["ヨーロッパ", ["ヨーロッパ", "欧州", "イギリス", "フランス", "ドイツ"]],
+];
+function extractThemes(text) {
+  const s = String(text || "");
+  const upper = s.toUpperCase();
+  const found = [];
+  for (const [label, words] of THEME_KEYWORDS) {
+    if (words.some((w) => (w === "AI" ? /(^|[^A-Z])AI([^A-Z]|$)/.test(upper) : s.includes(w)))) {
+      found.push(label);
+      if (found.length >= 3) break; // 1指示あたり最大3テーマ（D1書き込み上限対策）
+    }
+  }
+  return found;
+}
+const NG_WORDS = ["死ね", "ちんこ", "まんこ", "セックス", "fuck", "shit", "porn"];
+function cleanSharedText(value, maxLen) {
+  let text = String(value || "").replace(/[<>&"']/g, " ").replace(/\s+/g, " ").trim();
+  // URL・メールアドレス・長い数字列（電話番号等）は共有テキストに残さない
+  text = text.replace(/https?:\/\/\S+/gi, " ").replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, " ")
+    .replace(/\d[\d\- ]{7,}\d/g, " ").replace(/\s+/g, " ").trim();
+  for (const ng of NG_WORDS) {
+    text = text.split(ng).join("○○");
+    text = text.split(ng.toUpperCase()).join("○○");
+  }
+  return text.slice(0, maxLen).trim();
+}
 function validateRanking(body) {
-  const name = String(body.name || "名無し").replace(/[<>&"']/g, "").trim().slice(0, 12) || "名無し";
+  const name = cleanSharedText(body.name || "名無し", 12) || "名無し";
   const score = Math.floor(Number(body.score));
   const years = Math.floor(Number(body.years));
   const divergence = Math.round(Number(body.divergence) * 10) / 10;
   const rank = ["S", "A", "B", "C", "D"].includes(body.rank) ? body.rank : "D";
-  const title = String(body.title || "").replace(/[<>&"']/g, "").trim().slice(0, 40);
+  // 世界名は登録時に共有を選んだ場合だけ保存・表示する
+  const share = body.share === true;
+  const title = share ? cleanSharedText(body.title || "", 40) : "";
   if (!isFinite(score) || score < 0 || score > 60000) return null;
   if (!isFinite(years) || years < 0 || years > 600) return null;
   if (!isFinite(divergence) || divergence < 0 || divergence > 999) return null;
   // 年数に対してスコアが極端に大きいものは弾く（簡易的な不正対策）
   if (score > 4000 + years * 120) return null;
-  return { name, score, years, divergence, rank, title };
+  return { name, score, years, divergence, rank, title, share };
+}
+// === みんなのIFここまで ===
+
+async function ensureRankingTables(env) {
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS ranking (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, score INTEGER, rank TEXT, title TEXT, years INTEGER, divergence REAL, created_at TEXT)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS recent_worlds (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, score INTEGER, rank TEXT, title TEXT, years INTEGER, divergence REAL, created_at TEXT)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS if_themes (theme TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0, updated_at TEXT)"),
+  ]);
+}
+async function countThemes(env, instruction) {
+  const themes = extractThemes(instruction);
+  if (!themes.length) return;
+  await ensureRankingTables(env);
+  const now = new Date().toISOString();
+  // 最大3件のupsert。AI指示は全体400回/日までなので書き込みは最大1,200行/日
+  await env.DB.batch(themes.map((theme) => env.DB.prepare(
+    "INSERT INTO if_themes(theme,count,updated_at) VALUES(?,1,?) ON CONFLICT(theme) DO UPDATE SET count=count+1, updated_at=excluded.updated_at"
+  ).bind(theme, now)));
 }
 
 export default {
@@ -226,14 +295,29 @@ export default {
 
     if (url.pathname === "/ranking") {
       try {
-        await env.DB.prepare(
-          "CREATE TABLE IF NOT EXISTS ranking (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, score INTEGER, rank TEXT, title TEXT, years INTEGER, divergence REAL, created_at TEXT)"
-        ).run();
+        await ensureRankingTables(env);
         if (request.method === "GET") {
-          const rows = await env.DB.prepare(
-            "SELECT name, score, rank, title, years, divergence FROM ranking ORDER BY score DESC, id ASC LIMIT 50"
-          ).all();
-          return json({ ranking: rows.results || [] }, 200, origin);
+          const [rows, recent, themes, total] = await Promise.all([
+            env.DB.prepare(
+              "SELECT name, score, rank, title, years, divergence FROM ranking ORDER BY score DESC, id ASC LIMIT 50"
+            ).all(),
+            env.DB.prepare(
+              "SELECT name, score, rank, title, years, divergence, created_at FROM recent_worlds ORDER BY id DESC LIMIT 20"
+            ).all(),
+            env.DB.prepare(
+              "SELECT theme, count FROM if_themes ORDER BY count DESC, theme ASC LIMIT 12"
+            ).all(),
+            env.DB.prepare(
+              "SELECT (SELECT COUNT(*) FROM ranking) AS ranking_count, (SELECT COALESCE(SUM(count),0) FROM if_themes) AS theme_total"
+            ).first(),
+          ]);
+          return json({
+            ranking: rows.results || [],
+            recent: recent.results || [],
+            themes: themes.results || [],
+            rankingCount: total ? total.ranking_count : 0,
+            themeTotal: total ? total.theme_total : 0,
+          }, 200, origin);
         }
         if (request.method !== "POST") return json({ error: "method" }, 405, origin);
         let rbody;
@@ -242,13 +326,23 @@ export default {
         if (!entry) return json({ error: "invalid-entry" }, 400, origin);
         const limitError = await checkAndCountUsage(env, day, "rank:" + ipHash, "rank-total", RANKING_DAILY_LIMIT, RANKING_PER_IP_LIMIT);
         if (limitError) return json({ error: limitError }, 429, origin);
-        const inserted = await env.DB.prepare(
+        const now = new Date().toISOString();
+        await env.DB.prepare(
           "INSERT INTO ranking(name,score,rank,title,years,divergence,created_at) VALUES(?,?,?,?,?,?,?)"
-        ).bind(entry.name, entry.score, entry.rank, entry.title, entry.years, entry.divergence, new Date().toISOString()).run();
+        ).bind(entry.name, entry.score, entry.rank, entry.title, entry.years, entry.divergence, now).run();
         // 上位500件だけ残す（D1無料枠の容量対策）
         await env.DB.prepare(
           "DELETE FROM ranking WHERE id NOT IN (SELECT id FROM ranking ORDER BY score DESC, id ASC LIMIT ?)"
         ).bind(RANKING_KEEP).run();
+        // 共有を選んだ世界だけ「最近の世界」に新着として残す（最大100件）
+        if (entry.share && entry.title) {
+          await env.DB.prepare(
+            "INSERT INTO recent_worlds(name,score,rank,title,years,divergence,created_at) VALUES(?,?,?,?,?,?,?)"
+          ).bind(entry.name, entry.score, entry.rank, entry.title, entry.years, entry.divergence, now).run();
+          await env.DB.prepare(
+            "DELETE FROM recent_worlds WHERE id NOT IN (SELECT id FROM recent_worlds ORDER BY id DESC LIMIT ?)"
+          ).bind(RECENT_KEEP).run();
+        }
         const pos = await env.DB.prepare("SELECT COUNT(*) AS c FROM ranking WHERE score > ?").bind(entry.score).first();
         return json({ ok: true, position: (pos ? pos.c : 0) + 1 }, 200, origin);
       } catch (e) {
@@ -309,11 +403,18 @@ export default {
     }).slice(0, 5000);
 
     // 日次カウンタ（全体 + IPハッシュ）。AI年代記と共通の枠。
+    let usageCounted = false;
     try {
       const limitError = await checkAndCountUsage(env, day, ipHash, "total", DAILY_LIMIT, PER_IP_LIMIT);
       if (limitError) return json({ error: limitError }, 429, origin);
+      usageCounted = true;
     } catch (e) {
       // カウンタが壊れてもAI自体は無料枠で止まるので続行する
+    }
+    // 指示文そのものは保存せず、テーマ名だけ匿名集計する。
+    // 上限チェックを通過した分だけ数えるので、書き込みは全体400回/日×最大3件に収まる。
+    if (usageCounted) {
+      try { await countThemes(env, instruction); } catch (e) { /* 集計失敗でも指示は続行 */ }
     }
 
     let aiResult;
