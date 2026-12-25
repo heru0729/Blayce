@@ -283,3 +283,35 @@ body.game-fullscreen main > div.ifw-fullscreen{height:auto;min-height:100dvh}
 .ifw-everyone{background:#1e293b;border-color:#1e40af}
 .ifw-recent-pick{color:#93c5fd}
 }
+
+/* 機能追加・操作性向上 */
+.ifw-chip{min-height:44px;padding:9px 13px}
+.ifw-sheet{animation:ifw-sheet-in .22s ease-out}
+@keyframes ifw-sheet-in{from{transform:translateY(26px);opacity:.55}to{transform:none;opacity:1}}
+.ifw-country{transition:fill .45s ease,stroke .2s ease}
+.ifw-map-label{fill:#1e293b;font-weight:700;text-anchor:middle;paint-order:stroke;stroke:rgba(255,255,255,.85);stroke-width:2.4px;pointer-events:none}
+.ifw-capital{fill:#f59e0b;stroke:#fff;stroke-width:.7;pointer-events:none}
+.ifw-line-ally{stroke:#22c55e;stroke-width:1.5;stroke-dasharray:5 3;opacity:.75;pointer-events:none}
+.ifw-line-rival{stroke:#ef4444;stroke-width:1.5;stroke-dasharray:2 3;opacity:.8;pointer-events:none}
+.ifw-chat-tools{display:flex;gap:6px;flex-wrap:wrap;padding:2px 14px 8px}
+.ifw-chat-tools select{min-height:44px;padding:8px;border:2px solid #dbe4f0;border-radius:12px;font-size:15px;background:#fff;color:inherit;max-width:46%}
+.ifw-chat-history{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:0 14px 6px}
+.ifw-chat-history small{color:#64748b}
+.ifw-fold{margin:14px auto;max-width:620px;text-align:left;background:#fff;border:2px solid #dbe4f0;border-radius:14px;padding:10px 14px}
+.ifw-fold summary{cursor:pointer;font-weight:700;min-height:32px}
+.ifw-pyramid{display:grid;grid-template-columns:130px 1fr;gap:8px;align-items:center;margin:5px 0;font-size:13px}
+.ifw-btn:disabled{opacity:.45;cursor:not-allowed}
+.ifw-fullscreen button:focus-visible,.ifw-fullscreen input:focus-visible,.ifw-fullscreen select:focus-visible,.ifw-fullscreen summary:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+.ifw-theme-dark .ifw-app,.ifw-theme-dark .ifw-start{background:#0f172a;color:#e2e8f0}
+.ifw-theme-dark .ifw-sheet,.ifw-theme-dark .ifw-bottombar{background:#16213a;border-color:#334155;color:#e2e8f0}
+.ifw-theme-dark .ifw-btn,.ifw-theme-dark .ifw-preset,.ifw-theme-dark .ifw-opt,.ifw-theme-dark .ifw-record,.ifw-theme-dark .ifw-everyone,.ifw-theme-dark .ifw-fold{background:#1e293b;border-color:#334155;color:#e2e8f0}
+.ifw-theme-dark .ifw-chat-tools select{background:#1e293b;border-color:#334155;color:#e2e8f0}
+.ifw-theme-light .ifw-app,.ifw-theme-light .ifw-start{background:#f4f7fb;color:#1e293b}
+.ifw-theme-light .ifw-sheet,.ifw-theme-light .ifw-bottombar{background:#fff;color:#1e293b}
+.ifw-theme-light .ifw-btn,.ifw-theme-light .ifw-record{background:#fff;color:#1e293b}
+@media(prefers-color-scheme:dark){
+.ifw-map-label{fill:#f8fafc;stroke:rgba(15,23,42,.85)}
+.ifw-chat-tools select{background:#1e293b;border-color:#334155;color:#e2e8f0}
+.ifw-fold{background:#1e293b;border-color:#334155}
+}
+@media(prefers-reduced-motion:reduce){.ifw-sheet{animation:none}.ifw-country{transition:none}}

@@ -307,3 +307,35 @@ console.log("presets + 50yr tick: OK");
   console.log("everyone IF themes/share: OK");
 }
 console.log("ALL PASS");
+
+// 機能追加: 世界システム・設定・旧セーブ互換
+{
+  const s = game.newWorld("space", "世界システム");
+  game.normalizeState(s);
+  assert.ok(s.settings && s.settings.labels === true && s.settings.palette === "normal");
+  assert.ok(s.world && isFinite(s.world.climate) && isFinite(s.world.space));
+  for (const c of s.countries) {
+    assert.ok(c.language && c.religion && c.resourceType, c.id + " culture");
+    assert.ok(Math.abs(c.ageGroups.reduce((a,b)=>a+b,0) - 100) < 0.01, c.id + " ageGroups");
+    assert.ok(isFinite(c.resources) && isFinite(c.trade) && isFinite(c.climateRisk));
+  }
+  const climate0 = s.world.climate;
+  for (let i = 0; i < 80; i++) { game.tickYear(s); if (s.pendingDecision) game.applyDecision(s, 0); }
+  assert.ok(s.world.climate >= 0 && s.world.climate <= 6 && s.world.space > 18);
+  assert.ok(s.world.techUnlocked.length >= 1, "tech tree " + s.world.techUnlocked);
+  assert.ok(s.companies.every(co => co.rivalId !== co.id));
+  assert.ok(s.people.every(p => Array.isArray(p.relations)));
+  // 決断頻度設定が次回決断年に反映される
+  const f = game.newWorld("real", "頻度");
+  f.settings.decisionFreq = "often"; f.pendingDecision = game.makeDecision(f);
+  game.applyDecision(f, 0);
+  assert.ok(f.nextDecisionYear - f.year <= 5, "often freq");
+  // 旧セーブ（新フィールドなし）補完
+  const old = game.newWorld("real", "旧2");
+  delete old.settings; delete old.world;
+  old.countries.forEach(c => { delete c.language; delete c.ageGroups; delete c.resources; });
+  game.normalizeState(old);
+  assert.ok(old.settings && old.world && old.countries[0].language && old.countries[0].ageGroups.length === 3);
+  console.log("world systems/settings: OK (climate", climate0, "->", s.world.climate.toFixed(2), "/ space", Math.round(s.world.space), "/ tech", s.world.techUnlocked.join(",") + ")");
+}
+console.log("ALL PASS (extended)");
