@@ -105,7 +105,7 @@ console.log("presets + 50yr tick: OK");
   const ws = game.worldScore(classic);
   assert.ok(isFinite(ws.score) && ws.score >= 0 && "SABCD".includes(ws.rank));
   assert.ok(game.divergence(classic) >= 0);
-  // 神モード（決断なし）の自動選択は自動で消化される
+  // 神モードの自動選択は自動で消化される
   const auto = game.newWorld("real", "神モード", {});
   game.setGodMode(auto, true);
   for (let i = 0; i < 40; i++) game.tickYear(auto);
@@ -343,7 +343,7 @@ console.log("ALL PASS");
 }
 console.log("ALL PASS (extended)");
 
-// 神モード（決断なしモードと同一・設定でカスタム）
+// 神モード（設定でカスタム）
 {
   // 開始時から神モード: 決断も人生の岐路も自動選択され、時間は止まらない
   const g = game.newWorld("real", "神モード", { godMode: true, avatar: true });
@@ -436,10 +436,10 @@ console.log("ALL PASS (extended)");
   assert.ok(resolved.length === 2 && !t.pendingDecision && !t.avatar.pendingChoice);
   game.setGodMode(t, false);
   assert.ok(!game.isGodMode(t) && !game.autoDecisionOn(t));
-  console.log("god mode (decision-free unified): OK (autoLog", g.autoLog.length, "/ year", g.year + ")");
+  console.log("god mode (unified): OK (autoLog", g.autoLog.length, "/ year", g.year + ")");
 }
 console.log("ALL PASS (god mode)");
-// 神モード（決断なしと同一・設定カスタム・直接介入）
+// 神モード（設定カスタム・直接介入）
 {
   // OFFでは自動選択も介入も効かない
   const off = game.newWorld("real", "神OFF");

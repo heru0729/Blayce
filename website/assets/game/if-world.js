@@ -523,7 +523,7 @@
     s.births = s.births || 0; s.deaths = s.deaths || 0;
     s.chronicle = s.chronicle || []; s.highlights = s.highlights || [];
     s.flags = s.flags || {};
-    // 神モード（決断なしモードと同一）。旧セーブの「決断おまかせ」は神モードONとして引き継ぐ
+    // 神モード。旧セーブの「決断おまかせ」は神モードONとして引き継ぐ
     var legacyAuto = !!(s.autoDecisions || s.watchMode);
     s.god = Object.assign(defaultGod(), s.god || {});
     if (legacyAuto && !s.god.enabled) s.god.enabled = true;
@@ -793,7 +793,7 @@
   }
 
 
-  // ---------- 神モード（決断なしモードと同一。設定でカスタム可能） ----------
+  // ---------- 神モード（設定でカスタム可能） ----------
   // 決断・人生の岐路の自動選択、指標の直接編集、災害発動、時間ジャンプを
   // 1つのモードにまとめ、各項目は state.god で個別にON/OFFできる。
   function defaultGod() {
@@ -1366,7 +1366,7 @@
   // ---------- UI ----------
   var root = document.getElementById("ifw-root");
   if (!root) return;
-  var state = null, timer = null, speed = 1, tab = "country", selected = null;
+  var state = null, timer = null, speed = 1, lastSpeed = 1, tab = "country", selected = null;
   var mapMetric = "gdp", mapView = "world", listQuery = "", listSort = "gdp";
   var mapCam = null; // 地図カメラ {cx, cy, w}（地図座標系の中心と表示幅）
   var mapDragged = false;
@@ -1419,7 +1419,7 @@
     var pending = !!(state.pendingDecision || (state.avatar && state.avatar.alive && state.avatar.pendingChoice));
     badge.hidden = !pending;
   }
-  // 神モード（決断なしと同一）のボタン表示を全箇所でそろえる
+  // 神モードのボタン表示を全箇所でそろえる
   function markGodButtons() {
     if (!state) return;
     var on = isGodMode(state);
@@ -1427,7 +1427,7 @@
     if (menuBtn) {
       menuBtn.classList.toggle("on", on);
       menuBtn.setAttribute("aria-pressed", on ? "true" : "false");
-      menuBtn.textContent = on ? "⚡ 神モード中（決断なし・眺めるだけ）" : "⚡ 神モード（決断なし）";
+      menuBtn.textContent = on ? "⚡ 神モード中" : "⚡ 神モード";
     }
     root.classList.toggle("ifw-god-on", on);
     var badge = document.getElementById("ifw-god-badge");
@@ -1576,7 +1576,7 @@
       "<li><b>Space</b> 停止/再生　<b>→</b> 1年進める　<b>Shift+→</b> 10年スキップ</li>" +
       "<li><b>C</b> チャット　<b>M</b> メニュー　<b>Esc</b> シートを閉じる　<b>Ctrl/⌘+Z</b> 取り消し</li>" +
       "<li>地図: ドラッグ移動、ピンチ/ホイール/ダブルタップ拡大、長押しで比較国に設定</li></ul>" +
-      "<h3>🧭 遊び方</h3><p class='ifw-note'>時間が進む世界を地図で眺め、下部バーの💬からAIに指示したり、☰メニューで国・会社・人を操作したりできます。通常は決断イベントで時間が止まりますが、⚡神モード（決断なしモード）では決断も人生の岐路も自動で選ばれて時間が止まらず、眺めるだけで世界が進みます。指標編集・災害発動・時間ジャンプも神モードの設定で個別にON/OFFできます。</p></div>";
+      "<h3>🧭 遊び方</h3><p class='ifw-note'>時間が進む世界を地図で眺め、下部バーの💬からAIに指示したり、☰メニューで国・会社・人を操作したりできます。通常は決断イベントで時間が止まりますが、⚡神モードでは決断も人生の岐路も自動で選ばれて時間が止まらず、眺めるだけで世界が進みます。指標編集・災害発動・時間ジャンプも神モードの設定で個別にON/OFFできます。</p></div>";
     el.querySelectorAll("[data-set-toggle]").forEach(function (b) {
       b.addEventListener("click", function () {
         var key = b.dataset.setToggle; state.settings[key] = !state.settings[key];
@@ -1598,17 +1598,19 @@
       return '<button class="ifw-btn' + (g[key] ? " on" : "") + '" data-god-toggle="' + key + '" aria-pressed="' + !!g[key] + '">' +
         label + (g[key] ? " ON" : " OFF") + "</button>";
     }
-    return "<h3>⚡ 神モード（決断なしモード）</h3>" +
-      "<p class='ifw-note'>決断なしモードと神モードは同じ1つのモードです。ONにすると下の項目を個別にカスタムできます。自動選択の結果はニュースとティッカーに表示されます。</p>" +
-      "<div class='ifw-actions'>" +
+    return "<h3>⚡ 神モード</h3>" +
+      "<p class='ifw-note'>決断の自動選択も含め、項目ごとにカスタムできます。自動選択の結果はニュースとティッカーに表示されます。</p>" +
+      "<div class='ifw-subsec'><h4>🤖 自動選択の設定</h4><div class='ifw-actions'>" +
       '<button class="ifw-btn' + (g.enabled ? " on" : "") + '" data-god-enabled aria-pressed="' + !!g.enabled + '">⚡ 神モード' + (g.enabled ? " ON" : " OFF") + "</button>" +
       gtog("autoDecision", "🤖 決断を自動選択") + gtog("autoAvatar", "🧑 人生の岐路を自動選択") +
-      gtog("editStats", "✏️ 指標の直接編集") + gtog("disasters", "🌋 災害発動") +
-      gtog("timeJump", "⏩ 時間ジャンプ") + gtog("pauseImportant", "⏸ 重要イベントで止める") + "</div>" +
+      gtog("pauseImportant", "⏸ 重要イベントで止める") + "</div>" +
       "<p>自動選択の傾向: " + [["balanced","バランス"],["peace","🕊️ 平和寄り"],["growth","📈 発展寄り"],["chaos","🌀 カオス"]].map(function(o){
         return '<button class="ifw-chip' + (g.tendency === o[0] ? " on" : "") + '" data-god-tendency="' + o[0] + '">' + o[1] + "</button>";
       }).join(" ") + "</p>" +
-      (g.enabled && g.autoDecision ? "<p class='ifw-note'>いまは決断が自動選択され、時間は止まりません。チャット指示や地図操作はそのままできます。</p>" : "");
+      (g.enabled && g.autoDecision ? "<p class='ifw-note'>いまは決断が自動選択され、時間は止まりません。チャット指示や地図操作はそのままできます。</p>" : "") + "</div>" +
+      "<div class='ifw-subsec'><h4>⚡ 神の力の許可</h4><div class='ifw-actions'>" +
+      gtog("editStats", "✏️ 指標の直接編集") + gtog("disasters", "🌋 災害発動") +
+      gtog("timeJump", "⏩ 時間ジャンプ") + "</div></div>";
   }
   function bindGodSettings(el, rerender) {
     var en = el.querySelector("[data-god-enabled]");
@@ -1639,10 +1641,13 @@
     var el = document.getElementById("ifw-god-box"); if (!el || !state) return;
     var sheetBody = el.closest ? el.closest(".ifw-sheet-body") : null;
     var keepScroll = sheetBody ? sheetBody.scrollTop : 0;
+    var hadGodContent = !!el.innerHTML;
+    var openGodSecs = Array.prototype.map.call(el.querySelectorAll("details.ifw-god-sec[open]"),
+      function (d) { return d.dataset.godSec; });
     var restoreScroll = function () { if (sheetBody) sheetBody.scrollTop = keepScroll; };
     var g = godSettings(state);
     if (!g.enabled) {
-      el.innerHTML = "<div class='ifw-record ifw-god'><h2>⚡ 神モード（決断なし）</h2>" +
+      el.innerHTML = "<div class='ifw-record ifw-god'><h2>⚡ 神モード</h2>" +
         "<p class='ifw-note'>決断も人生の岐路も自動で選ばれて、時間は止まらず流れます。眺めるだけでOK。指標編集・災害・時間ジャンプもここでカスタムできます。</p>" +
         '<div class="ifw-actions"><button class="ifw-btn primary" data-god-enabled>⚡ 神モードをONにする</button></div></div>';
       bindGodSettings(el, null);
@@ -1652,17 +1657,20 @@
     var countryOpts = state.countries.map(function (c) {
       return '<option value="' + c.id + '"' + (c.id === state.playerCountry ? " selected" : "") + ">" + c.flag + " " + esc(c.name) + "</option>";
     }).join("");
-    var html = "<div class='ifw-record ifw-god'><h2>⚡ 神モード中（決断なし・眺めるだけ）</h2>" + godSettingsHtml() +
+    var html = "<div class='ifw-record ifw-god'><h2>⚡ 神モード中</h2>" + godSettingsHtml() +
       '<div id="ifw-god-full"></div>';
     if (state.autoLog && state.autoLog.length) {
-      html += "<h3>🤖 自動選択ログ</h3><ul class='ifw-news'>" +
+      html += "<div class='ifw-subsec'><h4>🤖 自動選択ログ</h4><ul class='ifw-news'>" +
         state.autoLog.slice(-8).reverse().map(function (l) {
           return "<li><b>" + l.year + "年</b> " + esc(l.kind) + "「" + esc(l.title) + "」→ " + esc(l.label) + "</li>";
-        }).join("") + "</ul>";
+        }).join("") + "</ul></div>";
     }
     el.innerHTML = html + "</div>";
     bindGodSettings(el, null);
     renderGodFull();
+    if (hadGodContent) el.querySelectorAll("details.ifw-god-sec").forEach(function (d) {
+      d.open = openGodSecs.indexOf(d.dataset.godSec) >= 0;
+    });
     restoreScroll();
   }
   function godJumpYears(n) {
@@ -1762,7 +1770,7 @@
       '</div><div class="ifw-optrow" style="margin-top:10px">' +
       '<button class="ifw-opt small" id="ifw-opt-avatar"><b>🧑 人物に成り代わる</b><small>1人の人生として決断していく</small></button>' +
       '<button class="ifw-opt small" id="ifw-opt-aichron"><b>🤖 AI年代記</b><small>10年ごとにAIが歴史を書く（1プレイ最大6回）</small></button>' +
-      '<button class="ifw-opt small" id="ifw-opt-god"><b>⚡ 神モード（決断なし）</b><small>全部自動で選んで眺めるだけ。設定でカスタム可</small></button></div>' +
+      '<button class="ifw-opt small" id="ifw-opt-god"><b>⚡ 神モード</b><small>決断も自動で選んで眺めるだけ。設定でカスタム可</small></button></div>' +
       '<h2>どんなIF世界にする？</h2><div class="ifw-presets">' +
       PRESETS.map(function (p) {
         return '<button class="ifw-preset" data-preset="' + p.id + '"><span class="ifw-preset-icon">' + p.icon + '</span><b>' + esc(p.title) + '</b><small>' + esc(p.desc) + '</small></button>';
@@ -1773,7 +1781,7 @@
       }).join("") + '</div>' +
       '<div class="ifw-free"><input id="ifw-free-input" maxlength="80" placeholder="例: 日本が世界一の軍事大国だったら">' +
       '<button class="ifw-btn primary" id="ifw-free-start">この世界で開始</button></div>' +
-      '<details class="ifw-fold"><summary>🧭 初めての人へ（遊び方）</summary><p class="ifw-note">1. IFを選んで開始 → 2. 地図で時間が進む世界を眺める → 3. 💬指示でAIに世界を変えてもらう → 4. ☰メニューで国・会社・人を操作。決断イベントでは時間が止まって3択が出ます。⚡神モード（決断なし）なら全部自動で選ばれて眺めるだけでも進みます。</p></details>' +
+      '<details class="ifw-fold"><summary>🧭 初めての人へ（遊び方）</summary><p class="ifw-note">1. IFを選んで開始 → 2. 地図で時間が進む世界を眺める → 3. 💬指示でAIに世界を変えてもらう → 4. ☰メニューで国・会社・人を操作。決断イベントでは時間が止まって3択が出ます。⚡神モードなら決断も自動で選ばれて眺めるだけでも進みます。</p></details>' +
       '<div class="ifw-actions" style="justify-content:center;margin-top:10px"><label class="ifw-btn">📂 セーブをインポート<input type="file" id="ifw-import-start" accept="application/json" hidden></label></div>' +
       '<p class="ifw-note">チャット指示とAI年代記はAI（無料枠）が解釈します。今日のAI枠が終わっても、世界は動き続けます。指示文そのものは保存せず、魔法・宇宙などのテーマだけ匿名で集計して「みんなのIF」に表示します。世界名はランキング登録時に共有を選んだ場合だけ表示されます。会社・人物は架空です。国の初期値は概算です。地図出典: Natural Earth（パブリックドメイン）簡略化。</p></div>';
     function markOpts() {
@@ -1875,31 +1883,47 @@
       '<section class="ifw-sheet" id="ifw-sheet-menu" hidden aria-label="メニュー">' +
       '<div class="ifw-sheet-head"><b>☰ メニュー</b><button class="ifw-btn ifw-sheet-close" data-close-sheet aria-label="閉じる">✕</button></div>' +
       '<div class="ifw-sheet-body">' +
+      '<nav class="ifw-menu-jump" aria-label="メニューの項目">' +
+      [["time","⏱️ 時間"],["god","⚡ 神モード"],["world","🌐 世界を見る"],["record","📜 記録・分岐"],["share","🔗 共有・保存"],["settings","⚙️ 設定"]].map(function (m) {
+        return '<button class="ifw-chip" data-menu-jump="' + m[0] + '">' + m[1] + '</button>';
+      }).join("") + '</nav>' +
+      '<details class="ifw-menu-sec" data-menu-sec="time" open><summary>⏱️ 時間</summary>' +
       '<div class="ifw-controls" role="group" aria-label="速度プリセット">' +
       '<button class="ifw-btn" data-speed-preset="0.2">🐢 ゆっくり</button><button class="ifw-btn" data-speed-preset="0.5">🚶 じっくり</button><button class="ifw-btn" data-speed-preset="1">▶ 標準</button><button class="ifw-btn" data-speed-preset="4">⏩ 高速</button><button class="ifw-btn" data-speed-preset="10">🚀 爆速</button></div>' +
       '<div class="ifw-controls">' +
-      '<button class="ifw-btn" id="ifw-auto" aria-pressed="false">⚡ 神モード（決断なし）</button>' +
-      '<button class="ifw-btn" id="ifw-record">📜 この世界の記録</button>' +
-      '<button class="ifw-btn" id="ifw-branch">🌿 分岐・比較</button>' +
-      '<button class="ifw-btn" id="ifw-ranking">🏆 ランキング・みんなのIF</button>' +
-      '<button class="ifw-btn" id="ifw-aichron-toggle">🤖 AI年代記</button>' +
-      '<button class="ifw-btn" id="ifw-share">結果をシェア</button><button class="ifw-btn" id="ifw-reset">最初から</button>' +
-      '<button class="ifw-btn" id="ifw-undo">↩️ 取り消し</button>' +
       '<button class="ifw-btn" id="ifw-step1">⏭️ 1年進める</button><button class="ifw-btn" id="ifw-step10">⏩ 10年スキップ</button>' +
-      '<button class="ifw-btn" id="ifw-settings">⚙️ 設定・ヘルプ</button>' +
-      '<button class="ifw-btn" id="ifw-share-url">🔗 世界をURLで共有</button>' +
-      '<button class="ifw-btn" id="ifw-timeline-img">🖼️ 年表を画像保存</button>' +
-      '<button class="ifw-btn" id="ifw-export">💾 エクスポート</button>' +
-      '<label class="ifw-btn">📂 インポート<input type="file" id="ifw-import" accept="application/json" hidden></label></div>' +
-      '<div id="ifw-god-box"></div><div id="ifw-settings-box"></div>' +
-      '<div id="ifw-avatar-box"></div><div id="ifw-record-box"></div><div id="ifw-branch-box"></div><div id="ifw-ranking-box"></div>' +
+      '<button class="ifw-btn" id="ifw-undo">↩️ 取り消し</button></div></details>' +
+      '<details class="ifw-menu-sec" data-menu-sec="god"' + (isGodMode(state) ? " open" : "") + '><summary>⚡ 神モード</summary>' +
+      '<div class="ifw-controls"><button class="ifw-btn" id="ifw-auto" aria-pressed="false">⚡ 神モード</button></div>' +
+      '<div id="ifw-god-box"></div></details>' +
+      '<details class="ifw-menu-sec" data-menu-sec="world" open><summary>🌐 世界を見る（国・会社・人・ニュース・年表）</summary>' +
+      '<div id="ifw-avatar-box"></div>' +
       '<nav class="ifw-tabs">' +
       [["country", "🏳️ 国"], ["company", "🏢 会社"], ["person", "🧑 人"], ["news", "📰 ニュース"], ["chronicle", "📜 年表・目標"]].map(function (t) {
         return '<button class="ifw-tab' + (tab === t[0] ? " on" : "") + '" data-tab="' + t[0] + '">' + t[1] + '</button>';
       }).join("") + '</nav><div id="ifw-list"></div><div id="ifw-detail"></div>' +
       '<canvas id="ifw-graph" width="900" height="150" aria-label="世界GDPの推移グラフ"></canvas>' +
       '<div class="ifw-citizens" id="ifw-citizens"></div>' +
-      '<p class="ifw-note">色の付いた国をタップで詳細（小さい国は丸マーカー）。グレーの国は背景表示です。戦争・侵攻で領土の色が変わります。地図出典: Natural Earth（パブリックドメイン）簡略化・海外領土省略。</p>' +
+      '<p class="ifw-note">色の付いた国をタップで詳細（小さい国は丸マーカー）。グレーの国は背景表示です。戦争・侵攻で領土の色が変わります。地図出典: Natural Earth（パブリックドメイン）簡略化・海外領土省略。</p></details>' +
+      '<details class="ifw-menu-sec" data-menu-sec="record"><summary>📜 記録・分岐・ランキング</summary>' +
+      '<div class="ifw-controls">' +
+      '<button class="ifw-btn" id="ifw-record">📜 この世界の記録</button>' +
+      '<button class="ifw-btn" id="ifw-branch">🌿 分岐・比較</button>' +
+      '<button class="ifw-btn" id="ifw-ranking">🏆 ランキング・みんなのIF</button>' +
+      '<button class="ifw-btn" id="ifw-aichron-toggle">🤖 AI年代記</button></div>' +
+      '<div id="ifw-record-box"></div><div id="ifw-branch-box"></div><div id="ifw-ranking-box"></div></details>' +
+      '<details class="ifw-menu-sec" data-menu-sec="share"><summary>🔗 共有・保存</summary>' +
+      '<div class="ifw-controls">' +
+      '<button class="ifw-btn" id="ifw-share">結果をシェア</button>' +
+      '<button class="ifw-btn" id="ifw-share-url">🔗 世界をURLで共有</button>' +
+      '<button class="ifw-btn" id="ifw-timeline-img">🖼️ 年表を画像保存</button>' +
+      '<button class="ifw-btn" id="ifw-export">💾 エクスポート</button>' +
+      '<label class="ifw-btn">📂 インポート<input type="file" id="ifw-import" accept="application/json" hidden></label></div></details>' +
+      '<details class="ifw-menu-sec" data-menu-sec="settings"><summary>⚙️ 設定・ヘルプ</summary>' +
+      '<div class="ifw-controls">' +
+      '<button class="ifw-btn" id="ifw-settings">⚙️ 設定・ヘルプを開く</button>' +
+      '<button class="ifw-btn" id="ifw-reset">最初から</button></div>' +
+      '<div id="ifw-settings-box"></div></details>' +
       '<div id="ifw-ad-slot" class="ifw-ad-slot"></div>' +
       '</div></section>' +
       '<section class="ifw-sheet ifw-sheet-chat" id="ifw-sheet-chat" hidden aria-label="世界に指示するチャット">' +
@@ -1920,18 +1944,18 @@
       '<button class="ifw-btn primary" type="submit">指示する</button></form>' +
       '<p class="ifw-note ifw-chat-note">指示はAIが解釈して世界に反映します（1日の無料枠あり）。指示文そのものは保存せず、テーマだけ匿名で集計して「みんなのIF」に表示します。</p></section>' +
       '<nav class="ifw-bottombar" aria-label="操作バー">' +
-      '<button class="ifw-bar-btn" data-speed="0" aria-label="一時停止">⏸<small>停止</small></button>' +
-      '<button class="ifw-bar-btn" data-speed="0.2" aria-label="ゆっくり">🐢<small>ゆっくり</small></button>' +
-      '<button class="ifw-bar-btn" data-speed="1" aria-label="通常速度">▶<small>1年</small></button>' +
-      '<button class="ifw-bar-btn" data-speed="4" aria-label="高速">⏩<small>高速</small></button>' +
+      '<button class="ifw-bar-btn" id="ifw-bar-play" aria-label="再生・一時停止" aria-pressed="false">⏸<small>停止</small></button>' +
       '<button class="ifw-bar-btn" id="ifw-bar-step" aria-label="1年進める">⏭️<small>1年進める</small></button>' +
-      '<button class="ifw-bar-btn" id="ifw-bar-god" aria-label="神モード（決断なし）切替" aria-pressed="false">⚡<small>神モード</small></button>' +
+      '<button class="ifw-bar-btn" id="ifw-bar-god" aria-label="神モード切替" aria-pressed="false">⚡<small>神モード</small></button>' +
       '<button class="ifw-bar-btn ifw-bar-chat" data-sheet="chat" aria-expanded="false">💬<small>指示</small><span class="ifw-badge" id="ifw-chat-badge" hidden></span></button>' +
       '<button class="ifw-bar-btn" data-sheet="menu" aria-expanded="false">☰<small>メニュー</small><span class="ifw-badge" id="ifw-menu-badge" hidden>!</span></button>' +
       '</nav></div>';
     placeAd();
-    root.querySelectorAll("[data-speed]").forEach(function (b) {
-      b.addEventListener("click", function () { speed = Number(b.dataset.speed); startTimer(); markSpeed(); });
+    document.getElementById("ifw-bar-play").addEventListener("click", function () {
+      speed = speed === 0 ? lastSpeed : 0; startTimer(); markSpeed();
+    });
+    root.querySelectorAll("[data-menu-jump]").forEach(function (b) {
+      b.addEventListener("click", function () { openMenuSection(b.dataset.menuJump); });
     });
     root.querySelectorAll("[data-sheet]").forEach(function (b) {
       b.addEventListener("click", function () { openSheet(sheet === b.dataset.sheet ? null : b.dataset.sheet); });
@@ -2040,9 +2064,23 @@
     if (keepSheet) openSheet(keepSheet);
   }
   function markSpeed() {
-    root.querySelectorAll("[data-speed]").forEach(function (b) {
-      b.classList.toggle("on", Number(b.dataset.speed) === speed);
+    if (speed !== 0) lastSpeed = speed;
+    root.querySelectorAll("[data-speed-preset]").forEach(function (b) {
+      b.classList.toggle("on", Number(b.dataset.speedPreset) === speed);
     });
+    var play = document.getElementById("ifw-bar-play");
+    if (play) {
+      play.innerHTML = speed === 0 ? "▶<small>再生</small>" : "⏸<small>停止</small>";
+      play.classList.toggle("on", speed !== 0);
+      play.setAttribute("aria-pressed", speed !== 0 ? "true" : "false");
+    }
+  }
+  // メニューの項目セクションを開いて、その位置までスクロールする
+  function openMenuSection(name) {
+    var sec = root.querySelector('[data-menu-sec="' + name + '"]');
+    if (!sec) return;
+    sec.open = true;
+    if (sec.scrollIntoView) sec.scrollIntoView({ block: "start", behavior: "smooth" });
   }
 
   function renderDynamic() {
@@ -2074,14 +2112,14 @@
       "<span>🚀 宇宙開発 <b>" + Math.round(state.world.space) + "%</b></span>" +
       "<span>🌐 貿易 <b>" + Math.round(state.world.tradeVolume) + "</b></span>" +
       "<span>🔬 技術解放 <b>" + state.world.techUnlocked.length + "/" + TECH_TREE.length + "</b></span>" +
-      (isGodMode(state) ? "<span>⚡ <b>神モード中</b>（決断なし・" +
+      (isGodMode(state) ? "<span>⚡ <b>神モード中</b>（" +
         ({ balanced: "バランス", peace: "平和寄り", growth: "発展寄り", chaos: "カオス" })[godSettings(state).tendency] + "）</span>" : "");
     var ticker = document.getElementById("ifw-ticker");
     if (ticker) {
       var latest = state.news[0];
       var godOn = isGodMode(state);
       ticker.classList.toggle("ifw-ticker-god", godOn);
-      ticker.textContent = (godOn ? "⚡ 神モード（眺めるだけ）｜" : "") +
+      ticker.textContent = (godOn ? "⚡ 神モード｜" : "") +
         (latest ? "📰 " + latest.year + "年 " + latest.text : "📰 世界は動き出している…");
       var lastAuto = state.autoLog && state.autoLog[state.autoLog.length - 1];
       if (godOn && lastAuto && lastAuto.year >= state.year - 1 &&
@@ -2159,6 +2197,7 @@
     root.querySelectorAll("[data-tab]").forEach(function (b) { b.classList.toggle("on", b.dataset.tab === tab); });
     renderList(); renderDetail(); renderMap();
     openSheet("menu"); // 詳細と操作ボタンはメニューシートで見せる
+    openMenuSection("world");
   }
   function renderMap() {
     var el = document.getElementById("ifw-map"); if (!el) return;
@@ -2290,7 +2329,7 @@
     el.classList.toggle("ifw-avatar-overlay", !!(a && a.alive && a.pendingChoice));
     if (a && a.alive && a.pendingChoice) {
       var choiceKey = state.year + ":" + a.pendingChoice.title;
-      if (renderAvatar._seenChoice !== choiceKey) { renderAvatar._seenChoice = choiceKey; openSheet("menu"); }
+      if (renderAvatar._seenChoice !== choiceKey) { renderAvatar._seenChoice = choiceKey; openSheet("menu"); openMenuSection("world"); }
     }
     if (!a) { el.innerHTML = ""; return; }
     var home = find(state.countries, a.country);
@@ -2684,7 +2723,7 @@
     });
   }
 
-  // ---------- 神モードパネル（決断なし＋直接介入。設定でカスタム可能） ----------
+  // ---------- 神モードパネル（自動選択＋直接介入。設定でカスタム可能） ----------
   var godSel = { country: "jp", company: null, person: null, relA: "jp", relB: "us",
     land: "tw", owner: "jp", disasterType: "quake", disasterCountry: "jp" };
   function godDo(fn) {
@@ -2736,6 +2775,7 @@
     var disasterOff = !g.enabled || !g.disasters;
     var timeOff = !g.enabled || !g.timeJump;
     var html =
+      "<details class='ifw-god-sec' data-god-sec='edit' open><summary>✏️ 指標編集（国・会社・人物）</summary>" +
       "<fieldset class='ifw-god-fieldset'" + (editOff ? " disabled" : "") + ">" +
       "<h3>🏳️ 国の指標を直接編集</h3>" +
       '<div class="ifw-god-row"><select id="ifw-god-country" aria-label="編集する国">' + countryOpts(godSel.country) + "</select></div>" +
@@ -2756,6 +2796,9 @@
       '<div class="ifw-god-row"><input id="ifw-god-new-person" maxlength="30" placeholder="新人物名">' +
       '<input id="ifw-god-new-person-role" maxlength="30" placeholder="肩書き（任意）">' +
       '<button class="ifw-btn" id="ifw-god-person-add">🧑 人物を送り込む</button></div>' +
+      "</fieldset></details>" +
+      "<details class='ifw-god-sec' data-god-sec='relation'><summary>🤝 関係・領土</summary>" +
+      "<fieldset class='ifw-god-fieldset'" + (editOff ? " disabled" : "") + ">" +
       "<h3>🤝 関係を自由に変更</h3>" +
       '<div class="ifw-god-row"><select id="ifw-god-rel-a" aria-label="国A">' + countryOpts(godSel.relA) + "</select>" +
       '<select id="ifw-god-rel-b" aria-label="国B">' + countryOpts(godSel.relB) + "</select></div>" +
@@ -2768,6 +2811,9 @@
       '<select id="ifw-god-owner" aria-label="領有国">' + countryOpts(godSel.owner) + "</select><span>領に</span></div>" +
       '<div class="ifw-actions"><button class="ifw-btn" id="ifw-god-annex">🗺️ 併合する</button>' +
       '<button class="ifw-btn" id="ifw-god-independent">🏳️ 独立させる</button></div>' +
+      "</fieldset></details>" +
+      "<details class='ifw-god-sec' data-god-sec='world'><summary>🌐 世界全体</summary>" +
+      "<fieldset class='ifw-god-fieldset'" + (editOff ? " disabled" : "") + ">" +
       "<h3>🌐 世界全体への神の力</h3>" +
       '<div class="ifw-actions"><button class="ifw-btn" data-god-gdp="1.1">📈 世界GDP +10%</button>' +
       '<button class="ifw-btn" data-god-gdp="0.9">📉 世界GDP -10%</button>' +
@@ -2790,7 +2836,8 @@
       '<input type="range" min="0" max="300" step="1" value="' + Math.round(state.world.tradeVolume) + '" id="ifw-god-trade" aria-label="世界貿易指数">' +
       '<input type="number" min="0" max="300" step="1" value="' + Math.round(state.world.tradeVolume) + '" id="ifw-god-trade-num" aria-label="世界貿易指数の数値"></label>' +
       '<div class="ifw-actions"><button class="ifw-btn" id="ifw-god-world-apply">🌐 宇宙・貿易を適用</button></div>' +
-      "</fieldset>" +
+      "</fieldset></details>" +
+      "<details class='ifw-god-sec' data-god-sec='disaster'><summary>🌋 災害</summary>" +
       "<fieldset class='ifw-god-fieldset'" + (disasterOff ? " disabled" : "") + ">" +
       "<h3>🌋 大イベントを任意発動</h3>" +
       '<div class="ifw-god-row"><select id="ifw-god-disaster-type" aria-label="災害の種類">' +
@@ -2799,7 +2846,8 @@
       }).join("") + '</select><select id="ifw-god-disaster-country" aria-label="発生国">' + countryOpts(godSel.disasterCountry) + "</select></div>" +
       '<div class="ifw-actions"><button class="ifw-btn" id="ifw-god-disaster-fire">🌋 発動する</button>' +
       '<button class="ifw-btn" id="ifw-god-disaster-stop">🌱 災害を止めて復興完了</button></div>' +
-      "</fieldset>" +
+      "</fieldset></details>" +
+      "<details class='ifw-god-sec' data-god-sec='time'><summary>⏳ 時間</summary>" +
       "<fieldset class='ifw-god-fieldset'" + (timeOff ? " disabled" : "") + ">" +
       "<h3>⏳ 時間ジャンプ</h3>" +
       '<div class="ifw-god-row"><input type="number" id="ifw-god-year" min="1800" max="3000" step="1" value="' + state.year + '" aria-label="ジャンプ先の年"><span>年へ</span>' +
@@ -2809,10 +2857,12 @@
       '<button class="ifw-btn" data-god-jump-delta="50">+50年</button></div>' +
       '<div class="ifw-actions"><button class="ifw-btn" data-god-tickjump="10">⏩ 10年分シミュレーションを進める</button>' +
       '<button class="ifw-btn" data-god-tickjump="50">⏩ 50年分進める</button></div>' +
-      "</fieldset>" +
+      "</fieldset></details>" +
+      "<details class='ifw-god-sec' data-god-sec='voice'><summary>📣 神の声</summary>" +
       "<h3>📣 神の声</h3>" +
       '<div class="ifw-god-row"><input id="ifw-god-voice" maxlength="120" placeholder="世界に流す言葉（ニュースに出ます）"' + (g.enabled ? "" : " disabled") + ">" +
       '<button class="ifw-btn primary" id="ifw-god-voice-send"' + (g.enabled ? "" : " disabled") + ">📣 流す</button></div>" +
+      "</details>" +
       "<p class='ifw-note'>神の介入はすべてニュース・ハイライトに残り、メニューの「取り消し」で戻せます。ランキング登録時は神マークが付きます。AI枠は消費しません。</p>";
     body.innerHTML = html;
 

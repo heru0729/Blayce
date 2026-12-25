@@ -608,7 +608,7 @@ const labGames = [
     en: "IF World Simulator",
     ja: "IF世界シミュレーター",
     cardEn: "Time flows in a simulated world. Give chat commands, steer countries, companies and people, rewrite history with AI — or switch on God Mode and just watch.",
-    cardJa: "時間がどんどん進む世界で国を治め、決断を下し、チャットで指示して歴史を書き換える。⚡神モード（決断なし）なら全部自動で眺めるだけ。今日のお題IF、年代記と世界スコア付き。",
+    cardJa: "時間がどんどん進む世界で国を治め、決断を下し、チャットで指示して歴史を書き換える。⚡神モードなら決断も自動で眺めるだけ。今日のお題IF、年代記と世界スコア付き。",
   },
 ];
 
@@ -706,7 +706,7 @@ const gameIntroEn = {
     how: ["Start from a what-if preset (oil discovered in Japan, dinosaurs survive, magic, AI awakening) or your own premise, in 1900, 1945, 2000, 2026 or 2050.",
           "Countries, companies and people change every year on a world map; disasters, wars and alliances reshape it.",
           "Chat commands, an AI-written chronicle every ten years, branch saves with comparison, a daily what-if topic, and an anonymous world-score ranking.",
-          "God Mode (no-decision mode) auto-picks every decision and life crossroads so time never stops — just watch. Stat editing, disasters, time jumps and the auto-pick tendency (peaceful, growth, chaos) are customizable in settings."],
+          "God Mode can auto-pick every decision and life crossroads so time never stops — just watch. Stat editing, disasters, time jumps and the auto-pick tendency (peaceful, growth, chaos) are customizable in settings."],
     note: "Companies and people in the simulation are fictional. Country starting values are approximations; map: Natural Earth (public domain), simplified. AI features run on a free tier with a daily cap.",
   },
 };
@@ -1667,7 +1667,7 @@ function descriptionFor(page, lang) {
     "route-guess": t(lang, "Route Guess: guess the Japanese railway line from its shape alone, or draw a line from memory and the lab guesses which one it is. 64 lines, two modes.", "路線の形だけで何線か当てる鉄道クイズと、形を描いて当ててもらう落書きモードの2本立て。山手線や地下鉄、新幹線から地方路線まで全64路線。無料・登録不要、スマホ対応。"),
     "kyou-no-eki": t(lang, "Station of the Day: one Japanese station a day, same for everyone. Guess it in six tries from hints, distance and direction.", "毎日1駅、全員同じ問題の駅当てデイリークイズ。ヒントと距離・方角を頼りに6回以内に当てる無料ブラウザゲームで、過去の問題もアーカイブから遊べます。登録不要。"),
     "japan-map-puzzle": t(lang, "A time-attack puzzle: drag each Japanese prefecture piece onto its correct place on the map. Region modes and an all-47 mode.", "県境のない白地図に都道府県ピースをはめる無料の日本地図パズル。地方別モードと全47県モードのタイムアタックで、ベストタイムとランクを記録します。登録不要、スマホ対応。"),
-    "if-world": t(lang, "IF World Simulator: time flows in a simulated world. Give chat commands, steer countries, companies and people, and let AI rewrite history.", "時間がどんどん進む世界シミュレーション。50か国の世界地図で国を治め、チャットで自由に指示するとAIが解釈して歴史が書き換わります。神モード（決断なし）で眺めるだけでも進む。今日のお題IF、年代記、世界ランキング付き。無料・登録不要。"),
+    "if-world": t(lang, "IF World Simulator: time flows in a simulated world. Give chat commands, steer countries, companies and people, and let AI rewrite history.", "時間がどんどん進む世界シミュレーション。50か国の世界地図で国を治め、チャットで自由に指示するとAIが解釈して歴史が書き換わります。神モードで眺めるだけでも進む。今日のお題IF、年代記、世界ランキング付き。無料・登録不要。"),
     "nearest-station": t(lang, "A deduction game that guesses your nearest station from the feel of the place — the view from the platform, the walk home, the sound of the station front.", "質問に答えるだけで最寄り駅を当てる無料ブラウザゲーム。ホームからの眺めや帰り道、駅前の音といった暮らしの手触りから、駅員見習い猫が全国約8,800駅グループを絞り込みます。登録不要、スマホ対応。"),
     products: t(lang, "NEXUS Runtime, Web GUI, and local API Server.", "NEXUSの製品構成: 独自C++推論ランタイム、ブラウザで使えるWeb GUI、ローカルAPI Server。モデルカタログからワンクリックでダウンロードして使えます。"),
     runtime: t(lang, "Independent C++ inference runtime with CPU and AMD Vulkan backends.", "CPUとAMD Vulkanバックエンドを備えた独自C++推論ランタイム。GGUFモデルの量子化推論、Paged KV Cache、Prefix Cacheを実装しています。"),

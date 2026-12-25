@@ -315,7 +315,7 @@ body.game-fullscreen main > div.ifw-fullscreen{height:auto;min-height:100dvh}
 .ifw-fold{background:#1e293b;border-color:#334155}
 }
 @media(prefers-reduced-motion:reduce){.ifw-sheet{animation:none}.ifw-country{transition:none}}
-/* 神モード（決断なし） */
+/* 神モード */
 .ifw-ticker-god{background:#fffbeb;border:2px solid #f59e0b;font-size:14.5px;font-weight:700;color:#92400e}
 .ifw-god{border-color:#f59e0b}
 .ifw-god h3{margin:14px 0 8px}
@@ -328,7 +328,7 @@ body.game-fullscreen main > div.ifw-fullscreen{height:auto;min-height:100dvh}
 .ifw-theme-dark .ifw-ticker-god{background:#451a03;color:#fde68a}
 .ifw-theme-dark .ifw-god-row select{background:#1e293b;border-color:#334155;color:#e2e8f0}
 
-/* 神モード（決断なし＋直接介入） */
+/* 神モード（自動選択＋直接介入） */
 .ifw-god-badge{display:inline-block;margin-left:8px;padding:2px 10px;border-radius:999px;background:linear-gradient(90deg,#f59e0b,#facc15);color:#451a03;font-size:12px;font-weight:800;vertical-align:middle;box-shadow:0 0 10px rgba(245,158,11,.55)}
 .ifw-god-on .ifw-map-stage{box-shadow:0 0 0 2px #f59e0b,0 0 22px rgba(245,158,11,.45)}
 .ifw-god{border-color:#f59e0b}
@@ -346,3 +346,43 @@ body.game-fullscreen main > div.ifw-fullscreen{height:auto;min-height:100dvh}
 .ifw-god-row select,.ifw-god-row input,.ifw-god-field input[type="number"]{background:#1e293b;border-color:#334155;color:#e2e8f0}
 }
 .ifw-theme-dark .ifw-god-row select,.ifw-theme-dark .ifw-god-row input,.ifw-theme-dark .ifw-god-field input[type="number"]{background:#1e293b;border-color:#334155;color:#e2e8f0}
+
+/* 神モード名称統一・メニュー項目分け・操作性 */
+.ifw-menu-jump{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 12px}
+.ifw-menu-jump .ifw-chip{min-height:44px;font-weight:700}
+.ifw-menu-sec{border:2px solid #dbe4f0;border-radius:16px;margin:0 0 12px;padding:0 12px 12px;background:#fbfdff}
+.ifw-menu-sec>summary{cursor:pointer;font-weight:800;font-size:16px;min-height:52px;display:flex;align-items:center;padding:4px 2px;list-style:none}
+.ifw-menu-sec>summary::-webkit-details-marker{display:none}
+.ifw-menu-sec>summary::after{content:"▸";margin-left:auto;color:#64748b;font-size:18px}
+.ifw-menu-sec[open]>summary::after{content:"▾"}
+.ifw-menu-sec .ifw-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ifw-menu-sec .ifw-controls .ifw-btn{width:100%;text-align:center;display:flex;align-items:center;justify-content:center;min-height:48px}
+.ifw-subsec{border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;margin:10px 0;background:#fff}
+.ifw-subsec>h4{margin:0 0 8px;font-size:14.5px}
+.ifw-god-sec{border:1px solid #fcd34d;border-radius:12px;margin:10px 0;padding:0 12px 12px;background:#fffdf5}
+.ifw-god-sec>summary{cursor:pointer;font-weight:800;font-size:15px;min-height:48px;display:flex;align-items:center;list-style:none}
+.ifw-god-sec>summary::-webkit-details-marker{display:none}
+.ifw-god-sec>summary::after{content:"▸";margin-left:auto;color:#b45309;font-size:17px}
+.ifw-god-sec[open]>summary::after{content:"▾"}
+.ifw-bottombar{gap:4px;padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+.ifw-bar-btn{min-height:58px;font-size:22px;border-radius:14px}
+.ifw-bar-btn small{font-size:11.5px}
+.ifw-god-field input[type="range"]{min-height:44px}
+.ifw-god-field input[type="number"]{min-height:44px;font-size:16px}
+.ifw-god-row select,.ifw-god-row input{min-height:48px}
+@media(max-width:640px){
+.ifw-god-field{grid-template-columns:1fr 84px;grid-template-rows:auto auto}
+.ifw-god-field>span{grid-column:1/-1;font-weight:700}
+.ifw-menu-sec .ifw-controls{grid-template-columns:1fr 1fr}
+}
+@media(prefers-color-scheme:dark){
+.ifw-menu-sec{background:#16213a;border-color:#334155}
+.ifw-subsec{background:#1e293b;border-color:#334155}
+.ifw-god-sec{background:#2a1f08;border-color:#92400e}
+}
+.ifw-theme-dark .ifw-menu-sec{background:#16213a;border-color:#334155}
+.ifw-theme-dark .ifw-subsec{background:#1e293b;border-color:#334155}
+.ifw-theme-dark .ifw-god-sec{background:#2a1f08;border-color:#92400e}
+.ifw-theme-light .ifw-menu-sec{background:#fbfdff;border-color:#dbe4f0}
+.ifw-theme-light .ifw-subsec{background:#fff;border-color:#e2e8f0}
+.ifw-theme-light .ifw-god-sec{background:#fffdf5;border-color:#fcd34d}
