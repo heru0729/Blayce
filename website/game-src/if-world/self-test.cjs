@@ -561,3 +561,80 @@ console.log("ALL PASS (god mode)");
   console.log("god mode: OK (autoLog", s.autoLog.length, "/ year", s.year + ")");
 }
 console.log("ALL PASS (god)");
+
+// ---- 地方・県/州・市・鉄道 ----
+{
+  const fs = require("fs");
+  const path = require("path");
+  function loadAdmin1(scope) {
+    const file = path.join(__dirname, "../../assets/game/admin1", scope + ".js");
+    const window = {};
+    eval(fs.readFileSync(file, "utf8").replace(/^window\./gm, "window."));
+    return window.IFW_ADMIN1[scope];
+  }
+  // 日本モード
+  const jpUnits = loadAdmin1("jp");
+  assert.strictEqual(jpUnits.length, 47);
+  const js = game.newWorld("real", "日本テスト", { scope: "jp", units: jpUnits });
+  assert.strictEqual(js.scope, "jp");
+  assert.strictEqual(js.countries.length, 47);
+  assert.ok(js.cities.length >= 60, "cities " + js.cities.length);
+  assert.ok(js.railways.length >= 8, "initial railways");
+  assert.ok(js.railways.some((r) => r.name.includes("東海道新幹線")));
+  const regions = game.regionAggregates(js);
+  assert.strictEqual(regions.length, 8);
+  assert.strictEqual(regions.reduce((a, r) => a + r.count, 0), 47);
+  assert.ok(game.regionAction(js, "kanto", "invest"));
+  assert.ok(game.cityAction(js, "city-東京", "festival"));
+  for (let i = 0; i < 60; i++) game.tickYear(js);
+  assert.ok(js.countries.every((c) => isFinite(c.gdp) && isFinite(c.pop) && c.pop > 0));
+  assert.ok(js.railways[0].users > 0, "rail users after ticks");
+  // 鉄道建設（通常: 予算と工期）
+  const budgetBefore = js.budget;
+  const rail = game.buildRailway(js, "city-東京", "city-大阪", { type: "maglev", name: "リニア中央新幹線" });
+  assert.ok(rail && rail.dist > 300 && rail.cost > 0);
+  assert.ok(js.budget < budgetBefore);
+  assert.strictEqual(game.buildRailway(js, "city-東京", "city-大阪", {}), null, "duplicate rejected");
+  for (let i = 0; i < 5 && rail.status === "building"; i++) game.tickYear(js);
+  assert.strictEqual(rail.status, "open");
+  assert.ok(game.addRailStop(js, rail.id, "city-名古屋"));
+  assert.ok(game.railDemand(js, rail).users > 0);
+  assert.ok(game.abolishRailway(js, rail.id));
+  // 神モード無料即時
+  game.setGodMode(js, true);
+  const godBudget = js.budget;
+  const godRail = game.buildRailway(js, "city-札幌", "city-那覇", { type: "maglev", god: true });
+  assert.ok(godRail && godRail.status === "open" && js.budget === godBudget);
+  // チャット簡易パース
+  const parsed = game.localParse(js, "東京と大阪をリニアで結んで");
+  assert.strictEqual(parsed.railways.length, 1);
+  assert.strictEqual(parsed.railways[0].type, "maglev");
+  // 全50か国の区画データと開始
+  const scopes = fs.readdirSync(path.join(__dirname, "../../assets/game/admin1"))
+    .filter((f) => f.endsWith(".js")).map((f) => f.replace(".js", ""));
+  assert.strictEqual(scopes.length, 50);
+  for (const scope of scopes) {
+    const units = loadAdmin1(scope);
+    assert.ok(units.length >= 3, scope + " units " + units.length);
+    const s = game.newWorld("real", scope + "テスト", { scope, units });
+    assert.strictEqual(s.scope, scope);
+    assert.strictEqual(s.countries.length, units.length);
+    assert.ok(s.cities.length >= 3);
+    assert.ok(s.railways.length >= 1, scope + " railways");
+    for (let i = 0; i < 12; i++) game.tickYear(s);
+    assert.ok(s.countries.every((c) => isFinite(c.gdp) && isFinite(c.pop)));
+  }
+  // 世界モード鉄道 + 旧セーブ互換
+  const w = game.newWorld("real", "世界テスト");
+  assert.strictEqual(w.scope, "world");
+  assert.ok(w.railways.length >= 8);
+  const oldSave = JSON.parse(JSON.stringify(w));
+  delete oldSave.scope; delete oldSave.cities; delete oldSave.railways; delete oldSave.budget;
+  oldSave.countries = oldSave.countries.slice(0, 12); // 旧12か国セーブ
+  game.normalizeState(oldSave);
+  assert.strictEqual(oldSave.countries.length, 50);
+  assert.ok(oldSave.railways.length >= 8 && oldSave.budget != null);
+  for (let i = 0; i < 20; i++) game.tickYear(oldSave);
+  console.log("scope/railway: OK (jp cities", js.cities.length, "/ scopes", scopes.length + ")");
+}
+console.log("ALL PASS (scope/railway)");

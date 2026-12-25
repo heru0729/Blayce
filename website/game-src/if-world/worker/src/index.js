@@ -20,7 +20,8 @@ const SYSTEM_PROMPT = `あなたは世界シミュレーションゲームの進
 出力JSON形式:
 {
   "reply": "何が起きたかを日本語で2文・120字以内、ニュース風に",
-  "effects": [{"targetType":"country|company|person","targetId":"既存のid","field":"数値フィールド名","delta":数値}],
+  "effects": [{"targetType":"country|company|person|city","targetId":"既存のid","field":"数値フィールド名","delta":数値}],
+  "railways": [{"a":"駅ノードid（国idまたは市id）","b":"駅ノードid","name":"路線名","type":"normal|highspeed|maglev"}],
   "relations": [{"a":"国id","b":"国id","type":"ally|rival|war"}],
   "events": ["ニュース見出し風の出来事（最大2件）"],
   "addCompany": {"name":"会社名","sector":"業種","country":"国id","cap":時価総額兆ドル,"innovation":0-120} または null,
@@ -33,6 +34,8 @@ deltaは現実的な大きさにすること（GDPの増減は現在値の±30%�
 指示に登場する国・会社・人物を中心に、波及効果も含めて3〜6件のeffectsを付けること。JSON全体が長くならないよう簡潔にすること。
 同盟・対立・開戦・和平など国同士の関係変化は、replyに書くだけでなく必ずrelationsに入れること（ally=同盟、rival=対立、war=開戦）。
 addCompany/addPersonは指示で新しい会社・人物が必要なときだけ入れ、それ以外はnullにすること。
+鉄道建設の指示（「○○と△△を鉄道/新幹線/リニアで結んで」等）では、railwaysに区間を入れること（a/bは状態のcountries/citiesのid）。それ以外はrailwaysは空配列。
+状態にscopeがある場合、その国の県・州単位モードで、countriesは区画、citiesは主要都市を表す。
 実在の人物への名誉毀損的な内容は避け、ゲームとして楽しい展開にすること。`;
 
 function corsHeaders(origin) {
@@ -122,7 +125,7 @@ function sanitizeReplyText(value) {
 }
 function parseAiResponse(raw) {
   const fallback = {
-    reply: "世界がざわついている。", effects: [], relations: [], events: [],
+    reply: "世界がざわついている。", effects: [], relations: [], railways: [], events: [],
     addCompany: null, addPerson: null,
   };
   if (raw && typeof raw === "object") {
@@ -147,7 +150,7 @@ function normalizeAiResult(parsed, fallback, rawText) {
     fallback.reply;
   const effects = (Array.isArray(parsed.effects) ? parsed.effects : [])
     .filter((e) => e && typeof e === "object" &&
-      ["country", "company", "person"].includes(e.targetType) &&
+      ["country", "company", "person", "city"].includes(e.targetType) &&
       typeof e.targetId === "string" && typeof e.field === "string" &&
       typeof e.delta === "number" && isFinite(e.delta))
     .slice(0, 12);
@@ -155,6 +158,12 @@ function normalizeAiResult(parsed, fallback, rawText) {
     .filter((r) => r && typeof r.a === "string" && typeof r.b === "string" &&
       ["ally", "rival", "war"].includes(r.type))
     .slice(0, 6);
+  const railways = (Array.isArray(parsed.railways) ? parsed.railways : [])
+    .filter((r) => r && typeof r.a === "string" && typeof r.b === "string" && r.a !== r.b)
+    .map((r) => ({ a: r.a.slice(0, 60), b: r.b.slice(0, 60),
+      name: typeof r.name === "string" ? r.name.slice(0, 40) : undefined,
+      type: ["normal", "highspeed", "maglev"].includes(r.type) ? r.type : "normal" }))
+    .slice(0, 3);
   const events = (Array.isArray(parsed.events) ? parsed.events : [])
     .filter((ev) => typeof ev === "string" && ev.trim())
     .map((ev) => ev.slice(0, 140)).slice(0, 5);
@@ -162,6 +171,7 @@ function normalizeAiResult(parsed, fallback, rawText) {
     reply,
     effects,
     relations,
+    railways,
     events,
     addCompany: parsed.addCompany && typeof parsed.addCompany === "object" ? parsed.addCompany : null,
     addPerson: parsed.addPerson && typeof parsed.addPerson === "object" ? parsed.addPerson : null,

@@ -386,3 +386,22 @@ body.game-fullscreen main > div.ifw-fullscreen{height:auto;min-height:100dvh}
 .ifw-theme-light .ifw-menu-sec{background:#fbfdff;border-color:#dbe4f0}
 .ifw-theme-light .ifw-subsec{background:#fff;border-color:#e2e8f0}
 .ifw-theme-light .ifw-god-sec{background:#fffdf5;border-color:#fcd34d}
+/* 地方・県/州・市・鉄道・実地図 */
+.ifw-tiles { position: absolute; inset: 0; overflow: hidden; }
+.ifw-tile { position: absolute; max-width: none; }
+.ifw-osm-attr { position: absolute; right: 4px; bottom: 4px; z-index: 3; background: rgba(255,255,255,.82);
+  color: #333; font-size: 10px; padding: 1px 5px; border-radius: 4px; }
+.ifw-map-wrap { position: relative; }
+.ifw-map-wrap svg { position: relative; z-index: 1; }
+.ifw-rail-line { fill: none; stroke: #7c3aed; stroke-linecap: round; opacity: .9; pointer-events: stroke; }
+.ifw-rail-line.rail-highspeed { stroke: #dc2626; }
+.ifw-rail-line.rail-maglev { stroke: #0891b2; stroke-dasharray: 6 3; }
+.ifw-rail-line.building { stroke-dasharray: 4 4; opacity: .55; }
+.ifw-station { fill: #fff; stroke: #7c3aed; stroke-width: 1; }
+.ifw-train { fill: #f59e0b; stroke: #92400e; stroke-width: .6; }
+.ifw-city-marker { fill: #111827; stroke: #fff; stroke-width: 1; cursor: pointer; }
+.ifw-city-marker.selected { fill: #f59e0b; }
+.ifw-rail-build { border: 1px solid var(--ifw-border, #ddd); border-radius: 12px; padding: 10px; margin-bottom: 10px; }
+.ifw-rail-build select, .ifw-rail-build input { min-height: 40px; }
+.ifw-map { padding: 0; }
+.ifw-map svg { position: relative; z-index: 1; }
