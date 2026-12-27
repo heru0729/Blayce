@@ -115,6 +115,7 @@ const pages = [
   { key: "route-guess", path: "game-lab/route-guess", nav: "gamelab", ogImage: "og-route-guess.png", en: "Route Guess — BLAYCE Game Lab", ja: "路線当て｜路線の形で何線か当てる鉄道クイズ" },
   { key: "japan-map-puzzle", path: "game-lab/japan-map-puzzle", nav: "gamelab", ogImage: "og-japan-map-puzzle.png", en: "Japan Map Puzzle — BLAYCE Game Lab", ja: "日本地図パズル｜都道府県ピースをはめる無料パズル" },
   { key: "if-world", path: "game-lab/if-world", nav: "gamelab", ogImage: "og-if-world.png", en: "IF World Simulator — BLAYCE Game Lab", ja: "IF世界シミュレーター｜AI指示で歴史を変える世界シミュレーション" },
+  { key: "trainsworld-mod", path: "game-lab/trainsworld-mod", nav: "gamelab", ogImage: "og-trainsworld-mod.png", en: "Trainsworld MOD — BLAYCE Game Lab", ja: "Trainsworld MOD｜空港・港・マルチプレイ付き鉄道経営ゲーム" },
   ...tools.map((tool) => ({
     key: tool.slug,
     path: `tools/${tool.slug}`,
@@ -610,6 +611,15 @@ const labGames = [
     cardEn: "Time flows in a simulated world. Give chat commands, steer countries, companies and people, rewrite history with AI — or switch on God Mode and just watch.",
     cardJa: "時間がどんどん進む世界で国を治め、決断を下し、チャットで指示して歴史を書き換える。⚡神モードなら決断も自動で眺めるだけ。今日のお題IF、年代記と世界スコア付き。",
   },
+  {
+    slug: "trainsworld-mod",
+    icon: "🛤️",
+    status: "experimental",
+    en: "Trainsworld MOD",
+    ja: "Trainsworld MOD",
+    cardEn: "A mod of the railway management game trainsworld: airports, ports, freight trains, through-running, automatic station and route proposals, and simultaneous multiplayer editing of one world.",
+    cardJa: "鉄道経営ゲームtrainsworldのMOD版。空港・港・貨物列車・直通運転、駅や路線の自動提案、同じ世界をみんなで同時編集できるマルチプレイまで遊べます。",
+  },
 ];
 
 function gameLabGrid(lang) {
@@ -628,8 +638,8 @@ function gameLabPage(lang) {
   <span class="eyebrow">GAME LAB</span>
   <h1>${t(lang, "BLAYCE Game Lab", "Blayceゲーム研究所")}</h1>
   <p class="lead">${t(lang,
-    "A small lab for experimental games: nine free browser games, from guessing your nearest station to an AI world simulator. No sign-up, playable on phone or PC.",
-    "ツール集には収まらない実験的なゲームを作って試す、小さな研究所です。最寄駅当てからAI世界シミュレーターまで無料ブラウザゲーム9作を展示中。登録不要、スマホ・PC対応。")}</p>
+    "A small lab for experimental games: ten free browser games, from guessing your nearest station to an AI world simulator and a railway management mod. No sign-up, playable on phone or PC.",
+    "ツール集には収まらない実験的なゲームを作って試す、小さな研究所です。最寄駅当てからAI世界シミュレーター、鉄道経営MODまで無料ブラウザゲーム10作を展示中。登録不要、スマホ・PC対応。")}</p>
 </div></section>
 <section class="section" style="padding-top:20px"><div class="container">
   <div class="section-head reveal"><span class="eyebrow">${t(lang, "EXHIBITS", "展示")}</span>
@@ -731,6 +741,67 @@ function gameIntroPageEn(slug) {
   <h2 style="margin-top:32px">More from the Game Lab</h2>
   <div class="related-grid" style="margin-top:12px">${related.map((g) => `
     <a href="/game-lab/${g.slug}/"><b>${esc(g.en)}</b><span>${esc(g.cardEn)}</span></a>`).join("")}
+  </div>
+</div></section>`;
+}
+
+const TRAINSWORLD_MOD_URL = "https://trainsworld-mod.heru0729.workers.dev";
+const TRAINSWORLD_MOD_SOURCE = "https://github.com/heru0729/trainsworld-mod";
+
+function trainsworldModPage(lang) {
+  const related = labGames.filter((g) => g.slug !== "trainsworld-mod");
+  if (lang === "en") {
+    return `
+<section class="section"><div class="container" style="max-width:760px">
+  <span class="eyebrow">BLAYCE GAME LAB</span>
+  <h1>Trainsworld MOD</h1>
+  <p class="lead" style="margin-top:12px">An unofficial mod of trainsworld, the railway management game where you draw tracks on a real-world map and grow your network. This mod adds airports with runways and terminals, ports and ships, freight trains, through-running between lines, automatic station and route proposals you approve before building, and simultaneous multiplayer editing of one shared world.</p>
+  <p class="small" style="margin-top:12px">It plays in your browser, free and with no sign-up. The game itself lives on its own site; this page is the lab's introduction.</p>
+  <div class="hero-actions" style="margin-top:18px">
+    <a class="btn primary" href="${TRAINSWORLD_MOD_URL}" target="_blank" rel="noopener noreferrer">Play Trainsworld MOD</a>
+    <a class="btn" href="${TRAINSWORLD_MOD_SOURCE}" target="_blank" rel="noopener noreferrer">Source (AGPL-3.0)</a>
+    <a class="btn" href="/game-lab/">All games in the lab</a>
+  </div>
+  <h2 style="margin-top:32px">What the mod adds</h2>
+  <ul class="checklist" style="margin-top:12px">
+    <li>Airports in four sizes with real-scale runways, taxiways and terminals, plus air routes opened by clicking two airports.</li>
+    <li>Ports, ferries and cargo ships, and freight trains with production chains.</li>
+    <li>Through-running, express conversion, weekday timetables and line roles.</li>
+    <li>Automatic proposals for stations, routes, branches and feeder buses — candidates come with estimated profit, and only the ones you approve get built.</li>
+    <li>Multiplayer from the title screen: create a room, join with a six-character code, spectate, and edit the same world together with chat.</li>
+    <li>Difficulty settings for disasters, accidents, staffing and rivals, cloud save sync, missions, statistics and a route-map export.</li>
+  </ul>
+  <p class="small muted" style="margin-top:20px">Trainsworld MOD is an unofficial fan-made mod. The original game is trainsworld by anita.garden; the mod's source code is published under AGPL-3.0.</p>
+  <h2 style="margin-top:32px">More from the Game Lab</h2>
+  <div class="related-grid" style="margin-top:12px">${related.map((g) => `
+    <a href="/game-lab/${g.slug}/"><b>${esc(g.en)}</b><span>${esc(g.cardEn)}</span></a>`).join("")}
+  </div>
+</div></section>`;
+  }
+  return `
+<section class="section"><div class="container" style="max-width:760px">
+  <span class="eyebrow">BLAYCE GAME LAB</span>
+  <h1>Trainsworld MOD</h1>
+  <p class="lead" style="margin-top:12px">実在の地図に線路を引いて鉄道網を育てる経営ゲーム、trainsworldの非公式MOD版です。滑走路とターミナルのある空港、港と船、貨物列車、路線同士の直通運転、承認してから建てる駅・路線の自動提案、そして同じ世界をみんなで同時編集できるマルチプレイを追加しました。</p>
+  <p class="small" style="margin-top:12px">ブラウザでそのまま遊べます。無料、登録不要。ゲーム本体は専用サイトで公開中です。</p>
+  <div class="hero-actions" style="margin-top:18px">
+    <a class="btn primary" href="${TRAINSWORLD_MOD_URL}" target="_blank" rel="noopener noreferrer">Trainsworld MODで遊ぶ</a>
+    <a class="btn" href="${TRAINSWORLD_MOD_SOURCE}" target="_blank" rel="noopener noreferrer">ソース（AGPL-3.0）</a>
+    <a class="btn" href="/ja/game-lab/">ゲーム研究所の全ゲーム</a>
+  </div>
+  <h2 style="margin-top:32px">MODで増えたもの</h2>
+  <ul class="checklist" style="margin-top:12px">
+    <li>小型から国際級まで4段階の空港。滑走路・誘導路・ターミナルを実寸で描き、空港を2つクリックすると航空路線が開設できます。</li>
+    <li>港、フェリーと貨物船、生産チェーン付きの貨物列車。</li>
+    <li>直通運転、快速・急行化、曜日ダイヤ、路線の役割設定。</li>
+    <li>駅・路線・支線・フィーダーバスの自動提案。収益見込み付きの候補から、承認したものだけが実際に建設されます。</li>
+    <li>タイトル画面から入れるマルチプレイ。部屋を作る、6文字コードで参加する、観戦する、チャットしながら同じ世界を同時編集できます。</li>
+    <li>災害・事故・人材・競合の難易度設定、クラウド同期、ミッション、統計、路線図の書き出し。</li>
+  </ul>
+  <p class="small muted" style="margin-top:20px">Trainsworld MODは非公式のファンメイドMODです。本家はanita.gardenのtrainsworldで、MODのソースコードはAGPL-3.0で公開しています。</p>
+  <h2 style="margin-top:32px">ゲーム研究所の他のゲーム</h2>
+  <div class="related-grid" style="margin-top:12px">${related.map((g) => `
+    <a href="/ja/game-lab/${g.slug}/"><b>${esc(g.ja)}</b><span>${esc(g.cardJa)}</span></a>`).join("")}
   </div>
 </div></section>`;
 }
@@ -1647,6 +1718,7 @@ function bodyFor(page, lang) {
     case "route-guess": return routeGuessPage(lang);
     case "japan-map-puzzle": return japanMapPuzzlePage(lang);
     case "if-world": return ifWorldPage(lang);
+    case "trainsworld-mod": return trainsworldModPage(lang);
     default: {
       const tool = tools.find((item) => item.slug === page.key);
       return tool ? tool.body(lang) + relatedTools(lang, tool) : "";
@@ -1659,7 +1731,7 @@ function descriptionFor(page, lang) {
     home: t(lang, "BLAYCE is Heru's workshop on the web: works like TextImg and NEXUS, plus free browser tools.", "BLAYCEはHeruの作品置き場です。TextImgやNEXUSなどの作品と、無料のブラウザツール集を公開しています。"),
     works: t(lang, "Works by Heru: TextImg, a free tool for putting text on images, and NEXUS, a local AI platform with an independent C++ runtime.", "Heruの作品一覧: 画像に文字を入れられる無料ツールTextImgと、独自C++ランタイムのローカルAIプラットフォームNEXUS。"),
     tools: t(lang, "60 free browser tools: character counter, password generator, JSON formatter, image resizer, calculators and more. No sign-up, input stays on your device.", "文字数カウンター、パスワード生成、JSON整形、画像リサイズ、各種計算など無料ブラウザツール60種。登録不要、入力は端末内で処理されます。"),
-    gamelab: t(lang, "BLAYCE Game Lab: nine free browser games — nearest-station guessing, doodle prefectures and countries, a daily station quiz, and an AI world simulator.", "Blayceゲーム研究所: 最寄駅当て、落書き県当て、国当て、今日の駅、タイピング癖診断、IF世界シミュレーターなど、無料で遊べるブラウザゲーム9作の展示。登録不要。"),
+    gamelab: t(lang, "BLAYCE Game Lab: ten free browser games — nearest-station guessing, doodle prefectures and countries, a daily station quiz, an AI world simulator, and a railway management mod.", "Blayceゲーム研究所: 最寄駅当て、落書き県当て、国当て、今日の駅、タイピング癖診断、IF世界シミュレーター、Trainsworld MODなど、無料で遊べるブラウザゲーム10作の展示。登録不要。"),
     "device-guess": t(lang, "A game that guesses your phone model and environment from clues your browser already shares — screen size, settings, connection.", "質問なしでスマホの機種やOS、ブラウザ、回線を言い当てる無料ブラウザゲーム。画面サイズや設定など、ブラウザが公開している手がかりだけで端末と環境を推測します。登録不要。"),
     "rakugaki-ken": t(lang, "Draw the outline of a Japanese prefecture from memory and the lab guesses which one it is, with a similarity score and an overlay of the real shape.", "都道府県の形を一筆で描くと何県か当てにいく無料クイズ「落書き県当て」。似てる度と本物の形との重ね表示、お題の県を描いて正確度を測る5問チャレンジ付き。登録不要、スマホ対応。"),
     "kuni-ate": t(lang, "Guess the Country: name the country from its silhouette with staged hints, or draw a country and let the lab guess it with a similarity score. 140 countries.", "国のシルエットを見て国名を当てる無料クイズと、国の形を描いて当ててもらう落書き国当ての2モード。全140か国、段階ヒントと似てる度・重ね表示付き。登録不要、スマホ対応。"),
@@ -1668,6 +1740,7 @@ function descriptionFor(page, lang) {
     "kyou-no-eki": t(lang, "Station of the Day: one Japanese station a day, same for everyone. Guess it in six tries from hints, distance and direction.", "毎日1駅、全員同じ問題の駅当てデイリークイズ。ヒントと距離・方角を頼りに6回以内に当てる無料ブラウザゲームで、過去の問題もアーカイブから遊べます。登録不要。"),
     "japan-map-puzzle": t(lang, "A time-attack puzzle: drag each Japanese prefecture piece onto its correct place on the map. Region modes and an all-47 mode.", "県境のない白地図に都道府県ピースをはめる無料の日本地図パズル。地方別モードと全47県モードのタイムアタックで、ベストタイムとランクを記録します。登録不要、スマホ対応。"),
     "if-world": t(lang, "IF World Simulator: time flows in a simulated world. Give chat commands, steer countries, companies and people, and let AI rewrite history.", "時間がどんどん進む世界シミュレーション。50か国の世界地図で国を治め、チャットで自由に指示するとAIが解釈して歴史が書き換わります。神モードで眺めるだけでも進む。今日のお題IF、年代記、世界ランキング付き。無料・登録不要。"),
+    "trainsworld-mod": t(lang, "Trainsworld MOD: an unofficial mod of the railway management game trainsworld, adding airports, ports, freight trains, through-running, automatic station and route proposals, and simultaneous multiplayer editing. Free in your browser.", "鉄道経営ゲームtrainsworldの非公式MOD版。空港・港・貨物列車・直通運転、駅や路線の自動提案、同じ世界をみんなで同時編集できるマルチプレイを追加。ブラウザで無料、登録不要。"),
     "nearest-station": t(lang, "A deduction game that guesses your nearest station from the feel of the place — the view from the platform, the walk home, the sound of the station front.", "質問に答えるだけで最寄り駅を当てる無料ブラウザゲーム。ホームからの眺めや帰り道、駅前の音といった暮らしの手触りから、駅員見習い猫が全国約8,800駅グループを絞り込みます。登録不要、スマホ対応。"),
     products: t(lang, "NEXUS Runtime, Web GUI, and local API Server.", "NEXUSの製品構成: 独自C++推論ランタイム、ブラウザで使えるWeb GUI、ローカルAPI Server。モデルカタログからワンクリックでダウンロードして使えます。"),
     runtime: t(lang, "Independent C++ inference runtime with CPU and AMD Vulkan backends.", "CPUとAMD Vulkanバックエンドを備えた独自C++推論ランタイム。GGUFモデルの量子化推論、Paged KV Cache、Prefix Cacheを実装しています。"),
