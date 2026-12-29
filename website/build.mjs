@@ -116,6 +116,7 @@ const pages = [
   { key: "japan-map-puzzle", path: "game-lab/japan-map-puzzle", nav: "gamelab", ogImage: "og-japan-map-puzzle.png", en: "Japan Map Puzzle — BLAYCE Game Lab", ja: "日本地図パズル｜都道府県ピースをはめる無料パズル" },
   { key: "if-world", path: "game-lab/if-world", nav: "gamelab", ogImage: "og-if-world.png", en: "IF World Simulator — BLAYCE Game Lab", ja: "IF世界シミュレーター｜AI指示で歴史を変える世界シミュレーション" },
   { key: "trainsworld-mod", path: "game-lab/trainsworld-mod", nav: "gamelab", ogImage: "og-trainsworld-mod.png", en: "Trainsworld MOD — BLAYCE Game Lab", ja: "Trainsworld MOD｜空港・港・マルチプレイ付き鉄道経営ゲーム" },
+  { key: "desktop-tanken", path: "game-lab/desktop-tanken", nav: "gamelab", ogImage: "og-desktop-tanken.png", en: "Desktop Explorer — BLAYCE Game Lab", ja: "デスクトップ探検｜消えた持ち主のPCを掘る推理ゲーム" },
   ...tools.map((tool) => ({
     key: tool.slug,
     path: `tools/${tool.slug}`,
@@ -612,6 +613,15 @@ const labGames = [
     cardJa: "時間がどんどん進む世界で国を治め、決断を下し、チャットで指示して歴史を書き換える。⚡神モードなら決断も自動で眺めるだけ。今日のお題IF、年代記と世界スコア付き。",
   },
   {
+    slug: "desktop-tanken",
+    icon: "🖥️",
+    status: "experimental",
+    en: "Desktop Explorer",
+    ja: "デスクトップ探検",
+    cardEn: "The owner is gone and the PC is still on. Dig through files, photos, chat logs and a locked memo on a playful desktop to find the truth.",
+    cardJa: "持ち主はいないのに、PCだけが点きっぱなし。ファイルや写真、チャット、パスワード付きメモを掘って真相に辿り着くデスクトップ探検ゲームです。",
+  },
+  {
     slug: "trainsworld-mod",
     icon: "🛤️",
     status: "experimental",
@@ -638,8 +648,8 @@ function gameLabPage(lang) {
   <span class="eyebrow">GAME LAB</span>
   <h1>${t(lang, "BLAYCE Game Lab", "Blayceゲーム研究所")}</h1>
   <p class="lead">${t(lang,
-    "A small lab for experimental games: ten free browser games, from guessing your nearest station to an AI world simulator and a railway management mod. No sign-up, playable on phone or PC.",
-    "ツール集には収まらない実験的なゲームを作って試す、小さな研究所です。最寄駅当てからAI世界シミュレーター、鉄道経営MODまで無料ブラウザゲーム10作を展示中。登録不要、スマホ・PC対応。")}</p>
+    "A small lab for experimental games: eleven free browser games, from guessing your nearest station to an AI world simulator, a desktop mystery and a railway management mod. No sign-up, playable on phone or PC.",
+    "ツール集には収まらない実験的なゲームを作って試す、小さな研究所です。最寄駅当てからAI世界シミュレーター、鉄道経営MODまで無料ブラウザゲーム11作を展示中。登録不要、スマホ・PC対応。")}</p>
 </div></section>
 <section class="section" style="padding-top:20px"><div class="container">
   <div class="section-head reveal"><span class="eyebrow">${t(lang, "EXHIBITS", "展示")}</span>
@@ -744,6 +754,15 @@ function gameIntroPageEn(slug) {
   </div>
 </div></section>`;
 }
+
+gameIntroEn["desktop-tanken"] = {
+  lead: "Desktop Explorer is a mystery game played on someone else's PC desktop: the owner, Minato, is gone, the computer is still on, and a note says only \u201cdon't look for me.\u201d Open files, photos, browser history and chat logs to piece together what really happened.",
+  how: ["Click desktop icons to open windows; drag them around, minimize them to the taskbar, and use the start menu.",
+        "Collect eight clues from memos, photos, the calendar, the trash and more. A locked memo needs a password you can deduce from the cat's records.",
+        "Right-click (or long-press) the desktop to change the wallpaper — and to reveal hidden files.",
+        "With six or more clues, open the deduction quiz from the start menu and reach the truth."],
+  note: "All characters and files are fictional. Progress is stored only in your browser.",
+};
 
 const TRAINSWORLD_MOD_URL = "https://trainsworld-mod.heru0729.workers.dev";
 const TRAINSWORLD_MOD_SOURCE = "https://github.com/heru0729/trainsworld-mod";
@@ -880,6 +899,21 @@ function typingKusePage(lang) {
   <p class="tk-attribution">計測データは端末内だけで処理します　<a href="/ja/game-lab/">← ゲーム研究所</a>　<a href="/ja/">Blayceトップ</a></p>
 </div>
 <script src="/assets/game/typing-kuse.js" defer></script>`;
+}
+
+function desktopTankenPage(lang) {
+  if (lang === "en") {
+    return gameIntroPageEn("desktop-tanken");
+  }
+  return `
+<link rel="stylesheet" href="/assets/game/desktop-tanken.css">
+<div class="dt-fullscreen">
+  <div id="dt-root">
+    <p>読み込んでいます……</p>
+  </div>
+  <p class="dt-attribution">登場人物・ファイルはすべてフィクションです　<a href="/ja/game-lab/">← ゲーム研究所</a>　<a href="/ja/">Blayceトップ</a></p>
+</div>
+<script src="/assets/game/desktop-tanken.js" defer></script>`;
 }
 
 function routeGuessPage(lang) {
@@ -1719,6 +1753,7 @@ function bodyFor(page, lang) {
     case "japan-map-puzzle": return japanMapPuzzlePage(lang);
     case "if-world": return ifWorldPage(lang);
     case "trainsworld-mod": return trainsworldModPage(lang);
+    case "desktop-tanken": return desktopTankenPage(lang);
     default: {
       const tool = tools.find((item) => item.slug === page.key);
       return tool ? tool.body(lang) + relatedTools(lang, tool) : "";
@@ -1731,7 +1766,7 @@ function descriptionFor(page, lang) {
     home: t(lang, "BLAYCE is Heru's workshop on the web: works like TextImg and NEXUS, plus free browser tools.", "BLAYCEはHeruの作品置き場です。TextImgやNEXUSなどの作品と、無料のブラウザツール集を公開しています。"),
     works: t(lang, "Works by Heru: TextImg, a free tool for putting text on images, and NEXUS, a local AI platform with an independent C++ runtime.", "Heruの作品一覧: 画像に文字を入れられる無料ツールTextImgと、独自C++ランタイムのローカルAIプラットフォームNEXUS。"),
     tools: t(lang, "60 free browser tools: character counter, password generator, JSON formatter, image resizer, calculators and more. No sign-up, input stays on your device.", "文字数カウンター、パスワード生成、JSON整形、画像リサイズ、各種計算など無料ブラウザツール60種。登録不要、入力は端末内で処理されます。"),
-    gamelab: t(lang, "BLAYCE Game Lab: ten free browser games — nearest-station guessing, doodle prefectures and countries, a daily station quiz, an AI world simulator, and a railway management mod.", "Blayceゲーム研究所: 最寄駅当て、落書き県当て、国当て、今日の駅、タイピング癖診断、IF世界シミュレーター、Trainsworld MODなど、無料で遊べるブラウザゲーム10作の展示。登録不要。"),
+    gamelab: t(lang, "BLAYCE Game Lab: eleven free browser games — nearest-station guessing, doodle prefectures and countries, a daily station quiz, an AI world simulator, and a railway management mod.", "Blayceゲーム研究所: 最寄駅当て、落書き県当て、国当て、今日の駅、タイピング癖診断、IF世界シミュレーター、Trainsworld MODなど、無料で遊べるブラウザゲーム11作の展示。登録不要。"),
     "device-guess": t(lang, "A game that guesses your phone model and environment from clues your browser already shares — screen size, settings, connection.", "質問なしでスマホの機種やOS、ブラウザ、回線を言い当てる無料ブラウザゲーム。画面サイズや設定など、ブラウザが公開している手がかりだけで端末と環境を推測します。登録不要。"),
     "rakugaki-ken": t(lang, "Draw the outline of a Japanese prefecture from memory and the lab guesses which one it is, with a similarity score and an overlay of the real shape.", "都道府県の形を一筆で描くと何県か当てにいく無料クイズ「落書き県当て」。似てる度と本物の形との重ね表示、お題の県を描いて正確度を測る5問チャレンジ付き。登録不要、スマホ対応。"),
     "kuni-ate": t(lang, "Guess the Country: name the country from its silhouette with staged hints, or draw a country and let the lab guess it with a similarity score. 140 countries.", "国のシルエットを見て国名を当てる無料クイズと、国の形を描いて当ててもらう落書き国当ての2モード。全140か国、段階ヒントと似てる度・重ね表示付き。登録不要、スマホ対応。"),
@@ -1741,6 +1776,7 @@ function descriptionFor(page, lang) {
     "japan-map-puzzle": t(lang, "A time-attack puzzle: drag each Japanese prefecture piece onto its correct place on the map. Region modes and an all-47 mode.", "県境のない白地図に都道府県ピースをはめる無料の日本地図パズル。地方別モードと全47県モードのタイムアタックで、ベストタイムとランクを記録します。登録不要、スマホ対応。"),
     "if-world": t(lang, "IF World Simulator: time flows in a simulated world. Give chat commands, steer countries, companies and people, and let AI rewrite history.", "時間がどんどん進む世界シミュレーション。50か国の世界地図で国を治め、チャットで自由に指示するとAIが解釈して歴史が書き換わります。神モードで眺めるだけでも進む。今日のお題IF、年代記、世界ランキング付き。無料・登録不要。"),
     "trainsworld-mod": t(lang, "Trainsworld MOD: an unofficial mod of the railway management game trainsworld, adding airports, ports, freight trains, through-running, automatic station and route proposals, and simultaneous multiplayer editing. Free in your browser.", "鉄道経営ゲームtrainsworldの非公式MOD版。空港・港・貨物列車・直通運転、駅や路線の自動提案、同じ世界をみんなで同時編集できるマルチプレイを追加。ブラウザで無料、登録不要。"),
+    "desktop-tanken": t(lang, "Desktop Explorer: the owner is gone and the PC is still on. Dig through files, photos, chat logs, a locked memo and hidden folders on a playful desktop, collect eight clues, and deduce the truth.", "持ち主はいないのにPCだけが点きっぱなし。ファイル・写真・チャット・パスワード付きメモ・隠しフォルダを掘って手がかり8個を集め、真相を推理する無料ブラウザゲーム「デスクトップ探検」。窓ドラッグや右クリックも楽しい、スマホ対応。"),
     "nearest-station": t(lang, "A deduction game that guesses your nearest station from the feel of the place — the view from the platform, the walk home, the sound of the station front.", "質問に答えるだけで最寄り駅を当てる無料ブラウザゲーム。ホームからの眺めや帰り道、駅前の音といった暮らしの手触りから、駅員見習い猫が全国約8,800駅グループを絞り込みます。登録不要、スマホ対応。"),
     products: t(lang, "NEXUS Runtime, Web GUI, and local API Server.", "NEXUSの製品構成: 独自C++推論ランタイム、ブラウザで使えるWeb GUI、ローカルAPI Server。モデルカタログからワンクリックでダウンロードして使えます。"),
     runtime: t(lang, "Independent C++ inference runtime with CPU and AMD Vulkan backends.", "CPUとAMD Vulkanバックエンドを備えた独自C++推論ランタイム。GGUFモデルの量子化推論、Paged KV Cache、Prefix Cacheを実装しています。"),
@@ -1784,7 +1820,7 @@ function build() {
     for (const page of pages) {
       const html = layout(lang, page, descriptionFor(page, lang),
                           bodyFor(page, lang),
-                          { fullscreen: lang === "ja" && ["nearest-station", "device-guess", "rakugaki-ken", "kyou-no-eki", "typing-kuse", "route-guess", "kuni-ate", "japan-map-puzzle", "if-world"].includes(page.key) });
+                          { fullscreen: lang === "ja" && ["nearest-station", "device-guess", "rakugaki-ken", "kyou-no-eki", "typing-kuse", "route-guess", "kuni-ate", "japan-map-puzzle", "if-world", "desktop-tanken"].includes(page.key) });
       const target = fileFor(lang, page.path);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, html);

@@ -35,6 +35,7 @@ const pages = [
   "game-lab/japan-map-puzzle",
   "game-lab/if-world",
   "game-lab/trainsworld-mod",
+  "game-lab/desktop-tanken",
   "tools/char-counter",
   "tools/password",
   "tools/json-formatter",
