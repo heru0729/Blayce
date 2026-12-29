@@ -93,3 +93,45 @@
 .dt-table td,.dt-table th{border-bottom:1px solid #e5e0ff;padding:8px 6px;text-align:left}
 .dt-hist button{all:unset;display:block;width:100%;cursor:pointer;padding:9px 4px;border-bottom:1px solid #eee7ff;box-sizing:border-box}
 .dt-hist button:hover{background:#f5f3ff}
+
+/* AI-generated photos / avatars (wallpaper unchanged) */
+.dt-photo{position:relative;margin:0 0 12px;border-radius:14px;overflow:hidden;box-shadow:0 8px 24px rgba(30,20,70,.25);min-height:0;padding:0;display:block}
+.dt-photo img{display:block;width:100%;height:auto;aspect-ratio:4/3.4;object-fit:cover}
+.dt-photo.tall img{aspect-ratio:auto;max-height:520px;object-fit:cover;object-position:center}
+.dt-photo figcaption{position:absolute;left:10px;bottom:10px;background:rgba(10,8,30,.62);color:#fff;border-radius:10px;padding:5px 12px;font-weight:800;font-size:15.5px;text-shadow:0 1px 4px rgba(0,0,0,.5)}
+.dt-photo figcaption.dt-card-text{left:50%;bottom:auto;top:34%;transform:translate(-50%,-50%);background:none;text-shadow:none;color:#7c2d52;text-align:center;padding:0;width:86%}
+.dt-card-text b{display:block;font-size:clamp(24px,7vw,34px);line-height:1.45;letter-spacing:.04em}
+.dt-card-text span{display:block;margin-top:14px;font-size:16px;font-weight:800;color:#9d4a6b;line-height:1.7}
+.dt-avatar{width:26px;height:26px;border-radius:50%;object-fit:cover;vertical-align:-7px;margin-right:7px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.dt-avatar.big{width:44px;height:44px;vertical-align:-14px}
+.dt-startmenu h3.dt-user{font-size:17px;color:#232740;margin:10px 12px 8px}
+.dt-clear-img{width:100%;max-height:240px;object-fit:cover;border-radius:14px;margin-bottom:6px;box-shadow:0 8px 24px rgba(30,20,70,.25)}
+
+/* extra apps / features */
+.dt-window.dt-max{width:calc(100% - 16px)!important;max-height:calc(100% - 84px)}
+.dt-tray{width:44px;height:44px;border:none;border-radius:12px;background:rgba(20,14,50,.55);color:#fff;font-size:19px;cursor:pointer;flex:none}
+.dt-tray:hover{background:rgba(20,14,50,.8)}
+.dt-calc-disp{background:#1f2430;color:#a7f3d0;font-size:30px;font-weight:800;text-align:right;padding:14px;border-radius:12px;margin-bottom:10px;min-height:44px;word-break:break-all}
+.dt-calc-keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.dt-calc-keys button{min-height:52px;border:2px solid #e9e5ff;border-radius:12px;background:#f5f3ff;font:inherit;font-size:19px;font-weight:800;cursor:pointer;color:#232740}
+.dt-calc-keys button:hover{border-color:#a78bfa;background:#ede9fe}
+.dt-calc-keys button:active{transform:scale(.95)}
+.dt-notepad{width:100%;box-sizing:border-box;min-height:240px;padding:14px;font:inherit;font-size:16px;line-height:1.8;border:3px solid #ddd6fe;border-radius:12px;outline:none;resize:vertical;background:repeating-linear-gradient(#fffdf7,#fffdf7 28px,#f3efff 29px)}
+.dt-notepad:focus{border-color:#7c3aed}
+.dt-paint-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.dt-color{width:34px;height:34px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer;padding:0}
+.dt-color.sel{outline:3px solid #7c3aed}
+.dt-paint{width:100%;height:auto;border:3px solid #ddd6fe;border-radius:12px;touch-action:none;background:#fff;cursor:crosshair}
+.dt-clockapp{text-align:center}
+.dt-clockapp-time{font-size:52px;font-weight:900;letter-spacing:.04em;color:#4f46e5}
+.dt-clockapp-date{font-size:17px;font-weight:800;color:#454b63;margin-bottom:16px}
+.dt-clockapp-sw{font-size:24px;font-weight:800;margin-top:12px}
+.dt-badges{display:flex;flex-wrap:wrap;gap:6px}
+.dt-badges span{background:#fef3c7;border:2px solid #f59e0b;color:#92400e;border-radius:999px;padding:4px 12px;font-size:13.5px;font-weight:800}
+.dt-lock{position:absolute;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:radial-gradient(800px 500px at 80% 0,rgba(249,168,212,.55),transparent 55%),linear-gradient(150deg,rgba(30,27,75,.92),rgba(124,58,237,.88) 55%,rgba(219,39,119,.85));backdrop-filter:blur(6px);color:#fff;transition:opacity .3s,transform .3s}
+.dt-lock.unlocking{opacity:0;transform:translateY(-30px);pointer-events:none}
+.dt-lock-time{font-size:clamp(52px,12vw,84px);font-weight:900;text-shadow:0 4px 24px rgba(0,0,0,.4);line-height:1}
+.dt-lock-avatar{width:104px;height:104px;border-radius:50%;object-fit:cover;border:4px solid rgba(255,255,255,.85);box-shadow:0 12px 32px rgba(0,0,0,.4)}
+.dt-lock-name{font-size:24px;font-weight:900}
+.dt-lock-hint{margin:0;font-size:14px;opacity:.85;font-weight:700}
+.dt-icon.dt-dragging{z-index:600;position:relative;background:rgba(255,255,255,.25)}
