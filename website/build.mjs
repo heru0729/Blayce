@@ -117,6 +117,7 @@ const pages = [
   { key: "if-world", path: "game-lab/if-world", nav: "gamelab", ogImage: "og-if-world.png", en: "IF World Simulator — BLAYCE Game Lab", ja: "IF世界シミュレーター｜AI指示で歴史を変える世界シミュレーション" },
   { key: "trainsworld-mod", path: "game-lab/trainsworld-mod", nav: "gamelab", ogImage: "og-trainsworld-mod.png", en: "Trainsworld MOD — BLAYCE Game Lab", ja: "Trainsworld MOD｜空港・港・マルチプレイ付き鉄道経営ゲーム" },
   { key: "desktop-tanken", path: "game-lab/desktop-tanken", nav: "gamelab", ogImage: "og-desktop-tanken.png", en: "Desktop Explorer — BLAYCE Game Lab", ja: "デスクトップ探検｜消えた持ち主のPCを掘る推理ゲーム" },
+  { key: "iso-boot-pc", path: "game-lab/iso-boot-pc", nav: "gamelab", ogImage: "og-iso-boot-pc.png", en: "ISO Boot PC — BLAYCE Game Lab", ja: "ISOブートPC｜ブラウザでISOからOSを起動" },
   ...tools.map((tool) => ({
     key: tool.slug,
     path: `tools/${tool.slug}`,
@@ -622,6 +623,15 @@ const labGames = [
     cardJa: "持ち主はいないのに、PCだけが点きっぱなし。ファイルや写真、チャット、パスワード付きメモを掘って真相に辿り着くデスクトップ探検ゲームです。",
   },
   {
+    slug: "iso-boot-pc",
+    icon: "💿",
+    status: "experimental",
+    en: "ISO Boot PC",
+    ja: "ISOブートPC",
+    cardEn: "Drop an ISO or disk image and a whole OS boots inside your browser. Save the machine state, go fullscreen with mouse capture, and resume later — files never leave your device.",
+    cardJa: "ISOやディスクイメージをドロップすると、ブラウザの中でOSがそのまま起動。マシン状態の保存・再開、全画面＋マウス固定、スクショまで。ファイルは端末の外に出ません。",
+  },
+  {
     slug: "trainsworld-mod",
     icon: "🛤️",
     status: "experimental",
@@ -648,8 +658,8 @@ function gameLabPage(lang) {
   <span class="eyebrow">GAME LAB</span>
   <h1>${t(lang, "BLAYCE Game Lab", "Blayceゲーム研究所")}</h1>
   <p class="lead">${t(lang,
-    "A small lab for experimental games: eleven free browser games, from guessing your nearest station to an AI world simulator, a desktop mystery and a railway management mod. No sign-up, playable on phone or PC.",
-    "ツール集には収まらない実験的なゲームを作って試す、小さな研究所です。最寄駅当てからAI世界シミュレーター、鉄道経営MODまで無料ブラウザゲーム11作を展示中。登録不要、スマホ・PC対応。")}</p>
+    "A small lab for experimental games: twelve free browser games and experiments, from guessing your nearest station to an AI world simulator, a desktop mystery, a railway management mod and a PC that boots ISO images in the browser. No sign-up, playable on phone or PC.",
+    "ツール集には収まらない実験的なゲームを作って試す、小さな研究所です。最寄駅当てからAI世界シミュレーター、鉄道経営MODまで無料ブラウザゲーム12作を展示中。登録不要、スマホ・PC対応。")}</p>
 </div></section>
 <section class="section" style="padding-top:20px"><div class="container">
   <div class="section-head reveal"><span class="eyebrow">${t(lang, "EXHIBITS", "展示")}</span>
@@ -818,6 +828,106 @@ function trainsworldModPage(lang) {
     <li>災害・事故・人材・競合の難易度設定、クラウド同期、ミッション、統計、路線図の書き出し。</li>
   </ul>
   <p class="small muted" style="margin-top:20px">Trainsworld MODは非公式のファンメイドMODです。本家はanita.gardenのtrainsworldで、MODのソースコードはAGPL-3.0で公開しています。</p>
+  <h2 style="margin-top:32px">ゲーム研究所の他のゲーム</h2>
+  <div class="related-grid" style="margin-top:12px">${related.map((g) => `
+    <a href="/ja/game-lab/${g.slug}/"><b>${esc(g.ja)}</b><span>${esc(g.cardJa)}</span></a>`).join("")}
+  </div>
+</div></section>`;
+}
+
+const ISO_BOOT_PC_URL = "https://iso-boot-pc.heru0729.workers.dev";
+
+// Keyboard shortcuts, grouped. [keys, ja, en]
+const isoShortcuts = [
+  { ja: "画面・マウス", en: "Screen & mouse", rows: [
+    ["Ctrl+Alt+Enter", "全画面＋マウス固定を同時に切替（もう一度で両方解除）", "Toggle fullscreen + mouse capture together (again to release both)"],
+    ["Ctrl+Alt+F", "フルスクリーン切替", "Toggle fullscreen"],
+    ["Ctrl+Alt+M", "マウス固定切替", "Toggle mouse capture"],
+    ["Esc", "マウス固定を解除／開いているパネルを閉じる", "Release mouse capture / close the open panel"],
+  ]},
+  { ja: "保存・ファイル", en: "Save & files", rows: [
+    ["Ctrl+Alt+S", "マシン状態とISO/IMGを保存（IndexedDB）", "Save machine state + ISO/IMG (IndexedDB)"],
+    ["Ctrl+S", "保存（画面外フォーカス時）", "Save (when focus is outside the screen)"],
+    ["Ctrl+Alt+D", "保存データ一覧を開く", "Open saved data list"],
+    ["Ctrl+Alt+O", "ISO・IMGファイルを開く", "Open an ISO/IMG file"],
+  ]},
+  { ja: "マシン操作", en: "Machine", rows: [
+    ["Ctrl+Alt+Space", "一時停止・再開", "Pause / resume"],
+    ["Ctrl+Alt+R", "リセット", "Reset"],
+    ["Ctrl+Alt+Delete", "Ctrl+Alt+DelをゲストOSへ送信", "Send Ctrl+Alt+Del to the guest OS"],
+  ]},
+  { ja: "便利機能", en: "Utilities", rows: [
+    ["Ctrl+Alt+P", "スクリーンショット保存", "Save a screenshot"],
+    ["Ctrl+Alt+V / Ctrl+V", "クリップボードをキー入力として貼り付け", "Paste clipboard as keystrokes"],
+    ["Ctrl+Alt+L", "シリアル・ログ表示", "Serial / log view"],
+    ["Ctrl+Alt+H", "ショートカット一覧", "Shortcut list"],
+  ]},
+];
+
+function isoShortcutTable(lang) {
+  return isoShortcuts.map((group) => `
+  <h3 style="margin-top:20px">${t(lang, group.en, group.ja)}</h3>
+  <div class="table-wrap" style="margin-top:8px"><table>
+    <thead><tr><th>${t(lang, "Keys", "キー")}</th><th>${t(lang, "Action", "動作")}</th></tr></thead>
+    <tbody>${group.rows.map(([keys, ja, en]) => `<tr><td><code>${esc(keys)}</code></td><td>${esc(t(lang, en, ja))}</td></tr>`).join("")}</tbody>
+  </table></div>`).join("");
+}
+
+function isoBootPcPage(lang) {
+  const related = labGames.filter((g) => g.slug !== "iso-boot-pc");
+  if (lang === "en") {
+    return `
+<section class="section"><div class="container" style="max-width:760px">
+  <span class="eyebrow">BLAYCE GAME LAB</span>
+  <h1>ISO Boot PC</h1>
+  <p class="lead" style="margin-top:12px">Drop an ISO or disk image onto the page and a whole OS boots inside your browser. It runs on v86, an x86 emulator compiled to WebAssembly, inside a playful desktop-style window — keyboard, mouse, fullscreen with mouse capture, and screenshots included.</p>
+  <p class="small" style="margin-top:12px">Free, no sign-up. The app itself lives on its own site; this page is the lab's introduction. Your files are processed only in your browser and never uploaded.</p>
+  <div class="hero-actions" style="margin-top:18px">
+    <a class="btn primary" href="${ISO_BOOT_PC_URL}" target="_blank" rel="noopener noreferrer">Open ISO Boot PC</a>
+    <a class="btn" href="/game-lab/">All games in the lab</a>
+  </div>
+  <h2 style="margin-top:32px">What it does</h2>
+  <ul class="checklist" style="margin-top:12px">
+    <li>Boots ISO / IMG / IMA / VFD files by drag-and-drop or file picker, auto-detecting CD-ROM, floppy or hard disk.</li>
+    <li>One-click FreeDOS sample, so you can see it boot without preparing a file.</li>
+    <li>Save button stores the machine state and the image itself in IndexedDB; resume later from the saved-data list.</li>
+    <li>Fullscreen and mouse capture work together — one button or one shortcut toggles both.</li>
+    <li>Screenshots (graphics and text mode), clipboard paste as keystrokes, serial/log view, blank floppy/HDD image creation, display scaling, optional networking relay and mute.</li>
+    <li>Memory size selectable from 32 to 512 MB. Very large images depend on your browser's memory.</li>
+  </ul>
+  <h2 style="margin-top:32px">Keyboard shortcuts</h2>
+  <p class="small" style="margin-top:8px">Host shortcuts use Ctrl+Alt (Cmd+Option on Mac). Only those combinations are captured by the host; every other key goes to the guest OS.</p>
+  ${isoShortcutTable(lang)}
+  <p class="small muted" style="margin-top:20px">Powered by v86 (BSD-2-Clause) with SeaBIOS/VGABIOS; the FreeDOS sample is GPL-licensed. Boot only images you have the right to use.</p>
+  <h2 style="margin-top:32px">More from the Game Lab</h2>
+  <div class="related-grid" style="margin-top:12px">${related.map((g) => `
+    <a href="/game-lab/${g.slug}/"><b>${esc(g.en)}</b><span>${esc(g.cardEn)}</span></a>`).join("")}
+  </div>
+</div></section>`;
+  }
+  return `
+<section class="section"><div class="container" style="max-width:760px">
+  <span class="eyebrow">BLAYCE GAME LAB</span>
+  <h1>ISOブートPC</h1>
+  <p class="lead" style="margin-top:12px">ISOやディスクイメージをドロップすると、ブラウザの中でOSがそのまま起動します。x86エミュレータv86（WebAssembly）が、デスクトップ風の窓の中で動きます。キーボード・マウス操作、全画面＋マウス固定、スクリーンショットまで入り。</p>
+  <p class="small" style="margin-top:12px">無料、登録不要。本体は専用サイトで公開中です。ファイルはブラウザ内だけで処理され、サーバーには送られません。</p>
+  <div class="hero-actions" style="margin-top:18px">
+    <a class="btn primary" href="${ISO_BOOT_PC_URL}" target="_blank" rel="noopener noreferrer">ISOブートPCを開く</a>
+    <a class="btn" href="/ja/game-lab/">ゲーム研究所の全ゲーム</a>
+  </div>
+  <h2 style="margin-top:32px">できること</h2>
+  <ul class="checklist" style="margin-top:12px">
+    <li>ISO / IMG / IMA / VFDをドラッグ＆ドロップかファイル選択で起動。CD-ROM・フロッピー・HDDは自動判定、手動切替もできます。</li>
+    <li>ワンクリックで試せるFreeDOSサンプル付き。ファイルを用意しなくても起動が見られます。</li>
+    <li>保存ボタンでマシン状態とイメージ自体をIndexedDBに保存。保存データ一覧からそのまま再開できます。</li>
+    <li>全画面とマウス固定は同時に使えます。ボタン1つ、キー1つで両方切替。</li>
+    <li>スクリーンショット（グラフィック／テキスト両対応）、クリップボード貼り付け、シリアル・ログ表示、空のフロッピー／HDDイメージ作成、表示スケール切替、ネットワーク中継とミュート切替。</li>
+    <li>メモリは32〜512MBから選択。大きなイメージはブラウザのメモリ次第です。</li>
+  </ul>
+  <h2 style="margin-top:32px">ショートカットキーまとめ</h2>
+  <p class="small" style="margin-top:8px">ホスト側ショートカットはCtrl+Alt（MacはCmd+Option）。この組み合わせだけをホストが受け取り、それ以外のキーはゲストOSへそのまま届きます。</p>
+  ${isoShortcutTable(lang)}
+  <p class="small muted" style="margin-top:20px">v86（BSD-2-Clause）とSeaBIOS/VGABIOSで動作。FreeDOSサンプルはGPLライセンスです。起動するイメージは、利用する権利のあるものを使ってください。</p>
   <h2 style="margin-top:32px">ゲーム研究所の他のゲーム</h2>
   <div class="related-grid" style="margin-top:12px">${related.map((g) => `
     <a href="/ja/game-lab/${g.slug}/"><b>${esc(g.ja)}</b><span>${esc(g.cardJa)}</span></a>`).join("")}
@@ -1754,6 +1864,7 @@ function bodyFor(page, lang) {
     case "if-world": return ifWorldPage(lang);
     case "trainsworld-mod": return trainsworldModPage(lang);
     case "desktop-tanken": return desktopTankenPage(lang);
+    case "iso-boot-pc": return isoBootPcPage(lang);
     default: {
       const tool = tools.find((item) => item.slug === page.key);
       return tool ? tool.body(lang) + relatedTools(lang, tool) : "";
@@ -1766,7 +1877,7 @@ function descriptionFor(page, lang) {
     home: t(lang, "BLAYCE is Heru's workshop on the web: works like TextImg and NEXUS, plus free browser tools.", "BLAYCEはHeruの作品置き場です。TextImgやNEXUSなどの作品と、無料のブラウザツール集を公開しています。"),
     works: t(lang, "Works by Heru: TextImg, a free tool for putting text on images, and NEXUS, a local AI platform with an independent C++ runtime.", "Heruの作品一覧: 画像に文字を入れられる無料ツールTextImgと、独自C++ランタイムのローカルAIプラットフォームNEXUS。"),
     tools: t(lang, "60 free browser tools: character counter, password generator, JSON formatter, image resizer, calculators and more. No sign-up, input stays on your device.", "文字数カウンター、パスワード生成、JSON整形、画像リサイズ、各種計算など無料ブラウザツール60種。登録不要、入力は端末内で処理されます。"),
-    gamelab: t(lang, "BLAYCE Game Lab: eleven free browser games — nearest-station guessing, doodle prefectures and countries, a daily station quiz, an AI world simulator, and a railway management mod.", "Blayceゲーム研究所: 最寄駅当て、落書き県当て、国当て、今日の駅、タイピング癖診断、IF世界シミュレーター、Trainsworld MODなど、無料で遊べるブラウザゲーム11作の展示。登録不要。"),
+    gamelab: t(lang, "BLAYCE Game Lab: twelve free browser games and experiments — nearest-station guessing, doodle prefectures and countries, a daily station quiz, an AI world simulator, and a railway management mod.", "Blayceゲーム研究所: 最寄駅当て、落書き県当て、国当て、今日の駅、タイピング癖診断、IF世界シミュレーター、Trainsworld MODなど、無料で遊べるブラウザゲーム12作の展示。登録不要。"),
     "device-guess": t(lang, "A game that guesses your phone model and environment from clues your browser already shares — screen size, settings, connection.", "質問なしでスマホの機種やOS、ブラウザ、回線を言い当てる無料ブラウザゲーム。画面サイズや設定など、ブラウザが公開している手がかりだけで端末と環境を推測します。登録不要。"),
     "rakugaki-ken": t(lang, "Draw the outline of a Japanese prefecture from memory and the lab guesses which one it is, with a similarity score and an overlay of the real shape.", "都道府県の形を一筆で描くと何県か当てにいく無料クイズ「落書き県当て」。似てる度と本物の形との重ね表示、お題の県を描いて正確度を測る5問チャレンジ付き。登録不要、スマホ対応。"),
     "kuni-ate": t(lang, "Guess the Country: name the country from its silhouette with staged hints, or draw a country and let the lab guess it with a similarity score. 140 countries.", "国のシルエットを見て国名を当てる無料クイズと、国の形を描いて当ててもらう落書き国当ての2モード。全140か国、段階ヒントと似てる度・重ね表示付き。登録不要、スマホ対応。"),
@@ -1777,6 +1888,7 @@ function descriptionFor(page, lang) {
     "if-world": t(lang, "IF World Simulator: time flows in a simulated world. Give chat commands, steer countries, companies and people, and let AI rewrite history.", "時間がどんどん進む世界シミュレーション。50か国の世界地図で国を治め、チャットで自由に指示するとAIが解釈して歴史が書き換わります。神モードで眺めるだけでも進む。今日のお題IF、年代記、世界ランキング付き。無料・登録不要。"),
     "trainsworld-mod": t(lang, "Trainsworld MOD: an unofficial mod of the railway management game trainsworld, adding airports, ports, freight trains, through-running, automatic station and route proposals, and simultaneous multiplayer editing. Free in your browser.", "鉄道経営ゲームtrainsworldの非公式MOD版。空港・港・貨物列車・直通運転、駅や路線の自動提案、同じ世界をみんなで同時編集できるマルチプレイを追加。ブラウザで無料、登録不要。"),
     "desktop-tanken": t(lang, "Desktop Explorer: the owner is gone and the PC is still on. Dig through files, photos, chat logs, a locked memo and hidden folders on a playful desktop, collect fourteen clues, and deduce the truth.", "持ち主はいないのにPCだけが点きっぱなし。ファイル・写真・チャット・パスワード付きメモ・隠しフォルダを掘って手がかり14個を集め、真相を推理する無料ブラウザゲーム「デスクトップ探検」。窓ドラッグや右クリックも楽しい、スマホ対応。"),
+    "iso-boot-pc": t(lang, "ISO Boot PC: drop an ISO or disk image and an OS boots inside your browser with the v86 x86 emulator. Save and resume the machine state in IndexedDB, fullscreen with mouse capture, screenshots and keyboard shortcuts. Files stay on your device.", "ISOやディスクイメージをドロップすると、ブラウザの中でOSが起動する「ISOブートPC」。x86エミュレータv86で動作し、マシン状態の保存・再開、全画面＋マウス固定、スクリーンショット、ショートカットキーに対応。ファイルは端末内だけで処理されます。無料・登録不要。"),
     "nearest-station": t(lang, "A deduction game that guesses your nearest station from the feel of the place — the view from the platform, the walk home, the sound of the station front.", "質問に答えるだけで最寄り駅を当てる無料ブラウザゲーム。ホームからの眺めや帰り道、駅前の音といった暮らしの手触りから、駅員見習い猫が全国約8,800駅グループを絞り込みます。登録不要、スマホ対応。"),
     products: t(lang, "NEXUS Runtime, Web GUI, and local API Server.", "NEXUSの製品構成: 独自C++推論ランタイム、ブラウザで使えるWeb GUI、ローカルAPI Server。モデルカタログからワンクリックでダウンロードして使えます。"),
     runtime: t(lang, "Independent C++ inference runtime with CPU and AMD Vulkan backends.", "CPUとAMD Vulkanバックエンドを備えた独自C++推論ランタイム。GGUFモデルの量子化推論、Paged KV Cache、Prefix Cacheを実装しています。"),

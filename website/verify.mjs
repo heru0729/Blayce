@@ -36,6 +36,7 @@ const pages = [
   "game-lab/if-world",
   "game-lab/trainsworld-mod",
   "game-lab/desktop-tanken",
+  "game-lab/iso-boot-pc",
   "tools/char-counter",
   "tools/password",
   "tools/json-formatter",
