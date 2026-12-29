@@ -14,8 +14,15 @@
     calendar: "カレンダー: 12/30「本番（朝から会場入り）」、3/14「むぎの誕生日」",
     trash: "ゴミ箱: 消した下書きは退職届ではなく「発表会の挨拶文」の書き直し",
     secret: "ひみつメモ: 発表会の進行表と、そらへの手紙の下書き",
-    hidden: "隠しフォルダ: そら宛ての招待状データ（完成版）"
+    hidden: "隠しフォルダ: そら宛ての招待状データ（完成版）",
+    mail: "メール: 会場の予約確定と、花束の配送手配が12/30朝で確定している",
+    budget: "書類の奥: 発表会の予算表。会場・花・ケーキ・印刷に自腹で積み立てていた",
+    diary: "古いメモの奥: 去年の日記。「来年こそ、そらの作品をみんなに見せたい」",
+    restored: "ゴミ箱から復元: 消したはずの手紙の下書き第1稿。気持ちが一番素直に書いてある",
+    letter: "隠しフォルダの奥: パスワード付きの手紙完成版。合言葉は当日の日付だった",
+    hanaya: "チャット（花屋）: 花束のメッセージカード文面を何度も相談していた"
   };
+  var NEED = 10;
   var TOTAL = Object.keys(CLUES).length;
   var found = {};
   try { found = JSON.parse(localStorage.getItem("dt-clues") || "{}"); } catch (e) { found = {}; }
@@ -29,7 +36,15 @@
       '<div id="dt-wins"></div>' +
       '<div class="dt-toast" id="dt-toast"></div>' +
       '<div class="dt-taskbar">' +
-        '<button class="dt-start" id="dt-start" type="button">⊞ スタート</button>' +
+        '<button class="dt-start" id="dt-start" type="button" aria-label="スタートメニュー">' +
+        '<svg width="26" height="26" viewBox="0 0 48 48" aria-hidden="true">' +
+        '<defs><linearGradient id="dt-lg" x1="0" y1="0" x2="1" y2="1">' +
+        '<stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fde68a"/></linearGradient></defs>' +
+        '<path fill="url(#dt-lg)" d="M24 24c0-8 3-15 11-19-1 9-4 15-11 19z"/>' +
+        '<path fill="url(#dt-lg)" opacity=".82" d="M24 24c8 0 15 3 19 11-9-1-15-4-19-11z"/>' +
+        '<path fill="url(#dt-lg)" opacity=".64" d="M24 24c0 8-3 15-11 19 1-9 4-15 11-19z"/>' +
+        '<path fill="url(#dt-lg)" opacity=".46" d="M24 24c-8 0-15-3-19-11 9 1 15 4 19 11z"/>' +
+        '<circle cx="24" cy="24" r="3.4" fill="#fff"/></svg>スタート</button>' +
         '<div class="dt-tasks" id="dt-tasks"></div>' +
         '<div class="dt-clock" id="dt-clock"></div>' +
       '</div>' +
@@ -58,7 +73,7 @@
     try { localStorage.setItem("dt-clues", JSON.stringify(found)); } catch (e) {}
     progress();
     toast("手がかりを入手！（" + Object.keys(found).length + "/" + TOTAL + "）");
-    if (Object.keys(found).length >= 6) setTimeout(function () {
+    if (Object.keys(found).length >= NEED) setTimeout(function () {
       toast("手がかりが揃ってきた。スタートメニューから「推理する」ができるよ");
     }, 2800);
   }
@@ -162,7 +177,8 @@
       return folderHtml([
         { id: "shopping", icon: "🛒", label: "買い物メモ.txt" },
         { id: "idea", icon: "💡", label: "アイデアメモ.txt" },
-        { id: "cat", icon: "🐱", label: "むぎの記録.txt" }
+        { id: "cat", icon: "🐱", label: "むぎの記録.txt" },
+        { id: "oldMemo", icon: "📦", label: "ふるいメモ" }
       ]);
     }, onOpen: bindFiles },
     shopping: { icon: "🛒", label: "買い物メモ", title: "買い物メモ.txt", body: function () {
@@ -182,30 +198,38 @@
       return folderHtml([
         { id: "photoCat", icon: "🐱", label: "むぎ.jpg" },
         { id: "photoVenue", icon: "🏛️", label: "IMG_2041.jpg" },
-        { id: "photoSea", icon: "🌊", label: "うみ.jpg" }
+        { id: "photoSea", icon: "🌊", label: "うみ.jpg" },
+        { id: "photo2025", icon: "🗄️", label: "2025" }
       ]);
     }, onOpen: bindFiles },
     photoCat: { icon: "🐱", label: "むぎ.jpg", title: "むぎ.jpg", body: function () {
-      return '<div class="dt-photo" style="background:linear-gradient(160deg,#fbbf24,#f472b6)">🐱 むぎ、窓辺でお昼寝</div>' +
+      return '<div class="dt-photo" style="background:linear-gradient(160deg,#fbbf24,#f472b6)"><span>🐱 むぎ、窓辺でお昼寝</span></div>' +
         "<p>キャプション:「むぎ 3/14で4歳。ケーキは猫用」</p>";
     }},
     photoVenue: { icon: "🏛️", label: "IMG_2041", title: "IMG_2041.jpg", clue: "photo", body: function () {
-      return '<div class="dt-photo" style="background:linear-gradient(160deg,#38bdf8,#6366f1)">🏛️ 小さなギャラリーの入口</div>' +
+      return '<div class="dt-photo" style="background:linear-gradient(160deg,#38bdf8,#6366f1)"><span>🏛️ 小さなギャラリーの入口</span></div>' +
         "<p>入口の看板を拡大すると――<b>「そら生誕祭＆作品発表会」</b>と書いてある。下見のときに撮った写真だ。</p>" + clueBox("photo");
     }},
     photoSea: { icon: "🌊", label: "うみ.jpg", title: "うみ.jpg", body: function () {
-      return '<div class="dt-photo" style="background:linear-gradient(160deg,#0ea5e9,#22d3ee)">🌊 夏の海</div>' +
+      return '<div class="dt-photo" style="background:linear-gradient(160deg,#0ea5e9,#22d3ee)"><span>🌊 夏の海</span></div>' +
         '<p class="muted">そらと行った旅行の写真。関係なさそう。</p>';
     }},
     browser: { icon: "🌐", label: "ブラウザ履歴", title: "ブラウザ履歴", clue: "history", body: function () {
-      return '<ul class="dt-hist">' +
-        "<li><b>ギャラリー 会場予約 12月30日</b><span>予約完了ページ</span></li>" +
-        "<li><b>花束 当日配送 白 ピンク</b><span>注文確認</span></li>" +
+      return '<p class="crumb dt-crumb">履歴の項目を押すと、そのページを開ける</p><ul class="dt-hist">' +
+        '<li><button type="button" data-open="venuePage"><b>ギャラリー 会場予約 12月30日</b><span>予約完了ページ</span></button></li>' +
+        '<li><button type="button" data-open="flowerPage"><b>花束 当日配送 白 ピンク</b><span>注文確認</span></button></li>' +
         "<li><b>引っ越し業者 見積もり</b><span>検索メモ:「そらの引っ越し手伝い用」</span></li>" +
         "<li><b>猫用ケーキ 誕生日 3月</b><span>むぎ用らしい</span></li>" +
         "<li><b>サプライズ 成功させるコツ</b><span>何度も開いている</span></li></ul>" + clueBox("history");
-    }},
-    chat: { icon: "💬", label: "チャット", title: "チャット — そら", clue: "chat", body: function () {
+    }, onOpen: bindFiles },
+    chat: { icon: "💬", label: "チャット", title: "チャット", body: function () {
+      return folderHtml([
+        { id: "chatSora", icon: "🌌", label: "そら" },
+        { id: "chatHanaya", icon: "💐", label: "花屋さん" },
+        { id: "chatVenue", icon: "🏛️", label: "ギャラリー担当" }
+      ]);
+    }, onOpen: bindFiles },
+    chatSora: { icon: "🌌", label: "そら", title: "チャット — そら", clue: "chat", body: function () {
       return '<div class="dt-chat">' +
         '<div class="dt-msg them"><span class="who">そら</span>最近なにしてるの？全然会えてない</div>' +
         '<div class="dt-msg me"><span class="who">みなと</span>ひみつ。でも悪いことじゃない</div>' +
@@ -214,6 +238,20 @@
         '<div class="dt-msg them"><span class="who">そら</span>わかった、空けとく。楽しみにしてる</div>' +
         "</div>" + clueBox("chat");
     }},
+    chatHanaya: { icon: "💐", label: "花屋さん", title: "チャット — 花屋さん", clue: "hanaya", body: function () {
+      return '<div class="dt-chat">' +
+        '<div class="dt-msg me"><span class="who">みなと</span>メッセージカード、「いつもありがとう」だけじゃ弱いですかね…</div>' +
+        '<div class="dt-msg them"><span class="who">花屋さん</span>短い方が、気持ちは伝わりますよ</div>' +
+        '<div class="dt-msg me"><span class="who">みなと</span>じゃあ「今日はあなたの日です」で。12/30の朝、会場へお願いします</div>' +
+        '<div class="dt-msg them"><span class="who">花屋さん</span>承知しました。白とピンクで束ねますね</div>' +
+        "</div>" + clueBox("hanaya");
+    }},
+    chatVenue: { icon: "🏛️", label: "ギャラリー", title: "チャット — ギャラリー担当", body: function () {
+      return '<div class="dt-chat">' +
+        '<div class="dt-msg them"><span class="who">担当</span>12/30は9時から入館できます。飾り付けのテープは養生テープでお願いします</div>' +
+        '<div class="dt-msg me"><span class="who">みなと</span>ありがとうございます。当日は本人を11時ごろ連れて行きます</div>' +
+        "</div>";
+    }},
     calendar: { icon: "📅", label: "カレンダー", title: "カレンダー", clue: "calendar", body: function () {
       return '<ul class="dt-hist">' +
         "<li><b>12/30 本番（朝から会場入り）</b><span>終日・場所: ギャラリー</span></li>" +
@@ -221,8 +259,10 @@
         "<li><b>3/14 むぎの誕生日</b><span>毎年繰り返し</span></li></ul>" + clueBox("calendar");
     }},
     trash: { icon: "🗑️", label: "ゴミ箱", title: "ゴミ箱", body: function () {
-      return folderHtml([{ id: "trashDraft", icon: "📄", label: "挨拶文_下書き.txt" }]) +
-        '<p class="muted" style="margin-top:10px">消されたファイルが1つだけ残っている。</p>';
+      return folderHtml([
+        { id: "trashDraft", icon: "📄", label: "挨拶文_下書き.txt" },
+        { id: "trashLetter", icon: "✉️", label: "てがみ_第1稿.txt" }
+      ]) + '<p class="muted" style="margin-top:10px">消されたファイルが残っている。開くと中身を読める。</p>';
     }, onOpen: bindFiles },
     trashDraft: { icon: "📄", label: "挨拶文", title: "挨拶文_下書き.txt", clue: "trash", body: function () {
       return "<p>「今日は来てくれてありがとう。そらと出会ってから――」</p>" +
@@ -253,20 +293,150 @@
       input.addEventListener("keydown", function (e) { if (e.key === "Enter") tryOpen(); });
     }},
     hiddenFolder: { icon: "📁", label: ".かくしもの", title: ".かくしもの", body: function () {
-      return folderHtml([{ id: "invite", icon: "💌", label: "招待状_完成版.png" }]);
+      return '<p class="dt-crumb">.かくしもの</p>' + folderHtml([
+        { id: "invite", icon: "💌", label: "招待状_完成版.png" },
+        { id: "worksFolder", icon: "🎨", label: "さくひん" }
+      ]);
     }, onOpen: bindFiles },
     invite: { icon: "💌", label: "招待状", title: "招待状_完成版.png", clue: "hidden", body: function () {
-      return '<div class="dt-photo" style="background:linear-gradient(160deg,#ec4899,#f59e0b)">💌 そら生誕祭＆作品発表会</div>' +
+      return '<div class="dt-photo" style="background:linear-gradient(160deg,#ec4899,#f59e0b)"><span>💌 そら生誕祭＆作品発表会</span></div>' +
         "<p>完成版の招待状データ。宛名は<b>そら</b>、日付は12月30日、場所は下見写真のギャラリー。</p>" + clueBox("hidden");
+    }},
+    oldMemo: { icon: "📦", label: "ふるいメモ", title: "ふるいメモ", body: function () {
+      return '<p class="dt-crumb">メモ / ふるいメモ</p>' + folderHtml([
+        { id: "old2025", icon: "🗄️", label: "2025" },
+        { id: "recipe", icon: "🍳", label: "レシピ.txt" }
+      ]);
+    }, onOpen: bindFiles },
+    old2025: { icon: "🗄️", label: "2025", title: "2025", body: function () {
+      return '<p class="dt-crumb">メモ / ふるいメモ / 2025</p>' + folderHtml([
+        { id: "diary", icon: "📔", label: "にっき_12月.txt" }
+      ]);
+    }, onOpen: bindFiles },
+    diary: { icon: "📔", label: "にっき", title: "にっき_12月.txt", clue: "diary", body: function () {
+      return "<p>そらの作品、もっとたくさんの人に見てほしい。本人は「わたしなんて」って言うけど、絶対ちがう。</p>" +
+        "<p><b>来年こそ、そらの作品をみんなに見せたい。</b>小さくてもいい、会場を借りて、ちゃんと展示したい。</p>" + clueBox("diary");
+    }},
+    recipe: { icon: "🍳", label: "レシピ", title: "レシピ.txt", body: function () {
+      return "<p>紅茶のシフォンケーキ。そらの好物。30日にも焼いていく。</p>";
+    }},
+    photo2025: { icon: "🗄️", label: "2025", title: "写真 / 2025", body: function () {
+      return '<p class="dt-crumb">写真 / 2025</p>' + folderHtml([
+        { id: "photoWork", icon: "🎨", label: "そらの作品.jpg" },
+        { id: "photoRoom", icon: "🛋️", label: "へや.jpg" }
+      ]);
+    }, onOpen: bindFiles },
+    photoWork: { icon: "🎨", label: "そらの作品", title: "そらの作品.jpg", body: function () {
+      return '<div class="dt-photo" style="background:linear-gradient(160deg,#a78bfa,#38bdf8)"><span>🎨 そらの作品、壁いっぱい</span></div>' +
+        "<p>キャプション:「これを、みんなに見せたい」</p>";
+    }},
+    photoRoom: { icon: "🛋️", label: "へや", title: "へや.jpg", body: function () {
+      return '<div class="dt-photo" style="background:linear-gradient(160deg,#f59e0b,#ef4444)"><span>🛋️ 飾り付けの練習をした部屋</span></div>' +
+        '<p class="muted">壁にテープの跡。練習していたみたい。</p>';
+    }},
+    venuePage: { icon: "🏛️", label: "予約完了", title: "ギャラリー予約完了", body: function () {
+      return "<h2>ご予約が確定しました</h2><p>12月30日 9:00〜15:00<br>小さなギャラリー 全室<br>用途: 作品発表会</p>" +
+        '<p class="muted">キャンセルは前日まで無料、と書いてある。逃げる気配はない。</p>';
+    }},
+    flowerPage: { icon: "💐", label: "花束注文", title: "花束 注文確認", body: function () {
+      return "<h2>ご注文ありがとうございます</h2><p>白とピンクの花束<br>12月30日 朝、ギャラリーへ配送<br>カード:「今日はあなたの日です」</p>";
+    }},
+    mail: { icon: "✉️", label: "メール", title: "メール", body: function () {
+      return '<ul class="dt-hist">' +
+        '<li><button type="button" data-open="mailVenue"><b>【予約確定】12/30 ギャラリーご利用</b><span>ギャラリー事務局</span></button></li>' +
+        '<li><button type="button" data-open="mailCake"><b>ケーキのご予約を承りました</b><span>洋菓子店</span></button></li>' +
+        "<li><b>むぎのワクチン接種のお知らせ</b><span>動物病院</span></li></ul>";
+    }, onOpen: bindFiles },
+    mailVenue: { icon: "✉️", label: "予約確定", title: "【予約確定】12/30 ギャラリー", clue: "mail", body: function () {
+      return "<p>みなと様<br>12月30日 9時からのご利用が確定いたしました。当日は朝から飾り付けが可能です。</p>" +
+        "<p>花束の配送も同日朝で手配済みとの連絡を受けております。</p>" + clueBox("mail");
+    }},
+    mailCake: { icon: "🎂", label: "ケーキ予約", title: "ケーキのご予約", body: function () {
+      return "<p>12月30日 10時受け取り。ホールケーキ、プレートの文字は「そら生誕祭」。</p>";
+    }},
+    docsFolder: { icon: "📂", label: "書類", title: "書類", body: function () {
+      return folderHtml([
+        { id: "workFolder", icon: "💼", label: "しごと" },
+        { id: "planFolder", icon: "🗓️", label: "けいかく" }
+      ]);
+    }, onOpen: bindFiles },
+    workFolder: { icon: "💼", label: "しごと", title: "しごと", body: function () {
+      return '<p class="dt-crumb">書類 / しごと</p>' + folderHtml([
+        { id: "work2026", icon: "🗄️", label: "2026" }
+      ]);
+    }, onOpen: bindFiles },
+    work2026: { icon: "🗄️", label: "2026", title: "2026", body: function () {
+      return '<p class="dt-crumb">書類 / しごと / 2026</p>' + folderHtml([
+        { id: "budget", icon: "📊", label: "よさん表.xlsx" },
+        { id: "shift", icon: "🕐", label: "シフト.txt" }
+      ]);
+    }, onOpen: bindFiles },
+    budget: { icon: "📊", label: "よさん表", title: "よさん表.xlsx", clue: "budget", body: function () {
+      return '<table class="dt-table"><tr><th>項目</th><th>金額</th></tr>' +
+        "<tr><td>会場費</td><td>18,000円</td></tr><tr><td>花束</td><td>5,500円</td></tr>" +
+        "<tr><td>ケーキ</td><td>4,800円</td></tr><tr><td>招待状印刷</td><td>2,300円</td></tr>" +
+        "<tr><td><b>積み立て合計</b></td><td><b>30,600円（達成）</b></td></tr></table>" +
+        "<p>毎月少しずつ積み立てていた記録だ。</p>" + clueBox("budget");
+    }},
+    shift: { icon: "🕐", label: "シフト", title: "シフト.txt", body: function () {
+      return "<p>12/30は有休取得済み。12/29は早上がり。</p>";
+    }},
+    planFolder: { icon: "🗓️", label: "けいかく", title: "けいかく", body: function () {
+      return '<p class="dt-crumb">書類 / けいかく</p>' + folderHtml([
+        { id: "checklist", icon: "✅", label: "チェックリスト.txt" }
+      ]);
+    }, onOpen: bindFiles },
+    checklist: { icon: "✅", label: "チェック", title: "チェックリスト.txt", body: function () {
+      return "<p>☑ 会場予約<br>☑ 花束<br>☑ ケーキ<br>☑ 招待状<br>☑ そらの予定を押さえる<br>☐ 当日、泣かない</p>";
+    }},
+    trashLetter: { icon: "✉️", label: "てがみ第1稿", title: "てがみ_第1稿.txt（ゴミ箱）", body: function () {
+      return "<p>消された手紙の下書き。復元すると読めるようになる。</p>" +
+        '<p><button class="dt-btn" id="dt-restore" type="button">復元して読む</button></p>';
+    }, onOpen: function (body) {
+      var b = body.querySelector("#dt-restore");
+      if (b) b.addEventListener("click", function () {
+        body.innerHTML = "<h2>てがみ_第1稿（復元済み）</h2>" +
+          "<p>「そらへ。あなたの作品が大好きです。だから今日、みんなに見てもらう場所を作りました。怒らないでね」</p>" +
+          "<p>恥ずかしくて消したのだろう。一番素直な文章だ。</p>" + clueBox("restored");
+        addClue("restored");
+      });
+    }},
+    worksFolder: { icon: "🎨", label: "さくひん", title: "さくひん", body: function () {
+      return '<p class="dt-crumb">.かくしもの / さくひん</p>' + folderHtml([
+        { id: "letterLocked", icon: "🔐", label: "てがみ_完成版.txt" },
+        { id: "poster", icon: "🖼️", label: "ポスター.png" }
+      ]);
+    }, onOpen: bindFiles },
+    poster: { icon: "🖼️", label: "ポスター", title: "ポスター.png", body: function () {
+      return '<div class="dt-photo" style="background:linear-gradient(160deg,#db2777,#7c3aed)"><span>🖼️ そら生誕祭＆作品発表会 12/30</span></div>';
+    }},
+    letterLocked: { icon: "🔐", label: "てがみ完成版", title: "てがみ_完成版（パスワード付き）", body: function () {
+      return "<p>🔐 もう一つの鍵。今度は<b>当日の日付</b>が合言葉らしい。</p>" +
+        '<input class="dt-input" id="dt-pw2" type="text" placeholder="パスワード（数字4桁）" autocomplete="off" inputmode="numeric">' +
+        '<p style="margin-top:12px"><button class="dt-btn" id="dt-pw2-btn" type="button">開く</button></p>' +
+        '<p class="muted" id="dt-pw2-msg"></p>';
+    }, onOpen: function (body) {
+      var input = body.querySelector("#dt-pw2"), btn = body.querySelector("#dt-pw2-btn"),
+          msg = body.querySelector("#dt-pw2-msg");
+      function tryOpen() {
+        var v = input.value.trim().replace(/[^0-9]/g, "");
+        if (v === "1230") {
+          body.innerHTML = "<h2>てがみ_完成版</h2>" +
+            "<p>「そらへ。今日はあなたの日です。あなたの作品を、みんなに見てほしかった。それだけです。――みなと」</p>" + clueBox("letter");
+          addClue("letter");
+        } else msg.textContent = "違うみたい。発表会の日付は…？";
+      }
+      btn.addEventListener("click", tryOpen);
+      input.addEventListener("keydown", function (e) { if (e.key === "Enter") tryOpen(); });
     }},
     notes: { icon: "🔎", label: "手がかりノート", title: "手がかりノート", body: function () {
       var keys = Object.keys(CLUES).filter(function (k) { return found[k]; });
       if (!keys.length) return "<p>まだ手がかりがない。デスクトップのアイコンを開いてみよう。</p>";
       return "<p><b>集めた手がかり（" + keys.length + "/" + TOTAL + "）</b></p><ul>" +
         keys.map(function (k) { return "<li>" + esc(CLUES[k]) + "</li>"; }).join("") + "</ul>" +
-        (keys.length >= 6
+        (keys.length >= NEED
           ? '<p><button class="dt-btn" data-open="quiz" type="button">推理する</button></p>'
-          : '<p class="muted">あと' + (6 - keys.length) + "個集まると推理できる。</p>");
+          : '<p class="muted">あと' + (NEED - keys.length) + "個集まると推理できる。</p>");
     }, onOpen: bindFiles }
   };
 
@@ -281,11 +451,12 @@
   var QUIZ = [
     { q: "みなとは今、どこにいる？", choices: ["引っ越しして姿を消した", "発表会の準備で会場にいる", "旅行に出かけた"], answer: 1 },
     { q: "12月30日に何が起きる？", choices: ["そらへのサプライズ発表会", "みなとの退職パーティー", "むぎの誕生日会"], answer: 0 },
-    { q: "「探さないで」のメモの意味は？", choices: ["もう会いたくない", "サプライズを内緒にしたい", "事件に巻き込まれた"], answer: 1 }
+    { q: "「探さないで」のメモの意味は？", choices: ["もう会いたくない", "サプライズを内緒にしたい", "事件に巻き込まれた"], answer: 1 },
+    { q: "この計画はいつから始まっていた？", choices: ["昨日の思いつき", "去年の日記の頃から", "そらに頼まれて"], answer: 1 }
   ];
   function openQuiz() {
     var n = Object.keys(found).length;
-    if (n < 6) { toast("手がかりがあと" + (6 - n) + "個必要だよ"); openItem("notes"); return; }
+    if (n < NEED) { toast("手がかりがあと" + (NEED - n) + "個必要だよ"); openItem("notes"); return; }
     var step = 0;
     var w = openWin("quiz", "推理する", "🧠", "");
     function render() {
@@ -333,8 +504,8 @@
   }
 
   // ---- desktop icons ----------------------------------------------------
-  var ICONS = ["readme", "memoFolder", "photoFolder", "browser", "chat",
-               "calendar", "secret", "trash", "notes"];
+  var ICONS = ["readme", "memoFolder", "photoFolder", "docsFolder", "browser", "chat",
+               "mail", "calendar", "secret", "trash", "notes"];
   ICONS.forEach(function (id) {
     var it = ITEMS[id];
     var b = document.createElement("button");
@@ -415,7 +586,7 @@
     var m = showMenu(
       "<h3>みなとのPC</h3>" +
       '<button type="button" data-s="notes">🔎 手がかりノート（' + n + "/" + TOTAL + "）</button>" +
-      '<button type="button" data-s="quiz">🧠 推理する' + (n < 6 ? "（手がかりあと" + (6 - n) + "個）" : "") + "</button>" +
+      '<button type="button" data-s="quiz">🧠 推理する' + (n < NEED ? "（手がかりあと" + (NEED - n) + "個）" : "") + "</button>" +
       '<button type="button" data-s="readme">📄 はじめに.txt</button>' +
       '<button type="button" data-s="reset">↺ 最初からやり直す</button>',
       10, desktop.clientHeight - 280, "dt-startmenu");

@@ -758,9 +758,9 @@ function gameIntroPageEn(slug) {
 gameIntroEn["desktop-tanken"] = {
   lead: "Desktop Explorer is a mystery game played on someone else's PC desktop: the owner, Minato, is gone, the computer is still on, and a note says only \u201cdon't look for me.\u201d Open files, photos, browser history and chat logs to piece together what really happened.",
   how: ["Click desktop icons to open windows; drag them around, minimize them to the taskbar, and use the start menu.",
-        "Collect eight clues from memos, photos, the calendar, the trash and more. A locked memo needs a password you can deduce from the cat's records.",
+        "Collect fourteen clues from memos, photos, the calendar, the trash and more. A locked memo needs a password you can deduce from the cat's records.",
         "Right-click (or long-press) the desktop to change the wallpaper — and to reveal hidden files.",
-        "With six or more clues, open the deduction quiz from the start menu and reach the truth."],
+        "With ten or more clues, open the deduction quiz from the start menu and reach the truth."],
   note: "All characters and files are fictional. Progress is stored only in your browser.",
 };
 
@@ -1776,7 +1776,7 @@ function descriptionFor(page, lang) {
     "japan-map-puzzle": t(lang, "A time-attack puzzle: drag each Japanese prefecture piece onto its correct place on the map. Region modes and an all-47 mode.", "県境のない白地図に都道府県ピースをはめる無料の日本地図パズル。地方別モードと全47県モードのタイムアタックで、ベストタイムとランクを記録します。登録不要、スマホ対応。"),
     "if-world": t(lang, "IF World Simulator: time flows in a simulated world. Give chat commands, steer countries, companies and people, and let AI rewrite history.", "時間がどんどん進む世界シミュレーション。50か国の世界地図で国を治め、チャットで自由に指示するとAIが解釈して歴史が書き換わります。神モードで眺めるだけでも進む。今日のお題IF、年代記、世界ランキング付き。無料・登録不要。"),
     "trainsworld-mod": t(lang, "Trainsworld MOD: an unofficial mod of the railway management game trainsworld, adding airports, ports, freight trains, through-running, automatic station and route proposals, and simultaneous multiplayer editing. Free in your browser.", "鉄道経営ゲームtrainsworldの非公式MOD版。空港・港・貨物列車・直通運転、駅や路線の自動提案、同じ世界をみんなで同時編集できるマルチプレイを追加。ブラウザで無料、登録不要。"),
-    "desktop-tanken": t(lang, "Desktop Explorer: the owner is gone and the PC is still on. Dig through files, photos, chat logs, a locked memo and hidden folders on a playful desktop, collect eight clues, and deduce the truth.", "持ち主はいないのにPCだけが点きっぱなし。ファイル・写真・チャット・パスワード付きメモ・隠しフォルダを掘って手がかり8個を集め、真相を推理する無料ブラウザゲーム「デスクトップ探検」。窓ドラッグや右クリックも楽しい、スマホ対応。"),
+    "desktop-tanken": t(lang, "Desktop Explorer: the owner is gone and the PC is still on. Dig through files, photos, chat logs, a locked memo and hidden folders on a playful desktop, collect fourteen clues, and deduce the truth.", "持ち主はいないのにPCだけが点きっぱなし。ファイル・写真・チャット・パスワード付きメモ・隠しフォルダを掘って手がかり14個を集め、真相を推理する無料ブラウザゲーム「デスクトップ探検」。窓ドラッグや右クリックも楽しい、スマホ対応。"),
     "nearest-station": t(lang, "A deduction game that guesses your nearest station from the feel of the place — the view from the platform, the walk home, the sound of the station front.", "質問に答えるだけで最寄り駅を当てる無料ブラウザゲーム。ホームからの眺めや帰り道、駅前の音といった暮らしの手触りから、駅員見習い猫が全国約8,800駅グループを絞り込みます。登録不要、スマホ対応。"),
     products: t(lang, "NEXUS Runtime, Web GUI, and local API Server.", "NEXUSの製品構成: 独自C++推論ランタイム、ブラウザで使えるWeb GUI、ローカルAPI Server。モデルカタログからワンクリックでダウンロードして使えます。"),
     runtime: t(lang, "Independent C++ inference runtime with CPU and AMD Vulkan backends.", "CPUとAMD Vulkanバックエンドを備えた独自C++推論ランタイム。GGUFモデルの量子化推論、Paged KV Cache、Prefix Cacheを実装しています。"),
