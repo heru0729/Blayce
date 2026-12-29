@@ -117,7 +117,7 @@ const pages = [
   { key: "if-world", path: "game-lab/if-world", nav: "gamelab", ogImage: "og-if-world.png", en: "IF World Simulator — BLAYCE Game Lab", ja: "IF世界シミュレーター｜AI指示で歴史を変える世界シミュレーション" },
   { key: "trainsworld-mod", path: "game-lab/trainsworld-mod", nav: "gamelab", ogImage: "og-trainsworld-mod.png", en: "Trainsworld MOD — BLAYCE Game Lab", ja: "Trainsworld MOD｜空港・港・マルチプレイ付き鉄道経営ゲーム" },
   { key: "desktop-tanken", path: "game-lab/desktop-tanken", nav: "gamelab", ogImage: "og-desktop-tanken.png", en: "Desktop Explorer — BLAYCE Game Lab", ja: "デスクトップ探検｜消えた持ち主のPCを掘る推理ゲーム" },
-  { key: "iso-boot-pc", path: "game-lab/iso-boot-pc", nav: "gamelab", ogImage: "og-iso-boot-pc.png", en: "ISO Boot PC — BLAYCE Game Lab", ja: "ISOブートPC｜ブラウザでISOからOSを起動" },
+  { key: "iso-boot-pc", path: "tools/iso-boot-pc", nav: "tools", ogImage: "og-iso-boot-pc.png", en: "ISO Boot PC — BLAYCE Special Tools", ja: "ISOブートPC｜ブラウザでISOからOSを起動する特殊ツール" },
   ...tools.map((tool) => ({
     key: tool.slug,
     path: `tools/${tool.slug}`,
@@ -196,6 +196,7 @@ function layout(lang, page, description, body, options = {}) {
       </div>`;
   const toolForLd = tools.find((item) => item.slug === page.key);
   const gameForLd = labGames.find((item) => item.slug === page.key);
+  const specialToolForLd = specialTools.find((item) => item.slug === page.key);
   const ldScripts = [];
   const addLd = (obj) => ldScripts.push(
     `  <script type="application/ld+json">${JSON.stringify(obj)}</script>`);
@@ -220,6 +221,19 @@ function layout(lang, page, description, body, options = {}) {
       inLanguage: lang, isPartOf: siteLd,
     });
   }
+  if (specialToolForLd) {
+    addLd({
+      "@context": "https://schema.org", "@type": "WebApplication",
+      name: t(lang, specialToolForLd.en, specialToolForLd.ja),
+      url: canonical, description,
+      image: `${BASE}/assets/${page.ogImage || "og.png"}`,
+      applicationCategory: "UtilitiesApplication", operatingSystem: "Any",
+      browserRequirements: "Requires JavaScript",
+      offers: { "@type": "Offer", price: "0", priceCurrency: "JPY" },
+      inLanguage: lang, isPartOf: siteLd,
+      publisher: { "@type": "Organization", name: "BLAYCE", url: BASE + "/" },
+    });
+  }
   if (gameForLd) {
     addLd({
       "@context": "https://schema.org", "@type": "VideoGame",
@@ -237,7 +251,8 @@ function layout(lang, page, description, body, options = {}) {
     const items = page.key === "gamelab"
       ? labGames.map((g) => ({ name: t(lang, g.en, g.ja), url: BASE + urlFor(lang, `game-lab/${g.slug}`) }))
       : page.key === "tools"
-        ? tools.map((tool) => ({ name: tool.title[lang].replace(/ — BLAYCE.*$/, ""), url: BASE + urlFor(lang, `tools/${tool.slug}`) }))
+        ? [...tools.map((tool) => ({ name: tool.title[lang].replace(/ — BLAYCE.*$/, ""), url: BASE + urlFor(lang, `tools/${tool.slug}`) })),
+           ...specialTools.map((tool) => ({ name: t(lang, tool.en, tool.ja), url: BASE + urlFor(lang, `tools/${tool.slug}`) }))]
         : [
             { name: "TextImg", url: "https://textimg.net" },
             { name: "NEXUS", url: BASE + urlFor(lang, "products") },
@@ -261,7 +276,7 @@ function layout(lang, page, description, body, options = {}) {
   }
   if (page.key !== "home" && page.key !== "404") {
     const crumbs = [{ name: "BLAYCE", item: BASE + urlFor(lang, "") }];
-    if (toolForLd) crumbs.push({ name: t(lang, "Tools", "ツール集"), item: BASE + urlFor(lang, "tools") });
+    if (toolForLd || specialToolForLd) crumbs.push({ name: t(lang, "Tools", "ツール集"), item: BASE + urlFor(lang, "tools") });
     else if (gameForLd) crumbs.push({ name: t(lang, "Game Lab", "ゲーム研究所"), item: BASE + urlFor(lang, "game-lab") });
     else if (page.path.startsWith("products/")) crumbs.push({ name: "NEXUS", item: BASE + urlFor(lang, "products") });
     crumbs.push({ name: page[lang], item: canonical });
@@ -471,6 +486,19 @@ function worksGrid(lang) {
   }).join("")}</div>`;
 }
 
+// Special tools: bigger, standalone apps that do not fit the small-tool
+// mold. They live on their own sites; BLAYCE hosts the introduction page.
+const specialTools = [
+  {
+    slug: "iso-boot-pc",
+    icon: "💿",
+    en: "ISO Boot PC",
+    ja: "ISOブートPC",
+    cardEn: "Drop an ISO or disk image and a whole OS boots inside your browser. Save the machine state, go fullscreen with mouse capture, and resume later — files never leave your device.",
+    cardJa: "ISOやディスクイメージをドロップすると、ブラウザの中でOSがそのまま起動。マシン状態の保存・再開、全画面＋マウス固定、スクショまで。ファイルは端末の外に出ません。",
+  },
+];
+
 const toolCategories = [
   { en: "Calculators", ja: "計算ツール", slugs: ["age-calculator", "date-calculator", "percentage-calculator", "bmi-calculator", "unit-converter", "loan-calculator", "tip-calculator", "aspect-ratio", "era-converter", "tax-calculator", "tsubo-calculator", "eto-calculator", "base-converter"] },
   { en: "Text Tools", ja: "テキストツール", slugs: ["char-counter", "encoder", "json-formatter", "text-diff", "case-converter", "markdown-table", "dummy-text", "markdown-preview"] },
@@ -478,6 +506,7 @@ const toolCategories = [
   { en: "Image Tools", ja: "画像ツール", slugs: ["image-resizer", "image-compressor", "barcode-generator", "image-mosaic", "exif-viewer", "qr-reader", "color-blind-simulator"] },
   { en: "Everyday Tools", ja: "生活・その他", slugs: ["stopwatch", "pomodoro", "dice", "roulette", "metronome", "countdown", "world-clock", "random-picker", "amidakuji", "text-to-speech", "voice-recorder", "screen-ruler", "calendar-maker"] },
   { en: "Games", ja: "ゲーム", slugs: ["typing-test", "reaction-test", "memory-game", "minesweeper", "sudoku", "fortune"] },
+  { en: "Special Tools", ja: "特殊ツール", slugs: ["iso-boot-pc"], special: true },
 ];
 
 function toolCard(lang, tool) {
@@ -489,8 +518,18 @@ function toolCard(lang, tool) {
     </a>`;
 }
 
+function specialToolCard(lang, tool) {
+  return `
+    <a class="card reveal" href="${urlFor(lang, `tools/${tool.slug}`)}">
+      <div class="icon" aria-hidden="true">${tool.icon}</div>
+      <h3>${esc(t(lang, tool.en, tool.ja))}</h3>
+      <p>${esc(t(lang, tool.cardEn, tool.cardJa))}</p>
+      <span class="tag">${t(lang, "Open →", "開く →")}</span>
+    </a>`;
+}
+
 function toolsGrid(lang) {
-  return `<div class="grid cols-3">${tools.map((tool) => toolCard(lang, tool)).join("")}</div>`;
+  return `<div class="grid cols-3">${tools.map((tool) => toolCard(lang, tool)).join("")}${specialTools.map((tool) => specialToolCard(lang, tool)).join("")}</div>`;
 }
 
 const catId = (cat) => "cat-" + cat.en.toLowerCase().replace(/[^a-z0-9]+/g, "-");
@@ -502,6 +541,10 @@ function categoryNav(lang, basePath) {
 
 function toolsGrouped(lang) {
   return toolCategories.map((cat) => {
+    if (cat.special) {
+      const items = cat.slugs.map((slug) => specialTools.find((tool) => tool.slug === slug)).filter(Boolean);
+      return `<h2 class="tools-cat" id="${catId(cat)}">${t(lang, cat.en, cat.ja)}</h2><div class="grid cols-3">${items.map((tool) => specialToolCard(lang, tool)).join("")}</div>`;
+    }
     const items = cat.slugs.map((slug) => tools.find((tool) => tool.slug === slug)).filter(Boolean);
     return `<h2 class="tools-cat" id="${catId(cat)}">${t(lang, cat.en, cat.ja)}</h2><div class="grid cols-3">${items.map((tool) => toolCard(lang, tool)).join("")}</div>`;
   }).join("");
@@ -623,15 +666,6 @@ const labGames = [
     cardJa: "持ち主はいないのに、PCだけが点きっぱなし。ファイルや写真、チャット、パスワード付きメモを掘って真相に辿り着くデスクトップ探検ゲームです。",
   },
   {
-    slug: "iso-boot-pc",
-    icon: "💿",
-    status: "experimental",
-    en: "ISO Boot PC",
-    ja: "ISOブートPC",
-    cardEn: "Drop an ISO or disk image and a whole OS boots inside your browser. Save the machine state, go fullscreen with mouse capture, and resume later — files never leave your device.",
-    cardJa: "ISOやディスクイメージをドロップすると、ブラウザの中でOSがそのまま起動。マシン状態の保存・再開、全画面＋マウス固定、スクショまで。ファイルは端末の外に出ません。",
-  },
-  {
     slug: "trainsworld-mod",
     icon: "🛤️",
     status: "experimental",
@@ -658,8 +692,8 @@ function gameLabPage(lang) {
   <span class="eyebrow">GAME LAB</span>
   <h1>${t(lang, "BLAYCE Game Lab", "Blayceゲーム研究所")}</h1>
   <p class="lead">${t(lang,
-    "A small lab for experimental games: twelve free browser games and experiments, from guessing your nearest station to an AI world simulator, a desktop mystery, a railway management mod and a PC that boots ISO images in the browser. No sign-up, playable on phone or PC.",
-    "ツール集には収まらない実験的なゲームを作って試す、小さな研究所です。最寄駅当てからAI世界シミュレーター、鉄道経営MODまで無料ブラウザゲーム12作を展示中。登録不要、スマホ・PC対応。")}</p>
+    "A small lab for experimental games: eleven free browser games and experiments, from guessing your nearest station to an AI world simulator, a desktop mystery and a railway management mod. No sign-up, playable on phone or PC.",
+    "ツール集には収まらない実験的なゲームを作って試す、小さな研究所です。最寄駅当てからAI世界シミュレーター、鉄道経営MODまで無料ブラウザゲーム11作を展示中。登録不要、スマホ・PC対応。")}</p>
 </div></section>
 <section class="section" style="padding-top:20px"><div class="container">
   <div class="section-head reveal"><span class="eyebrow">${t(lang, "EXHIBITS", "展示")}</span>
@@ -874,17 +908,17 @@ function isoShortcutTable(lang) {
 }
 
 function isoBootPcPage(lang) {
-  const related = labGames.filter((g) => g.slug !== "iso-boot-pc");
+  const related = tools.filter((tool) => ["exif-viewer", "screen-ruler", "voice-recorder", "markdown-preview"].includes(tool.slug));
   if (lang === "en") {
     return `
 <section class="section"><div class="container" style="max-width:760px">
-  <span class="eyebrow">BLAYCE GAME LAB</span>
+  <span class="eyebrow">BLAYCE SPECIAL TOOLS</span>
   <h1>ISO Boot PC</h1>
   <p class="lead" style="margin-top:12px">Drop an ISO or disk image onto the page and a whole OS boots inside your browser. It runs on v86, an x86 emulator compiled to WebAssembly, inside a playful desktop-style window — keyboard, mouse, fullscreen with mouse capture, and screenshots included.</p>
-  <p class="small" style="margin-top:12px">Free, no sign-up. The app itself lives on its own site; this page is the lab's introduction. Your files are processed only in your browser and never uploaded.</p>
+  <p class="small" style="margin-top:12px">Free, no sign-up. The app itself lives on its own site; this page is its introduction. Your files are processed only in your browser and never uploaded.</p>
   <div class="hero-actions" style="margin-top:18px">
     <a class="btn primary" href="${ISO_BOOT_PC_URL}" target="_blank" rel="noopener noreferrer">Open ISO Boot PC</a>
-    <a class="btn" href="/game-lab/">All games in the lab</a>
+    <a class="btn" href="/tools/">All tools</a>
   </div>
   <h2 style="margin-top:32px">What it does</h2>
   <ul class="checklist" style="margin-top:12px">
@@ -899,21 +933,21 @@ function isoBootPcPage(lang) {
   <p class="small" style="margin-top:8px">Host shortcuts use Ctrl+Alt (Cmd+Option on Mac). Only those combinations are captured by the host; every other key goes to the guest OS.</p>
   ${isoShortcutTable(lang)}
   <p class="small muted" style="margin-top:20px">Powered by v86 (BSD-2-Clause) with SeaBIOS/VGABIOS; the FreeDOS sample is GPL-licensed. Boot only images you have the right to use.</p>
-  <h2 style="margin-top:32px">More from the Game Lab</h2>
+  <h2 style="margin-top:32px">More tools</h2>
   <div class="related-grid" style="margin-top:12px">${related.map((g) => `
-    <a href="/game-lab/${g.slug}/"><b>${esc(g.en)}</b><span>${esc(g.cardEn)}</span></a>`).join("")}
+    <a href="/tools/${g.slug}/"><b>${esc(g.title.en.replace(/ — BLAYCE.*$/, ""))}</b><span>${esc(g.card.en)}</span></a>`).join("")}
   </div>
 </div></section>`;
   }
   return `
 <section class="section"><div class="container" style="max-width:760px">
-  <span class="eyebrow">BLAYCE GAME LAB</span>
+  <span class="eyebrow">BLAYCE 特殊ツール</span>
   <h1>ISOブートPC</h1>
   <p class="lead" style="margin-top:12px">ISOやディスクイメージをドロップすると、ブラウザの中でOSがそのまま起動します。x86エミュレータv86（WebAssembly）が、デスクトップ風の窓の中で動きます。キーボード・マウス操作、全画面＋マウス固定、スクリーンショットまで入り。</p>
   <p class="small" style="margin-top:12px">無料、登録不要。本体は専用サイトで公開中です。ファイルはブラウザ内だけで処理され、サーバーには送られません。</p>
   <div class="hero-actions" style="margin-top:18px">
     <a class="btn primary" href="${ISO_BOOT_PC_URL}" target="_blank" rel="noopener noreferrer">ISOブートPCを開く</a>
-    <a class="btn" href="/ja/game-lab/">ゲーム研究所の全ゲーム</a>
+    <a class="btn" href="/ja/tools/">ツール集</a>
   </div>
   <h2 style="margin-top:32px">できること</h2>
   <ul class="checklist" style="margin-top:12px">
@@ -928,9 +962,9 @@ function isoBootPcPage(lang) {
   <p class="small" style="margin-top:8px">ホスト側ショートカットはCtrl+Alt（MacはCmd+Option）。この組み合わせだけをホストが受け取り、それ以外のキーはゲストOSへそのまま届きます。</p>
   ${isoShortcutTable(lang)}
   <p class="small muted" style="margin-top:20px">v86（BSD-2-Clause）とSeaBIOS/VGABIOSで動作。FreeDOSサンプルはGPLライセンスです。起動するイメージは、利用する権利のあるものを使ってください。</p>
-  <h2 style="margin-top:32px">ゲーム研究所の他のゲーム</h2>
+  <h2 style="margin-top:32px">他のツール</h2>
   <div class="related-grid" style="margin-top:12px">${related.map((g) => `
-    <a href="/ja/game-lab/${g.slug}/"><b>${esc(g.ja)}</b><span>${esc(g.cardJa)}</span></a>`).join("")}
+    <a href="/ja/tools/${g.slug}/"><b>${esc(g.title.ja.replace(/ — BLAYCE.*$/, ""))}</b><span>${esc(g.card.ja)}</span></a>`).join("")}
   </div>
 </div></section>`;
 }
@@ -1137,7 +1171,7 @@ function homePage(lang) {
   <div class="container">
     <div class="section-head reveal"><span class="eyebrow">GAME LAB</span>
       <h2>${t(lang, "Game Lab", "ゲーム研究所")}</h2>
-      <p>${t(lang, "Nine free browser games: guess your nearest station, doodle prefectures and countries, a daily station quiz, and an AI world simulator.", "無料ブラウザゲーム9作。最寄駅当て、落書き県当て、国当て、今日の駅、AIが歴史を書き換える世界シミュレーターまで。")}</p>
+      <p>${t(lang, "Eleven free browser games: guess your nearest station, doodle prefectures and countries, a daily station quiz, a desktop mystery, and an AI world simulator.", "無料ブラウザゲーム11作。最寄駅当て、落書き県当て、国当て、今日の駅、デスクトップ探検、AIが歴史を書き換える世界シミュレーターまで。")}</p>
     </div>
     ${gameLabGrid(lang)}
   </div>
@@ -1876,8 +1910,8 @@ function descriptionFor(page, lang) {
   const map = {
     home: t(lang, "BLAYCE is Heru's workshop on the web: works like TextImg and NEXUS, plus free browser tools.", "BLAYCEはHeruの作品置き場です。TextImgやNEXUSなどの作品と、無料のブラウザツール集を公開しています。"),
     works: t(lang, "Works by Heru: TextImg, a free tool for putting text on images, and NEXUS, a local AI platform with an independent C++ runtime.", "Heruの作品一覧: 画像に文字を入れられる無料ツールTextImgと、独自C++ランタイムのローカルAIプラットフォームNEXUS。"),
-    tools: t(lang, "60 free browser tools: character counter, password generator, JSON formatter, image resizer, calculators and more. No sign-up, input stays on your device.", "文字数カウンター、パスワード生成、JSON整形、画像リサイズ、各種計算など無料ブラウザツール60種。登録不要、入力は端末内で処理されます。"),
-    gamelab: t(lang, "BLAYCE Game Lab: twelve free browser games and experiments — nearest-station guessing, doodle prefectures and countries, a daily station quiz, an AI world simulator, and a railway management mod.", "Blayceゲーム研究所: 最寄駅当て、落書き県当て、国当て、今日の駅、タイピング癖診断、IF世界シミュレーター、Trainsworld MODなど、無料で遊べるブラウザゲーム12作の展示。登録不要。"),
+    tools: t(lang, "60 free browser tools plus special tools like ISO Boot PC, which boots an OS from an ISO image in your browser: character counter, password generator, JSON formatter, image resizer, calculators and more. No sign-up, input stays on your device.", "文字数カウンター、パスワード生成、JSON整形、画像リサイズ、各種計算など無料ブラウザツール60種と、ブラウザでISOからOSを起動するISOブートPCなどの特殊ツール。登録不要、入力は端末内で処理されます。"),
+    gamelab: t(lang, "BLAYCE Game Lab: eleven free browser games and experiments — nearest-station guessing, doodle prefectures and countries, a daily station quiz, an AI world simulator, and a railway management mod.", "Blayceゲーム研究所: 最寄駅当て、落書き県当て、国当て、今日の駅、タイピング癖診断、IF世界シミュレーター、Trainsworld MODなど、無料で遊べるブラウザゲーム11作の展示。登録不要。"),
     "device-guess": t(lang, "A game that guesses your phone model and environment from clues your browser already shares — screen size, settings, connection.", "質問なしでスマホの機種やOS、ブラウザ、回線を言い当てる無料ブラウザゲーム。画面サイズや設定など、ブラウザが公開している手がかりだけで端末と環境を推測します。登録不要。"),
     "rakugaki-ken": t(lang, "Draw the outline of a Japanese prefecture from memory and the lab guesses which one it is, with a similarity score and an overlay of the real shape.", "都道府県の形を一筆で描くと何県か当てにいく無料クイズ「落書き県当て」。似てる度と本物の形との重ね表示、お題の県を描いて正確度を測る5問チャレンジ付き。登録不要、スマホ対応。"),
     "kuni-ate": t(lang, "Guess the Country: name the country from its silhouette with staged hints, or draw a country and let the lab guess it with a similarity score. 140 countries.", "国のシルエットを見て国名を当てる無料クイズと、国の形を描いて当ててもらう落書き国当ての2モード。全140か国、段階ヒントと似てる度・重ね表示付き。登録不要、スマホ対応。"),
@@ -1937,6 +1971,24 @@ function build() {
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, html);
     }
+    // ISO Boot PC moved from the Game Lab to Special Tools (2026-12-29);
+    // keep the old introduction URL working as a redirect.
+    const isoRedirectTarget = `${BASE}${urlFor(lang, "tools/iso-boot-pc")}`;
+    const isoRedirectFile = fileFor(lang, "game-lab/iso-boot-pc");
+    fs.mkdirSync(path.dirname(isoRedirectFile), { recursive: true });
+    fs.writeFileSync(isoRedirectFile, `<!doctype html>
+<html lang="${lang}">
+<head>
+  <meta charset="utf-8">
+  <title>${t(lang, "ISO Boot PC — BLAYCE Special Tools", "ISOブートPC｜特殊ツール")}</title>
+  <link rel="canonical" href="${isoRedirectTarget}">
+  <meta http-equiv="refresh" content="0; url=${urlFor(lang, "tools/iso-boot-pc")}">
+  <meta name="robots" content="noindex,follow">
+</head>
+<body>
+  <p>${t(lang, "ISO Boot PC has moved to Special Tools.", "ISOブートPCは特殊ツールへ移りました。")} <a href="${urlFor(lang, "tools/iso-boot-pc")}">${t(lang, "ISO Boot PC", "ISOブートPC")}</a></p>
+</body>
+</html>`);
     const nfPath = lang === "ja" ? path.join(dist, "ja", "404.html")
                                  : path.join(dist, "404.html");
     const notFound = layout(lang,

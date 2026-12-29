@@ -36,7 +36,7 @@ const pages = [
   "game-lab/if-world",
   "game-lab/trainsworld-mod",
   "game-lab/desktop-tanken",
-  "game-lab/iso-boot-pc",
+  "tools/iso-boot-pc",
   "tools/char-counter",
   "tools/password",
   "tools/json-formatter",
@@ -324,6 +324,27 @@ if (fs.existsSync(path.join(dist, "robots.txt"))) {
   check(robots.includes("Sitemap:"), "robots sitemap");
 }
 check(!fs.existsSync(path.join(dist, "ja", "ja")), "nested ja path");
+// ISO Boot PC moved Game Lab -> Special Tools: old URL redirects, new
+// page is a WebApplication (not VideoGame), lab no longer lists it.
+for (const lang of ["en", "ja"]) {
+  const redirect = fileFor(lang, "game-lab/iso-boot-pc");
+  check(fs.existsSync(redirect), `${lang}: iso old URL redirect exists`);
+  if (fs.existsSync(redirect)) {
+    const html = fs.readFileSync(redirect, "utf8");
+    check(html.includes(lang === "ja" ? "/ja/tools/iso-boot-pc/" : "/tools/iso-boot-pc/"),
+          `${lang}: iso redirect target`);
+  }
+  const iso = fs.readFileSync(fileFor(lang, "tools/iso-boot-pc"), "utf8");
+  check(iso.includes('"@type":"WebApplication"'), `${lang}: iso WebApplication ld`);
+  check(!iso.includes('"@type":"VideoGame"'), `${lang}: iso not VideoGame ld`);
+  const lab = fs.readFileSync(fileFor(lang, "game-lab"), "utf8");
+  check(!lab.includes("iso-boot-pc"), `${lang}: game lab no iso card`);
+  const toolsIndex = fs.readFileSync(fileFor(lang, "tools"), "utf8");
+  check(toolsIndex.includes("tools/iso-boot-pc") || toolsIndex.includes("iso-boot-pc/"),
+        `${lang}: tools index lists iso`);
+  check(toolsIndex.includes(lang === "ja" ? "特殊ツール" : "Special Tools"),
+        `${lang}: special tools category`);
+}
 
 if (failures.length) {
   console.error(`Website verification FAILED (${failures.length})`);
