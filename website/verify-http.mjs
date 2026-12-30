@@ -63,7 +63,8 @@ for (const lang of ["en", "ja"]) {
 }
 
 const assets = ["/assets/style.css", "/assets/app.js",
-                "/assets/og.png", "/assets/nexus.ico",
+                "/assets/og.png", "/assets/blayce.ico",
+                "/assets/blayce-logo.png",
                 "/openapi.json", "/sitemap.xml", "/robots.txt", "/CNAME"];
 for (const asset of assets) {
   const response = await fetch(base + asset);

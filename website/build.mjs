@@ -303,7 +303,10 @@ ${GA_TAG}
   <link rel="alternate" hreflang="x-default" href="${BASE}${urlFor("en", page.path)}">
   <link rel="preconnect" href="https://www.googletagmanager.com">
   <link rel="dns-prefetch" href="https://adm.shinobi.jp">
-  <link rel="icon" href="${assets}nexus.ico">
+  <link rel="icon" href="${assets}blayce.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="${assets}favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="${assets}favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="${assets}apple-touch-icon.png">
   <link rel="stylesheet" href="${assets}style.css">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="BLAYCE">
@@ -336,7 +339,7 @@ ${AD_FALLBACK_SCRIPT}
   <header class="site-header">
     <div class="container header-inner">
       <a class="brand" href="${urlFor(lang, "")}" aria-label="BLAYCE home">
-        <img class="brand-mark" src="${assets}nexus-mark.svg" alt="">
+        <img class="brand-mark" src="${assets}blayce-logo.png" alt="">
         <span>BLAYCE</span>
       </a>
       <nav class="nav" id="primary-nav" aria-label="${t(lang, "Primary", "メイン")}">
@@ -363,7 +366,7 @@ ${adSlot(lang, ADMAX_SWITCH_TAG)}
       <div class="footer-grid">
         <div>
           <a class="brand" href="${urlFor(lang, "")}">
-            <img class="brand-mark" src="${assets}nexus-mark.svg" alt=""><span>BLAYCE</span>
+            <img class="brand-mark" src="${assets}blayce-logo.png" alt=""><span>BLAYCE</span>
           </a>
           <p class="small" style="margin-top:14px;max-width:30ch">${t(lang,
             "BLAYCE is Heru's workshop on the web: works, experiments, and small tools that run in your browser.",
@@ -1953,14 +1956,14 @@ function build() {
   fs.cpSync(path.join(root, "assets"), path.join(dist, "assets"), {
     recursive: true,
   });
-  fs.copyFileSync(path.join(root, "..", "assets", "nexus.ico"),
-                  path.join(dist, "assets", "nexus.ico"));
   fs.copyFileSync(path.join(root, "openapi.json"),
                   path.join(dist, "openapi.json"));
   fs.copyFileSync(path.join(root, "..", "scripts", "install.ps1"),
                   path.join(dist, "install.ps1"));
   fs.copyFileSync(path.join(root, "ads.txt"),
                   path.join(dist, "ads.txt"));
+  fs.copyFileSync(path.join(root, "assets", "blayce.ico"),
+                  path.join(dist, "favicon.ico"));
 
   for (const lang of ["en", "ja"]) {
     for (const page of pages) {
@@ -1981,6 +1984,7 @@ function build() {
 <head>
   <meta charset="utf-8">
   <title>${t(lang, "ISO Boot PC — BLAYCE Special Tools", "ISOブートPC｜特殊ツール")}</title>
+  <link rel="icon" href="/assets/blayce.ico" sizes="any">
   <link rel="canonical" href="${isoRedirectTarget}">
   <meta http-equiv="refresh" content="0; url=${urlFor(lang, "tools/iso-boot-pc")}">
   <meta name="robots" content="noindex,follow">
