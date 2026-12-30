@@ -117,6 +117,8 @@ const pages = [
   { key: "if-world", path: "game-lab/if-world", nav: "gamelab", ogImage: "og-if-world.png", en: "IF World Simulator — BLAYCE Game Lab", ja: "IF世界シミュレーター｜AI指示で歴史を変える世界シミュレーション" },
   { key: "trainsworld-mod", path: "game-lab/trainsworld-mod", nav: "gamelab", ogImage: "og-trainsworld-mod.png", en: "Trainsworld MOD — BLAYCE Game Lab", ja: "Trainsworld MOD｜空港・港・マルチプレイ付き鉄道経営ゲーム" },
   { key: "desktop-tanken", path: "game-lab/desktop-tanken", nav: "gamelab", ogImage: "og-desktop-tanken.png", en: "Desktop Explorer — BLAYCE Game Lab", ja: "デスクトップ探検｜消えた持ち主のPCを掘る推理ゲーム" },
+  { key: "iro-chigai", path: "game-lab/iro-chigai", nav: "gamelab", ogImage: "og-iro-chigai.png", en: "Spot the Odd Color — BLAYCE Game Lab", ja: "色ちがい探し｜1枚だけ色がちがうタイルを探す60秒ゲーム" },
+  { key: "pittari-10", path: "game-lab/pittari-10", nav: "gamelab", ogImage: "og-pittari-10.png", en: "Exactly 10 Seconds — BLAYCE Game Lab", ja: "ぴったり10秒｜時計が見えない状態で10.00秒に止めるゲーム" },
   { key: "iso-boot-pc", path: "tools/iso-boot-pc", nav: "tools", ogImage: "og-iso-boot-pc.png", en: "ISO Boot PC — BLAYCE Special Tools", ja: "ISOブートPC｜ブラウザでISOからOSを起動する特殊ツール" },
   ...tools.map((tool) => ({
     key: tool.slug,
@@ -669,6 +671,24 @@ const labGames = [
     cardJa: "持ち主はいないのに、PCだけが点きっぱなし。ファイルや写真、チャット、パスワード付きメモを掘って真相に辿り着くデスクトップ探検ゲームです。",
   },
   {
+    slug: "iro-chigai",
+    icon: "🎨",
+    status: "experimental",
+    en: "Spot the Odd Color",
+    ja: "色ちがい探し",
+    cardEn: "One tile is a slightly different color. Find it, again and again, for sixty seconds — the grid grows and the difference shrinks.",
+    cardJa: "並んだタイルの中で1枚だけ色がちがう。60秒で何枚見つけられるか。進むほどタイルが増えて、色の差は小さくなります。",
+  },
+  {
+    slug: "pittari-10",
+    icon: "⏱️",
+    status: "experimental",
+    en: "Exactly 10 Seconds",
+    ja: "ぴったり10秒",
+    cardEn: "The clock disappears after three seconds. Stop it at exactly 10.00 by feel alone and get ranked by your error.",
+    cardJa: "3秒を過ぎると時計が見えなくなる。体感だけでぴったり10.00秒に止められるか、誤差でランク判定します。",
+  },
+  {
     slug: "trainsworld-mod",
     icon: "🛤️",
     status: "experimental",
@@ -695,8 +715,8 @@ function gameLabPage(lang) {
   <span class="eyebrow">GAME LAB</span>
   <h1>${t(lang, "BLAYCE Game Lab", "Blayceゲーム研究所")}</h1>
   <p class="lead">${t(lang,
-    "A small lab for experimental games: eleven free browser games and experiments, from guessing your nearest station to an AI world simulator, a desktop mystery and a railway management mod. No sign-up, playable on phone or PC.",
-    "ツール集には収まらない実験的なゲームを作って試す、小さな研究所です。最寄駅当てからAI世界シミュレーター、鉄道経営MODまで無料ブラウザゲーム11作を展示中。登録不要、スマホ・PC対応。")}</p>
+    "A small lab for experimental games: thirteen free browser games and experiments, from guessing your nearest station to an AI world simulator, a desktop mystery and a railway management mod. No sign-up, playable on phone or PC.",
+    "ツール集には収まらない実験的なゲームを作って試す、小さな研究所です。最寄駅当てからAI世界シミュレーター、鉄道経営MODまで無料ブラウザゲーム13作を展示中。登録不要、スマホ・PC対応。")}</p>
 </div></section>
 <section class="section" style="padding-top:20px"><div class="container">
   <div class="section-head reveal"><span class="eyebrow">${t(lang, "EXHIBITS", "展示")}</span>
@@ -802,6 +822,20 @@ function gameIntroPageEn(slug) {
 </div></section>`;
 }
 
+gameIntroEn["iro-chigai"] = {
+  lead: "Spot the Odd Color is a sixty-second eyesight sprint: a grid of tiles appears, one tile is a slightly different shade, and you tap it as fast as you can.",
+  how: ["Each correct tap scores a point and deals a new grid.",
+        "The grid grows from 3x3 to 8x8 and the color difference keeps shrinking.",
+        "A wrong tap costs three seconds. Your best score is saved on your device."],
+  note: "Scores are stored only in your browser.",
+};
+gameIntroEn["pittari-10"] = {
+  lead: "Exactly 10 Seconds tests your internal clock: start the timer, watch it for three seconds, then it goes dark — stop it at exactly 10.00 seconds by feel alone.",
+  how: ["Press start and the clock counts up in plain sight.",
+        "After three seconds the display switches to ?.?? and only your sense of time remains.",
+        "Your error is measured to the hundredth of a second and ranked, from a perfect match to a broken internal clock."],
+  note: "Your best error is stored only in your browser.",
+};
 gameIntroEn["desktop-tanken"] = {
   lead: "Desktop Explorer is a mystery game played on someone else's PC desktop: the owner, Minato, is gone, the computer is still on, and a note says only \u201cdon't look for me.\u201d Open files, photos, browser history and chat logs to piece together what really happened.",
   how: ["Click desktop icons to open windows; drag them around, minimize them to the taskbar, and use the start menu.",
@@ -1125,6 +1159,36 @@ function ifWorldPage(lang) {
 <script src="/assets/game/if-world.js" defer></script>`;
 }
 
+function iroChigaiPage(lang) {
+  if (lang === "en") {
+    return gameIntroPageEn("iro-chigai");
+  }
+  return `
+<link rel="stylesheet" href="/assets/game/iro-chigai.css">
+<div class="ic-fullscreen">
+  <div id="ic-root">
+    <p>読み込んでいます……</p>
+  </div>
+  <p class="ic-attribution">ベスト記録は端末内にだけ保存します　<a href="/ja/game-lab/">← ゲーム研究所</a>　<a href="/ja/">Blayceトップ</a></p>
+</div>
+<script src="/assets/game/iro-chigai.js" defer></script>`;
+}
+
+function pittari10Page(lang) {
+  if (lang === "en") {
+    return gameIntroPageEn("pittari-10");
+  }
+  return `
+<link rel="stylesheet" href="/assets/game/pittari-10.css">
+<div class="p10-fullscreen">
+  <div id="p10-root">
+    <p>読み込んでいます……</p>
+  </div>
+  <p class="p10-attribution">ベスト記録は端末内にだけ保存します　<a href="/ja/game-lab/">← ゲーム研究所</a>　<a href="/ja/">Blayceトップ</a></p>
+</div>
+<script src="/assets/game/pittari-10.js" defer></script>`;
+}
+
 function worksPage(lang) {
   return `
 <section class="product-hero"><div class="container">
@@ -1174,7 +1238,7 @@ function homePage(lang) {
   <div class="container">
     <div class="section-head reveal"><span class="eyebrow">GAME LAB</span>
       <h2>${t(lang, "Game Lab", "ゲーム研究所")}</h2>
-      <p>${t(lang, "Eleven free browser games: guess your nearest station, doodle prefectures and countries, a daily station quiz, a desktop mystery, and an AI world simulator.", "無料ブラウザゲーム11作。最寄駅当て、落書き県当て、国当て、今日の駅、デスクトップ探検、AIが歴史を書き換える世界シミュレーターまで。")}</p>
+      <p>${t(lang, "Thirteen free browser games: guess your nearest station, doodle prefectures and countries, a daily station quiz, a desktop mystery, and an AI world simulator.", "無料ブラウザゲーム13作。最寄駅当て、落書き県当て、国当て、今日の駅、デスクトップ探検、AIが歴史を書き換える世界シミュレーターまで。")}</p>
     </div>
     ${gameLabGrid(lang)}
   </div>
@@ -1901,6 +1965,8 @@ function bodyFor(page, lang) {
     case "if-world": return ifWorldPage(lang);
     case "trainsworld-mod": return trainsworldModPage(lang);
     case "desktop-tanken": return desktopTankenPage(lang);
+    case "iro-chigai": return iroChigaiPage(lang);
+    case "pittari-10": return pittari10Page(lang);
     case "iso-boot-pc": return isoBootPcPage(lang);
     default: {
       const tool = tools.find((item) => item.slug === page.key);
@@ -1914,7 +1980,7 @@ function descriptionFor(page, lang) {
     home: t(lang, "BLAYCE is Heru's workshop on the web: works like TextImg and NEXUS, plus free browser tools.", "BLAYCEはHeruの作品置き場です。TextImgやNEXUSなどの作品と、無料のブラウザツール集を公開しています。"),
     works: t(lang, "Works by Heru: TextImg, a free tool for putting text on images, and NEXUS, a local AI platform with an independent C++ runtime.", "Heruの作品一覧: 画像に文字を入れられる無料ツールTextImgと、独自C++ランタイムのローカルAIプラットフォームNEXUS。"),
     tools: t(lang, "60 free browser tools plus special tools like ISO Boot PC, which boots an OS from an ISO image in your browser: character counter, password generator, JSON formatter, image resizer, calculators and more. No sign-up, input stays on your device.", "文字数カウンター、パスワード生成、JSON整形、画像リサイズ、各種計算など無料ブラウザツール60種と、ブラウザでISOからOSを起動するISOブートPCなどの特殊ツール。登録不要、入力は端末内で処理されます。"),
-    gamelab: t(lang, "BLAYCE Game Lab: eleven free browser games and experiments — nearest-station guessing, doodle prefectures and countries, a daily station quiz, an AI world simulator, and a railway management mod.", "Blayceゲーム研究所: 最寄駅当て、落書き県当て、国当て、今日の駅、タイピング癖診断、IF世界シミュレーター、Trainsworld MODなど、無料で遊べるブラウザゲーム11作の展示。登録不要。"),
+    gamelab: t(lang, "BLAYCE Game Lab: thirteen free browser games and experiments — nearest-station guessing, doodle prefectures and countries, a daily station quiz, an AI world simulator, and a railway management mod.", "Blayceゲーム研究所: 最寄駅当て、落書き県当て、国当て、今日の駅、タイピング癖診断、IF世界シミュレーター、Trainsworld MODなど、無料で遊べるブラウザゲーム13作の展示。登録不要。"),
     "device-guess": t(lang, "A game that guesses your phone model and environment from clues your browser already shares — screen size, settings, connection.", "質問なしでスマホの機種やOS、ブラウザ、回線を言い当てる無料ブラウザゲーム。画面サイズや設定など、ブラウザが公開している手がかりだけで端末と環境を推測します。登録不要。"),
     "rakugaki-ken": t(lang, "Draw the outline of a Japanese prefecture from memory and the lab guesses which one it is, with a similarity score and an overlay of the real shape.", "都道府県の形を一筆で描くと何県か当てにいく無料クイズ「落書き県当て」。似てる度と本物の形との重ね表示、お題の県を描いて正確度を測る5問チャレンジ付き。登録不要、スマホ対応。"),
     "kuni-ate": t(lang, "Guess the Country: name the country from its silhouette with staged hints, or draw a country and let the lab guess it with a similarity score. 140 countries.", "国のシルエットを見て国名を当てる無料クイズと、国の形を描いて当ててもらう落書き国当ての2モード。全140か国、段階ヒントと似てる度・重ね表示付き。登録不要、スマホ対応。"),
@@ -1925,6 +1991,8 @@ function descriptionFor(page, lang) {
     "if-world": t(lang, "IF World Simulator: time flows in a simulated world. Give chat commands, steer countries, companies and people, and let AI rewrite history.", "時間がどんどん進む世界シミュレーション。50か国の世界地図で国を治め、チャットで自由に指示するとAIが解釈して歴史が書き換わります。神モードで眺めるだけでも進む。今日のお題IF、年代記、世界ランキング付き。無料・登録不要。"),
     "trainsworld-mod": t(lang, "Trainsworld MOD: an unofficial mod of the railway management game trainsworld, adding airports, ports, freight trains, through-running, automatic station and route proposals, and simultaneous multiplayer editing. Free in your browser.", "鉄道経営ゲームtrainsworldの非公式MOD版。空港・港・貨物列車・直通運転、駅や路線の自動提案、同じ世界をみんなで同時編集できるマルチプレイを追加。ブラウザで無料、登録不要。"),
     "desktop-tanken": t(lang, "Desktop Explorer: the owner is gone and the PC is still on. Dig through files, photos, chat logs, a locked memo and hidden folders on a playful desktop, collect fourteen clues, and deduce the truth.", "持ち主はいないのにPCだけが点きっぱなし。ファイル・写真・チャット・パスワード付きメモ・隠しフォルダを掘って手がかり14個を集め、真相を推理する無料ブラウザゲーム「デスクトップ探検」。窓ドラッグや右クリックも楽しい、スマホ対応。"),
+    "iro-chigai": t(lang, "Spot the Odd Color: one tile is a slightly different shade. Find it again and again for sixty seconds as the grid grows and the difference shrinks.", "並んだタイルの中で1枚だけ色がちがう、60秒の色ちがい探し。進むほどタイルが増えて色の差は小さくなり、間違えると3秒減ります。ベスト記録とランク付き。無料・登録不要、スマホ対応。"),
+    "pittari-10": t(lang, "Exactly 10 Seconds: the clock disappears after three seconds. Stop it at exactly 10.00 by feel alone and get ranked by your error.", "スタートから3秒で時計が見えなくなる、体感だけの10秒チャレンジ。ぴったり10.00秒に止められるか、誤差0.01秒単位でランク判定します。無料・登録不要、スマホ対応。"),
     "iso-boot-pc": t(lang, "ISO Boot PC: drop an ISO or disk image and an OS boots inside your browser with the v86 x86 emulator. Save and resume the machine state in IndexedDB, fullscreen with mouse capture, screenshots and keyboard shortcuts. Files stay on your device.", "ISOやディスクイメージをドロップすると、ブラウザの中でOSが起動する「ISOブートPC」。x86エミュレータv86で動作し、マシン状態の保存・再開、全画面＋マウス固定、スクリーンショット、ショートカットキーに対応。ファイルは端末内だけで処理されます。無料・登録不要。"),
     "nearest-station": t(lang, "A deduction game that guesses your nearest station from the feel of the place — the view from the platform, the walk home, the sound of the station front.", "質問に答えるだけで最寄り駅を当てる無料ブラウザゲーム。ホームからの眺めや帰り道、駅前の音といった暮らしの手触りから、駅員見習い猫が全国約8,800駅グループを絞り込みます。登録不要、スマホ対応。"),
     products: t(lang, "NEXUS Runtime, Web GUI, and local API Server.", "NEXUSの製品構成: 独自C++推論ランタイム、ブラウザで使えるWeb GUI、ローカルAPI Server。モデルカタログからワンクリックでダウンロードして使えます。"),
@@ -1969,7 +2037,7 @@ function build() {
     for (const page of pages) {
       const html = layout(lang, page, descriptionFor(page, lang),
                           bodyFor(page, lang),
-                          { fullscreen: lang === "ja" && ["nearest-station", "device-guess", "rakugaki-ken", "kyou-no-eki", "typing-kuse", "route-guess", "kuni-ate", "japan-map-puzzle", "if-world", "desktop-tanken"].includes(page.key) });
+                          { fullscreen: lang === "ja" && ["nearest-station", "device-guess", "rakugaki-ken", "kyou-no-eki", "typing-kuse", "route-guess", "kuni-ate", "japan-map-puzzle", "if-world", "desktop-tanken", "iro-chigai", "pittari-10"].includes(page.key) });
       const target = fileFor(lang, page.path);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, html);

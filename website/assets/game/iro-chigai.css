@@ -1,0 +1,19 @@
+.ic-fullscreen{display:flex;flex-direction:column;height:100dvh;width:100%;background:#eef6ff;color:#17233b;font-family:sans-serif}
+.ic-fullscreen #ic-root{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;align-items:center;padding:14px;box-sizing:border-box}
+.ic-card{width:min(94vw,560px);margin:auto 0;background:#fff;border:3px solid #cfe4ff;border-radius:24px;padding:22px;box-sizing:border-box;text-align:center;box-shadow:0 10px 30px rgba(37,99,235,.12)}
+.ic-emoji{font-size:52px;line-height:1.1}.ic-card h1{margin:6px 0 8px;font-size:clamp(28px,7vw,42px)}
+.ic-lead{margin:0 0 16px;color:#52627d;line-height:1.7;font-size:15px}
+.ic-primary{min-height:54px;padding:12px 36px;font-size:19px;font-weight:800;border-radius:999px;border:2px solid #2563eb;background:#2563eb;color:#fff;cursor:pointer}
+.ic-ghost{min-height:48px;padding:10px 22px;font-size:15px;font-weight:700;border-radius:999px;border:2px solid #17233b;background:#fff;color:#17233b;cursor:pointer}
+.ic-hud{display:flex;justify-content:space-between;gap:8px;margin-bottom:12px;font-weight:800}
+.ic-hud div{background:#eef6ff;border-radius:12px;padding:8px 10px;flex:1}.ic-hud span{display:block;font-size:11px;color:#71809c}
+.ic-grid{display:grid;gap:6px;width:min(86vw,440px);margin:0 auto}
+.ic-tile{aspect-ratio:1;border:0;border-radius:14%;cursor:pointer;padding:0;transition:transform .08s}
+.ic-tile:active{transform:scale(.94)}.ic-tile.wrong{animation:ic-shake .3s;outline:3px solid #dc2626}
+@keyframes ic-shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.ic-msg{min-height:1.5em;margin:12px 0 0;font-weight:700;color:#52627d}
+.ic-score{font-size:clamp(44px,12vw,72px);font-weight:900;line-height:1.1;color:#2563eb}
+.ic-rank{font-size:24px;font-weight:900;margin:4px 0 10px}
+.ic-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:16px}
+.ic-attribution{margin:0;padding:4px 10px calc(4px + env(safe-area-inset-bottom));font-size:11px;text-align:center;color:#5b6b88;background:#dcecff}
+.ic-attribution a{color:inherit;padding:2px 4px;white-space:nowrap}

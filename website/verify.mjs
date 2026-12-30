@@ -36,6 +36,8 @@ const pages = [
   "game-lab/if-world",
   "game-lab/trainsworld-mod",
   "game-lab/desktop-tanken",
+  "game-lab/iro-chigai",
+  "game-lab/pittari-10",
   "tools/iso-boot-pc",
   "tools/char-counter",
   "tools/password",
@@ -97,6 +99,14 @@ const pages = [
   "tools/sudoku",
   "tools/calendar-maker",
   "tools/fortune",
+  "tools/text-replacer",
+  "tools/list-cleaner",
+  "tools/reading-time",
+  "tools/shoe-size-converter",
+  "tools/download-time-calculator",
+  "tools/sleep-calculator",
+  "tools/slug-generator",
+  "tools/prime-checker",
 ];
 const failures = [];
 const check = (condition, message) => {
