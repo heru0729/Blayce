@@ -339,7 +339,6 @@ ${AD_FALLBACK_SCRIPT}
   <header class="site-header">
     <div class="container header-inner">
       <a class="brand" href="${urlFor(lang, "")}" aria-label="BLAYCE home">
-        <img class="brand-mark" src="${assets}blayce-logo.png" alt="">
         <span>BLAYCE</span>
       </a>
       <nav class="nav" id="primary-nav" aria-label="${t(lang, "Primary", "メイン")}">
@@ -366,7 +365,7 @@ ${adSlot(lang, ADMAX_SWITCH_TAG)}
       <div class="footer-grid">
         <div>
           <a class="brand" href="${urlFor(lang, "")}">
-            <img class="brand-mark" src="${assets}blayce-logo.png" alt=""><span>BLAYCE</span>
+            <span>BLAYCE</span>
           </a>
           <p class="small" style="margin-top:14px;max-width:30ch">${t(lang,
             "BLAYCE is Heru's workshop on the web: works, experiments, and small tools that run in your browser.",
