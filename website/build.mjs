@@ -423,6 +423,7 @@ function hero(lang) {
         <a class="btn primary" href="${urlFor(lang, "works")}">${t(lang, "See the works", "作品を見る")} →</a>
         <a class="btn" href="${urlFor(lang, "tools")}">${t(lang, "Use the tools", "ツール集を使う")}</a>
       </div>
+      <p class="small" style="margin-top:14px"><a href="https://pump.fun/coin/BLxLWMu3p5XpjhxJW8496xvCdSE4iyGgvnNZJPFypump" target="_blank" rel="noopener">$BLAYCE coin on pump.fun ↗</a></p>
     </div>
     <div class="hero-visual" role="img" aria-label="${t(lang, "BLAYCE works preview", "BLAYCE 作品プレビュー")}">
       <div class="window-bar"><span></span><span></span><span></span><div class="window-title">blayce.f5.si</div></div>
