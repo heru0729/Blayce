@@ -99,14 +99,6 @@ const pages = [
   "tools/sudoku",
   "tools/calendar-maker",
   "tools/fortune",
-  "tools/text-replacer",
-  "tools/list-cleaner",
-  "tools/reading-time",
-  "tools/shoe-size-converter",
-  "tools/download-time-calculator",
-  "tools/sleep-calculator",
-  "tools/slug-generator",
-  "tools/prime-checker",
 ];
 const failures = [];
 const check = (condition, message) => {

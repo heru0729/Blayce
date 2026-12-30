@@ -60,5 +60,13 @@ import Minesweeper from "./minesweeper.mjs";
 import Sudoku from "./sudoku.mjs";
 import CalendarMaker from "./calendar-maker.mjs";
 import Fortune from "./fortune.mjs";
+import TextReplacer from "./text-replacer.mjs";
+import ListCleaner from "./list-cleaner.mjs";
+import ReadingTime from "./reading-time.mjs";
+import ShoeSizeConverter from "./shoe-size-converter.mjs";
+import DownloadTimeCalculator from "./download-time-calculator.mjs";
+import SleepCalculator from "./sleep-calculator.mjs";
+import SlugGenerator from "./slug-generator.mjs";
+import PrimeChecker from "./prime-checker.mjs";
 
-export const tools = [CharCounter, Password, JsonFormatter, ColorConverter, UnitConverter, Pomodoro, Roulette, Encoder, ImageResizer, Metronome, AgeCalculator, DateCalculator, PercentageCalculator, BmiCalculator, Stopwatch, Dice, UuidGenerator, RegexTester, HashGenerator, TimestampConverter, LoanCalculator, AspectRatio, Countdown, TextDiff, MarkdownTable, CaseConverter, RandomPicker, WorldClock, EraConverter, TipCalculator, TaxCalculator, TsuboCalculator, EtoCalculator, CronParser, CssGradient, ColorPalette, ImageCompressor, CsvJson, PasswordStrength, DummyText, BarcodeGenerator, Amidakuji, ImageMosaic, ExifViewer, TextToSpeech, VoiceRecorder, JwtDecoder, YamlJson, BaseConverter, MarkdownPreview, QrReader, ColorBlindSimulator, ScreenRuler, TypingTest, ReactionTest, MemoryGame, Minesweeper, Sudoku, CalendarMaker, Fortune];
+export const tools = [CharCounter, Password, JsonFormatter, ColorConverter, UnitConverter, Pomodoro, Roulette, Encoder, ImageResizer, Metronome, AgeCalculator, DateCalculator, PercentageCalculator, BmiCalculator, Stopwatch, Dice, UuidGenerator, RegexTester, HashGenerator, TimestampConverter, LoanCalculator, AspectRatio, Countdown, TextDiff, MarkdownTable, CaseConverter, RandomPicker, WorldClock, EraConverter, TipCalculator, TaxCalculator, TsuboCalculator, EtoCalculator, CronParser, CssGradient, ColorPalette, ImageCompressor, CsvJson, PasswordStrength, DummyText, BarcodeGenerator, Amidakuji, ImageMosaic, ExifViewer, TextToSpeech, VoiceRecorder, JwtDecoder, YamlJson, BaseConverter, MarkdownPreview, QrReader, ColorBlindSimulator, ScreenRuler, TypingTest, ReactionTest, MemoryGame, Minesweeper, Sudoku, CalendarMaker, Fortune, TextReplacer, ListCleaner, ReadingTime, ShoeSizeConverter, DownloadTimeCalculator, SleepCalculator, SlugGenerator, PrimeChecker];
