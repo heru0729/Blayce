@@ -204,14 +204,19 @@ for (const lang of ["en", "ja"]) {
     }
     check(!html.includes("undefined"), `${label}: literal undefined`);
     check(!html.includes("NaN"), `${label}: literal NaN`);
-    // Allowed external scripts: the AdMax switching tag (ads) and the
-    // Google Analytics gtag.js tag, exactly once per page.
+    // Allowed external scripts: the AdMax switching tag (ads), the
+    // Google Analytics gtag.js tag and the Google AdSense tag,
+    // exactly once per page.
     const gaCount = (html.match(
       /googletagmanager\.com\/gtag\/js\?id=G-6CG10ZPVW3/g) || []).length;
     check(gaCount === 1, `${label}: GA tag count ${gaCount}`);
+    const adsenseCount = (html.match(
+      /pagead2\.googlesyndication\.com\/pagead\/js\/adsbygoogle\.js\?client=ca-pub-9619368699008291/g) || []).length;
+    check(adsenseCount === 1, `${label}: AdSense tag count ${adsenseCount}`);
     const htmlWithoutAllowed = html
       .replace(/<script src="https:\/\/adm\.shinobi\.jp\/o\/[a-f0-9]+"><\/script>/g, "")
-      .replace(/<script async src="https:\/\/www\.googletagmanager\.com\/gtag\/js\?id=G-6CG10ZPVW3"><\/script>/g, "");
+      .replace(/<script async src="https:\/\/www\.googletagmanager\.com\/gtag\/js\?id=G-6CG10ZPVW3"><\/script>/g, "")
+      .replace(/<script async src="https:\/\/pagead2\.googlesyndication\.com\/pagead\/js\/adsbygoogle\.js\?client=ca-pub-9619368699008291" crossorigin="anonymous"><\/script>/g, "");
     check(!/<script[^>]+src="https?:/.test(htmlWithoutAllowed),
           `${label}: external script dependency`);
     check(!/<link[^>]+href="https?:[^"]*stylesheet/.test(html),

@@ -27,6 +27,9 @@ const GA_TAG = `  <!-- Google tag (gtag.js) -->
     gtag('config', '${GA_MEASUREMENT_ID}');
   </script>`;
 
+// Google AdSense (site review / ads), loaded async in every page head.
+const ADSENSE_TAG = `  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9619368699008291" crossorigin="anonymous"></script>`;
+
 const ADMAX_SWITCH_TAG = "https://adm.shinobi.jp/o/52f2816e695957123a2cb503b6c58889";
 const ADMAX_SWITCH_TAG_TOP = "https://adm.shinobi.jp/o/2dddf435edcd257fec53a8222fabfee6";
 
@@ -293,6 +296,7 @@ function layout(lang, page, description, body, options = {}) {
 <html lang="${lang}">
 <head>
 ${GA_TAG}
+${ADSENSE_TAG}
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1${options.fullscreen ? ", viewport-fit=cover" : ""}">
   <title>${esc(page[lang])}</title>
@@ -2056,6 +2060,7 @@ function build() {
   <link rel="canonical" href="${isoRedirectTarget}">
   <meta http-equiv="refresh" content="0; url=${urlFor(lang, "tools/iso-boot-pc")}">
   <meta name="robots" content="noindex,follow">
+${ADSENSE_TAG}
 </head>
 <body>
   <p>${t(lang, "ISO Boot PC has moved to Special Tools.", "ISOブートPCは特殊ツールへ移りました。")} <a href="${urlFor(lang, "tools/iso-boot-pc")}">${t(lang, "ISO Boot PC", "ISOブートPC")}</a></p>
